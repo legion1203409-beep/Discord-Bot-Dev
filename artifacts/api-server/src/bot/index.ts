@@ -124,6 +124,11 @@ import { publicMessageImageUrl } from "./message-media";
 import { fetchActivityRankBanner, renderActivityRankBanner } from "./activity-rank-card";
 import { loadInviteTrackingConfig } from "./db";
 import {
+  liveCountdownMessage,
+  parseLiveCountdownTarget,
+  LIVE_COUNTDOWN_TIME_ZONE,
+} from "./live-countdown";
+import {
   applyInviteTrackingConfig,
   queueInviteJoin,
   recordCreatedInvite,
@@ -194,6 +199,8 @@ import {
   saveAllianceRecruitmentText,
   loadAllianceRecruitmentText,
   ensureBotStateTable,
+  loadLiveCountdownState,
+  saveLiveCountdownState,
   saveOracleTimeoutLock,
   deleteOracleTimeoutLock,
   loadOracleTimeoutLocks,
@@ -636,6 +643,20 @@ const slashCommands = [
     .addChannelOption((opt) =>
       opt.setName("canal")
         .setDescription("Canalul text în care va fi publicată activitatea")
+        .setRequired(true),
+    ),
+  new SlashCommandBuilder()
+    .setName("oralive")
+    .setDescription("🔴 [Admin] Setează un countdown pentru următorul live.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption((opt) =>
+      opt.setName("data")
+        .setDescription("Data live-ului în format AAAA-LL-ZZ.")
+        .setRequired(true),
+    )
+    .addStringOption((opt) =>
+      opt.setName("ora")
+        .setDescription("Ora locală din România, în format HH:MM.")
         .setRequired(true),
     ),
   new SlashCommandBuilder()
@@ -1772,6 +1793,65 @@ async function isOwner(interaction: ChatInputCommandInteraction): Promise<boolea
     flags: MessageFlags.Ephemeral,
   });
   return false;
+}
+
+async function handleOraLive(interaction: ChatInputCommandInteraction): Promise<void> {
+  if (!(await isOwner(interaction))) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const guildId = interaction.guildId!;
+  const date = interaction.options.getString("data", true);
+  const time = interaction.options.getString("ora", true);
+  const targetTimestamp = parseLiveCountdownTarget(date, time);
+  if (!targetTimestamp) {
+    await interaction.editReply(
+      `❌ Data sau ora nu este validă. Folosește AAAA-LL-ZZ și HH:MM (${LIVE_COUNTDOWN_TIME_ZONE}); alege un moment viitor, în următoarele 365 de zile.`,
+    );
+    return;
+  }
+
+  const channel = interaction.channel;
+  if (!channel?.isTextBased() || !("send" in channel)) {
+    await interaction.editReply("❌ Folosește comanda într-un canal text.");
+    return;
+  }
+
+  try {
+    const content = liveCountdownMessage(targetTimestamp);
+    const previous = await loadLiveCountdownState(guildId);
+    let message: Message | null = null;
+    if (previous) {
+      const previousChannel = await interaction.client.channels.fetch(previous.channelId).catch(() => null);
+      if (
+        previousChannel &&
+        "messages" in previousChannel &&
+        "guildId" in previousChannel &&
+        previousChannel.guildId === guildId
+      ) {
+        const previousMessage = await previousChannel.messages.fetch(previous.messageId).catch(() => null);
+        if (previousMessage) {
+          message = await previousMessage.edit({ content }).catch(() => null);
+        }
+      }
+    }
+
+    if (!message) {
+      message = await (channel as TextChannel).send({ content });
+    }
+    await saveLiveCountdownState(guildId, {
+      channelId: message.channelId,
+      messageId: message.id,
+      targetTimestamp,
+    });
+    await interaction.editReply(
+      `✅ Countdown-ul pentru live a fost setat în <#${message.channelId}>: <t:${Math.floor(targetTimestamp / 1000)}:F>. Ora este în fusul ${LIVE_COUNTDOWN_TIME_ZONE}.`,
+    );
+  } catch (err) {
+    logger.error({ err, guildId }, "Failed to set live countdown");
+    await interaction.editReply(
+      "❌ Nu am putut actualiza countdown-ul. Verifică dacă botul poate trimite mesaje în acest canal.",
+    );
+  }
 }
 
 async function reconfigureTraderChannel(guildId: string, channel: TextChannel): Promise<void> {
@@ -5446,6 +5526,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "invita",
           "stopjoc",
           "startjoc",
+          "oralive",
           "stopai",
           "startai",
           "ajutor",
@@ -5522,6 +5603,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "setaliantatext") dispatch(handleSetAliantaText(interaction));
       if (interaction.commandName === "stopjoc") dispatch(handleStopGame(interaction));
       if (interaction.commandName === "startjoc") dispatch(handleStartGame(interaction));
+      if (interaction.commandName === "oralive") dispatch(handleOraLive(interaction));
       if (interaction.commandName === "stopai") dispatch(handleStopAI(interaction));
       if (interaction.commandName === "startai") dispatch(handleStartAI(interaction));
     } else if (interaction.isButton()) {

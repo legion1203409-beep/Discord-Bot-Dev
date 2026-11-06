@@ -1836,6 +1836,59 @@ function guildKey(guildId: string, key: string): string {
   return `${guildId}:${key}`;
 }
 
+export interface LiveCountdownState {
+  channelId: string;
+  messageId: string;
+  targetTimestamp: number;
+}
+
+export async function loadLiveCountdownState(guildId: string): Promise<LiveCountdownState | null> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ value: string }>(
+    "SELECT value FROM bot_state WHERE key = $1",
+    [guildKey(guildId, "live_countdown")],
+  );
+  const value = result.rows[0]?.value;
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "channelId" in parsed &&
+      typeof parsed.channelId === "string" &&
+      "messageId" in parsed &&
+      typeof parsed.messageId === "string" &&
+      "targetTimestamp" in parsed &&
+      typeof parsed.targetTimestamp === "number" &&
+      Number.isFinite(parsed.targetTimestamp)
+    ) {
+      return {
+        channelId: parsed.channelId,
+        messageId: parsed.messageId,
+        targetTimestamp: parsed.targetTimestamp,
+      };
+    }
+  } catch {
+    // Treat old or malformed state as missing and allow the admin to reset it.
+  }
+  return null;
+}
+
+export async function saveLiveCountdownState(
+  guildId: string,
+  state: LiveCountdownState,
+): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `INSERT INTO bot_state (key, value, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE
+     SET value = EXCLUDED.value, updated_at = now()`,
+    [guildKey(guildId, "live_countdown"), JSON.stringify(state)],
+  );
+}
+
 export type LeaderboardFeedType = "eventTop" | "bossTop";
 
 function leaderboardMessageKey(guildId: string, type: LeaderboardFeedType): string {
