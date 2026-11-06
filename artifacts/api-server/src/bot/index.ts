@@ -1,7 +1,6 @@
 import {
   Client,
   TextChannel,
-  GatewayIntentBits,
   REST,
   Routes,
   Events,
@@ -96,6 +95,7 @@ import {
 } from "./oracle-guard";
 import { moderationCommands, handleModerationCommand } from "./moderation/commands";
 import { attachModeration, getConfig as getModerationConfig, handleModerationMessage } from "./moderation/engine";
+import { buildBotGatewayIntents } from "./gateway-intents";
 import { syncNativeAutoMod } from "./native-automod";
 import { setModerationClient } from "../moderation/auth";
 import { getVerificationWebsiteUrl } from "../moderation/oauth";
@@ -5046,29 +5046,22 @@ export async function startBot(onReady?: () => void): Promise<void> {
     return;
   }
 
-  const intents = [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.AutoModerationExecution,
-    GatewayIntentBits.GuildVoiceStates,
-    GatewayIntentBits.GuildInvites,
-    // Bans and unbans (not privileged): the ban evasion check remembers banned accounts.
-    GatewayIntentBits.GuildModeration,
-    // Emoji adăugate, redenumite sau șterse, pentru jurnalul de canale (nu e privilegiat).
-    GatewayIntentBits.GuildExpressions,
-  ];
-  // GuildMembers, GuildPresences and MessageContent are all privileged. Keep the
-  // bot online when the portal toggles are absent rather than requesting any one
-  // of them unconditionally and receiving gateway 4014.
   const privilegedGatewayEnabled = process.env.DISCORD_PRIVILEGED_INTENTS_ENABLED === "true";
+  const wantsGuildMembersIntent = process.env.DISCORD_GUILD_MEMBERS_INTENT_ENABLED === "true";
   const wantsMessageContent = process.env.ORACLE_MESSAGE_CONTENT_ENABLED === "true";
-  const requestsPrivilegedIntents = (privilegedGatewayEnabled || wantsMessageContent) && !privilegedIntentFellBack;
-  if (requestsPrivilegedIntents) {
-    if (privilegedGatewayEnabled) {
-      intents.push(GatewayIntentBits.GuildPresences, GatewayIntentBits.GuildMembers);
-    }
-    if (wantsMessageContent) intents.push(GatewayIntentBits.MessageContent);
-  } else if ((privilegedGatewayEnabled || wantsMessageContent) && privilegedIntentFellBack) {
+  const { intents, requestsPrivilegedIntents } = buildBotGatewayIntents({
+    privilegedGatewayEnabled,
+    guildMembersEnabled: wantsGuildMembersIntent,
+    messageContentEnabled: wantsMessageContent,
+    previouslyFellBack: privilegedIntentFellBack,
+  });
+  if (!wantsGuildMembersIntent && !privilegedGatewayEnabled && !privilegedIntentFellBack) {
+    logger.warn(
+      "GuildMembers intent is disabled; Discord will not deliver member join/leave events. " +
+        "Enable Server Members Intent in the Developer Portal and set DISCORD_GUILD_MEMBERS_INTENT_ENABLED=true.",
+    );
+  }
+  if (!requestsPrivilegedIntents && (privilegedGatewayEnabled || wantsGuildMembersIntent || wantsMessageContent) && privilegedIntentFellBack) {
     logger.warn(
       "A privileged Discord intent was rejected (code 4014) on a prior attempt — booting WITHOUT privileged intents. " +
         "Enable the required toggles in the Discord Developer Portal, then restart the bot.",
@@ -5463,24 +5456,28 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.ShardDisconnect, (event, shardId) => {
     // Deliberate self-shutdown after losing instance leadership — not an outage.
     if (yieldedLeadership) return;
-    if (event.code === 4014 && wantsMessageContent) {
+    if (event.code === 4014 && requestsPrivilegedIntents) {
+      const rejectedIntents = [
+        wantsMessageContent ? "Message Content" : null,
+        wantsGuildMembersIntent || privilegedGatewayEnabled ? "Server Members" : null,
+        privilegedGatewayEnabled ? "Presence" : null,
+      ].filter(Boolean);
       logger.error(
-        { shardId },
-        "Discord rejected the MessageContent intent (code 4014) — it is not enabled in the Developer Portal. " +
-          "Restarting WITHOUT it; the Oracle will only answer @mentions and ping-on replies until the toggle is enabled.",
+        { shardId, rejectedIntents },
+        "Discord rejected a requested privileged intent (code 4014); restarting without privileged intents.",
       );
       privilegedIntentFellBack = true;
-      void markOracleFellBack();
+      if (wantsMessageContent) void markOracleFellBack();
       botClient = null;
       setModerationClient(null);
       stopActivityVoiceTicker();
       shardStatus = "fatal_disconnect";
       client.destroy();
       void sendAlert(
-        "⚠️ **Oracolul nu a putut activa intenția \u201eMessage Content\u201d.**\nIntenția privilegiată nu este activată în Discord Developer Portal. " +
-          "Botul repornește fără ea — răspunde doar la @mention și la reply-uri cu ping. Activează comutatorul în portal, apoi repornește botul.",
+        `⚠️ **Discord a refuzat o intenție privilegiată (${rejectedIntents.join(", ")}).**\n` +
+          "Botul repornește fără intențiile privilegiate. Activează comutatoarele necesare în Discord Developer Portal, apoi repornește botul.",
       );
-      rejectTerminated(new Error("Disallowed MessageContent intent (4014) — falling back without it"));
+      rejectTerminated(new Error(`Disallowed privileged intent (4014): ${rejectedIntents.join(", ")}`));
       return;
     }
     if (FATAL_CLOSE_CODES.has(event.code)) {
@@ -5750,16 +5747,21 @@ export async function startBot(onReady?: () => void): Promise<void> {
     await client.login(token);
   } catch (err) {
     if (requestsPrivilegedIntents && isDisallowedIntentError(err)) {
+      const rejectedIntents = [
+        wantsMessageContent ? "Message Content" : null,
+        wantsGuildMembersIntent || privilegedGatewayEnabled ? "Server Members" : null,
+        privilegedGatewayEnabled ? "Presence" : null,
+      ].filter(Boolean);
       logger.error(
-        { err },
+        { err, rejectedIntents },
         "Login rejected for privileged Discord intents — restarting WITHOUT all privileged intents. " +
           "Enable the required Discord Developer Portal toggles.",
       );
       privilegedIntentFellBack = true;
-      void markOracleFellBack();
+      if (wantsMessageContent) void markOracleFellBack();
       void sendAlert(
-        "⚠️ **Oracolul nu a putut activa intenția \u201eMessage Content\u201d.**\nIntenția privilegiată nu este activată în Discord Developer Portal. " +
-          "Botul repornește fără ea — răspunde doar la @mention și la reply-uri cu ping. Activează comutatorul în portal, apoi repornește botul.",
+        `⚠️ **Discord a refuzat o intenție privilegiată (${rejectedIntents.join(", ")}).**\n` +
+          "Botul repornește fără intențiile privilegiate. Activează comutatoarele necesare în Discord Developer Portal, apoi repornește botul.",
       );
     }
     throw err;
