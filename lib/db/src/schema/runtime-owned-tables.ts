@@ -36,7 +36,11 @@ export const activityRanksTable = pgTable(
   (table) => [
     primaryKey({ name: "activity_ranks_pkey", columns: [table.guildId, table.discordId] }),
     check("activity_ranks_total_xp_check", sql`${table.totalXp} >= 0`),
-    index("activity_ranks_monthly_idx").on(table.guildId, table.monthKey, table.monthlyXp.desc()),
+    index("activity_ranks_monthly_idx").on(
+      table.guildId,
+      table.monthKey,
+      table.monthlyXp.desc().nullsFirst(),
+    ),
   ],
 );
 
@@ -214,7 +218,10 @@ export const moderationBanFingerprintsTable = pgTable(
   },
   (table) => [
     primaryKey({ name: "moderation_ban_fingerprints_pkey", columns: [table.guildId, table.userId] }),
-    index("moderation_ban_fingerprints_recent_idx").on(table.guildId, table.bannedAt.desc()),
+    index("moderation_ban_fingerprints_recent_idx").on(
+      table.guildId,
+      table.bannedAt.desc().nullsFirst(),
+    ),
   ],
 );
 

@@ -1,4 +1,4 @@
-import { integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 export const discordDailyStatsTable = pgTable(
   "discord_daily_stats",
@@ -16,6 +16,7 @@ export const discordDailyStatsTable = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.guildId, table.day] }),
+    index("discord_daily_stats_guild_day_idx").on(table.guildId, table.day),
   ],
 );
 
@@ -31,6 +32,7 @@ export const discordDailyChannelsTable = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.guildId, table.day, table.channelId] }),
+    index("discord_daily_channels_guild_day_idx").on(table.guildId, table.day),
   ],
 );
 
