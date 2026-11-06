@@ -44,6 +44,7 @@ const ROLES = new Map<string, FakeRole>([
 
 function makeGuild(members: Record<string, { roles: string[]; bot?: boolean } | undefined>) {
   const added = new Map<string, string[]>();
+  const roleAddCalls = new Map<string, string[][]>();
   const botMember = {
     permissions: { has: vi.fn(() => true) },
     roles: { highest: { position: 10 } },
@@ -60,6 +61,7 @@ function makeGuild(members: Record<string, { roles: string[]; bot?: boolean } | 
         add: vi.fn(async (given: FakeRole | FakeRole[]) => {
           const ids = (Array.isArray(given) ? given : [given]).map((item) => item.id);
           added.set(id, [...(added.get(id) ?? []), ...ids]);
+          roleAddCalls.set(id, [...(roleAddCalls.get(id) ?? []), ids]);
         }),
       },
     };
@@ -73,7 +75,7 @@ function makeGuild(members: Record<string, { roles: string[]; bot?: boolean } | 
     },
     roles: { fetch: vi.fn(async (id: string) => ROLES.get(id) ?? null) },
   };
-  return { client: { guilds: { fetch: vi.fn(async () => guild) } }, guild, botMember, added };
+  return { client: { guilds: { fetch: vi.fn(async () => guild) } }, guild, botMember, added, roleAddCalls };
 }
 
 beforeEach(() => {
@@ -103,9 +105,10 @@ describe("the verification's extra roles", () => {
 
   it("gives the extra roles at the button verification and skips those the bot cannot give", async () => {
     mocks.loadConfig.mockResolvedValue({ enabled: true, roleId, extraRoleIds: [categoryId, highId, staffId] });
-    const { client, added } = makeGuild({ "111111111": { roles: [] } });
+    const { client, added, roleAddCalls } = makeGuild({ "111111111": { roles: [] } });
     await expect(verifyMember(client as never, guildId, "111111111")).resolves.toBe("verified");
     expect(added.get("111111111")).toEqual([roleId, categoryId]);
+    expect(roleAddCalls.get("111111111")).toEqual([[roleId, categoryId]]);
   });
 
   it("adds a missing category role to a member who was verified before it existed", async () => {

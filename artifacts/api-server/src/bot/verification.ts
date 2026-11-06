@@ -340,9 +340,20 @@ export async function verifyMember(client: Client, guildId: string, userId: stri
   const role = await verificationRoleFor(guild, botMember, config.roleId);
   const reason = "Verificare confirmată prin site";
   const alreadyVerified = member.roles.cache.has(role.id);
-  if (!alreadyVerified) await member.roles.add(role, reason);
-  // The extra roles (for example a category role) never block the verification itself.
-  await addMissingExtraRoles(guild, botMember, member, config.extraRoleIds ?? [], reason).catch(() => undefined);
+  const { roles: extraRoles } = await assignableExtraRoles(guild, botMember, config.extraRoleIds ?? []);
+  const missingRoles = [
+    ...(alreadyVerified ? [] : [role]),
+    ...extraRoles.filter((extraRole) => !member.roles.cache.has(extraRole.id)),
+  ];
+  if (missingRoles.length === 1) {
+    await member.roles.add(missingRoles[0]!, reason);
+  } else if (missingRoles.length > 1) {
+    // Adding the primary role first uses Discord's idempotent PUT endpoint but
+    // leaves this member's role cache unchanged. A later multi-role PATCH built
+    // from that stale cache can remove the primary role again, so submit all
+    // missing roles in one update.
+    await member.roles.add(missingRoles, reason);
+  }
   return alreadyVerified ? "already_verified" : "verified";
 }
 
