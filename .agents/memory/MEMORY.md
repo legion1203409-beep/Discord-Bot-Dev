@@ -1,0 +1,95 @@
+- [Discord embed images](discord-embed-images.md) — bot serves embed images as static files at /api/assets, referenced by env-derived public URL (not attachments) to avoid per-edit re-upload.
+- [Discord animations](discord-animations.md) — animate via GIFs (ffmpeg eq+sin loop from PNGs; hue lacks eval) or message-edit frames; fireChest needs an internal lock (scheduler + /cufar both call it).
+- [Event participant bonus snapshot](event-participant-bonus-snapshot.md) — combat uses participant stats snapshotted at join; mid-event player-stat changes must be mirrored onto the active participant or they don't apply.
+- [Ash Shield own HP pool](shield-own-hp-pool.md) — shield state lives in TWO places (participant column + boss state map); mechanic changes must hit both.
+- [Boss combat path is separate](boss-combat-path-separate.md) — bosses use handleFinalBoss (not doCombat); crit/effects/reward-mults must be wired in there + both scheduler flee-reward paths or they silently don't apply to bosses.
+- [drizzle push blocked](drizzle-push-blocked.md) — db push is interactive; unrelated destructive drift blocks it. Apply additive columns via ALTER TABLE ... ADD COLUMN IF NOT EXISTS + edit schema file.
+- [Publish DB diff drops prod columns](publish-db-diff-drops-prod-columns.md) — compare dev DB with prod before publishing; inspect raw SQL even if the diff claims no data loss.
+- [Final boss reward auth](final-boss-auth.md) — reward buttons tied to an event must re-check active+not-expired+participant+isAlive server-side; stale button messages otherwise let non-eligible users claim.
+- [Drizzle tx return commits](drizzle-tx-return-commits.md) — returning null from db.transaction COMMITS; guard failures must throw a sentinel to roll back earlier deductions.
+- [Escalating upgrade guard](escalating-upgrade-guard.md) — tier-priced upgrades must guard UPDATE...WHERE on expectedLevel, not just balance, or concurrent clicks double-upgrade at the cheap tier.
+- [undici discord.js compat](undici-discordjs-compat.md) — pin undici override to ^6.x (not >=6.27.0); undici 8.x breaks discord.js REST via Symbol(sensitiveHeaders) in Headers ctor.
+- [Discord interaction defer](discord-interaction-defer.md) — handlers doing DB/network work must deferReply/deferUpdate first or prod DB latency causes 10062; bot is prod-only so it's invisible in dev.
+- [Discord dispatcher must be fire-and-forget](discord-dispatcher-pattern.md) — interactionCreate must dispatch handlers with void, not await; sequential await causes 10062 under concurrent clicks.
+- [api-server is /api-only](api-server-is-api-only.md) — don't serve the status SPA from api-server; answer /api with 200 for artifact probes, while unknown routes remain 404.
+- [Discord embed field markdown](discord-embed-field-markdown.md) — embed field NAMES render markdown literally (raw `**`); use plain dividers there, keep bold for description/value only.
+- [Delayed window.open popup-block](delayed-window-open-popup-block.md) — click→animate→open: open about:blank synchronously on click (opener=null, no noopener flag), set location after delay.
+- [Locked chest race guard](locked-chest-race-guard.md) — consumePlayerKey is atomic (WHERE key>=1); but two key-holders can both pass claimedChests.has() before either adds — fix: consume first, then check+add to claimedChests, refund on collision.
+- [Oracle AI replies](oracle-ai-replies.md) — Oracle answers mentions/pinging-replies via the user's OpenAI key; keep the dark-fantasy voice with seasonal Halloween and Christmas accents.
+- [Discord bot must deploy as Reserved VM](discord-bot-deploy-vm.md) — Autoscale sleeps the process (gateway drops, scheduler stops) → bot "replies once then dies"; must be Reserved VM (user-only change in Deploy pane).
+- [Duplicate bot instance](duplicate-bot-instance.md) — 40060 at first deferUpdate w/o in-process dup warnings = zombie VM's second gateway session; SIGTERM fast-exit + bot_instance DB marker guard; kill current zombie by stopping deployment.
+- [Privileged intent gating](discord-privileged-intent-gating.md) — gate MessageContent behind an env flag (default off); always request GuildMessages, else a missing portal toggle bricks login (4014, prod-only).
+- [Oracle reply-mode status](oracle-reply-mode-status.md) — healthz exposes oracleReplyMode/Reason from env flag + privilegedIntentFellBack; reflects config intent, not connectivity (live shown separately).
+- [Oracle recovery alert](oracle-recovery-alert.md) — recovery-to-full-mode detection needs an on-disk marker; the in-memory privilegedIntentFellBack flag resets on the restart that IS the recovery path.
+- [Oracle swear/insult matching](oracle-swear-matching.md) — auto-mute guard uses prefix-stem matching (\bstem) to catch Romanian vocative forms; short collision words stay whole-word; separate from isToxic mood list.
+- [Oracle toxicity guard](oracle-guard.md) — ModerateMembers permission + bot role above target required for timeout to land; without it Oracle still posts the warning but can't enforce silence.
+- [Oracle guard relationship accounting](oracle-guard.md) — direct toxic messages are intercepted before Oracle chat, so they must still apply exactly one negative relationship change.
+- [Oracle relationship bounds](oracle-relationship-bounds.md) — negative relationship is intentionally unbounded; positive relationship remains capped at +100.
+- [Vitest discord.js mock pattern](vitest-discordjs-mock.md) — mocking discord.js classes (ActionRowBuilder, ButtonBuilder, EmbedBuilder) for scheduler tests requires real class bodies, not arrow-function factories; fake timers need advanceTimersByTimeAsync not runAllTimers for chest expiry.
+- [Vitest pure helpers](vitest-pure-helpers.md) — test deterministic editor validation through dependency-light helpers; importing React editors can pull unresolved app aliases into Vitest.
+- [Discord live countdown](discord-live-countdown.md) — `<t:UNIX:R>` countdown must use a stored absolute expiresAt that ALSO schedules the expiry setTimeout (delay = expiresAt - Date.now()); footers can't render it.
+- [bot_state table self-heal](bot-state-table-self-heal.md) — guard EVERY bot_state helper with singleton ensureBotStateTable() (idempotent CREATE TABLE); ShardReady/ClientReady race a one-shot startup create.
+- [Permanent trader repost guard](permanent-trader-repost-guard.md) — re-post the single persistent trader only on Discord 10008; treating any fetch/edit error as deleted duplicates it on transient blips.
+- [Multi-guild channel routing](multi-guild-channel-routing.md) — missing settings may fall back to legacy routes; explicit `""` disables routing and must survive saves and nullish fallbacks.
+- [Guild-local settings](guild-local-settings.md) — each Discord server must retain its own settings and gameplay state; never let a per-server change affect other guilds.
+- [Moderation destination safety](moderation-channel-destination.md) — preserve invalid configured log destinations and warn; never silently move logs to a guessed channel.
+- [Boss fights by rarity](boss-by-rarity.md) — boss check must use stored monsterRarity==="boss" (ambush bosses exist at any level); stat fns need the rarity arg or HP desyncs.
+- [Boss daily quest semantics](boss-daily-quest-semantics.md) — participation counts on victory for all damage contributors; the daily reward is extra loot, not a replacement.
+- [Ephemeral anti-spam pattern](ephemeral-anti-spam.md) — repeated feedback must use ephemeralNote/sendOrEditEphemeral (60s edit window + delete-old); public announcements replace their predecessor under a per-key lock.
+- [DB pool & interaction latency](db-pool-interaction-latency.md) — default pg Pool (max 10) congests the event loop under concurrent clicks, delaying even deferUpdate past 3s → 10062; size pool + timeouts.
+- [Oracle social mood per guild](oracle-social-mood.md) — mood stays guild-scoped; keep global Discord presence online without game or mood activity unless requested.
+- [Chest channel ownership](chest-channel-ownership.md) — the main gameplay channel is only for chests; Oracle proactive and council posts must not fall back to it.
+- [Strict Vitest module mocks](strict-vitest-mocks.md) — new optional scheduler exports can break old partial mocks; use local compatibility code or lazy optional lookup.
+- [Discord class images](discord-class-images.md) — map stable internal class keys to sanitized API asset filenames; never use uploaded timestamped filenames directly.
+- [Moderation robot mascot](moderation-robot-mascot.md) — use the custom robot mark in panel headers, not the live bot avatar or dragon logo.
+- [Postgres JSON parameter casts](postgres-json-parameter-casts.md) — placeholders used only inside jsonb_build_object may need explicit ::text casts or pg cannot infer their type.
+- [Artifact production env scope](artifact-production-env-scope.md) — Vite production variables must be explicit in build and/or run env, not only the shared artifact env.
+- [Discord guild count fetch](discord-guild-count-fetch.md) — GuildManager.fetch returns the gateway cache unless force=true; cached guilds can have null approximate member/presence counts.
+- [Invite attribution certainty](invite-attribution-certainty.md) — per-member invite logs must mark concurrent mixed-code joins unknown; Discord exposes invite-use deltas, not each member's invite.
+- [Discord member lists](discord-member-list-rest.md) — `guilds.members.read` reveals only the signed-in user's membership; full rosters need bot intent plus paginated REST.
+- [Discord ticket menu flow](discord-ticket-modal-flow.md) — ticket intake uses one dropdown question at a time, preserving all fields while avoiding Discord's five-row modal limit.
+- [Game pause gate](game-pause-gate.md) — stopping a guild must guard both scheduler entry points and user interactions; independent timers such as Tribute need their own pause state.
+- [Persistent cleanup and equipment rewards](event-cleanup-and-rewards.md) — rehydrate expiry timers after restart and write coupled equipment reward state atomically.
+- [Community vote settlement](community-vote-settlement.md) — closed votes with unfinished rewards must be retried after restart and publish an explicit beneficiary summary.
+- [Moderation safety](moderation-safety-boundaries.md) — Discord identity is authoritative; moderation stays independent of RPG pause and never sanctions an unverified actor.
+- [AI moderation reasoning budget](ai-moderation-reasoning-budget.md) — small output caps can be spent entirely on hidden reasoning, leaving no classification despite a successful API call.
+- [Protected panel verification](protected-panel-verification.md) — login screenshots miss authenticated routing and shared guild-state failures; test the real menu and mutations with two guilds.
+- [Public mobile navigation](public-mobile-navigation.md) — visibility alone misses blocked links; test actual menu clicks and document width, not just screenshots.
+- [Owner gameplay configuration hydration](gameplay-config-hydration.md) — hydrate persisted per-guild gameplay settings before bot or owner-panel reads to avoid transient defaults.
+- [Ticket media storage](ticket-media-storage.md) — issue owner-protected presigned uploads, then serve saved object paths publicly so Discord can fetch them.
+- [Alliance announcement templates](alliance-announcement-templates.md) — public partnership text supports placeholders and invite counts are snapshotted when staff publishes.
+- [Discord OAuth environments](discord-oauth-environments.md) — moderation login needs a separate development callback URI; production OAuth configuration does not automatically reach preview.
+- [Direct Discord verification links](discord-verification-link-flow.md) — Link buttons must OAuth-bind a one-time ticket before the existing slider can award roles.
+- [Moderation CSRF recovery](moderation-csrf-recovery.md) — Discord sign-in in another tab can rotate the cookie; retry only an exact pre-write CSRF rejection after a same-user, same-guild session refresh.
+- [Multi-artifact health probes](multi-artifact-deployment-startup.md) — startup 500s can be transient; recurring probes may also hit artifact base paths.
+- [Moderation config ETag retries](moderation-config-etag-retry.md) — protection saves must refetch and reapply the user's change after a stale-version conflict.
+- [Atomic protection toggles](atomic-protection-toggles.md) — dashboard toggles must mutate one protection key server-side, not PUT a stale full config snapshot.
+- [AOS animation ownership](aos-animation-ownership.md) — elements using data-aos must not also have a competing CSS animation that owns opacity or transform.
+- [Bot-control round trips](bot-control-round-trips.md) — GET→PUT must round-trip; live caches refresh, and partial Discord publication must never duplicate a verification panel on retry.
+- [Provisioning permission language](bot-provisioning-permission-copy.md) — Manage Permissions is not a standalone Discord permission; channel overwrites use Manage Channels and member access is configured per category.
+- [Discord overwrite preservation](discord-acl-preservation.md) — edit only managed permission bits; replacing an overwrite set destroys unrelated server access.
+- [Discord permission target IDs](discord-permission-target-ids.md) — role-overwrite ID lists must exclude category/channel IDs, including stale values in saved setup journals.
+- [Wouter query navigation](wouter-query-navigation.md) — components tracking query-only tabs need `useSearch`; `useLocation` alone won't refresh active navigation markers.
+- [Moderation threshold compatibility](moderation-threshold-defaults.md) — fill missing rule defaults only when no accepted legacy alias is saved; keep all aliases aligned in the editor.
+- [Discord mobile embed layout](discord-mobile-embed-layout.md) — inline fields stack on phones; avoid code-block/Unicode bars and keep previews mobile-first.
+- [Daily report coverage](daily-report-coverage.md) — absent observations do not prove zero activity; publishing itself can create an all-zero stats row.
+- [Daily report card](daily-report-card.md) — the post attaches a Pillow-drawn PNG (emoji stripped); off or failed → the old custom image, never a skipped post.
+- [GitHub bulk snapshot uploads](github-bulk-snapshot-upload.md) — with the GitHub connector, upload blobs first and create large trees in sequential batches if one tree request returns 502.
+- [Native AutoMod blocked messages](native-automod-blocked-messages.md) — native keyword blocks bypass normal message handling; process managed-rule execution events with strict rule checks and shared idempotency.
+- [Local scam image OCR](local-scam-image-ocr.md) — member image OCR is local-only by user choice; uncertain extraction must never by itself trigger a sanction.
+- [Discord no-DM policy](discord-no-dm-policy.md) — no bot DMs, except the opt-in sanction DM (off by default); keep warnings logged and use guild channels when appropriate.
+- [Moderation action selection](moderation-action-selection.md) — show combined action choices in both AutoMod and each AI category; a separate deletion toggle did not meet the user's request.
+- [Per-target channel provisioning](per-target-channel-provisioning.md) — create only the selected target, block @everyone, preserve manual Discord role ACLs, and retain unrelated draft edits.
+- [Guide and moderation loading screens](guide-loading-animation.md) — keep the gate on `/joc`; use the older shield loader for moderation to avoid showing the gate there.
+- [Separate message editing](message-editing-separation.md) — message editing must have its own location, not live beside activation toggles or channel selection.
+- [Activity rank scope](activity-rank-scope.md) — permanent per-guild activity progression stays separate from RPG; supplied animated bars overlay the selected banner.
+- [Image retouch dimensions](image-retouch-dimensions.md) — AI retouching may change aspect ratio; preserve the source composition with localized compositing.
+- [Discord publication consistency](discord-publication-consistency.md) — uncertainty must not trigger reposting; role-ID snapshots require guild-wide serialization.
+- [Rank GIF frame capture](activity-rank-rendering.md) — direct Pillow frame capture avoids a temporary GIF round-trip; its global save interception relies on one isolated Python process per render.
+- [Activity preview synchronization](activity-preview-sync.md) — regeneration must also invalidate browser image caches; generated files alone do not guarantee panel/Discord parity.
+- [Quest notification retries](quest-notification-recovery.md) — Discord recovery must not repeat combat or grant rewards; inventory atomicity and restart recovery are separate.
+- [Suspicious-alert clarity](suspicious-alert-clarity.md) — explain guild-wide thresholds, translate raw event keys, and label unknown or inapplicable fields instead of implying certainty.
+- [Retired Haunted House](haunted-house-retired.md) — do not restore the unused feature; preserve its existing bot_state records.
+- [Seasonal member messages](member-message-holiday-themes.md) — AI welcome and leave messages retain the configured voice while adding Halloween in October and Christmas from December through Jan 6.
+- [HTML reference motion parity](guide-html-motion-parity.md) — port supplied motion into live pages without copying demo state; verification progress stays user-controlled.
+- [Authenticated moderation panel](moderation-panel.md) — preserve the supplied panel’s appearance and motion while keeping operational settings on authorized, guild-scoped APIs.
