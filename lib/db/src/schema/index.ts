@@ -11,3 +11,4 @@ export * from "./discord-daily-stats";
 export * from "./active-top-reports";
 export * from "./support-tickets";
 export * from "./server-setup";
+export * from "./runtime-owned-tables";
