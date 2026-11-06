@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { DEFAULT_ORACLE_SETTINGS, normalizeOracleSettings } from "../oracle-settings";
 import { ORACLE_QUESTIONS, isDailyQuestionDue, questionForDay } from "../oracle-question";
 

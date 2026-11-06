@@ -84,7 +84,7 @@ describe("the verification's extra roles", () => {
   it("keeps up to ten distinct Discord IDs besides the verification role", () => {
     const many = Array.from({ length: 14 }, (_, index) => `1000000${index + 10}`);
     const config = normalizeVerificationConfig({ roleId, extraRoleIds: [roleId, categoryId, categoryId, "abc", ...many] } as never);
-    expect(config.extraRoleIds[0]).toBe(categoryId);
+    expect(config.extraRoleIds?.[0]).toBe(categoryId);
     expect(config.extraRoleIds).toHaveLength(10);
     expect(config.extraRoleIds).not.toContain(roleId);
     expect(normalizeVerificationConfig({ roleId } as never).extraRoleIds).toEqual([]);

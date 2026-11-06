@@ -7,7 +7,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetVerificationMembersQueryKey, useGetVerificationMembers } from "@workspace/api-client-react";
+import { getGetVerificationMembersQueryKey, useGetVerificationMembers, type VerificationMembersResponse } from "@workspace/api-client-react";
 import { DiscordEmojiText } from "../../../components/moderation/DiscordEmojiText";
 import { apiFetchWithMeta, verifyGuildMembers, type BotControlConfig } from "../../../hooks/use-moderation-api";
 import { useToast } from "../../../hooks/use-toast";
@@ -365,7 +365,7 @@ function ago(at: number | null, now: number): string {
   return `acum ${Math.round(seconds / 60)} min`;
 }
 
-type MembersQuery = ReturnType<typeof useGetVerificationMembers>;
+type MembersQuery = ReturnType<typeof useGetVerificationMembers<VerificationMembersResponse>>;
 
 /** Reloads the list every few seconds while the page is visible and nothing is being changed. */
 function useLiveList(query: MembersQuery, paused: boolean) {

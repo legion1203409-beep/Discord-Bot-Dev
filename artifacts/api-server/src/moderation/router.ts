@@ -973,7 +973,7 @@ export const botControlSchema = z.object(
 }
 
 ).strict(),
-  verification: verificationConfigSchema.default(DEFAULT_VERIFICATION_CONFIG),
+  verification: verificationConfigSchema.prefault(DEFAULT_VERIFICATION_CONFIG),
 }
 
 ).strict()
