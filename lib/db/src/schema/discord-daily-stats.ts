@@ -40,6 +40,20 @@ export const discordDailyUsersTable = pgTable(
     guildId: text("guild_id").notNull(),
     day: text("day").notNull(),
     userId: text("user_id").notNull(),
+    messageCount: integer("message_count").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.day, table.userId] }),
+  ],
+);
+
+export const discordDailyVoiceTable = pgTable(
+  "discord_daily_voice",
+  {
+    guildId: text("guild_id").notNull(),
+    day: text("day").notNull(),
+    userId: text("user_id").notNull(),
+    minutes: integer("minutes").notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.guildId, table.day, table.userId] }),
@@ -48,3 +62,4 @@ export const discordDailyUsersTable = pgTable(
 
 export type DiscordDailyStatsRow = typeof discordDailyStatsTable.$inferSelect;
 export type DiscordDailyChannelRow = typeof discordDailyChannelsTable.$inferSelect;
+export type DiscordDailyVoiceRow = typeof discordDailyVoiceTable.$inferSelect;
