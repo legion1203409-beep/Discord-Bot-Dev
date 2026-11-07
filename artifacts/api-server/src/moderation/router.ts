@@ -2217,8 +2217,11 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 {
 
 
-    oauthFailure(res, "state_mismatch")
-;
+    logger.warn({
+      stage: "state_validation",
+      reason: "missing_or_mismatched_state",
+    }, "Discord moderation OAuth callback rejected");
+    oauthFailure(res, "state_mismatch");
 
 
     return
@@ -2272,8 +2275,11 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 ;
 
 
-  if (!code || oauthError) 
-{
+  if (!code || oauthError) {
+    logger.warn({
+      stage: "provider_response",
+      reason: oauthError === "access_denied" ? "access_denied" : oauthError ? "provider_error" : "missing_code",
+    }, "Discord moderation OAuth callback did not include an authorization code");
 
 
     if (pendingState.purpose === "verification") 
@@ -2303,7 +2309,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 }
 
 
-  let failureStage: "token_exchange" | "identity" | "guild_access" | "session" = "token_exchange"
+  let failureStage: "token_exchange" | "identity" | "guild_access" | "session_create" | "session_revoke" | "session_cookie" = "token_exchange"
 ;
 
 
@@ -2407,7 +2413,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 }
 
 
-    failureStage = "session"
+    failureStage = "session_create"
 ;
 
 
@@ -2421,7 +2427,15 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 ;
 
 
+    failureStage = "session_revoke"
+;
+
+
     await revokeRequestSessionIfPresent(req)
+;
+
+
+    failureStage = "session_cookie"
 ;
 
 
@@ -2443,11 +2457,18 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
     // redirect.  OAuth tokens are held only in this stack frame and are never
     // logged or sent to the client.
     const discordError = discordOAuthDetails(error);
+    const candidateErrorCode = error && typeof error === "object" && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+    const errorCode = typeof candidateErrorCode === "string" && /^[A-Z0-9_]{2,16}$/.test(candidateErrorCode)
+      ? candidateErrorCode
+      : undefined;
     logger.warn({
       stage: failureStage,
       discordStage: discordError?.stage,
       discordStatus: discordError?.status,
       errorType: error instanceof Error ? error.name : typeof error,
+      ...(errorCode ? { errorCode } : {}),
     }, "Discord moderation OAuth callback failed");
     if (pendingState.purpose === "verification") {
       verificationFailure(res, pendingState.guildId, "oauth_failed");
