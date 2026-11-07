@@ -340,6 +340,28 @@ describe("non-message moderation events", () => {
       .toMatch(/\d+ zile în total/);
   });
 
+  it("still posts member activity logs when audit persistence is temporarily unavailable", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    config.activityLog.enabled = true;
+    config.activityLog.categories.members = true;
+    config.activityLog.channelIds.members = "member-log";
+    const { emitter, helpers } = setup(config);
+    const targetGuild = guild("10044");
+    const send = vi.fn(async (_payload: unknown) => undefined);
+    targetGuild.channels.cache.set("member-log", {
+      guildId: targetGuild.id,
+      isTextBased: () => true,
+      send,
+    });
+    vi.mocked(helpers.auditExternal).mockRejectedValueOnce(new Error("temporary database timeout"));
+
+    emitter.emit(Events.GuildMemberAdd, member(targetGuild, "20044", Date.now()));
+    await waitForHandlers();
+
+    expect(helpers.auditExternal).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("rechecks edited content and applies the configured edit-spam action", async () => {
     const config = structuredClone(defaultModerationConfig);
     config.antiSpam.enabled = true;
