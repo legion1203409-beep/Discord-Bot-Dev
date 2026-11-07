@@ -95,6 +95,7 @@ import {
 } from "./oracle-guard";
 import { moderationCommands, handleModerationCommand } from "./moderation/commands";
 import { attachModeration, getConfig as getModerationConfig, handleModerationMessage } from "./moderation/engine";
+import { attachExternalTicketRating } from "./external-ticket-rating";
 import { buildBotGatewayIntents } from "./gateway-intents";
 import { syncNativeAutoMod } from "./native-automod";
 import { setModerationClient } from "../moderation/auth";
@@ -5102,6 +5103,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.ChannelCreate, (channel) => {
     scheduleTicketPanel(channel);
   });
+  attachExternalTicketRating(client);
   client.on(Events.ChannelUpdate, (_oldChannel, channel) => {
     scheduleTicketPanel(channel);
   });
@@ -5847,6 +5849,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.ChannelCreate, (channel) => {
     scheduleTicketPanel(channel);
   });
+  attachExternalTicketRating(client);
   client.on(Events.ChannelUpdate, (_oldChannel, channel) => {
     scheduleTicketPanel(channel);
   });
