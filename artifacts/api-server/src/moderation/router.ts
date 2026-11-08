@@ -250,6 +250,7 @@ import
 
   DEFAULT_VERIFICATION_CONFIG,
   VerificationPanelPersistenceError,
+  VerificationRoleConfirmationError,
   normalizeVerificationConfig,
   publishVerificationPanel,
   verifyMember,
@@ -261,6 +262,7 @@ import
   VERIFICATION_PAGE_LIMITS,
   VERIFICATION_ELEVATED_PERMISSIONS,
   consumeVerificationLinkToken,
+  restoreVerificationLinkToken,
   createVerificationLinkToken,
   createVerificationIdentityToken,
   parseVerificationIdentityToken,
@@ -4099,6 +4101,21 @@ router.post("/verification/complete", asyncRoute(async (req, res) => {
   try {
     result = await verifyMember(client, ticket.guildId, ticket.userId);
   } catch (error) {
+    try {
+      await restoreVerificationLinkToken(parsed.data.ticket);
+    } catch (restoreError) {
+      logger.warn({ error: restoreError, guildId: ticket.guildId }, "Failed verification link could not be reopened for retry");
+    }
+    if (error instanceof VerificationRoleConfirmationError) {
+      logger.warn({
+        guildId: ticket.guildId,
+        missingRoleIds: error.missingRoleIds,
+      }, "Discord did not confirm all verification roles");
+      res.status(503).json({
+        error: "Discord nu a confirmat toate rolurile. Verificarea nu a fost finalizată; încearcă din nou. Dacă linkul a expirat, cere unul nou din Discord.",
+      });
+      return;
+    }
     const code = error && typeof error === "object" && "code" in error ? Number(error.code) : null;
     if (code === 50013 || code === 50001) {
       res.status(503).json({ error: "Botului îi lipsește permisiunea necesară pentru a acorda rolul." });

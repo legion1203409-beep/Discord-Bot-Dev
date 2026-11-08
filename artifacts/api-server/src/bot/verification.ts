@@ -362,6 +362,24 @@ async function addMissingExtraRoles(guild: Guild, botMember: GuildMember, member
   if (missing.length) await member.roles.add(missing, reason);
 }
 
+export class VerificationRoleConfirmationError extends Error {
+  constructor(public readonly missingRoleIds: string[]) {
+    super("Discord nu a confirmat toate rolurile de verificare.");
+    this.name = "VerificationRoleConfirmationError";
+  }
+}
+
+async function fetchConfirmedVerificationMember(
+  guild: Guild,
+  userId: string,
+  requiredRoleIds: readonly string[],
+): Promise<GuildMember> {
+  const member = await guild.members.fetch({ user: userId, force: true });
+  const missingRoleIds = requiredRoleIds.filter((roleId) => !member.roles.cache.has(roleId));
+  if (missingRoleIds.length) throw new VerificationRoleConfirmationError(missingRoleIds);
+  return member;
+}
+
 export async function verifyMember(client: Client, guildId: string, userId: string): Promise<"verified" | "already_verified"> {
   const config = normalizeVerificationConfig(await loadVerificationConfig(guildId));
   if (!config.enabled || !config.roleId) throw new Error("Verificarea nu este configurată pentru acest server.");
@@ -386,6 +404,7 @@ export async function verifyMember(client: Client, guildId: string, userId: stri
     // missing roles in one update.
     await member.roles.add(missingRoles, reason);
   }
+  await fetchConfirmedVerificationMember(guild, userId, [role.id, ...extraRoles.map((extraRole) => extraRole.id)]);
   return alreadyVerified ? "already_verified" : "verified";
 }
 
@@ -450,6 +469,17 @@ export async function grantVerificationRoles(
       results.push({
         userId, displayName: member.displayName, result: "failed", added: [],
         error: code === 50013 || code === 50001 ? "Botul nu are voie să dea rolurile acestui membru." : "Discord a refuzat schimbarea rolurilor.",
+      });
+      continue;
+    }
+    try {
+      await fetchConfirmedVerificationMember(guild, userId, [role.id, ...extras.map((extra) => extra.id)]);
+    } catch (error) {
+      results.push({
+        userId, displayName: member.displayName, result: "failed", added: [],
+        error: error instanceof VerificationRoleConfirmationError
+          ? "Discord nu a confirmat toate rolurile. Reîncearcă verificarea."
+          : "Rolurile au fost trimise, dar Discord nu a putut confirma rezultatul. Reîncearcă verificarea.",
       });
       continue;
     }
@@ -528,6 +558,21 @@ export async function consumeVerificationLinkToken(
   );
   const row = result.rows[0];
   return row ? { guildId: row.guild_id, userId: row.user_id } : null;
+}
+
+/** Reopens a consumed link after a failed role update so Discord can be retried safely. */
+export async function restoreVerificationLinkToken(token: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) return;
+  await ensureVerificationLinksTable();
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  await pool.query(
+    `UPDATE discord_verification_links
+        SET used_at = NULL
+      WHERE token_hash = $1
+        AND used_at IS NOT NULL
+        AND expires_at > now()`,
+    [tokenHash],
+  );
 }
 
 function signingSecret(): string {

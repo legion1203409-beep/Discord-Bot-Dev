@@ -88,6 +88,12 @@ vi.mock("../../bot/verification", () => ({
   publishVerificationPanel: vi.fn(),
   verificationCookieName: vi.fn(() => "verification_identity"),
   verifyMember: mocks.verifyMember,
+  VerificationRoleConfirmationError: class VerificationRoleConfirmationError extends Error {
+    constructor(public missingRoleIds: string[]) {
+      super("Discord nu a confirmat toate rolurile de verificare.");
+    }
+  },
+  restoreVerificationLinkToken: vi.fn(),
   grantVerificationRoles: vi.fn(),
   extraRoleProblem: vi.fn(() => null),
   DEFAULT_VERIFICATION_CONFIG: {},
@@ -144,6 +150,7 @@ vi.mock("../store", () => ({
 vi.mock("../../bot/moderation/engine", () => ({ executeModerationAction: mocks.execute }));
 
 import router from "../router";
+import { VerificationRoleConfirmationError } from "../../bot/verification";
 
 describe("Discord OAuth moderation routes", () => {
   let server: Server;
@@ -299,6 +306,25 @@ describe("Discord OAuth moderation routes", () => {
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("verification_identity=signed-verification-token");
     expect(cookie.toLowerCase()).toContain("httponly");
+  });
+
+  it("does not report success when Discord cannot confirm roles and keeps the ticket retryable", async () => {
+    const client = { isReady: () => true };
+    mocks.client.mockReturnValue(client);
+    mocks.verifyMember.mockRejectedValue(new VerificationRoleConfirmationError(["555555555"]));
+
+    const response = await fetch(`${base}/verification/complete`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ticket: "a".repeat(43), sliderCompleted: true }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/nu a confirmat toate rolurile.*încearcă din nou/i),
+    });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(mocks.restoreVerificationLinkToken).toHaveBeenCalledWith("a".repeat(43));
   });
 
   it("rejects a login with no bot-eligible guild", async () => {
