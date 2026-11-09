@@ -2,6 +2,11 @@ import { describe, it, expect } from "vitest";
 import { computeAlertCard } from "./alert-card";
 
 describe("computeAlertCard", () => {
+  it("does not claim alerts are disabled when the API is unreachable", () => {
+    const result = computeAlertCard({ reachable: false, alertsConfigured: false, alertThresholdMs: 300_000 });
+    expect(result.label).toBe("Stare indisponibilă");
+    expect(result.detail).not.toContain("nu este setat");
+  });
   it("returns loading state when health is null", () => {
     const result = computeAlertCard(null);
     expect(result.tone).toBe("loading");

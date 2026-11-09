@@ -76,8 +76,10 @@ function HomeApp() {
   
   useEffect(() => {
     const handleHash = () => setHash(window.location.hash);
-    window.addEventListener("hashchange", handleHash);
-    return () => window.removeEventListener("hashchange", handleHash);
+    // Wouter emits history events for client-side navigation as well as popstate.
+    const events = ["hashchange", "popstate", "pushState", "replaceState"];
+    events.forEach((event) => window.addEventListener(event, handleHash));
+    return () => events.forEach((event) => window.removeEventListener(event, handleHash));
   }, []);
 
   if (hash === "#ops" || hash === "#status") {

@@ -821,12 +821,15 @@ export function startDailyStatsScheduler(client: Client, guildId: string): void 
   void repairRecentUnavailableReports(client, guildId).catch((error) =>
     logger.warn({ error, guildId }, "Could not inspect recently published daily statistics reports"),
   );
+  let running = false;
   const timer = setInterval(() => {
+    if (running || !client.isReady()) return;
+    running = true;
     const currentDay = statsDay();
     const reportDay = previousDay(currentDay);
     void publishDailyStatsReport(client, guildId, reportDay).catch((error) =>
-      logger.warn({ error, guildId, reportDay }, "Daily Discord statistics report failed"),
-    );
+      logger.warn({ err: error, guildId, reportDay }, "Daily Discord statistics report failed"),
+    ).finally(() => { running = false; });
   }, REPORT_CHECK_INTERVAL_MS);
   timer.unref?.();
   schedulerTimers.set(guildId, timer);
