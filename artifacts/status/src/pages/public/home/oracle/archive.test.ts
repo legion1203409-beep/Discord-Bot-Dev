@@ -50,10 +50,10 @@ describe("answer", () => {
     expect(answer("spune-mi viitorul", facts, first)).toMatch(/Profeția ta/);
   });
 
-  it("explică jocul RPG", () => {
+  it("nu mai descrie jocul RPG ca funcție activă", () => {
     const a = answer("cum merge jocul?", facts);
-    expect(a).toMatch(/joc RPG/);
-    expect(a).toMatch(/Oboli/);
+    expect(a).toMatch(/nu mai este disponibil/);
+    expect(a).not.toMatch(/Oboli/);
   });
 
   it("listează comenzile de moderare ca pe niște comenzi staff", () => {

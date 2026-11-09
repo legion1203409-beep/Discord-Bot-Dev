@@ -26,8 +26,7 @@ function channel(id: string, name: string, type: ChannelType) {
 describe("guild channel provisioning", () => {
   it("reuses configured and named channels, creates only missing destinations, and is repeatable", async () => {
     const channels = new Map<string, ReturnType<typeof channel>>([
-      ["configured-main", channel("configured-main", "unrelated-name", ChannelType.GuildText)],
-      ["event-existing", channel("event-existing", "ora-umbrelor", ChannelType.GuildText)],
+      ["configured-council", channel("configured-council", "unrelated-name", ChannelType.GuildText)],
       ["mod-raid", channel("mod-raid", "mod-anti-raid", ChannelType.GuildText)],
       ["mod-spam", channel("mod-spam", "mod-anti-spam", ChannelType.GuildText)],
       ["mod-suspect", channel("mod-suspect", "mod-comportament-suspect", ChannelType.GuildText)],
@@ -48,15 +47,14 @@ describe("guild channel provisioning", () => {
     } as unknown as Guild;
 
     const first = await provisionGuildChannels(guild, {
-      channelConfig: { main: "configured-main", event: "event-existing" },
+      channelConfig: { council: "configured-council" },
       ticketConfig: structuredClone(DEFAULT_TICKET_CONFIG),
       moderationConfig: structuredClone(defaultModerationConfig),
       verification: structuredClone(DEFAULT_VERIFICATION_CONFIG),
     });
 
     expect(first.reused.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      "configured-main",
-      "event-existing",
+      "configured-council",
       "cat-staff",
       "cat-partnership",
       "cat-help",
@@ -67,16 +65,10 @@ describe("guild channel provisioning", () => {
       "verify",
     ]));
     expect(first.created.map((entry) => entry.key)).toEqual(expect.arrayContaining([
-      "eventTop",
-      "bossTop",
-      "council",
-      "fratia",
+      "category.admin",
       "moderation.audit.channelId",
     ]));
     expect(create).toHaveBeenCalledTimes(first.created.length);
-    expect(channels.get(first.channelConfig.event!)?.parentId).toBe(
-      first.created.find((entry) => entry.key === "category.gameplay")?.id,
-    );
     expect(channels.get(first.verification.channelId)?.parentId).toBe(
       first.created.find((entry) => entry.key === "category.verification")?.id,
     );
@@ -104,7 +96,7 @@ describe("guild channel provisioning", () => {
     } as unknown as Guild;
 
     const result = await provisionGuildChannels(guild, {
-      categories: ["gameplay"],
+      categories: ["admin"],
       channelConfig: {},
       ticketConfig: structuredClone(DEFAULT_TICKET_CONFIG),
       moderationConfig: structuredClone(defaultModerationConfig),
@@ -112,30 +104,16 @@ describe("guild channel provisioning", () => {
     });
 
     expect(result.created.map((entry) => entry.key)).toEqual(expect.arrayContaining([
-      "category.gameplay",
-      "main",
-      "event",
-      "boss",
-      "trader",
-      "eventTop",
-      "bossTop",
+      "category.admin",
+      "council",
     ]));
     expect(result.created.map((entry) => entry.key)).not.toEqual(expect.arrayContaining([
-      "category.admin",
       "category.security",
-      "council",
-      "fratia",
-      "moderation.audit.channelId",
       "verification.channelId",
     ]));
-    expect(result.created.every((entry) => entry.key === "category.gameplay" || [
-      "main",
-      "event",
-      "boss",
-      "trader",
-      "eventTop",
-      "bossTop",
-    ].includes(entry.key))).toBe(true);
+    expect(result.created.every((entry) => entry.key === "category.admin" ||
+      entry.key === "council" || entry.key === "moderation.audit.channelId" ||
+      entry.key.startsWith("tickets.categories."))).toBe(true);
   });
 
   it("creates and reuses a dedicated daily statistics channel instead of using Cufere", async () => {
@@ -246,16 +224,16 @@ describe("guild channel provisioning", () => {
     } as unknown as Guild;
 
     await provisionGuildChannels(guild, {
-      categories: ["gameplay"],
+      categories: ["admin"],
       permissions: {
-        gameplay: {
+        admin: {
           roleIds: ["role-staff"],
           readMessageHistory: false,
           sendMessages: false,
         },
       },
       previousPermissions: {
-        gameplay: {
+        admin: {
           roleIds: ["role-old"],
           readMessageHistory: true,
           sendMessages: true,
@@ -295,9 +273,9 @@ describe("guild channel provisioning", () => {
       members: { me: { roles: { highest: { id: "bot-role" } } } },
     } as unknown as Guild;
     await provisionGuildChannels(guild, {
-      categories: ["gameplay"],
+      categories: ["admin"],
       permissions: {
-        gameplay: {
+        admin: {
           roleIds: ["role-visitor", "role-staff"],
           readMessageHistory: true,
           sendMessages: true,

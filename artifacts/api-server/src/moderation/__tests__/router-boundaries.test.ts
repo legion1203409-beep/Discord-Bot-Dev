@@ -1326,7 +1326,7 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       moderationConfig: structuredClone(defaultModerationConfig),
       verification, created: [], reused: [],
     });
-    const response = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["verification", "gameplay"] }));
+    const response = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["verification", "admin"] }));
     expect(response.status).toBe(200);
     expect(mocks.saveChannelConfig).toHaveBeenCalledWith(guildId, { main: "111111111" });
     expect(mocks.initChannelConfig).toHaveBeenCalledWith(guildId);
@@ -1367,9 +1367,11 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
   });
 
   it("does not publish on unrelated provisioning or when verification is disabled", async () => {
-    const unrelated = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["gameplay"] }));
+    const unrelated = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["admin"] }));
     expect(unrelated.status).toBe(200);
     expect(await unrelated.json()).toMatchObject({ provisioning: { verificationPanel: "not_requested" } });
+    const retiredGame = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["gameplay"] }));
+    expect(retiredGame.status).toBe(400);
     const disabled = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["verification"] }));
     expect(disabled.status).toBe(200);
     expect(await disabled.json()).toMatchObject({ provisioning: { verificationPanel: "disabled" } });
@@ -1598,13 +1600,14 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       const body = await (await fetch(`${base}/channel-names`)).json() as { theme: string; names: Record<string, string>; catalog: Array<{ key: string }>; aiAvailable: boolean };
       expect(body.theme).toBe("medieval");
       expect(body.names).toEqual({ "activityLog.messages": "cronica" });
-      expect(body.catalog.some((entry) => entry.key === "category.gameplay")).toBe(true);
+      expect(body.catalog.some((entry) => entry.key === "category.admin")).toBe(true);
+      expect(body.catalog.some((entry) => entry.key === "category.gameplay")).toBe(false);
     });
     it("are saved cleaned, and an unknown channel is refused", async () => {
       mocks.saveChannelNamesSetting.mockClear();
       expect((await send("PUT", "/channel-names", { theme: "x", names: { "nu.exista": "y" } })).status).toBe(400);
       expect(mocks.saveChannelNamesSetting).not.toHaveBeenCalled();
-      const saved = await send("PUT", "/channel-names", { theme: " medieval ", names: { "activityLog.messages": "Cronica Scrisorilor", main: "" } });
+      const saved = await send("PUT", "/channel-names", { theme: " medieval ", names: { "activityLog.messages": "Cronica Scrisorilor" } });
       expect(saved.status).toBe(200);
       expect(mocks.saveChannelNamesSetting).toHaveBeenCalledWith(guildId, { theme: "medieval", names: { "activityLog.messages": "cronica-scrisorilor" } });
     });
@@ -2197,6 +2200,14 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       guildId,
       expect.objectContaining({ paused: true }),
     );
+  });
+
+  it("does not expose the retired gameplay pause endpoint", async () => {
+    const read = await fetch(`${base}/guilds/${guildId}/gameplay-state`);
+    const write = await fetch(`${base}/guilds/${guildId}/gameplay-state`, post({ paused: false }));
+
+    expect(read.status).toBe(404);
+    expect(write.status).toBe(404);
   });
 
   it("rejects an invalid custom ticket payload before changing the existing configuration", async () => {

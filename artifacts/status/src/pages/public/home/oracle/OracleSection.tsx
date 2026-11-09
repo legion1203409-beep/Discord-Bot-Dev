@@ -15,7 +15,7 @@ export function OracleSection({ facts, sparks }: { facts: OracleFacts; sparks: S
         <Eyebrow>Botul regatului</Eyebrow>
         <SectionTitle id="h-oracol" first="Întreabă Oracolul." second="Vede prin cenușă." />
         <Lede>
-          Oracolul Cenușii este botul serverului: păzește regatul, ține jocul RPG și le răspunde membrilor. Întreabă-l despre comunitate,
+          Oracolul Cenușii este botul serverului: ajută la moderare, tichete și verificarea membrilor, apoi le răspunde când sunt întrebat. Întreabă-l despre comunitate,
           despre ce știe să facă sau cere-i o profeție.
         </Lede>
       </div>

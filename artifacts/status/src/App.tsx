@@ -9,7 +9,6 @@ import { SanctionsGroupPage } from "./pages/moderation/panel/SanctionsGroup";
 import { LogsGroupPage } from "./pages/moderation/panel/LogsGroup";
 import { RecordsGroupPage } from "./pages/moderation/panel/RecordsGroup";
 import { CommandsPanelPage } from "./pages/moderation/panel/commands";
-import { BotControlPage } from "./pages/moderation/BotControl";
 import { VerificationGroupPage } from "./pages/moderation/panel/VerificationGroup";
 import { TicketsGroupPage } from "./pages/moderation/panel/TicketsGroup";
 import { OracleGroupPage } from "./pages/moderation/panel/OracleGroup";
@@ -133,9 +132,9 @@ function ModerationApp() {
           <Route path="/config/mesaje/alianta" component={MessagesGroupPage} />
           <Route path="/config/avansat" component={() => <Redirect to="/setari/acces" replace />} />
           <Route path="/config/embeduri" component={() => <Redirect to="/setari/notificari" replace />} />
-          <Route path="/canale" component={() => <BotControlPage channelsOnly />} />
+          <Route path="/canale" component={() => <Redirect to="/control/canale" replace />} />
           <Route path="/provisioning" component={() => <Redirect to="/control/canale" replace />} />
-          <Route path="/bot" component={() => <BotControlPage />} />
+          <Route path="/bot" component={() => <Redirect to="/control" replace />} />
           <Route path="/verificare" component={VerificationGroupPage} />
           <Route path="/verificare/setari" component={VerificationGroupPage} />
           <Route path="/verificare/mesaje" component={VerificationGroupPage} />

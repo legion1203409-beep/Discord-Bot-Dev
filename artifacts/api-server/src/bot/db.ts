@@ -1890,6 +1890,14 @@ export async function saveLiveCountdownState(
   );
 }
 
+export async function clearLiveCountdownState(guildId: string): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    "DELETE FROM bot_state WHERE key = $1",
+    [guildKey(guildId, "live_countdown")],
+  );
+}
+
 export type LeaderboardFeedType = "eventTop" | "bossTop";
 
 function leaderboardMessageKey(guildId: string, type: LeaderboardFeedType): string {

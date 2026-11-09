@@ -212,19 +212,12 @@ import
 import 
 {
 
- saveGuildGameplayConfig, getGameplayConfig, initGameplayConfig, isGameplayPaused, setGameplayPaused
+ saveGuildGameplayConfig, getGameplayConfig, initGameplayConfig
 }
 
  from "../bot/gameplay-store"
 ;
 
-
-import 
-{
- startGuildScheduler, stopGuildScheduler 
-}
- from "../bot/scheduler"
-;
 
 import 
 {
@@ -439,7 +432,6 @@ const provisionChannelsSchema = z.object(
 {
 
   categories: z.array(z.enum([
-    "gameplay",
     "admin",
     "filtered",
     "links",
@@ -970,7 +962,7 @@ export const botControlSchema = z.object(
 ).strict().default(
 {
 
-      gamePaused: "⏸️ Jocul este oprit momentan. Un administrator îl poate reporni cu `/startjoc`.",
+      gamePaused: "Funcționalitatea RPG nu mai este disponibilă.",
       oraclePaused: "🛑 Oracle AI este oprit momentan. Un administrator îl poate reporni cu `/startai`.",
       gamePausedImageUrl: "",
       gamePausedThumbnailUrl: "",
@@ -2835,33 +2827,6 @@ router.post("/guilds/:guildId/channel-names/suggest", asyncRoute(async (req, res
   }
 }));
 
-router.get("/guilds/:guildId/gameplay-state", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config");
-  await initGameplayConfig(guildId);
-  res.set("Cache-Control", "no-store").json({ paused: isGameplayPaused(guildId) });
-}));
-
-router.put("/guilds/:guildId/gameplay-state", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config", true);
-  const { paused } = z.object({ paused: z.boolean() }).parse(req.body);
-  await initGameplayConfig(guildId);
-  const wasPaused = isGameplayPaused(guildId);
-  await setGameplayPaused(guildId, paused);
-
-  if (paused) {
-    stopGuildScheduler(guildId);
-  } else {
-    const client = getModerationClient();
-    if (client) {
-      await startGuildScheduler(client, guildId, { immediateActivities: wasPaused });
-    }
-  }
-
-  res.set("Cache-Control", "no-store").json({ paused });
-}));
-
 // The persisted config parser fills defaults and intentionally tolerates older
 // stored shapes. For a new write, however, silently stripping a misspelled
 // section/field would acknowledge a change that was never saved.
@@ -3713,15 +3678,6 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
   setTicketConfig(guildId, tickets);
   if (client?.isReady() && inviteGuild) {
     await applyInviteTrackingConfig(client, inviteGuild, inviteTracking);
-  }
-  const scheduleChanged =
-    previousGameplayConfig.paused !== gameplayConfig.paused ||
-    JSON.stringify(previousGameplayConfig.events) !== JSON.stringify(gameplayConfig.events);
-  if (scheduleChanged) {
-    stopGuildScheduler(guildId);
-    if (client?.isReady() && !gameplayConfig.paused) {
-      startGuildScheduler(client, guildId);
-    }
   }
   } catch (error) {
     if (!anyWriteSucceeded) throw error;

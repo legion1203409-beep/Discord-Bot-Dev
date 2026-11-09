@@ -8,10 +8,10 @@
  * schimbarea se vede imediat și revine dacă serverul o refuză.
  */
 import "./panel.css";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Link } from "wouter";
 import {
-  useActiveGuild, useBotControl, useGameplayState, useModerationConfig, useModerationMetadata,
+  useActiveGuild, useBotControl, useModerationConfig, useModerationMetadata,
 } from "../../../hooks/use-moderation-api";
 import { presentAuditActor, presentAuditLog } from "../../../lib/moderation-audit";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
@@ -34,7 +34,6 @@ export function OverviewPage() {
   const guild = guilds.find((item) => item.id === guildId);
   return <Overview key={guildId} guildId={guildId} guildName={guild?.name || "Serverul selectat"} guildIcon={guild?.icon ?? null} />;
 }
-
 function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildName: string; guildIcon: string | null }) {
   const config = useModerationConfig(guildId);
   const metadata = useModerationMetadata(guildId);
@@ -144,7 +143,6 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
           <p className="pn-ov-tile-v">{ledger.data ? ledger.data.length : "–"}</p>
           <span className="pn-ov-tile-a">{ledger.data?.length ? "Acțiuni neconfirmate de Discord" : "Nicio acțiune neconfirmată"}<Ico name="arrow" /></span>
         </Link>
-        <GameTile guildId={guildId} />
       </div>
 
       <div className="pn-ov-cols" data-testid="dashboard-columns">
@@ -231,72 +229,5 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
         </div>
       </section>
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Jocul                                                               */
-/* ------------------------------------------------------------------ */
-
-function GameTile({ guildId }: { guildId: string }) {
-  const game = useGameplayState(guildId);
-  const [confirming, setConfirming] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setConfirming(false); }, [game.paused]);
-  const paused = game.paused;
-  const set = async (next: boolean) => {
-    setSaving(true);
-    setError(null);
-    try {
-      await game.update(next);
-      setConfirming(false);
-    } catch (failure) {
-      setError(errorText(failure, "Starea jocului nu a putut fi schimbată."));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const title = paused === null ? "Starea jocului nu este confirmată" : paused ? "Activitățile sunt oprite" : "Regatul rulează normal";
-  return (
-    <section className={cx("pn-ov-tile", paused === null ? "is-warn" : paused ? "is-bad" : "is-on")} aria-labelledby="ov-game" data-testid="overview-game">
-      <div className="pn-ov-tile-h">
-        <span className="pn-ov-tile-ic" aria-hidden="true"><Ico name="power" /></span>
-        {paused !== null && !confirming ? (
-          <button
-            type="button" className={paused ? "pn-btn pn-btn-sm" : "pn-btn-ghost pn-btn-sm"} disabled={saving || game.loading}
-            onClick={() => (paused ? void set(false) : setConfirming(true))} data-testid="button-gameplay-state-toggle"
-          >
-            {saving ? <Spinner /> : null}{paused ? "Pornește jocul" : "Oprește jocul"}
-          </button>
-        ) : paused === null ? (
-          <button type="button" className="pn-btn-ghost pn-btn-sm" disabled data-testid="button-gameplay-state-toggle">{game.loading ? "Se încarcă…" : "Stare necunoscută"}</button>
-        ) : null}
-      </div>
-      <h3 id="ov-game">{title}</h3>
-      <p className="pn-ov-tile-v pn-ov-tile-s">{paused === null ? "Jocul" : paused ? "Jocul e oprit" : "Jocul merge"}</p>
-      {confirming ? (
-        <div className="pn-ov-confirm" data-testid="game-confirm">
-          <p>Evenimentele, luptele, cuferele și recompensele se opresc până pornești jocul. Moderarea și Oracolul merg mai departe.</p>
-          <div>
-            <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirming(false)} disabled={saving}>Renunță</button>
-            <button type="button" className="pn-btn pn-btn-sm pn-ctl-danger-fill" onClick={() => void set(true)} disabled={saving} data-testid="button-gameplay-state-confirm">
-              {saving ? <Spinner /> : null}Da, oprește jocul
-            </button>
-          </div>
-        </div>
-      ) : (
-        <span className="pn-ov-tile-a">{paused ? "Moderarea și Oracolul merg mai departe" : "Îl poți opri fără să oprești moderarea"}</span>
-      )}
-      {game.error ? (
-        <div className="pn-ov-err" role="alert">
-          <span>Nu am putut confirma starea jocului.</span>
-          <button type="button" className="pn-lnk" onClick={() => void game.refetch()} disabled={game.loading} data-testid="button-gameplay-state-retry">
-            {game.loading ? "Se reîncarcă…" : "Reîncearcă"}
-          </button>
-        </div>
-      ) : null}
-      {error ? <p className="pn-err" role="alert">{error}</p> : null}
-    </section>
   );
 }

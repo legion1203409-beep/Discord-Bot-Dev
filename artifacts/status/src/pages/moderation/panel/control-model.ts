@@ -342,12 +342,11 @@ export function dailyProblem(daily: any): string | null {
 /* Canale și acces                                                     */
 /* ------------------------------------------------------------------ */
 
-export type ProvisionKey = "gameplay" | "admin" | "filtered" | "links" | "security" | "verification" | "reports";
+export type ProvisionKey = "admin" | "filtered" | "links" | "security" | "verification" | "reports";
 
 /** What the bot creates or reuses for each category (bot/channel-provisioning.ts). */
 export const PROVISION_CATEGORIES: ReadonlyArray<{ key: ProvisionKey; label: string; text: string; items: readonly string[] }> = [
-  { key: "gameplay", label: "Joc și evenimente", text: "Canalele jocului.", items: ["#cufere", "#ora-umbrelor", "#dragonul-stins", "#negustorul", "#top-ora-umbrelor", "#top-dragonul-stins"] },
-  { key: "admin", label: "Administrație", text: "Consiliul, Frăția, auditul și categoriile tichetelor.", items: ["#consiliul-umbrelor", "#chivotul-fratiei", "#mod-audit", "4 categorii de tichete"] },
+  { key: "admin", label: "Administrație", text: "Consiliul, auditul și categoriile tichetelor.", items: ["#consiliul-umbrelor", "#mod-audit", "4 categorii de tichete"] },
   { key: "filtered", label: "Mesaje filtrate", text: "Jurnalele protecției și ale Judecătorului AI.", items: ["#mod-automod", "#mod-anti-spam", "#mod-anti-flood", "#mod-ai"] },
   { key: "links", label: "Linkuri", text: "O categorie pentru canalele de linkuri.", items: ["categoria Linkuri"] },
   { key: "security", label: "Securitate", text: "Alertele anti-raid și de comportament suspect.", items: ["#mod-anti-raid", "#mod-comportament-suspect"] },
