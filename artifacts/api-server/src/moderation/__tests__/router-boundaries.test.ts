@@ -1462,6 +1462,7 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
 
     function verificationGuild(members: Record<string, string[]>) {
       const given = new Map<string, string[]>();
+      const actualRoles = new Map(Object.entries(members).map(([id, roleIds]) => [id, new Set(roleIds)]));
       const roles = new Map([[roleId, role(roleId, 2)], [categoryId, role(categoryId, 3)], [staffRoleId, role(staffRoleId, 4, true)]]);
       const botMember = { permissions: { has: () => true }, roles: { highest: { position: 10 } } };
       const guild = {
@@ -1469,13 +1470,17 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
         members: {
           me: botMember,
           fetchMe: vi.fn(async () => botMember),
-          fetch: vi.fn(async (id: string) => {
+          fetch: vi.fn(async (input: string | { user: string; force?: boolean }) => {
+            const id = typeof input === "string" ? input : input.user;
             if (!members[id]) throw Object.assign(new Error("Unknown Member"), { code: 10007 });
             return {
               id, displayName: `Membru ${id}`, user: { bot: false },
               roles: {
-                cache: new Map(members[id].map((item) => [item, { id: item }])),
-                add: vi.fn(async (list: Array<{ id: string }>) => { given.set(id, list.map((item) => item.id)); }),
+                cache: new Map([...(actualRoles.get(id) ?? new Set())].map((item) => [item, { id: item }])),
+                add: vi.fn(async (list: Array<{ id: string }>) => {
+                  given.set(id, list.map((item) => item.id));
+                  for (const item of list) actualRoles.get(id)?.add(item.id);
+                }),
               },
             };
           }),

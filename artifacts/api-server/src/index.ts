@@ -88,7 +88,7 @@ async function startBotWithRetry() {
     }
   }
 
-  while (true) {
+  while (!shuttingDown) {
     const connectTime = Date.now();
     try {
       await startBot(() => {
@@ -96,10 +96,10 @@ async function startBotWithRetry() {
         // alert depending on whether it already fired.
         cancelSupervisorAlert();
       });
-      // startBot() resolved without error = DISCORD_TOKEN not set, or this
-      // instance yielded leadership to a newer one; stop looping either way.
+      // No token configured. Lease loss and gateway timeouts reject and retry.
       return;
     } catch (err) {
+      if (shuttingDown) return;
       const uptimeMs = Date.now() - connectTime;
       if (uptimeMs >= BOT_STABLE_THRESHOLD_MS) {
         // Bot ran successfully long enough — treat this as a fresh failure.

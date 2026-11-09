@@ -52,7 +52,7 @@ _Populate as you build — explicit user instructions worth remembering across s
 ## Gotchas
 
 - **Always run `pnpm --filter @workspace/db run push-force` (dev DB sync) after any schema change, BEFORE publishing.** Replit's Publish flow diffs the development *database* against production and drops prod columns that are missing in dev — this is what wiped player prestige. The bot only runs in production, so its startup migrations never update the dev DB; schema files alone are not enough.
-- **Duplicate bot instance after publish** ("merge greu", 40060 errors at the first deferUpdate): a zombie VM from the previous revision holds a second gateway session. Code defends itself (SIGTERM fast-exit + `bot_instance` DB leadership marker, old instance yields with an ops alert "Instanță duplicată detectată" and healthz `shardStatus: "yielded"`). If that alert fires unexpectedly or the fresh deploy shows `yielded`, fully stop the deployment in the Publishing pane, wait ~1 min, then Publish again.
+- **Bot leadership during publishing:** acquire the expiring DB lease before opening Discord, renew while active, and wait in standby while another live owner holds it. Do not restore unconditional last-writer-wins ownership or permanent exit after yielding: a handoff followed by termination of the new owner previously left the API online but Discord offline. Old published versions without lease renewal cannot fully cooperate with this protocol; if an old instance lingers during rollout, fully stop the deployment in Publishing, then publish the new version. API HTTP 200 alone is not proof that the bot is connected; inspect `botOnline` and `shardStatus`.
 
 ## Pointers
 

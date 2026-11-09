@@ -1837,6 +1837,7 @@ function guildKey(guildId: string, key: string): string {
 }
 
 export interface LiveCountdownState {
+  /** The per-guild destination channel; also the channel containing messageId. */
   channelId: string;
   messageId: string;
   targetTimestamp: number;

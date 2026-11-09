@@ -224,6 +224,11 @@ export async function publishActiveTopReport(client: Client, guildId: string, en
 
 let timer: ReturnType<typeof setInterval> | null = null;
 
+export function stopActiveTopScheduler(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
 /** Once a minute: after midnight, every server whose period ended yesterday gets its report. */
 export function startActiveTopScheduler(client: Client): void {
   if (timer) return;

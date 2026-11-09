@@ -42,19 +42,38 @@ describe("Discord member verification", () => {
     botPosition?: number;
     memberRoleIds?: string[];
   } = {}) {
+    const actualRoleIds = new Set(memberRoleIds);
     const member = {
       roles: {
-        cache: new Map(memberRoleIds.map((id) => [id, { id }])),
-        add: mocks.addRole,
+        cache: new Map([...actualRoleIds].map((id) => [id, { id }])),
+        add: vi.fn(async (...args: unknown[]) => {
+          mocks.addRole(...args);
+          const input = args[0];
+          for (const assigned of Array.isArray(input) ? input : [input]) {
+            if (assigned && typeof assigned === "object" && "id" in assigned) {
+              const id = String(assigned.id);
+              actualRoleIds.add(id);
+              member.roles.cache.set(id, { id });
+            }
+          }
+        }),
       },
     };
     const botMember = {
       permissions: { has: vi.fn(() => true) },
       roles: { highest: { position: botPosition } },
     };
+    const memberFor = () => ({
+      ...member,
+      roles: {
+        ...member.roles,
+        cache: new Map([...actualRoleIds].map((id) => [id, { id }])),
+      },
+    });
     const guild = {
       members: {
-        fetch: vi.fn(async (id?: string) => id === userId ? member : botMember),
+        fetch: vi.fn(async (input?: string | { user: string; force?: boolean }) =>
+          (typeof input === "string" ? input : input?.user) === userId ? memberFor() : botMember),
         me: botMember,
         fetchMe: vi.fn(async () => botMember),
       },

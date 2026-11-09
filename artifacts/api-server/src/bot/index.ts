@@ -1,3 +1,8 @@
+import { acquireLeadership, renewLeadership, releaseLeadership } from "./leadership";
+import { watchConnection } from "./connection-watchdog";
+import { stopActiveTopScheduler } from "./active-top";
+import { stopDailyProphecyScheduler } from "./oracle-daily";
+import { stopDailyQuestionScheduler } from "./oracle-question";
 import {
   Client,
   TextChannel,
@@ -5,6 +10,7 @@ import {
   Routes,
   Events,
   MessageFlags,
+  ChannelType,
   ButtonInteraction,
   type Message,
   StringSelectMenuBuilder,
@@ -132,8 +138,9 @@ import { publicMessageImageUrl } from "./message-media";
 import { fetchActivityRankBanner, renderActivityRankBanner } from "./activity-rank-card";
 import { loadInviteTrackingConfig } from "./db";
 import {
-  liveCountdownMessage,
   parseLiveCountdownTarget,
+  publishLiveCountdown,
+  LiveCountdownPublishError,
   LIVE_COUNTDOWN_TIME_ZONE,
 } from "./live-countdown";
 import {
@@ -212,8 +219,6 @@ import {
   saveOracleTimeoutLock,
   deleteOracleTimeoutLock,
   loadOracleTimeoutLocks,
-  claimBotInstance,
-  getBotInstanceHolder,
   runMultiGuildMigrations,
   resetPlayer,
   resetAllPlayersInGuild,
@@ -464,7 +469,6 @@ const INTERACTION_DEDUP_TTL_MS = 17 * 60 * 1000;
 
 // ── Single-instance guard ─────────────────────────────────────────────────────
 // How often a running instance re-checks the bot_instance marker in the DB.
-const INSTANCE_WATCHDOG_INTERVAL_MS = 60_000;
 
 /**
  * True when the bot_instance marker in the DB belongs to ANOTHER process,
@@ -708,6 +712,12 @@ const slashCommands = [
       opt.setName("ora")
         .setDescription("Ora locală din România, în format HH:MM.")
         .setRequired(true),
+    )
+    .addChannelOption((opt) =>
+      opt.setName("canal")
+        .setDescription("Canalul pentru anunț (implicit: canalul curent sau cel deja configurat).")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(false),
     ),
   new SlashCommandBuilder()
     .setName("setaliantatext")
@@ -1867,47 +1877,58 @@ async function handleOraLive(interaction: ChatInputCommandInteraction): Promise<
     return;
   }
 
-  const channel = interaction.channel;
-  if (!channel?.isTextBased() || !("send" in channel)) {
-    await interaction.editReply("❌ Folosește comanda într-un canal text.");
-    return;
-  }
-
   try {
-    const content = liveCountdownMessage(targetTimestamp);
     const previous = await loadLiveCountdownState(guildId);
-    let message: Message | null = null;
-    if (previous) {
-      const previousChannel = await interaction.client.channels.fetch(previous.channelId).catch(() => null);
-      if (
-        previousChannel &&
-        "messages" in previousChannel &&
-        "guildId" in previousChannel &&
-        previousChannel.guildId === guildId
-      ) {
-        const previousMessage = await previousChannel.messages.fetch(previous.messageId).catch(() => null);
-        if (previousMessage) {
-          message = await previousMessage.edit({ content }).catch(() => null);
-        }
-      }
+    const selectedChannel = interaction.options.getChannel("canal");
+    const currentChannel = interaction.channel;
+    const isCountdownChannel = (channel: unknown): channel is TextChannel =>
+      Boolean(
+        channel &&
+        typeof channel === "object" &&
+        "guildId" in channel &&
+        "send" in channel &&
+        "messages" in channel &&
+        "permissionsFor" in channel,
+      );
+    if (
+      (selectedChannel && !isCountdownChannel(selectedChannel)) ||
+      (selectedChannel && "guildId" in selectedChannel && selectedChannel.guildId !== guildId) ||
+      (!selectedChannel && !previous && !isCountdownChannel(currentChannel))
+    ) {
+      await interaction.editReply("❌ Alege un canal text din acest server sau folosește comanda într-un canal text.");
+      return;
     }
 
-    if (!message) {
-      message = await (channel as TextChannel).send({ content });
-    }
-    await saveLiveCountdownState(guildId, {
-      channelId: message.channelId,
-      messageId: message.id,
+    const guild = interaction.guild ?? await interaction.client.guilds.fetch({ guild: guildId, force: true });
+    const botMember = guild.members.me ?? await guild.members.fetchMe();
+    const published = await publishLiveCountdown({
+      guildId,
       targetTimestamp,
+      selectedChannel: isCountdownChannel(selectedChannel) ? selectedChannel : null,
+      currentChannel: isCountdownChannel(currentChannel) ? currentChannel : null,
+      previous,
+      fetchChannel: async (channelId) => {
+        try {
+          const channel = await interaction.client.channels.fetch(channelId);
+          return isCountdownChannel(channel) ? channel : null;
+        } catch {
+          return null;
+        }
+      },
+      botMember,
+      saveState: (state) => saveLiveCountdownState(guildId, state),
     });
+    const notice = published.oldAnnouncementCouldNotBeRemoved
+      ? `\n⚠️ Nu am putut șterge anunțul vechi din <#${previous!.channelId}>. Îl poți elimina manual.`
+      : "";
     await interaction.editReply(
-      `✅ Countdown-ul pentru live a fost setat în <#${message.channelId}>: <t:${Math.floor(targetTimestamp / 1000)}:F>. Ora este în fusul ${LIVE_COUNTDOWN_TIME_ZONE}.`,
+      `✅ Countdown-ul pentru live a fost setat în <#${published.state.channelId}>: <t:${Math.floor(targetTimestamp / 1000)}:F>. Ora este în fusul ${LIVE_COUNTDOWN_TIME_ZONE}.${notice}`,
     );
   } catch (err) {
     logger.error({ err, guildId }, "Failed to set live countdown");
-    await interaction.editReply(
-      "❌ Nu am putut actualiza countdown-ul. Verifică dacă botul poate trimite mesaje în acest canal.",
-    );
+    await interaction.editReply(err instanceof LiveCountdownPublishError
+      ? `❌ ${err.message}`
+      : "❌ Nu am putut actualiza countdown-ul. Verifică permisiunile botului și încearcă din nou.");
   }
 }
 
@@ -5047,6 +5068,14 @@ export async function startBot(onReady?: () => void): Promise<void> {
     return;
   }
 
+  await ensureBotStateTable();
+  const instanceId = randomUUID();
+  while (!(await acquireLeadership(instanceId))) {
+    shardStatus = "standby";
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+  }
+  logger.info({ instanceId }, "Claimed bot instance leadership");
+
   const privilegedGatewayEnabled = process.env.DISCORD_PRIVILEGED_INTENTS_ENABLED === "true";
   const wantsGuildMembersIntent = process.env.DISCORD_GUILD_MEMBERS_INTENT_ENABLED === "true";
   const wantsMessageContent = process.env.ORACLE_MESSAGE_CONTENT_ENABLED === "true";
@@ -5110,30 +5139,60 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Event-loop lag monitor: if the loop is blocked, interactions pile up and
   // expire (10062). A tick scheduled every second should fire ~on time.
+  let lagTimer: ReturnType<typeof setInterval>;
   {
     let lastTick = Date.now();
-    setInterval(() => {
+    lagTimer = setInterval(() => {
       const now = Date.now();
       const lagMs = now - lastTick - 1000;
       lastTick = now;
       if (lagMs > 500) {
         logger.warn({ lagMs }, "Event loop lag detected — something is blocking the process");
       }
-    }, 1000).unref?.();
+    }, 1000);
+    lagTimer.unref?.();
   }
 
   let rejectTerminated!: (err: Error) => void;
-  let resolveTerminated!: () => void;
-  const terminated = new Promise<void>((resolve, reject) => {
-    resolveTerminated = resolve;
+  const terminated = new Promise<void>((_resolve, reject) => {
     rejectTerminated = reject;
   });
+  // A gateway failure can occur while login/command registration is still pending.
+  void terminated.catch(() => {});
 
   // Set when a newer bot instance claims leadership in the DB and this one
   // shuts itself down — suppresses disconnect alerts caused by our own destroy().
   let yieldedLeadership = false;
+  let renewing = false;
+  let lastLeaseRenewal = Date.now();
+  const failLease = (err: unknown) => {
+    yieldedLeadership = true;
+    shardStatus = "yielded";
+    rejectTerminated(err instanceof Error ? err : new Error(String(err)));
+  };
+  const leadershipTimer = setInterval(() => {
+    if (yieldedLeadership) return;
+    // Fail closed before the DB lease expires, including stalled renew queries.
+    if (Date.now() - lastLeaseRenewal >= 90_000) {
+      failLease(new Error("Bot leadership heartbeat timed out"));
+      return;
+    }
+    if (renewing) return;
+    renewing = true;
+    const renewalStartedAt = Date.now();
+    void renewLeadership(instanceId).then((owned) => {
+      if (!owned) throw new Error("Bot leadership lease lost");
+      lastLeaseRenewal = renewalStartedAt;
+    }).catch(failLease).finally(() => { renewing = false; });
+  }, 20_000);
+  leadershipTimer.unref?.();
+  const stopConnectionWatchdog = watchConnection(
+    () => client.isReady(),
+    () => rejectTerminated(new Error("Discord gateway did not recover within 120 seconds")),
+  );
 
   client.once(Events.ClientReady, async (c) => {
+    if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     botClient = client;
     setModerationClient(client);
@@ -5155,6 +5214,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         remove: deleteOracleTimeoutLock,
       });
       const oracleTimeoutLocks = await loadOracleTimeoutLocks();
+      if (yieldedLeadership) return;
       restoreOracleTimeouts(oracleTimeoutLocks);
       logger.info({ count: oracleTimeoutLocks.length }, "Restored Oracle timeout locks");
     } catch (err) {
@@ -5172,6 +5232,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild scheduler");
 
     for (const [guildId, guild] of guilds) {
+      if (yieldedLeadership) return;
       await initChannelConfig(guildId).catch((err) =>
         logger.error({ err, guildId }, "Failed to load channel config for guild"),
       );
@@ -5188,6 +5249,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         logger.warn({ err, guildId }, "Failed to load invite statistics settings");
         return null;
       });
+      if (yieldedLeadership) return;
       if (inviteTracking) {
         await applyInviteTrackingConfig(client, guild, inviteTracking).catch((err) =>
           logger.warn({ err, guildId }, "Failed to initialize invite statistics"),
@@ -5196,6 +5258,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       await syncNativeAutoMod(client, guildId, await getModerationConfig(guildId)).catch((err) =>
         logger.warn({ err, guildId }, "Native Discord AutoMod synchronization failed"),
       );
+      if (yieldedLeadership) return;
       startGuildScheduler(client, guildId);
       void setupTrader(client, guildId);
       for (const channel of guild.channels.cache.values()) {
@@ -5203,6 +5266,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       }
     }
 
+    if (yieldedLeadership) return;
     logOracleChatStatus();
     startDailyProphecyScheduler(client);
     startActiveTopScheduler(client);
@@ -5211,52 +5275,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
     await maybeAlertOracleRecovery(getOracleReplyMode, consumeOracleFellBackMarker, sendAlert);
 
-    // ── Single-instance guard ─────────────────────────────────────────────────
-    // Claim leadership (last writer wins), then periodically re-check the
-    // marker. If a NEWER process claims it (e.g. after a redeploy while this
-    // old VM is still alive), shut this bot down so two gateway sessions never
-    // race to acknowledge the same interactions (40060/10062 → laggy bot).
-    const instanceId = randomUUID();
-    try {
-      await claimBotInstance(instanceId);
-      logger.info({ instanceId }, "Claimed bot instance leadership");
-      startActivityVoiceTicker(client);
-    } catch (err) {
-      // Could not claim — skip the watchdog entirely so a stale marker from a
-      // previous instance can never make THIS legitimate instance yield.
-      logger.error({ err }, "Failed to claim bot instance leadership — watchdog disabled");
-      return;
-    }
-
-    const watchdog = setInterval(() => {
-      void getBotInstanceHolder()
-        .then((holder) => {
-          if (yieldedLeadership || !shouldYieldLeadership(holder, instanceId)) return;
-          yieldedLeadership = true;
-          clearInterval(watchdog);
-          logger.error(
-            { holder, instanceId },
-            "Another bot instance claimed leadership — yielding: stopping schedulers and disconnecting this bot",
-          );
-          shardStatus = "yielded";
-          botClient = null;
-          setModerationClient(null);
-          stopActivityVoiceTicker();
-          for (const [guildId] of client.guilds.cache) {
-            stopGuildScheduler(guildId, { stopOracle: true });
-            stopInviteTracking(guildId);
-          }
-          void sendAlert(
-            "⚠️ **Instanță duplicată detectată.** O instanță mai nouă a botului a preluat controlul — instanța veche s-a oprit singură pentru a evita răspunsuri duble/lente.",
-          );
-          void client.destroy();
-          resolveTerminated();
-        })
-        .catch((err) => {
-          logger.warn({ err }, "Bot instance watchdog check failed — will retry");
-        });
-    }, INSTANCE_WATCHDOG_INTERVAL_MS);
-    watchdog.unref?.();
+    if (!yieldedLeadership) startActivityVoiceTicker(client);
   });
 
   // When the bot joins a new guild, start the scheduler for it
@@ -5508,11 +5527,13 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   client.on(Events.ShardReconnecting, (shardId) => {
+    if (yieldedLeadership) return;
     logger.info({ shardId }, "Discord shard reconnecting…");
     shardStatus = "reconnecting";
   });
 
   client.on(Events.ShardResume, (shardId, replayedEvents) => {
+    if (yieldedLeadership) return;
     clearDisconnectAlert("ShardResume");
     shardStatus = "ready";
     botReadyAt = new Date();
@@ -5521,6 +5542,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   client.on(Events.ShardReady, (shardId) => {
+    if (yieldedLeadership) return;
     clearDisconnectAlert("ShardReady");
     shardStatus = "ready";
     botReadyAt = new Date();
@@ -5534,6 +5556,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
+    if (yieldedLeadership || Date.now() - lastLeaseRenewal >= 90_000) return;
     if (seenInteractionIds.has(interaction.id)) {
       logger.warn({ interactionId: interaction.id }, "Duplicate interaction delivery — skipping");
       return;
@@ -5746,7 +5769,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   try {
+  const connect = async () => {
+  try {
     await client.login(token);
+    if (yieldedLeadership) return;
   } catch (err) {
     if (requestsPrivilegedIntents && isDisallowedIntentError(err)) {
       const rejectedIntents = [
@@ -5786,7 +5812,31 @@ export async function startBot(onReady?: () => void): Promise<void> {
   await Promise.all([...client.guilds.cache.keys()].map(clearGuildCommands));
   logger.info({ count: client.guilds.cache.size }, "Cleared guild-specific commands for all guilds");
 
-  await terminated;
+  };
+  await Promise.race([connect().then(() => terminated), terminated]);
+  } finally {
+    yieldedLeadership = true;
+    clearInterval(lagTimer);
+    clearInterval(leadershipTimer);
+    stopConnectionWatchdog();
+    if (disconnectAlertTimer) clearTimeout(disconnectAlertTimer);
+    disconnectAlertTimer = null;
+    disconnectStartedAt = null;
+    botClient = null;
+    setModerationClient(null);
+    stopActivityVoiceTicker();
+    stopActiveTopScheduler();
+    stopDailyProphecyScheduler();
+    stopDailyQuestionScheduler();
+    for (const [guildId] of client.guilds.cache) {
+      stopGuildScheduler(guildId, { stopOracle: true });
+      stopInviteTracking(guildId);
+    }
+    await client.destroy();
+    await releaseLeadership(instanceId).catch((err) =>
+      logger.warn({ err }, "Could not release bot lease; it will expire"),
+    );
+  }
 }
 /*
 export async function startBot(onReady?: () => void): Promise<void> {
