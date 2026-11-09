@@ -11,6 +11,7 @@ const channels = new Map<string, string | null>();
 const inFlight = new Map<string, number>();
 const queues = new Map<string, Promise<void>>();
 const lastTranslated = new Map<string, number>();
+const lastFailureNoticeAt = new Map<string, number>();
 const languages: Record<string, string> = {
   Romanian: "română", English: "engleză", French: "franceză", German: "germană", Spanish: "spaniolă",
 };
@@ -51,12 +52,12 @@ export async function translateText(text: string, targetLanguage: string): Promi
   client ??= new OpenAI({
     apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
     baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-    timeout: 20_000,
+    timeout: 45_000,
     maxRetries: 0,
   });
   const response = await client.chat.completions.create({
-    model: "gpt-5-mini",
-    max_completion_tokens: 2500,
+    model: "gpt-4o-mini",
+    max_tokens: 2500,
     messages: [
       { role: "system", content: `Tradu textul în ${language}. Păstrează sensul, formatul, linkurile și mențiunile. Răspunde doar cu traducerea, fără explicații.` },
       { role: "user", content: text },
@@ -150,9 +151,11 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
   if ((inFlight.get(key) ?? 0) >= 8) return;
   inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
   const previous = queues.get(key) ?? Promise.resolve();
+  let matchedTranslationChannel = false;
   const next = previous.catch(() => undefined).then(async () => {
     const channelId = await getTranslationChannel(message.guildId!);
     if (!channelId || channelId !== message.channelId) return;
+    matchedTranslationChannel = true;
     const wait = Math.max(0, 900 - (Date.now() - (lastTranslated.get(key) ?? 0)));
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     lastTranslated.set(key, Date.now());
@@ -165,8 +168,28 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
         allowedMentions: { parse: [] },
       });
     }
-  }).catch((err) => {
+    logger.info({
+      guildId: message.guildId,
+      channelId: message.channelId,
+      messageId: message.id,
+      inputLength: message.content.length,
+      outputLength: translated.length,
+      responseParts: parts.length,
+    }, "Automatic message translation posted");
+  }).catch(async (err) => {
     logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Automatic message translation failed");
+    if (!matchedTranslationChannel) return;
+    const lastNoticeAt = lastFailureNoticeAt.get(key) ?? 0;
+    if (Date.now() - lastNoticeAt < 60_000) return;
+    lastFailureNoticeAt.set(key, Date.now());
+    try {
+      await message.reply({
+        content: "⚠️ Traducerea nu a reușit acum. Încearcă din nou peste puțin timp.",
+        allowedMentions: { parse: [] },
+      });
+    } catch (replyError) {
+      logger.warn({ err: replyError, guildId: message.guildId, channelId: message.channelId }, "Could not report automatic translation failure");
+    }
   }).finally(() => {
     const remaining = (inFlight.get(key) ?? 1) - 1;
     if (remaining) inFlight.set(key, remaining);

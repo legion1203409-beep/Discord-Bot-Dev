@@ -36,7 +36,8 @@ describe("translation service", () => {
   it("translates manual text to the selected supported language", async () => {
     await expect(translateText("Hello", "Romanian")).resolves.toBe("Salut");
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
+      max_tokens: 2500,
       messages: expect.arrayContaining([expect.objectContaining({ role: "user", content: "Hello" })]),
     }));
   });
@@ -121,5 +122,26 @@ describe("translation service", () => {
     expect(reply.mock.calls.length).toBeGreaterThan(1);
     expect(reply.mock.calls[0]?.[0].content).toMatch(/^🇷🇴 /);
     expect(reply.mock.calls.every(([payload]) => payload.content.length <= 2000)).toBe(true);
+  });
+
+  it("posts a visible notice when automatic translation fails", async () => {
+    create.mockRejectedValueOnce(new Error("translation service unavailable"));
+    query.mockResolvedValueOnce({ rows: [{ value: "channel-failed-translation" }] });
+    const reply = vi.fn().mockResolvedValue(undefined);
+    const message = {
+      guildId: "guild-failed-translation",
+      channelId: "channel-failed-translation",
+      author: { bot: false },
+      webhookId: null,
+      content: "Please translate this message.",
+      reply,
+    };
+
+    await translateDiscordMessage(message as never);
+
+    expect(reply).toHaveBeenCalledWith({
+      content: expect.stringContaining("Traducerea nu a reușit"),
+      allowedMentions: { parse: [] },
+    });
   });
 });
