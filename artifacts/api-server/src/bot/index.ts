@@ -3,7 +3,7 @@ import { watchConnection } from "./connection-watchdog";
 import { stopActiveTopScheduler } from "./active-top";
 import { stopDailyProphecyScheduler } from "./oracle-daily";
 import { stopDailyQuestionScheduler } from "./oracle-question";
-import { translateDiscordMessage } from "./translator";
+import { handleTranslateCommand, translateDiscordMessage } from "./translator";
 import {
   Client,
   TextChannel,
@@ -577,6 +577,25 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("server")
     .setDescription("🏰 Vezi invitația și starea serverului Regatul Cenușii."),
+  new SlashCommandBuilder()
+    .setName("tradu")
+    .setDescription("🌐 Tradu un text și primește rezultatul în acest canal.")
+    .addStringOption((option) => option
+      .setName("text")
+      .setDescription("Textul scris sau lipit pentru traducere.")
+      .setMaxLength(1800)
+      .setRequired(true))
+    .addStringOption((option) => option
+      .setName("limba")
+      .setDescription("Limba în care vrei traducerea.")
+      .addChoices(
+        { name: "Română", value: "Romanian" },
+        { name: "Engleză", value: "English" },
+        { name: "Franceză", value: "French" },
+        { name: "Germană", value: "German" },
+        { name: "Spaniolă", value: "Spanish" },
+      )
+      .setRequired(true)),
   new SlashCommandBuilder()
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
@@ -5625,6 +5644,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "stopai",
           "startai",
           "ajutor",
+          "tradu",
            "profetie",
           "setcanal",
           "setaliantatext",
@@ -5681,6 +5701,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
+      if (interaction.commandName === "tradu") dispatch(handleTranslateCommand(interaction));
       if (interaction.commandName === "invita") dispatch(handleRecruitmentInvite(interaction));
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));

@@ -14,7 +14,7 @@ vi.mock("openai", () => ({
   },
 }));
 
-import { getTranslationChannel, saveTranslationChannel, translateText } from "../translator";
+import { getTranslationChannel, handleTranslateCommand, saveTranslationChannel, translateText } from "../translator";
 
 describe("translation service", () => {
   beforeEach(() => {
@@ -49,5 +49,22 @@ describe("translation service", () => {
     await saveTranslationChannel("guild-translator-test", null);
     await expect(getTranslationChannel("guild-translator-test")).resolves.toBeNull();
     expect(query).toHaveBeenLastCalledWith("DELETE FROM bot_state WHERE key = $1", ["translation_channel:guild-translator-test"]);
+  });
+
+  it("answers the Discord slash command in the same channel without enabling mention pings", async () => {
+    const interaction = {
+      options: { getString: vi.fn((name: string) => name === "text" ? "Hello" : "Romanian") },
+      deferReply: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      guildId: "guild",
+      user: { id: "member" },
+    };
+    await handleTranslateCommand(interaction as never);
+    expect(interaction.deferReply).toHaveBeenCalledOnce();
+    expect(interaction.editReply).toHaveBeenCalledWith({
+      content: "🌐 **Traducere în română:**\nSalut",
+      allowedMentions: { parse: [] },
+    });
   });
 });

@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { Message } from "discord.js";
+import type { ChatInputCommandInteraction, Message } from "discord.js";
 import { ensureBotStateTable } from "./db";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -60,6 +60,43 @@ export async function translateText(text: string, targetLanguage: string): Promi
   const output = response.choices[0]?.message.content?.trim();
   if (!output) throw new Error("Nu s-a primit traducerea. Încearcă din nou.");
   return output;
+}
+
+function splitDiscordText(text: string, maxLength = 1800): string[] {
+  const parts: string[] = [];
+  let rest = text.trim();
+  while (rest.length > maxLength) {
+    let cut = rest.lastIndexOf(" ", maxLength);
+    if (cut < Math.floor(maxLength * 0.55)) cut = maxLength;
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+export async function handleTranslateCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  const text = interaction.options.getString("text", true);
+  const targetLanguage = interaction.options.getString("limba", true);
+  await interaction.deferReply();
+  let translated: string;
+  try {
+    translated = await translateText(text, targetLanguage);
+  } catch (err) {
+    logger.warn({ err, guildId: interaction.guildId, userId: interaction.user.id }, "Manual Discord translation failed");
+    await interaction.editReply("Traducerea nu a reușit acum. Încearcă din nou.");
+    return;
+  }
+
+  const parts = splitDiscordText(translated);
+  const language = languages[targetLanguage] ?? targetLanguage;
+  await interaction.editReply({
+    content: `🌐 **Traducere în ${language}:**\n${parts.shift() ?? ""}`,
+    allowedMentions: { parse: [] },
+  });
+  for (const part of parts) {
+    await interaction.followUp({ content: part, allowedMentions: { parse: [] } });
+  }
 }
 
 export async function translateDiscordMessage(message: Message): Promise<void> {
