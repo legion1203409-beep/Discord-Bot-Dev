@@ -20,7 +20,6 @@ import {
   grantVerificationRoles,
   handleVerificationButton,
   normalizeVerificationConfig,
-  VerificationRoleConfirmationError,
   verifyMember,
 } from "../verification";
 
@@ -210,5 +209,22 @@ describe("manual verification of several members", () => {
     const outcome = await grantVerificationRoles(client as never, guildId, ["111111111", "222222222"], []);
     expect(outcome.results.map((item) => item.result)).toEqual(["failed", "verified"]);
     expect(outcome.results[0]!.error).toMatch(/nu are voie/);
+  });
+
+  it("reports a manual role update as failed when Discord does not retain the roles", async () => {
+    mocks.loadConfig.mockResolvedValue({ enabled: true, roleId });
+    const { client } = makeGuild(
+      { "111111111": { roles: [] } },
+      [roleId],
+    );
+
+    const outcome = await grantVerificationRoles(client as never, guildId, ["111111111"], []);
+
+    expect(outcome.results).toMatchObject([{
+      userId: "111111111",
+      result: "failed",
+      added: [],
+      error: "Discord nu a confirmat toate rolurile. Reîncearcă verificarea.",
+    }]);
   });
 });

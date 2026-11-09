@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   loadVerificationConfig: vi.fn(),
   snapshot: vi.fn(),
   verifyMember: vi.fn(),
+  restoreVerificationLinkToken: vi.fn(),
   requireSession: vi.fn(),
   access: vi.fn(),
   csrf: vi.fn(),
@@ -93,7 +94,7 @@ vi.mock("../../bot/verification", () => ({
       super("Discord nu a confirmat toate rolurile de verificare.");
     }
   },
-  restoreVerificationLinkToken: vi.fn(),
+  restoreVerificationLinkToken: mocks.restoreVerificationLinkToken,
   grantVerificationRoles: vi.fn(),
   extraRoleProblem: vi.fn(() => null),
   DEFAULT_VERIFICATION_CONFIG: {},
