@@ -5,6 +5,8 @@ import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 
 const PREFIX = "translation_channel:";
+export const MAX_TRANSLATION_INPUT_LENGTH = 4000;
+const DISCORD_REPLY_CHUNK_LENGTH = 1800;
 const channels = new Map<string, string | null>();
 const inFlight = new Map<string, number>();
 const queues = new Map<string, Promise<void>>();
@@ -38,6 +40,9 @@ export async function saveTranslationChannel(guildId: string, channelId: string 
 }
 
 export async function translateText(text: string, targetLanguage: string): Promise<string> {
+  if (text.length > MAX_TRANSLATION_INPUT_LENGTH) {
+    throw new Error(`Textul depășește limita de ${MAX_TRANSLATION_INPUT_LENGTH.toLocaleString("ro-RO")} de caractere.`);
+  }
   if (!process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
     throw new Error("Traducerea AI nu este configurată.");
   }
@@ -51,18 +56,20 @@ export async function translateText(text: string, targetLanguage: string): Promi
   });
   const response = await client.chat.completions.create({
     model: "gpt-5-mini",
-    max_completion_tokens: 1200,
+    max_completion_tokens: 2500,
     messages: [
       { role: "system", content: `Tradu textul în ${language}. Păstrează sensul, formatul, linkurile și mențiunile. Răspunde doar cu traducerea, fără explicații.` },
       { role: "user", content: text },
     ],
   });
-  const output = response.choices[0]?.message.content?.trim();
+  const choice = response.choices[0];
+  if (choice?.finish_reason === "length") throw new Error("Traducerea a depășit limita de generare. Încearcă un mesaj mai scurt.");
+  const output = choice?.message.content?.trim();
   if (!output) throw new Error("Nu s-a primit traducerea. Încearcă din nou.");
   return output;
 }
 
-function splitDiscordText(text: string, maxLength = 1800): string[] {
+function splitDiscordText(text: string, maxLength = DISCORD_REPLY_CHUNK_LENGTH): string[] {
   const parts: string[] = [];
   let rest = text.trim();
   while (rest.length > maxLength) {
@@ -108,9 +115,9 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
     });
     return;
   }
-  if (text.length > 1800) {
+  if (text.length > MAX_TRANSLATION_INPUT_LENGTH) {
     await interaction.reply({
-      content: "Mesajul depășește limita de 1.800 de caractere pentru traducere.",
+      content: `Mesajul depășește limita de ${MAX_TRANSLATION_INPUT_LENGTH.toLocaleString("ro-RO")} de caractere pentru traducere.`,
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -138,7 +145,7 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
 
 export async function translateDiscordMessage(message: Message): Promise<void> {
   if (!message.guildId || message.author.bot || message.webhookId || !message.content.trim()) return;
-  if (message.content.length > 1800 || /^https?:\/\/\S+$/i.test(message.content.trim())) return;
+  if (message.content.length > MAX_TRANSLATION_INPUT_LENGTH || /^https?:\/\/\S+$/i.test(message.content.trim())) return;
   const key = `${message.guildId}:${message.channelId}`;
   if ((inFlight.get(key) ?? 0) >= 8) return;
   inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
@@ -151,7 +158,13 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
     lastTranslated.set(key, Date.now());
     const translated = await translateText(message.content, "Romanian");
     if (translated.toLocaleLowerCase("ro") === message.content.trim().toLocaleLowerCase("ro")) return;
-    await message.reply({ content: `🇷🇴 ${translated}`, allowedMentions: { parse: [] } });
+    const parts = splitDiscordText(translated);
+    for (const [index, part] of parts.entries()) {
+      await message.reply({
+        content: `${index === 0 ? "🇷🇴 " : ""}${part}`,
+        allowedMentions: { parse: [] },
+      });
+    }
   }).catch((err) => {
     logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Automatic message translation failed");
   }).finally(() => {

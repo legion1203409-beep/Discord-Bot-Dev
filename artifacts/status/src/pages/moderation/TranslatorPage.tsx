@@ -76,7 +76,8 @@ export function TranslatorPage() {
       <section className="mod-card space-y-4 rounded-xl border p-5">
         <h2 className="text-xl font-medium">Tradu text manual</h2>
         <label className="block text-sm">Text de tradus
-          <textarea className="mt-2 block w-full rounded-md border bg-background p-3" rows={6} maxLength={1800} value={text} onChange={(event) => setText(event.target.value)} placeholder="Scrie sau lipește textul aici…" data-testid="translation-input" />
+          <textarea className="mt-2 block w-full rounded-md border bg-background p-3" rows={6} maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Scrie sau lipește textul aici…" data-testid="translation-input" />
+          <p className="mt-1 text-xs text-muted-foreground">{text.length.toLocaleString("ro-RO")} / 4.000 de caractere</p>
         </label>
         <label className="block text-sm">Tradu în
           <select className="mt-2 block rounded-md border bg-background p-3" value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value as typeof targetLanguage)}>

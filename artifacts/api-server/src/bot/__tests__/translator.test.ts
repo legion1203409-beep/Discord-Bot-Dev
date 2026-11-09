@@ -18,7 +18,9 @@ import {
   getTranslationChannel,
   handleTranslateCommand,
   handleTranslateMessageContext,
+  MAX_TRANSLATION_INPUT_LENGTH,
   saveTranslationChannel,
+  translateDiscordMessage,
   translateText,
 } from "../translator";
 
@@ -43,6 +45,14 @@ describe("translation service", () => {
     await expect(translateText("Hello", "Klingon")).rejects.toThrow("Limba aleasă nu este acceptată");
     delete process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
     await expect(translateText("Hello", "Romanian")).rejects.toThrow("nu este configurată");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("accepts inputs up to 4,000 characters and rejects larger ones before calling OpenAI", async () => {
+    const longText = "a".repeat(MAX_TRANSLATION_INPUT_LENGTH);
+    await expect(translateText(longText, "Romanian")).resolves.toBe("Salut");
+    create.mockClear();
+    await expect(translateText(`${longText}a`, "Romanian")).rejects.toThrow("4.000");
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -90,5 +100,26 @@ describe("translation service", () => {
       content: "🇷🇴 **Traducere în română:**\nSalut",
       allowedMentions: { parse: [] },
     });
+  });
+
+  it("translates messages longer than 1,800 characters and splits the reply under Discord's limit", async () => {
+    const translation = "Traducere în română. ".repeat(240);
+    create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
+    query.mockResolvedValueOnce({ rows: [{ value: "channel-long-translation" }] });
+    const reply = vi.fn().mockResolvedValue(undefined);
+    const message = {
+      guildId: "guild-long-translation",
+      channelId: "channel-long-translation",
+      author: { bot: false },
+      webhookId: null,
+      content: "This message is longer than eighteen hundred characters. ".repeat(40),
+      reply,
+    };
+
+    await translateDiscordMessage(message as never);
+
+    expect(reply.mock.calls.length).toBeGreaterThan(1);
+    expect(reply.mock.calls[0]?.[0].content).toMatch(/^🇷🇴 /);
+    expect(reply.mock.calls.every(([payload]) => payload.content.length <= 2000)).toBe(true);
   });
 });

@@ -186,7 +186,12 @@ import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from ".
 import { answerClarification, appealStatus, submitAppeal } from "./appeals";
 import { resumeOracle, stopOracle } from "../bot/oracle";
 import { startOracleCouncilScheduler, stopOracleCouncilScheduler } from "../bot/oracle-council";
-import { getTranslationChannel, saveTranslationChannel, translateText } from "../bot/translator";
+import {
+  getTranslationChannel,
+  MAX_TRANSLATION_INPUT_LENGTH,
+  saveTranslationChannel,
+  translateText,
+} from "../bot/translator";
 
 
 import 
@@ -2943,7 +2948,7 @@ router.post("/guilds/:guildId/translate", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config", true);
   const body = z.object({
-    text: z.string().trim().min(1).max(1800),
+    text: z.string().trim().min(1).max(MAX_TRANSLATION_INPUT_LENGTH),
     targetLanguage: z.enum(["Romanian", "English", "French", "German", "Spanish"]),
   }).strict().parse(req.body);
   try {

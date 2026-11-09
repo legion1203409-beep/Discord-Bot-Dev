@@ -2,7 +2,12 @@ import { watchConnection } from "./connection-watchdog";
 import { stopActiveTopScheduler } from "./active-top";
 import { stopDailyProphecyScheduler } from "./oracle-daily";
 import { stopDailyQuestionScheduler } from "./oracle-question";
-import { handleTranslateCommand, handleTranslateMessageContext, translateDiscordMessage } from "./translator";
+import {
+  handleTranslateCommand,
+  handleTranslateMessageContext,
+  MAX_TRANSLATION_INPUT_LENGTH,
+  translateDiscordMessage,
+} from "./translator";
 import {
   Client,
   TextChannel,
@@ -585,7 +590,7 @@ const slashCommands = [
     .addStringOption((option) => option
       .setName("text")
       .setDescription("Textul scris sau lipit pentru traducere.")
-      .setMaxLength(1800)
+      .setMaxLength(MAX_TRANSLATION_INPUT_LENGTH)
       .setRequired(true))
     .addStringOption((option) => option
       .setName("limba")
