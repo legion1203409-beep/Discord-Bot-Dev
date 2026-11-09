@@ -115,6 +115,46 @@ export interface ServerSetupApplyItem {
   parentKey?: string;
 }
 
+export interface TranslationSettings {
+  /**
+     * @nullable
+     * @pattern ^\d{5,25}$
+     */
+  channelId: string | null;
+}
+
+export interface TranslationSettingsInput {
+  /**
+     * @nullable
+     * @pattern ^\d{5,25}$
+     */
+  channelId: string | null;
+}
+
+export type TranslateTextInputTargetLanguage = typeof TranslateTextInputTargetLanguage[keyof typeof TranslateTextInputTargetLanguage];
+
+
+export const TranslateTextInputTargetLanguage = {
+  Romanian: 'Romanian',
+  English: 'English',
+  French: 'French',
+  German: 'German',
+  Spanish: 'Spanish',
+} as const;
+
+export interface TranslateTextInput {
+  /**
+     * @minLength 1
+     * @maxLength 1800
+     */
+  text: string;
+  targetLanguage: TranslateTextInputTargetLanguage;
+}
+
+export interface TranslateTextResponse {
+  translatedText: string;
+}
+
 export interface ModerationAuthConfig {
   discordOAuthConfigured: boolean;
   authorizationUrl: string;

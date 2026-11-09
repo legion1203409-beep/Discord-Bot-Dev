@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users,
+  Trophy, Upload, BadgeCheck, Users, Languages,
 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -25,6 +25,7 @@ type NavigationItem = { id: string; label: string; description: string; href: st
 
 const primaryItems: NavigationItem[] = [
   { id: "overview", label: "Privire generală", description: "Centrul de comandă al serverului", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
+  { id: "translator", label: "Traducător", description: "Tradu mesaje manual sau automat în canal", href: "/traducator", icon: Languages, tint: "blue", keywords: "traducere translator limba translate" },
   { id: "protection", label: "Protecție", description: "AutoMod, spam, raid și comportament", href: "/protectie", icon: Shield, tint: "blue", keywords: "automod anti spam flood raid" },
   { id: "judge", label: "Judecător AI", description: "Moderare AI și criteriile de analiză", href: "/ai", icon: Sparkles, tint: "violet", keywords: "ai judecator" },
   { id: "sanctions", label: "Sancțiuni", description: "Escaladare, comenzi, roluri și program", href: "/sanctiuni", icon: Gavel, tint: "gold", keywords: "sanctiuni comenzi staff escaladare politici roluri canale program" },
@@ -40,7 +41,7 @@ const primaryItems: NavigationItem[] = [
 const primary = (id: string) => primaryItems.find((item) => item.id === id)!;
 
 const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
-  { heading: "Centru de comandă", items: [primary("overview"), { id: "manual-actions", label: "Acțiuni manuale", description: "Comenzi pentru staff", href: "/comenzi", icon: ShieldAlert, tint: "ember" }] },
+  { heading: "Centru de comandă", items: [primary("overview"), primary("translator"), { id: "manual-actions", label: "Acțiuni manuale", description: "Comenzi pentru staff", href: "/comenzi", icon: ShieldAlert, tint: "ember" }] },
   { heading: "Apărare", items: [
     primary("protection"), { id: "automod", label: "AutoMod", description: "Filtre și reguli native", href: "/automod", icon: Bot, tint: "blue" },
     primary("judge"), { id: "anti-spam", label: "Anti-Spam", description: "Limite pentru mesaje", href: "/anti-spam", icon: Activity, tint: "blue" },

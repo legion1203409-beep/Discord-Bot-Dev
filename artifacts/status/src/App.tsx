@@ -28,6 +28,7 @@ import { PublicLayout } from "./components/public/PublicLayout";
 import { HomePage } from "./pages/public/home/HomePage";
 import { StartPage } from "./pages/public/StartPage";
 import { OperatorHealthPage } from "./pages/public/OperatorHealthPage";
+import { TranslatorPage } from "./pages/moderation/TranslatorPage";
 import { VerificationPage } from "./pages/public/VerificationPage";
 import { AppealPage } from "./pages/public/AppealPage";
 import { DailyStatsPage } from "./pages/public/DailyStatsPage";
@@ -154,6 +155,7 @@ function ModerationApp() {
           <Route path="/oracol/profetii" component={OracleGroupPage} />
           <Route path="/oracol/comunitate" component={OracleGroupPage} />
           <Route path="/setari" component={SettingsGroupPage} />
+          <Route path="/traducator" component={TranslatorPage} />
           <Route path="/setari/acces" component={SettingsGroupPage} />
           <Route path="/setari/notificari" component={SettingsGroupPage} />
           <Route path="/setari/privat" component={SettingsGroupPage} />

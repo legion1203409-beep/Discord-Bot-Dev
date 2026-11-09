@@ -314,6 +314,64 @@ export const ModerationProvisionConfigChannelResponse = zod.object({
 })
 
 
+export const getTranslationSettingsPathGuildIdRegExp = new RegExp('^\\d{5,25}$');
+
+
+export const GetTranslationSettingsParams = zod.object({
+  "guildId": zod.coerce.string().regex(getTranslationSettingsPathGuildIdRegExp)
+})
+
+export const getTranslationSettingsResponseChannelIdRegExp = new RegExp('^\\d{5,25}$');
+
+
+export const GetTranslationSettingsResponse = zod.object({
+  "channelId": zod.string().regex(getTranslationSettingsResponseChannelIdRegExp).nullable()
+})
+
+
+export const saveTranslationSettingsPathGuildIdRegExp = new RegExp('^\\d{5,25}$');
+
+
+export const SaveTranslationSettingsParams = zod.object({
+  "guildId": zod.coerce.string().regex(saveTranslationSettingsPathGuildIdRegExp)
+})
+
+export const saveTranslationSettingsBodyChannelIdRegExp = new RegExp('^\\d{5,25}$');
+
+
+export const SaveTranslationSettingsBody = zod.object({
+  "channelId": zod.string().regex(saveTranslationSettingsBodyChannelIdRegExp).nullable()
+})
+
+export const saveTranslationSettingsResponseChannelIdRegExp = new RegExp('^\\d{5,25}$');
+
+
+export const SaveTranslationSettingsResponse = zod.object({
+  "channelId": zod.string().regex(saveTranslationSettingsResponseChannelIdRegExp).nullable()
+})
+
+
+export const translateManualTextPathGuildIdRegExp = new RegExp('^\\d{5,25}$');
+
+
+export const TranslateManualTextParams = zod.object({
+  "guildId": zod.coerce.string().regex(translateManualTextPathGuildIdRegExp)
+})
+
+export const translateManualTextBodyTextMax = 1800;
+
+
+
+export const TranslateManualTextBody = zod.object({
+  "text": zod.string().min(1).max(translateManualTextBodyTextMax),
+  "targetLanguage": zod.enum(['Romanian', 'English', 'French', 'German', 'Spanish'])
+})
+
+export const TranslateManualTextResponse = zod.object({
+  "translatedText": zod.string()
+})
+
+
 export const ModerationGetBotControlParams = zod.object({
   "guildId": zod.coerce.string()
 })

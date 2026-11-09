@@ -3,6 +3,7 @@ import { watchConnection } from "./connection-watchdog";
 import { stopActiveTopScheduler } from "./active-top";
 import { stopDailyProphecyScheduler } from "./oracle-daily";
 import { stopDailyQuestionScheduler } from "./oracle-question";
+import { translateDiscordMessage } from "./translator";
 import {
   Client,
   TextChannel,
@@ -5329,6 +5330,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void translateDiscordMessage(message);
     if (
       !message.webhookId &&
       isEligibleActivityMessage(message.content ?? "")

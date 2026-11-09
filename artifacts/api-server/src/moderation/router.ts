@@ -186,6 +186,7 @@ import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from ".
 import { answerClarification, appealStatus, submitAppeal } from "./appeals";
 import { resumeOracle, stopOracle } from "../bot/oracle";
 import { startOracleCouncilScheduler, stopOracleCouncilScheduler } from "../bot/oracle-council";
+import { getTranslationChannel, saveTranslationChannel, translateText } from "../bot/translator";
 
 
 import 
@@ -2957,6 +2958,36 @@ router.get("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
     provisioningPermissions: provisioningPermissionsSchema.parse(provisioningPermissions),
     discordLive: Boolean(getModerationClient()?.isReady()),
   });
+}));
+
+router.get("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json({ channelId: await getTranslationChannel(guildId) });
+}));
+
+router.put("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const body = z.object({ channelId: snowflake.nullable() }).strict().parse(req.body);
+  await saveTranslationChannel(guildId, body.channelId);
+  res.set("Cache-Control", "no-store").json({ channelId: body.channelId });
+}));
+
+router.post("/guilds/:guildId/translate", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const body = z.object({
+    text: z.string().trim().min(1).max(1800),
+    targetLanguage: z.enum(["Romanian", "English", "French", "German", "Spanish"]),
+  }).strict().parse(req.body);
+  try {
+    res.set("Cache-Control", "no-store").json({
+      translatedText: await translateText(body.text, body.targetLanguage),
+    });
+  } catch (err) {
+    throw new ModerationAuthError(503, err instanceof Error ? err.message : "Traducerea nu este disponibilă acum.");
+  }
 }));
 
 router.post("/guilds/:guildId/bot-control/leave", asyncRoute(async (req, res) => {

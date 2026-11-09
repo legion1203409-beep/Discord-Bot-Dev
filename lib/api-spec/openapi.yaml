@@ -202,6 +202,32 @@ paths:
         "403": { description: "Guild configuration access or required Discord permissions are missing" }
         "409": { description: Stale configuration revision }
         "428": { description: If-Match configuration revision is required }
+  /moderation/guilds/{guildId}/translation:
+    parameters: [{ name: guildId, in: path, required: true, schema: { type: string, pattern: "^\\d{5,25}$" } }]
+    get:
+      operationId: getTranslationSettings
+      tags: [moderation]
+      responses:
+        "200": { description: Automatic translation channel, content: { application/json: { schema: { $ref: "#/components/schemas/TranslationSettings" } } } }
+    put:
+      operationId: saveTranslationSettings
+      tags: [moderation]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TranslationSettingsInput" } } }
+      responses:
+        "200": { description: Saved settings, content: { application/json: { schema: { $ref: "#/components/schemas/TranslationSettings" } } } }
+  /moderation/guilds/{guildId}/translate:
+    parameters: [{ name: guildId, in: path, required: true, schema: { type: string, pattern: "^\\d{5,25}$" } }]
+    post:
+      operationId: translateManualText
+      tags: [moderation]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TranslateTextInput" } } }
+      responses:
+        "200": { description: Translated text, content: { application/json: { schema: { $ref: "#/components/schemas/TranslateTextResponse" } } } }
+        "503": { description: AI translation is temporarily unavailable }
   /moderation/guilds/{guildId}/bot-control:
     parameters: [{ name: guildId, in: path, required: true, schema: { type: string } }]
     get:
@@ -618,6 +644,31 @@ components:
         status: { type: string, enum: [created, reused, failed] }
         detail: { type: string }
         parentKey: { type: string }
+    TranslationSettings:
+      type: object
+      additionalProperties: false
+      required: [channelId]
+      properties:
+        channelId: { type: [string, "null"], pattern: "^\\d{5,25}$" }
+    TranslationSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [channelId]
+      properties:
+        channelId: { type: [string, "null"], pattern: "^\\d{5,25}$" }
+    TranslateTextInput:
+      type: object
+      additionalProperties: false
+      required: [text, targetLanguage]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1800 }
+        targetLanguage: { type: string, enum: [Romanian, English, French, German, Spanish] }
+    TranslateTextResponse:
+      type: object
+      additionalProperties: false
+      required: [translatedText]
+      properties:
+        translatedText: { type: string }
     ModerationAuthConfig:
       type: object
       required: [discordOAuthConfigured, authorizationUrl, botInviteUrl]
