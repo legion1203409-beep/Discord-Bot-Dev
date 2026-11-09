@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { ChatInputCommandInteraction, Message } from "discord.js";
+import { MessageFlags, type ChatInputCommandInteraction, type Message, type MessageContextMenuCommandInteraction } from "discord.js";
 import { ensureBotStateTable } from "./db";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -96,6 +96,43 @@ export async function handleTranslateCommand(interaction: ChatInputCommandIntera
   });
   for (const part of parts) {
     await interaction.followUp({ content: part, allowedMentions: { parse: [] } });
+  }
+}
+
+export async function handleTranslateMessageContext(interaction: MessageContextMenuCommandInteraction): Promise<void> {
+  const text = interaction.targetMessage.content.trim();
+  if (!text) {
+    await interaction.reply({
+      content: "Mesajul selectat nu conține text pe care să-l pot traduce.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  if (text.length > 1800) {
+    await interaction.reply({
+      content: "Mesajul depășește limita de 1.800 de caractere pentru traducere.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    const translated = await translateText(text, "Romanian");
+    const parts = splitDiscordText(translated);
+    await interaction.editReply({
+      content: `🇷🇴 **Traducere în română:**\n${parts.shift() ?? ""}`,
+      allowedMentions: { parse: [] },
+    });
+    for (const part of parts) {
+      await interaction.followUp({ content: part, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    }
+  } catch (err) {
+    logger.warn(
+      { err, guildId: interaction.guildId, userId: interaction.user.id, messageId: interaction.targetMessage.id },
+      "Discord message-context translation failed",
+    );
+    await interaction.editReply("Traducerea nu a reușit acum. Încearcă din nou.");
   }
 }
 

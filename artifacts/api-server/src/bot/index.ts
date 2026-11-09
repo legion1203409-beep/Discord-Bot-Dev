@@ -2,7 +2,7 @@ import { watchConnection } from "./connection-watchdog";
 import { stopActiveTopScheduler } from "./active-top";
 import { stopDailyProphecyScheduler } from "./oracle-daily";
 import { stopDailyQuestionScheduler } from "./oracle-question";
-import { handleTranslateCommand, translateDiscordMessage } from "./translator";
+import { handleTranslateCommand, handleTranslateMessageContext, translateDiscordMessage } from "./translator";
 import {
   Client,
   TextChannel,
@@ -27,6 +27,8 @@ import {
   PermissionFlagsBits,
   EmbedBuilder,
   AttachmentBuilder,
+  ContextMenuCommandBuilder,
+  ApplicationCommandType,
   type GuildMember,
 } from "discord.js";
 import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
@@ -138,7 +140,7 @@ import {
 } from "./activity-ranks-core";
 import { publicMessageImageUrl } from "./message-media";
 import { fetchActivityRankBanner, renderActivityRankBanner } from "./activity-rank-card";
-import { loadInviteTrackingConfig } from "./db";
+import { claimBotInstance, getBotInstanceHolder, loadInviteTrackingConfig } from "./db";
 import {
   parseLiveCountdownTarget,
   publishLiveCountdown,
@@ -548,6 +550,7 @@ export function getBotClient(): Client | null {
 export { DEFAULT_GUILD_ID as GUILD_ID };
 
 const FATAL_CLOSE_CODES = new Set([4004, 4010, 4011, 4013, 4014]);
+const INSTANCE_WATCHDOG_INTERVAL_MS = 30_000;
 
 function isDisallowedIntentError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
@@ -595,6 +598,9 @@ const slashCommands = [
         { name: "Spaniolă", value: "Spanish" },
       )
       .setRequired(true)),
+  new ContextMenuCommandBuilder()
+    .setName("Tradu în română")
+    .setType(ApplicationCommandType.Message),
   new SlashCommandBuilder()
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
@@ -5493,6 +5499,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "oraliveanuleaza") dispatch(handleOraLiveCancel(interaction));
       if (interaction.commandName === "stopai") dispatch(handleStopAI(interaction));
       if (interaction.commandName === "startai") dispatch(handleStartAI(interaction));
+    } else if (interaction.isMessageContextMenuCommand()) {
+      if (interaction.commandName === "Tradu în română") {
+        dispatch(handleTranslateMessageContext(interaction));
+      }
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
       if (

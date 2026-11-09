@@ -14,7 +14,13 @@ vi.mock("openai", () => ({
   },
 }));
 
-import { getTranslationChannel, handleTranslateCommand, saveTranslationChannel, translateText } from "../translator";
+import {
+  getTranslationChannel,
+  handleTranslateCommand,
+  handleTranslateMessageContext,
+  saveTranslationChannel,
+  translateText,
+} from "../translator";
 
 describe("translation service", () => {
   beforeEach(() => {
@@ -64,6 +70,24 @@ describe("translation service", () => {
     expect(interaction.deferReply).toHaveBeenCalledOnce();
     expect(interaction.editReply).toHaveBeenCalledWith({
       content: "🌐 **Traducere în română:**\nSalut",
+      allowedMentions: { parse: [] },
+    });
+  });
+
+  it("translates a selected Discord message privately from the Applications menu", async () => {
+    const interaction = {
+      targetMessage: { id: "message", content: "Hello" },
+      guildId: "guild",
+      user: { id: "member" },
+      reply: vi.fn().mockResolvedValue(undefined),
+      deferReply: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+    };
+    await handleTranslateMessageContext(interaction as never);
+    expect(interaction.deferReply).toHaveBeenCalledWith({ flags: expect.any(Number) });
+    expect(interaction.editReply).toHaveBeenCalledWith({
+      content: "🇷🇴 **Traducere în română:**\nSalut",
       allowedMentions: { parse: [] },
     });
   });
