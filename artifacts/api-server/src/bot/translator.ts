@@ -1,12 +1,21 @@
 import OpenAI from "openai";
-import { MessageFlags, type ChatInputCommandInteraction, type Message, type MessageContextMenuCommandInteraction } from "discord.js";
+import {
+  AttachmentBuilder,
+  ChannelType,
+  EmbedBuilder,
+  PermissionFlagsBits,
+  type ChatInputCommandInteraction,
+  type Message,
+  type MessageContextMenuCommandInteraction,
+} from "discord.js";
 import { ensureBotStateTable } from "./db";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 
 const PREFIX = "translation_channel:";
 export const MAX_TRANSLATION_INPUT_LENGTH = 4000;
-const DISCORD_REPLY_CHUNK_LENGTH = 1800;
+const DISCORD_MESSAGE_CONTENT_LENGTH = 2000;
+const DISCORD_EMBED_DESCRIPTION_LENGTH = 4096;
 const channels = new Map<string, string | null>();
 const inFlight = new Map<string, number>();
 const queues = new Map<string, Promise<void>>();
@@ -70,17 +79,25 @@ export async function translateText(text: string, targetLanguage: string): Promi
   return output;
 }
 
-function splitDiscordText(text: string, maxLength = DISCORD_REPLY_CHUNK_LENGTH): string[] {
-  const parts: string[] = [];
-  let rest = text.trim();
-  while (rest.length > maxLength) {
-    let cut = rest.lastIndexOf(" ", maxLength);
-    if (cut < Math.floor(maxLength * 0.55)) cut = maxLength;
-    parts.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
+function publicTranslationPayload(text: string, title: string) {
+  const translation = text.trim();
+  const heading = `🌐 **${title}:**\n`;
+  const allowedMentions = { parse: [] as const };
+
+  if (`${heading}${translation}`.length <= DISCORD_MESSAGE_CONTENT_LENGTH) {
+    return { content: `${heading}${translation}`, allowedMentions };
   }
-  if (rest) parts.push(rest);
-  return parts;
+  if (translation.length <= DISCORD_EMBED_DESCRIPTION_LENGTH) {
+    return {
+      embeds: [new EmbedBuilder().setTitle(title).setDescription(translation)],
+      allowedMentions,
+    };
+  }
+  return {
+    content: `🌐 **${title}** — traducerea completă este atașată.`,
+    files: [new AttachmentBuilder(Buffer.from(translation, "utf8"), { name: "traducere.txt" })],
+    allowedMentions,
+  };
 }
 
 export async function handleTranslateCommand(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -96,15 +113,8 @@ export async function handleTranslateCommand(interaction: ChatInputCommandIntera
     return;
   }
 
-  const parts = splitDiscordText(translated);
   const language = languages[targetLanguage] ?? targetLanguage;
-  await interaction.editReply({
-    content: `🌐 **Traducere în ${language}:**\n${parts.shift() ?? ""}`,
-    allowedMentions: { parse: [] },
-  });
-  for (const part of parts) {
-    await interaction.followUp({ content: part, allowedMentions: { parse: [] } });
-  }
+  await interaction.editReply(publicTranslationPayload(translated, `Traducere în ${language}`));
 }
 
 export async function handleTranslateMessageContext(interaction: MessageContextMenuCommandInteraction): Promise<void> {
@@ -112,29 +122,20 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
   if (!text) {
     await interaction.reply({
       content: "Mesajul selectat nu conține text pe care să-l pot traduce.",
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
   if (text.length > MAX_TRANSLATION_INPUT_LENGTH) {
     await interaction.reply({
       content: `Mesajul depășește limita de ${MAX_TRANSLATION_INPUT_LENGTH.toLocaleString("ro-RO")} de caractere pentru traducere.`,
-      flags: MessageFlags.Ephemeral,
     });
     return;
   }
 
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await interaction.deferReply();
   try {
     const translated = await translateText(text, "Romanian");
-    const parts = splitDiscordText(translated);
-    await interaction.editReply({
-      content: `🇷🇴 **Traducere în română:**\n${parts.shift() ?? ""}`,
-      allowedMentions: { parse: [] },
-    });
-    for (const part of parts) {
-      await interaction.followUp({ content: part, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-    }
+    await interaction.editReply(publicTranslationPayload(translated, "Traducere în română"));
   } catch (err) {
     logger.warn(
       { err, guildId: interaction.guildId, userId: interaction.user.id, messageId: interaction.targetMessage.id },
@@ -142,6 +143,35 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
     );
     await interaction.editReply("Traducerea nu a reușit acum. Încearcă din nou.");
   }
+}
+
+export async function handleTranslationConfigCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  if (!interaction.guildId) {
+    await interaction.reply("Folosește această comandă într-un server Discord.");
+    return;
+  }
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    await interaction.reply("Doar administratorii pot configura traducerea automată.");
+    return;
+  }
+
+  if (interaction.options.getSubcommand() === "opreste") {
+    await saveTranslationChannel(interaction.guildId, null);
+    await interaction.reply("Traducerea automată a fost oprită pentru acest server.");
+    return;
+  }
+
+  const channel = interaction.options.getChannel("canal", true);
+  if (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement) {
+    await interaction.reply("Alege un canal text sau un canal de anunțuri.");
+    return;
+  }
+
+  await saveTranslationChannel(interaction.guildId, channel.id);
+  await interaction.reply(
+    `Traducerea automată în română este activată public în <#${channel.id}>. ` +
+    "Mesajele membrilor vor primi traducerea ca răspuns în același canal.",
+  );
 }
 
 export async function translateDiscordMessage(message: Message): Promise<void> {
@@ -161,20 +191,13 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
     lastTranslated.set(key, Date.now());
     const translated = await translateText(message.content, "Romanian");
     if (translated.toLocaleLowerCase("ro") === message.content.trim().toLocaleLowerCase("ro")) return;
-    const parts = splitDiscordText(translated);
-    for (const [index, part] of parts.entries()) {
-      await message.reply({
-        content: `${index === 0 ? "🇷🇴 " : ""}${part}`,
-        allowedMentions: { parse: [] },
-      });
-    }
+    await message.reply(publicTranslationPayload(translated, "Traducere în română"));
     logger.info({
       guildId: message.guildId,
       channelId: message.channelId,
       messageId: message.id,
       inputLength: message.content.length,
       outputLength: translated.length,
-      responseParts: parts.length,
     }, "Automatic message translation posted");
   }).catch(async (err) => {
     logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Automatic message translation failed");

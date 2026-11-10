@@ -5,6 +5,7 @@ import { stopDailyQuestionScheduler } from "./oracle-question";
 import {
   handleTranslateCommand,
   handleTranslateMessageContext,
+  handleTranslationConfigCommand,
   MAX_TRANSLATION_INPUT_LENGTH,
   translateDiscordMessage,
 } from "./translator";
@@ -606,6 +607,21 @@ const slashCommands = [
   new ContextMenuCommandBuilder()
     .setName("Tradu în română")
     .setType(ApplicationCommandType.Message),
+  new SlashCommandBuilder()
+    .setName("traducere")
+    .setDescription("🌐 [Admin] Configurează traducerea automată publică în română.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addSubcommand((subcommand) => subcommand
+      .setName("canal")
+      .setDescription("Activează traducerea automată în canalul ales.")
+      .addChannelOption((option) => option
+        .setName("canal")
+        .setDescription("Canalul în care botul va răspunde cu traduceri publice.")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(true)))
+    .addSubcommand((subcommand) => subcommand
+      .setName("opreste")
+      .setDescription("Oprește traducerea automată pentru acest server.")),
   new SlashCommandBuilder()
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
@@ -5491,6 +5507,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
       if (interaction.commandName === "tradu") dispatch(handleTranslateCommand(interaction));
+      if (interaction.commandName === "traducere") dispatch(handleTranslationConfigCommand(interaction));
       if (interaction.commandName === "invita") dispatch(handleRecruitmentInvite(interaction));
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));

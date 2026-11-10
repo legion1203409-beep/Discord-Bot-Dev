@@ -18,6 +18,7 @@ import {
   getTranslationChannel,
   handleTranslateCommand,
   handleTranslateMessageContext,
+  handleTranslationConfigCommand,
   MAX_TRANSLATION_INPUT_LENGTH,
   saveTranslationChannel,
   translateDiscordMessage,
@@ -83,9 +84,10 @@ describe("translation service", () => {
       content: "🌐 **Traducere în română:**\nSalut",
       allowedMentions: { parse: [] },
     });
+    expect(interaction.followUp).not.toHaveBeenCalled();
   });
 
-  it("translates a selected Discord message privately from the Applications menu", async () => {
+  it("posts a selected Discord message translation publicly from the Applications menu", async () => {
     const interaction = {
       targetMessage: { id: "message", content: "Hello" },
       guildId: "guild",
@@ -96,14 +98,57 @@ describe("translation service", () => {
       followUp: vi.fn().mockResolvedValue(undefined),
     };
     await handleTranslateMessageContext(interaction as never);
-    expect(interaction.deferReply).toHaveBeenCalledWith({ flags: expect.any(Number) });
+    expect(interaction.deferReply).toHaveBeenCalledWith();
     expect(interaction.editReply).toHaveBeenCalledWith({
-      content: "🇷🇴 **Traducere în română:**\nSalut",
+      content: "🌐 **Traducere în română:**\nSalut",
       allowedMentions: { parse: [] },
     });
+    expect(interaction.followUp).not.toHaveBeenCalled();
   });
 
-  it("translates messages longer than 1,800 characters and splits the reply under Discord's limit", async () => {
+  it("lets administrators configure public auto-translation with a command", async () => {
+    const configure = {
+      guildId: "guild-translation-config",
+      memberPermissions: { has: vi.fn(() => true) },
+      options: {
+        getSubcommand: vi.fn(() => "canal"),
+        getChannel: vi.fn(() => ({ id: "channel-translation-config", name: "traduceri", type: 0 })),
+      },
+      reply: vi.fn().mockResolvedValue(undefined),
+    };
+    await handleTranslationConfigCommand(configure as never);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO bot_state"), [
+      "translation_channel:guild-translation-config", "channel-translation-config",
+    ]);
+    expect(configure.reply).toHaveBeenCalledWith(expect.stringContaining("activată public"));
+
+    query.mockClear();
+    const disable = {
+      guildId: "guild-translation-config",
+      memberPermissions: { has: vi.fn(() => true) },
+      options: { getSubcommand: vi.fn(() => "opreste") },
+      reply: vi.fn().mockResolvedValue(undefined),
+    };
+    await handleTranslationConfigCommand(disable as never);
+    expect(query).toHaveBeenCalledWith("DELETE FROM bot_state WHERE key = $1", [
+      "translation_channel:guild-translation-config",
+    ]);
+    expect(disable.reply).toHaveBeenCalledWith(expect.stringContaining("a fost oprită"));
+  });
+
+  it("prevents non-administrators from changing automatic translation", async () => {
+    const interaction = {
+      guildId: "guild-translation-nonadmin",
+      memberPermissions: { has: vi.fn(() => false) },
+      options: { getSubcommand: vi.fn(() => "opreste") },
+      reply: vi.fn().mockResolvedValue(undefined),
+    };
+    await handleTranslationConfigCommand(interaction as never);
+    expect(interaction.reply).toHaveBeenCalledWith(expect.stringContaining("Doar administratorii"));
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("keeps long automatic translations in one Discord message", async () => {
     const translation = "Traducere în română. ".repeat(240);
     create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
     query.mockResolvedValueOnce({ rows: [{ value: "channel-long-translation" }] });
@@ -119,9 +164,35 @@ describe("translation service", () => {
 
     await translateDiscordMessage(message as never);
 
-    expect(reply.mock.calls.length).toBeGreaterThan(1);
-    expect(reply.mock.calls[0]?.[0].content).toMatch(/^🇷🇴 /);
-    expect(reply.mock.calls.every(([payload]) => payload.content.length <= 2000)).toBe(true);
+    expect(reply).toHaveBeenCalledOnce();
+    const payload = reply.mock.calls[0]?.[0];
+    expect(payload?.content).toContain("traducerea completă este atașată");
+    expect(payload?.files).toHaveLength(1);
+    expect(payload?.files?.[0]?.name).toBe("traducere.txt");
+    expect(payload?.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it("uses one public embed when the translation exceeds the message text limit", async () => {
+    const translation = "Traducere în română. ".repeat(140);
+    create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
+    query.mockResolvedValueOnce({ rows: [{ value: "channel-embed-translation" }] });
+    const reply = vi.fn().mockResolvedValue(undefined);
+    const message = {
+      guildId: "guild-embed-translation",
+      channelId: "channel-embed-translation",
+      author: { bot: false },
+      webhookId: null,
+      content: "Please translate this message.",
+      reply,
+    };
+
+    await translateDiscordMessage(message as never);
+
+    expect(reply).toHaveBeenCalledOnce();
+    const payload = reply.mock.calls[0]?.[0];
+    expect(payload?.content).toBeUndefined();
+    expect(payload?.embeds).toHaveLength(1);
+    expect(payload?.embeds?.[0]?.data.description).toBe(translation.trim());
   });
 
   it("posts a visible notice when automatic translation fails", async () => {
