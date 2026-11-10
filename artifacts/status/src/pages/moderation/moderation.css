@@ -860,11 +860,11 @@
 @media (min-width: 640px) and (max-width: 899px) { .oracle-page-view { padding-right: 24px; padding-left: 24px; } }
 @media (max-width: 520px) {
   .oracle-brand > span:last-child { display: none; }
-  .oracle-guild-copy small { display: none; }
-  .oracle-guild-trigger { width: auto; max-width: 150px; }
-  .oracle-guild-copy { display: none; }
-  .oracle-guild-trigger > svg:last-child { display: none; }
-  .oracle-server-select { flex: none; }
+  .oracle-server-select { min-width: 0; flex: 1; }
+  .oracle-guild-trigger { width: 100%; min-width: 0; max-width: none; }
+  .oracle-guild-copy { display: grid; }
+  .oracle-guild-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .oracle-guild-trigger > svg:last-child { display: block; flex: none; }
   .oracle-top-actions { gap: 6px; }
   .oracle-dock-items { max-width: calc(100vw - 85px); }
 }
