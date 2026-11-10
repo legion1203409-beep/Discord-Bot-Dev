@@ -1,8 +1,6 @@
 import OpenAI from "openai";
 import {
-  AttachmentBuilder,
   ChannelType,
-  EmbedBuilder,
   PermissionFlagsBits,
   type ChatInputCommandInteraction,
   type Message,
@@ -15,7 +13,6 @@ import { logger } from "../lib/logger";
 const PREFIX = "translation_channel:";
 export const MAX_TRANSLATION_INPUT_LENGTH = 4000;
 const DISCORD_MESSAGE_CONTENT_LENGTH = 2000;
-const DISCORD_EMBED_DESCRIPTION_LENGTH = 4096;
 const channels = new Map<string, string | null>();
 const inFlight = new Map<string, number>();
 const queues = new Map<string, Promise<void>>();
@@ -87,15 +84,8 @@ function publicTranslationPayload(text: string, title: string) {
   if (`${heading}${translation}`.length <= DISCORD_MESSAGE_CONTENT_LENGTH) {
     return { content: `${heading}${translation}`, allowedMentions };
   }
-  if (translation.length <= DISCORD_EMBED_DESCRIPTION_LENGTH) {
-    return {
-      embeds: [new EmbedBuilder().setTitle(title).setDescription(translation)],
-      allowedMentions,
-    };
-  }
   return {
-    content: `🌐 **${title}** — traducerea completă este atașată.`,
-    files: [new AttachmentBuilder(Buffer.from(translation, "utf8"), { name: "traducere.txt" })],
+    content: "⚠️ Traducerea depășește limita de 2.000 de caractere pentru un mesaj Discord. Trimite un text mai scurt.",
     allowedMentions,
   };
 }

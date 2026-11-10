@@ -166,14 +166,14 @@ describe("translation service", () => {
 
     expect(reply).toHaveBeenCalledOnce();
     const payload = reply.mock.calls[0]?.[0];
-    expect(payload?.content).toContain("traducerea completă este atașată");
-    expect(payload?.files).toHaveLength(1);
-    expect(payload?.files?.[0]?.name).toBe("traducere.txt");
+    expect(payload?.content).toContain("Traducerea depășește limita de 2.000");
+    expect(payload?.embeds).toBeUndefined();
+    expect(payload?.files).toBeUndefined();
     expect(payload?.allowedMentions).toEqual({ parse: [] });
   });
 
-  it("uses one public embed when the translation exceeds the message text limit", async () => {
-    const translation = "Traducere în română. ".repeat(140);
+  it("posts a normal public text reply when the translation fits Discord's limit", async () => {
+    const translation = "Traducere în română. ".repeat(70);
     create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
     query.mockResolvedValueOnce({ rows: [{ value: "channel-embed-translation" }] });
     const reply = vi.fn().mockResolvedValue(undefined);
@@ -190,9 +190,9 @@ describe("translation service", () => {
 
     expect(reply).toHaveBeenCalledOnce();
     const payload = reply.mock.calls[0]?.[0];
-    expect(payload?.content).toBeUndefined();
-    expect(payload?.embeds).toHaveLength(1);
-    expect(payload?.embeds?.[0]?.data.description).toBe(translation.trim());
+    expect(payload?.content).toBe(`🌐 **Traducere în română:**\n${translation.trim()}`);
+    expect(payload?.embeds).toBeUndefined();
+    expect(payload?.files).toBeUndefined();
   });
 
   it("posts a visible notice when automatic translation fails", async () => {
