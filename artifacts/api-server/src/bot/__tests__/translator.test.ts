@@ -81,7 +81,7 @@ describe("translation service", () => {
     await handleTranslateCommand(interaction as never);
     expect(interaction.deferReply).toHaveBeenCalledOnce();
     expect(interaction.editReply).toHaveBeenCalledWith({
-      content: "🌐 **Traducere în română:**\nSalut",
+      content: "Salut",
       allowedMentions: { parse: [] },
     });
     expect(interaction.followUp).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe("translation service", () => {
     await handleTranslateMessageContext(interaction as never);
     expect(interaction.deferReply).toHaveBeenCalledWith();
     expect(interaction.editReply).toHaveBeenCalledWith({
-      content: "🌐 **Traducere în română:**\nSalut",
+      content: "Salut",
       allowedMentions: { parse: [] },
     });
     expect(interaction.followUp).not.toHaveBeenCalled();
@@ -190,7 +190,7 @@ describe("translation service", () => {
 
     expect(reply).toHaveBeenCalledOnce();
     const payload = reply.mock.calls[0]?.[0];
-    expect(payload?.content).toBe(`🌐 **Traducere în română:**\n${translation.trim()}`);
+    expect(payload?.content).toBe(translation.trim());
     expect(payload?.embeds).toBeUndefined();
     expect(payload?.files).toBeUndefined();
   });

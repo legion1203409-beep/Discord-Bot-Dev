@@ -76,16 +76,15 @@ export async function translateText(text: string, targetLanguage: string): Promi
   return output;
 }
 
-function publicTranslationPayload(text: string, title: string) {
+function publicTranslationPayload(text: string) {
   const translation = text.trim();
-  const heading = `🌐 **${title}:**\n`;
   const allowedMentions = { parse: [] as const };
 
-  if (`${heading}${translation}`.length <= DISCORD_MESSAGE_CONTENT_LENGTH) {
-    return { content: `${heading}${translation}`, allowedMentions };
+  if (translation.length <= DISCORD_MESSAGE_CONTENT_LENGTH) {
+    return { content: translation, allowedMentions };
   }
   return {
-    content: "⚠️ Traducerea depășește limita de 2.000 de caractere pentru un mesaj Discord. Trimite un text mai scurt.",
+    content: "Traducerea depășește limita de 2.000 de caractere pentru un mesaj Discord. Trimite un text mai scurt.",
     allowedMentions,
   };
 }
@@ -103,8 +102,7 @@ export async function handleTranslateCommand(interaction: ChatInputCommandIntera
     return;
   }
 
-  const language = languages[targetLanguage] ?? targetLanguage;
-  await interaction.editReply(publicTranslationPayload(translated, `Traducere în ${language}`));
+  await interaction.editReply(publicTranslationPayload(translated));
 }
 
 export async function handleTranslateMessageContext(interaction: MessageContextMenuCommandInteraction): Promise<void> {
@@ -125,7 +123,7 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
   await interaction.deferReply();
   try {
     const translated = await translateText(text, "Romanian");
-    await interaction.editReply(publicTranslationPayload(translated, "Traducere în română"));
+    await interaction.editReply(publicTranslationPayload(translated));
   } catch (err) {
     logger.warn(
       { err, guildId: interaction.guildId, userId: interaction.user.id, messageId: interaction.targetMessage.id },
@@ -181,7 +179,7 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
     lastTranslated.set(key, Date.now());
     const translated = await translateText(message.content, "Romanian");
     if (translated.toLocaleLowerCase("ro") === message.content.trim().toLocaleLowerCase("ro")) return;
-    await message.reply(publicTranslationPayload(translated, "Traducere în română"));
+    await message.reply(publicTranslationPayload(translated));
     logger.info({
       guildId: message.guildId,
       channelId: message.channelId,
