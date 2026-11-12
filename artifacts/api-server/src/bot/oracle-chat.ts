@@ -20,9 +20,28 @@ import { getOracleSettings, oracleChatAllowedIn, oracleStyleInstruction } from "
 export { ORACLE_TICKET_CATEGORY_IDS } from "./ticket-categories";
 import type { Player } from "@workspace/db";
 
-// The feature is keyed on the user's own OpenAI key. When it is absent the Oracle
-// simply stays silent on mentions (degrade gracefully — never crash the bot).
-const AI_ENABLED = !!process.env.OPENAI_API_KEY;
+// Prefer Replit's configured OpenAI integration, but keep supporting a direct key
+// for deployments that provide one. Without either complete configuration the
+// Oracle stays silent on mentions (degrade gracefully — never crash the bot).
+export function resolveOracleOpenAIConfig(
+  env: {
+    AI_INTEGRATIONS_OPENAI_API_KEY?: string;
+    AI_INTEGRATIONS_OPENAI_BASE_URL?: string;
+    OPENAI_API_KEY?: string;
+  } = process.env,
+): { apiKey: string; baseURL?: string } | null {
+  const integrationApiKey = env.AI_INTEGRATIONS_OPENAI_API_KEY?.trim();
+  const integrationBaseURL = env.AI_INTEGRATIONS_OPENAI_BASE_URL?.trim();
+  if (integrationApiKey && integrationBaseURL) {
+    return { apiKey: integrationApiKey, baseURL: integrationBaseURL };
+  }
+
+  const directApiKey = env.OPENAI_API_KEY?.trim();
+  return directApiKey ? { apiKey: directApiKey } : null;
+}
+
+const oracleOpenAIConfig = resolveOracleOpenAIConfig();
+const AI_ENABLED = oracleOpenAIConfig !== null;
 
 /**
  * Read a positive-integer tuning value from the environment, falling back to the
@@ -174,7 +193,7 @@ const prophecyLastAt = new Map<string, number>();
 
 function getClient(): OpenAI | null {
   if (!AI_ENABLED) return null;
-  if (!openaiClient) openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  if (!openaiClient && oracleOpenAIConfig) openaiClient = new OpenAI(oracleOpenAIConfig);
   return openaiClient;
 }
 
@@ -1250,7 +1269,7 @@ export function logOracleChatStatus(): void {
     );
   } else {
     logger.warn(
-      "Oracle AI replies are OFF — set the OPENAI_API_KEY secret to let the Oracle answer mentions and replies.",
+      "Oracle AI replies are OFF — configure the OpenAI integration or set OPENAI_API_KEY to let the Oracle answer mentions and replies.",
     );
   }
 }
