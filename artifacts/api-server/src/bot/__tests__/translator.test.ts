@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { Events } from "discord.js";
 
 const { query, create, ensureBotStateTable } = vi.hoisted(() => ({
   query: vi.fn(),
@@ -20,6 +22,7 @@ import {
   handleTranslateMessageContext,
   handleTranslationConfigCommand,
   MAX_TRANSLATION_INPUT_LENGTH,
+  registerTranslationMessageHandler,
   saveTranslationChannel,
   translateDiscordMessage,
   translateText,
@@ -193,6 +196,43 @@ describe("translation service", () => {
     expect(payload?.content).toBe(translation.trim());
     expect(payload?.embeds).toBeUndefined();
     expect(payload?.files).toBeUndefined();
+  });
+
+  it("routes Discord message-create events to the configured channel only", async () => {
+    const guildId = "guild-message-event-translation";
+    const channelId = "channel-message-event-translation";
+    query.mockResolvedValueOnce({ rows: [{ value: channelId }] });
+    create.mockResolvedValueOnce({ choices: [{ message: { content: "Salut din răspunsul automat." } }] });
+
+    const events = new EventEmitter();
+    registerTranslationMessageHandler(events as never);
+
+    const configuredReply = vi.fn().mockResolvedValue(undefined);
+    const wrongChannelReply = vi.fn().mockResolvedValue(undefined);
+    const botReply = vi.fn().mockResolvedValue(undefined);
+    const makeMessage = (id: string, messageChannelId: string, isBot: boolean, reply: ReturnType<typeof vi.fn>) => ({
+      id,
+      guildId,
+      channelId: messageChannelId,
+      author: { bot: isBot },
+      webhookId: null,
+      content: "Please translate this message.",
+      reply,
+    });
+
+    events.emit(Events.MessageCreate, makeMessage("configured", channelId, false, configuredReply));
+    events.emit(Events.MessageCreate, makeMessage("other", "different-channel", false, wrongChannelReply));
+    events.emit(Events.MessageCreate, makeMessage("bot", channelId, true, botReply));
+
+    await vi.waitFor(() => expect(configuredReply).toHaveBeenCalledOnce());
+
+    expect(configuredReply).toHaveBeenCalledWith({
+      content: "Salut din răspunsul automat.",
+      allowedMentions: { parse: [] },
+    });
+    expect(wrongChannelReply).not.toHaveBeenCalled();
+    expect(botReply).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledOnce();
   });
 
   it("posts a visible notice when automatic translation fails", async () => {

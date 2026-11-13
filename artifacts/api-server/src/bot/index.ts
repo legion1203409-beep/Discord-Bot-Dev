@@ -7,7 +7,7 @@ import {
   handleTranslateMessageContext,
   handleTranslationConfigCommand,
   MAX_TRANSLATION_INPUT_LENGTH,
-  translateDiscordMessage,
+  registerTranslationMessageHandler,
 } from "./translator";
 import {
   Client,
@@ -5239,9 +5239,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
     logger.error({ err }, "Discord client error");
   });
 
+  registerTranslationMessageHandler(client);
+
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
-    void translateDiscordMessage(message);
     if (
       !message.webhookId &&
       isEligibleActivityMessage(message.content ?? "")

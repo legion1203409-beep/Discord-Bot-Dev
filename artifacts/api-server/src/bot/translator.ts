@@ -1,7 +1,9 @@
 import OpenAI from "openai";
 import {
   ChannelType,
+  Events,
   PermissionFlagsBits,
+  type Client,
   type ChatInputCommandInteraction,
   type Message,
   type MessageContextMenuCommandInteraction,
@@ -211,4 +213,11 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
   try {
     await next;
   } catch { /* logged in the queued operation */ }
+}
+
+/** Register the automatic translator on Discord's real message-create event. */
+export function registerTranslationMessageHandler(client: Client): void {
+  client.on(Events.MessageCreate, (message) => {
+    void translateDiscordMessage(message);
+  });
 }

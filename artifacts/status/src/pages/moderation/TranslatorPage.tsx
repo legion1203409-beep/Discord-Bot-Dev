@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../hooks/use-moderation-api";
+import { requestManualTranslation } from "./translator-model";
 
 const languages = [
   ["Romanian", "Română"], ["English", "Engleză"], ["French", "Franceză"], ["German", "Germană"], ["Spanish", "Spaniolă"],
@@ -42,14 +43,10 @@ export function TranslatorPage() {
     setBusy(true);
     setStatus("");
     setTranslated("");
-    try {
-      const { data } = await apiFetchWithMeta<{ translatedText: string }>(`/guilds/${guildId}/translate`, {
-        method: "POST", body: JSON.stringify({ text, targetLanguage }),
-      });
-      setTranslated(data.translatedText);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Traducerea nu a reușit. Încearcă din nou.");
-    } finally { setBusy(false); }
+    const result = await requestManualTranslation(apiFetchWithMeta, guildId, text, targetLanguage);
+    setTranslated(result.translatedText ?? "");
+    setStatus(result.errorMessage ?? "");
+    setBusy(false);
   };
 
   const channels = (metadata.data?.channels ?? []).filter((channel) => channel.type === 0 || channel.type === "GuildText");
