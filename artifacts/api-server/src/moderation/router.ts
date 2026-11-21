@@ -188,8 +188,12 @@ import { resumeOracle, stopOracle } from "../bot/oracle";
 import { startOracleCouncilScheduler, stopOracleCouncilScheduler } from "../bot/oracle-council";
 import {
   getTranslationChannel,
+  getTranslationUsage,
+  MAX_DAILY_TRANSLATION_LIMIT,
   MAX_TRANSLATION_INPUT_LENGTH,
+  reserveTranslationUsage,
   saveTranslationChannel,
+  saveTranslationDailyLimit,
   translateText,
 } from "../bot/translator";
 
@@ -2933,15 +2937,25 @@ router.get("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
 router.get("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");
-  res.set("Cache-Control", "no-store").json({ channelId: await getTranslationChannel(guildId) });
+  const [channelId, usage] = await Promise.all([
+    getTranslationChannel(guildId),
+    getTranslationUsage(guildId),
+  ]);
+  res.set("Cache-Control", "no-store").json({ channelId, ...usage });
 }));
 
 router.put("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config", true);
-  const body = z.object({ channelId: snowflake.nullable() }).strict().parse(req.body);
-  await saveTranslationChannel(guildId, body.channelId);
-  res.set("Cache-Control", "no-store").json({ channelId: body.channelId });
+  const body = z.object({
+    channelId: snowflake.nullable(),
+    dailyLimit: z.number().int().min(1).max(MAX_DAILY_TRANSLATION_LIMIT),
+  }).strict().parse(req.body);
+  await Promise.all([
+    saveTranslationChannel(guildId, body.channelId),
+    saveTranslationDailyLimit(guildId, body.dailyLimit),
+  ]);
+  res.set("Cache-Control", "no-store").json({ channelId: body.channelId, ...await getTranslationUsage(guildId) });
 }));
 
 router.post("/guilds/:guildId/translate", asyncRoute(async (req, res) => {
@@ -2951,6 +2965,9 @@ router.post("/guilds/:guildId/translate", asyncRoute(async (req, res) => {
     text: z.string().trim().min(1).max(MAX_TRANSLATION_INPUT_LENGTH),
     targetLanguage: z.enum(["Romanian", "English", "French", "German", "Spanish"]),
   }).strict().parse(req.body);
+  if (!(await reserveTranslationUsage(guildId))) {
+    throw new ModerationAuthError(429, "Limita zilnică de traduceri a serverului a fost atinsă. Încearcă din nou după resetarea de la miezul nopții UTC.");
+  }
   try {
     res.set("Cache-Control", "no-store").json({
       translatedText: await translateText(body.text, body.targetLanguage),

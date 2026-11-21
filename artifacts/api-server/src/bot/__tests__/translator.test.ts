@@ -18,19 +18,24 @@ vi.mock("openai", () => ({
 
 import {
   getTranslationChannel,
+  getTranslationUsage,
   handleTranslateCommand,
   handleTranslateMessageContext,
   handleTranslationConfigCommand,
   MAX_TRANSLATION_INPUT_LENGTH,
   registerTranslationMessageHandler,
+  reserveTranslationUsage,
   saveTranslationChannel,
+  saveTranslationDailyLimit,
   translateDiscordMessage,
   translateText,
 } from "../translator";
 
 describe("translation service", () => {
   beforeEach(() => {
-    query.mockReset().mockResolvedValue({ rows: [] });
+    query.mockReset().mockImplementation(async (sql: string) => ({
+      rows: sql.includes("RETURNING value") ? [{ value: "reserved" }] : [],
+    }));
     create.mockReset().mockResolvedValue({ choices: [{ message: { content: "Salut" } }] });
     ensureBotStateTable.mockClear();
     process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "https://integration.test";
@@ -72,6 +77,49 @@ describe("translation service", () => {
     expect(query).toHaveBeenLastCalledWith("DELETE FROM bot_state WHERE key = $1", ["translation_channel:guild-translator-test"]);
   });
 
+  it("persists a configurable daily server limit", async () => {
+    await saveTranslationDailyLimit("guild-translator-test", 75);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("INSERT INTO bot_state"), [
+      "translation_daily_limit:guild-translator-test", "75",
+    ]);
+    await expect(saveTranslationDailyLimit("guild-translator-test", 0)).rejects.toThrow("Limita zilnică");
+  });
+
+  it("reports the default cap and today's remaining usage", async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    query.mockImplementation(async (_sql: string, params: unknown[] = []) => {
+      if (params[0] === "translation_daily_limit:guild-translator-test") return { rows: [{ value: "12" }] };
+      if (params[0] === "translation_daily_usage:guild-translator-test") return { rows: [{ value: `${day}:5` }] };
+      return { rows: [] };
+    });
+
+    await expect(getTranslationUsage("guild-translator-test")).resolves.toMatchObject({
+      dailyLimit: 12,
+      usedToday: 5,
+      remainingToday: 7,
+      limitReached: false,
+    });
+  });
+
+  it("does not reserve another request after the daily cap is reached", async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    query.mockImplementation(async (_sql: string, params: unknown[] = []) => {
+      if (params[0] === "translation_daily_limit:guild-translator-test") return { rows: [{ value: "2" }] };
+      if (params[0] === "translation_daily_usage:guild-translator-test") return { rows: [{ value: `${day}:2` }] };
+      return { rows: [] };
+    });
+
+    await expect(reserveTranslationUsage("guild-translator-test")).resolves.toBe(false);
+    expect(query).not.toHaveBeenCalledWith(expect.stringContaining("RETURNING value"), expect.anything());
+  });
+
+  it("atomically reserves a translation request while usage remains", async () => {
+    await expect(reserveTranslationUsage("guild-translator-test")).resolves.toBe(true);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("ON CONFLICT(key) DO UPDATE"), expect.arrayContaining([
+      "translation_daily_usage:guild-translator-test",
+    ]));
+  });
+
   it("answers the Discord slash command in the same channel without enabling mention pings", async () => {
     const interaction = {
       options: { getString: vi.fn((name: string) => name === "text" ? "Hello" : "Romanian") },
@@ -107,6 +155,28 @@ describe("translation service", () => {
       allowedMentions: { parse: [] },
     });
     expect(interaction.followUp).not.toHaveBeenCalled();
+  });
+
+  it("blocks Discord context-menu translation after the server reaches its daily cap", async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    query.mockImplementation(async (_sql: string, params: unknown[] = []) => {
+      if (params[0] === "translation_daily_limit:guild") return { rows: [{ value: "1" }] };
+      if (params[0] === "translation_daily_usage:guild") return { rows: [{ value: `${day}:1` }] };
+      return { rows: [] };
+    });
+    const interaction = {
+      targetMessage: { id: "message", content: "Hello" },
+      guildId: "guild",
+      user: { id: "member" },
+      reply: vi.fn().mockResolvedValue(undefined),
+      deferReply: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await handleTranslateMessageContext(interaction as never);
+
+    expect(interaction.editReply).toHaveBeenCalledWith(expect.stringContaining("limita zilnică"));
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("lets administrators configure public auto-translation with a command", async () => {

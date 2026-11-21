@@ -13,8 +13,12 @@ import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 
 const PREFIX = "translation_channel:";
+const LIMIT_PREFIX = "translation_daily_limit:";
 export const MAX_TRANSLATION_INPUT_LENGTH = 4000;
 const DISCORD_MESSAGE_CONTENT_LENGTH = 2000;
+const USAGE_PREFIX = "translation_daily_usage:";
+export const DEFAULT_DAILY_TRANSLATION_LIMIT = 500;
+export const MAX_DAILY_TRANSLATION_LIMIT = 10_000;
 const channels = new Map<string, string | null>();
 const inFlight = new Map<string, number>();
 const queues = new Map<string, Promise<void>>();
@@ -26,6 +30,13 @@ const languages: Record<string, string> = {
 const cachedAt = new Map<string, number>();
 let client: OpenAI | null = null;
 
+function utcDayInfo(now = new Date()): { day: string; resetsAt: string } {
+  const day = now.toISOString().slice(0, 10);
+  const reset = new Date(`${day}T00:00:00.000Z`);
+  reset.setUTCDate(reset.getUTCDate() + 1);
+  return { day, resetsAt: reset.toISOString() };
+}
+
 export async function getTranslationChannel(guildId: string): Promise<string | null> {
   if (channels.has(guildId) && Date.now() - (cachedAt.get(guildId) ?? 0) < 30_000) return channels.get(guildId) ?? null;
   await ensureBotStateTable();
@@ -34,6 +45,67 @@ export async function getTranslationChannel(guildId: string): Promise<string | n
   channels.set(guildId, channelId);
   cachedAt.set(guildId, Date.now());
   return channelId;
+}
+
+export async function getTranslationUsage(guildId: string): Promise<{
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  limitReached: boolean;
+  resetsAt: string;
+}> {
+  await ensureBotStateTable();
+  const { day, resetsAt } = utcDayInfo();
+  const [limitResult, usageResult] = await Promise.all([
+    pool.query("SELECT value FROM bot_state WHERE key = $1", [`${LIMIT_PREFIX}${guildId}`]),
+    pool.query("SELECT value FROM bot_state WHERE key = $1", [`${USAGE_PREFIX}${guildId}`]),
+  ]);
+  const savedLimit = Number(limitResult.rows[0]?.value);
+  const dailyLimit = Number.isInteger(savedLimit) && savedLimit >= 1 && savedLimit <= MAX_DAILY_TRANSLATION_LIMIT
+    ? savedLimit
+    : DEFAULT_DAILY_TRANSLATION_LIMIT;
+  const [usageDay, usageCount] = String(usageResult.rows[0]?.value ?? "").split(":");
+  const parsedCount = usageDay === day ? Number(usageCount) : 0;
+  const usedToday = Number.isInteger(parsedCount) && parsedCount > 0 ? parsedCount : 0;
+  const remainingToday = Math.max(0, dailyLimit - usedToday);
+  return { dailyLimit, usedToday, remainingToday, limitReached: remainingToday === 0, resetsAt };
+}
+
+export async function saveTranslationDailyLimit(guildId: string, dailyLimit: number): Promise<void> {
+  if (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > MAX_DAILY_TRANSLATION_LIMIT) {
+    throw new Error(`Limita zilnică trebuie să fie între 1 și ${MAX_DAILY_TRANSLATION_LIMIT}.`);
+  }
+  await ensureBotStateTable();
+  await pool.query(`INSERT INTO bot_state (key,value,updated_at) VALUES ($1,$2,now())
+    ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [
+    `${LIMIT_PREFIX}${guildId}`, String(dailyLimit),
+  ]);
+}
+
+/**
+ * Atomically reserves one translation request before calling the AI service.
+ * Failed requests count too, providing a conservative ceiling on paid usage.
+ */
+export async function reserveTranslationUsage(guildId: string): Promise<boolean> {
+  const usage = await getTranslationUsage(guildId);
+  if (usage.limitReached) return false;
+  const { day } = utcDayInfo();
+  await ensureBotStateTable();
+  const result = await pool.query(
+    `INSERT INTO bot_state (key,value,updated_at) VALUES ($1,$2,now())
+     ON CONFLICT(key) DO UPDATE
+       SET value = CASE
+         WHEN split_part(bot_state.value, ':', 1) = $3
+           THEN $3 || ':' || (split_part(bot_state.value, ':', 2)::int + 1)::text
+         ELSE $2
+       END,
+       updated_at = now()
+     WHERE split_part(bot_state.value, ':', 1) <> $3
+        OR split_part(bot_state.value, ':', 2)::int < $4
+     RETURNING value`,
+    [`${USAGE_PREFIX}${guildId}`, `${day}:1`, day, usage.dailyLimit],
+  );
+  return result.rows.length > 0;
 }
 
 export async function saveTranslationChannel(guildId: string, channelId: string | null): Promise<void> {
@@ -97,6 +169,10 @@ export async function handleTranslateCommand(interaction: ChatInputCommandIntera
   await interaction.deferReply();
   let translated: string;
   try {
+    if (!interaction.guildId || !(await reserveTranslationUsage(interaction.guildId))) {
+      await interaction.editReply("Traducerea automată este oprită pentru astăzi: limita zilnică a serverului a fost atinsă. Se resetează la miezul nopții UTC.");
+      return;
+    }
     translated = await translateText(text, targetLanguage);
   } catch (err) {
     logger.warn({ err, guildId: interaction.guildId, userId: interaction.user.id }, "Manual Discord translation failed");
@@ -124,6 +200,10 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
 
   await interaction.deferReply();
   try {
+    if (!interaction.guildId || !(await reserveTranslationUsage(interaction.guildId))) {
+      await interaction.editReply("Traducerea este oprită pentru astăzi: limita zilnică a serverului a fost atinsă. Se resetează la miezul nopții UTC.");
+      return;
+    }
     const translated = await translateText(text, "Romanian");
     await interaction.editReply(publicTranslationPayload(translated));
   } catch (err) {
@@ -178,6 +258,7 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
     matchedTranslationChannel = true;
     const wait = Math.max(0, 900 - (Date.now() - (lastTranslated.get(key) ?? 0)));
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (!(await reserveTranslationUsage(message.guildId!))) return;
     lastTranslated.set(key, Date.now());
     const translated = await translateText(message.content, "Romanian");
     if (translated.toLocaleLowerCase("ro") === message.content.trim().toLocaleLowerCase("ro")) return;

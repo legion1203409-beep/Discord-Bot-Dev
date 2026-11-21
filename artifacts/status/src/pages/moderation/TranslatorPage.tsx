@@ -2,6 +2,22 @@ import { useEffect, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../hooks/use-moderation-api";
 import { requestManualTranslation } from "./translator-model";
 
+const MAX_DAILY_LIMIT = 10_000;
+
+type TranslationSettings = {
+  channelId: string | null;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  limitReached: boolean;
+  resetsAt: string;
+};
+
+function usageFields(settings: TranslationSettings): Omit<TranslationSettings, "channelId"> {
+  const { dailyLimit, usedToday, remainingToday, limitReached, resetsAt } = settings;
+  return { dailyLimit, usedToday, remainingToday, limitReached, resetsAt };
+}
+
 const languages = [
   ["Romanian", "Română"], ["English", "Engleză"], ["French", "Franceză"], ["German", "Germană"], ["Spanish", "Spaniolă"],
 ] as const;
@@ -10,6 +26,8 @@ export function TranslatorPage() {
   const { guildId } = useActiveGuild();
   const metadata = useModerationMetadata(guildId);
   const [channelId, setChannelId] = useState("");
+  const [dailyLimit, setDailyLimit] = useState("500");
+  const [usage, setUsage] = useState<Omit<TranslationSettings, "channelId"> | null>(null);
   const [text, setText] = useState("");
   const [targetLanguage, setTargetLanguage] = useState<(typeof languages)[number][0]>("Romanian");
   const [translated, setTranslated] = useState("");
@@ -19,23 +37,51 @@ export function TranslatorPage() {
   useEffect(() => {
     if (!guildId) return;
     let active = true;
-    void apiFetchWithMeta<{ channelId: string | null }>(`/guilds/${guildId}/translation`)
-      .then(({ data }) => { if (active) setChannelId(data.channelId ?? ""); })
+    setUsage(null);
+    setStatus("");
+    const fetchSettings = () => apiFetchWithMeta<TranslationSettings>(`/guilds/${guildId}/translation`);
+    const refresh = () => fetchSettings()
+      .then(({ data }) => {
+        if (!active) return;
+        setChannelId(data.channelId ?? "");
+        setDailyLimit(String(data.dailyLimit));
+        setUsage(usageFields(data));
+      });
+    void refresh()
       .catch(() => { if (active) setStatus("Nu s-au putut încărca setările traducătorului."); });
-    return () => { active = false; };
+    const timer = window.setInterval(() => {
+      void fetchSettings().then(({ data }) => {
+        if (active) setUsage(usageFields(data));
+      }).catch(() => undefined);
+    }, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [guildId]);
 
-  const saveChannel = async () => {
+  const saveSettings = async () => {
     if (!guildId) return;
+    const limit = Number(dailyLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_DAILY_LIMIT) {
+      setStatus(`Limita zilnică trebuie să fie între 1 și ${MAX_DAILY_LIMIT}.`);
+      return;
+    }
     setBusy(true);
     try {
-      await apiFetchWithMeta(`/guilds/${guildId}/translation`, {
-        method: "PUT", body: JSON.stringify({ channelId: channelId || null }),
+      const { data } = await apiFetchWithMeta<TranslationSettings>(`/guilds/${guildId}/translation`, {
+        method: "PUT", body: JSON.stringify({ channelId: channelId || null, dailyLimit: limit }),
       });
-      setStatus(channelId ? "Traducerea automată în română este activată în canal." : "Traducerea automată este oprită.");
+      setUsage(usageFields(data));
+      setStatus(channelId ? "Setările au fost salvate. Traducerea automată în română este activată în canal." : "Setările au fost salvate. Traducerea automată este oprită.");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Setarea nu s-a putut salva.");
     } finally { setBusy(false); }
+  };
+
+  const refreshUsage = async () => {
+    if (!guildId) return;
+    try {
+      const { data } = await apiFetchWithMeta<TranslationSettings>(`/guilds/${guildId}/translation`);
+      setUsage(usageFields(data));
+    } catch { /* Keep the last known quota status visible if a refresh fails. */ }
   };
 
   const translate = async () => {
@@ -43,10 +89,14 @@ export function TranslatorPage() {
     setBusy(true);
     setStatus("");
     setTranslated("");
-    const result = await requestManualTranslation(apiFetchWithMeta, guildId, text, targetLanguage);
-    setTranslated(result.translatedText ?? "");
-    setStatus(result.errorMessage ?? "");
-    setBusy(false);
+    try {
+      const result = await requestManualTranslation(apiFetchWithMeta, guildId, text, targetLanguage);
+      setTranslated(result.translatedText ?? "");
+      setStatus(result.errorMessage ?? "");
+    } finally {
+      await refreshUsage();
+      setBusy(false);
+    }
   };
 
   const channels = (metadata.data?.channels ?? []).filter((channel) => channel.type === 0 || channel.type === "GuildText");
@@ -62,13 +112,24 @@ export function TranslatorPage() {
         {metadata.data?.botCapabilities?.messageContent === false
           ? <p role="alert" className="rounded-md border border-amber-500/40 p-3 text-sm">Activează Message Content Intent în Discord Developer Portal; fără el, botul nu poate citi mesajele de tradus.</p>
           : null}
+        <label className="block text-sm">Limită zilnică de traduceri pentru server
+          <input className="mt-2 block w-full rounded-md border bg-background p-3" type="number" min={1} max={MAX_DAILY_LIMIT} step={1} value={dailyLimit} onChange={(event) => setDailyLimit(event.target.value)} data-testid="translation-daily-limit" />
+        </label>
+        <p className="text-xs text-muted-foreground">Limita se aplică traducerilor automate și manuale. Fiecare cerere inițiată este numărată, inclusiv cele care eșuează.</p>
+        {usage ? (
+          <div className={`rounded-md border p-3 text-sm ${usage.limitReached ? "border-amber-500/50" : ""}`} role={usage.limitReached ? "alert" : "status"} data-testid="translation-usage">
+            {usage.limitReached
+              ? <>Limita zilnică a fost atinsă ({usage.usedToday} din {usage.dailyLimit}). Traducerea automată și cea manuală sunt oprite până la {new Date(usage.resetsAt).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC.</>
+              : <>Utilizate astăzi: {usage.usedToday} din {usage.dailyLimit}. Mai sunt {usage.remainingToday} traduceri până la limită; resetarea are loc la miezul nopții UTC.</>}
+          </div>
+        ) : null}
         <label className="block text-sm">Canal
           <select className="mt-2 block w-full rounded-md border bg-background p-3" value={channelId} onChange={(event) => setChannelId(event.target.value)} data-testid="translation-channel">
             <option value="">Oprit</option>
             {channels.map((channel) => <option key={channel.id} value={channel.id}>#{channel.name}</option>)}
           </select>
         </label>
-        <button type="button" className="button button--primary" disabled={busy || metadata.loading} onClick={() => void saveChannel()} data-testid="save-translation-channel">Salvează canalul</button>
+        <button type="button" className="button button--primary" disabled={busy || metadata.loading} onClick={() => void saveSettings()} data-testid="save-translation-channel">Salvează setările</button>
       </section>
       <section className="mod-card space-y-4 rounded-xl border p-5">
         <h2 className="text-xl font-medium">Tradu text manual</h2>
