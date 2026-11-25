@@ -313,6 +313,65 @@ test.describe("authenticated moderation console", () => {
     await expect(page.getByTestId("dock-assistant")).toHaveAttribute("aria-current", "page");
   });
 
+  test("keeps the active server selector readable at phone widths", async ({ page }) => {
+    await page.goto("/moderare");
+    await chooseFirstGuild(page);
+
+    const trigger = page.getByTestId("select-active-guild");
+    const serverName = trigger.locator(".oracle-guild-copy b");
+    const subtitle = trigger.locator(".oracle-guild-copy small");
+    const chevron = trigger.locator("svg").last();
+
+    for (const width of [390, 520]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(trigger).toBeVisible();
+      await expect(serverName).toHaveText(guilds[0].name);
+      await expect(serverName).toBeInViewport();
+      await expect(chevron).toBeVisible();
+      await expect(subtitle).toBeVisible();
+
+      // Force the real subtitle element into its overflow state so both widths
+      // verify ellipsis behavior, while leaving production auth and markup intact.
+      await subtitle.evaluate((element) => {
+        element.textContent = "Setări separate pentru server — ".repeat(6);
+      });
+      const metrics = await page.evaluate(() => {
+        const header = document.querySelector(".oracle-top")!;
+        const copy = document.querySelector(".oracle-guild-copy")!;
+        const name = copy.querySelector("b")!;
+        const small = copy.querySelector("small")!;
+        const nameStyle = getComputedStyle(name);
+        const subtitleStyle = getComputedStyle(small);
+        return {
+          viewportWidth: window.innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          headerWidth: header.clientWidth,
+          headerScrollWidth: header.scrollWidth,
+          nameWidth: name.clientWidth,
+          nameOverflow: nameStyle.overflowX,
+          nameTextOverflow: nameStyle.textOverflow,
+          nameWhiteSpace: nameStyle.whiteSpace,
+          subtitleWidth: small.clientWidth,
+          subtitleScrollWidth: small.scrollWidth,
+          subtitleOverflow: subtitleStyle.overflowX,
+          subtitleTextOverflow: subtitleStyle.textOverflow,
+          subtitleWhiteSpace: subtitleStyle.whiteSpace,
+        };
+      });
+
+      expect(metrics.documentWidth).toBeLessThanOrEqual(width);
+      expect(metrics.headerScrollWidth).toBeLessThanOrEqual(metrics.headerWidth);
+      expect(metrics.nameWidth).toBeGreaterThan(0);
+      expect(metrics.nameOverflow).toBe("hidden");
+      expect(metrics.nameTextOverflow).toBe("ellipsis");
+      expect(metrics.nameWhiteSpace).toBe("nowrap");
+      expect(metrics.subtitleScrollWidth).toBeGreaterThan(metrics.subtitleWidth);
+      expect(metrics.subtitleOverflow).toBe("hidden");
+      expect(metrics.subtitleTextOverflow).toBe("ellipsis");
+      expect(metrics.subtitleWhiteSpace).toBe("nowrap");
+    }
+  });
+
   test("keeps search results and bot tabs synchronized with query-only navigation", async ({ page }) => {
     // The old roles tab now opens the channels and access of the bot control.
     await page.goto("/moderare/bot?tab=roles");
