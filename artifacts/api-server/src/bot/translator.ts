@@ -150,17 +150,55 @@ export async function translateText(text: string, targetLanguage: string): Promi
   return output;
 }
 
-function publicTranslationPayload(text: string) {
-  const translation = text.trim();
-  const allowedMentions = { parse: [] as const };
-
-  if (translation.length <= DISCORD_MESSAGE_CONTENT_LENGTH) {
-    return { content: translation, allowedMentions };
+export function splitDiscordTranslation(text: string, maxLength = DISCORD_MESSAGE_CONTENT_LENGTH): string[] {
+  if (!Number.isInteger(maxLength) || maxLength < 2) {
+    throw new Error("Limita mesajului Discord trebuie să fie un număr întreg de cel puțin 2.");
   }
-  return {
-    content: "Traducerea depășește limita de 2.000 de caractere pentru un mesaj Discord. Trimite un text mai scurt.",
-    allowedMentions,
-  };
+
+  const translation = text.trim();
+  const chunks: string[] = [];
+  let start = 0;
+
+  while (start < translation.length) {
+    let end = Math.min(start + maxLength, translation.length);
+    if (end < translation.length) {
+      const preferredStart = start + Math.floor(maxLength * 0.6);
+      const lineBreak = translation.lastIndexOf("\n", end - 1);
+      const space = translation.lastIndexOf(" ", end - 1);
+      const tab = translation.lastIndexOf("\t", end - 1);
+      const boundary = Math.max(lineBreak, space, tab);
+      if (boundary >= preferredStart) end = boundary + 1;
+
+      // Do not split a surrogate pair if a long word has no whitespace.
+      const beforeBoundary = translation.charCodeAt(end - 1);
+      const afterBoundary = translation.charCodeAt(end);
+      if (beforeBoundary >= 0xd800 && beforeBoundary <= 0xdbff &&
+          afterBoundary >= 0xdc00 && afterBoundary <= 0xdfff) {
+        end -= 1;
+      }
+    }
+
+    chunks.push(translation.slice(start, end));
+    start = end;
+  }
+
+  return chunks;
+}
+
+function publicTranslationPayload(chunk: string) {
+  return { content: chunk, allowedMentions: { parse: [] as const } };
+}
+
+async function sendInteractionTranslation(
+  interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction,
+  translation: string,
+): Promise<void> {
+  const [first, ...remaining] = splitDiscordTranslation(translation);
+  if (!first) throw new Error("Nu s-a primit traducerea.");
+  await interaction.editReply(publicTranslationPayload(first));
+  for (const chunk of remaining) {
+    await interaction.followUp(publicTranslationPayload(chunk));
+  }
 }
 
 export async function handleTranslateCommand(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -180,7 +218,7 @@ export async function handleTranslateCommand(interaction: ChatInputCommandIntera
     return;
   }
 
-  await interaction.editReply(publicTranslationPayload(translated));
+  await sendInteractionTranslation(interaction, translated);
 }
 
 export async function handleTranslateMessageContext(interaction: MessageContextMenuCommandInteraction): Promise<void> {
@@ -205,7 +243,7 @@ export async function handleTranslateMessageContext(interaction: MessageContextM
       return;
     }
     const translated = await translateText(text, "Romanian");
-    await interaction.editReply(publicTranslationPayload(translated));
+    await sendInteractionTranslation(interaction, translated);
   } catch (err) {
     logger.warn(
       { err, guildId: interaction.guildId, userId: interaction.user.id, messageId: interaction.targetMessage.id },
@@ -262,7 +300,9 @@ export async function translateDiscordMessage(message: Message): Promise<void> {
     lastTranslated.set(key, Date.now());
     const translated = await translateText(message.content, "Romanian");
     if (translated.toLocaleLowerCase("ro") === message.content.trim().toLocaleLowerCase("ro")) return;
-    await message.reply(publicTranslationPayload(translated));
+    for (const chunk of splitDiscordTranslation(translated)) {
+      await message.reply(publicTranslationPayload(chunk));
+    }
     logger.info({
       guildId: message.guildId,
       channelId: message.channelId,

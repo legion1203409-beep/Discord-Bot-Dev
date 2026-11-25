@@ -27,6 +27,7 @@ import {
   reserveTranslationUsage,
   saveTranslationChannel,
   saveTranslationDailyLimit,
+  splitDiscordTranslation,
   translateDiscordMessage,
   translateText,
 } from "../translator";
@@ -64,6 +65,17 @@ describe("translation service", () => {
     create.mockClear();
     await expect(translateText(`${longText}a`, "Romanian")).rejects.toThrow("4.000");
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("splits long translations at readable boundaries without losing text or breaking emoji", () => {
+    const text = `${"Cuvinte traduse într-o frază lungă. ".repeat(80)}${"😀".repeat(1100)}`;
+    const chunks = splitDiscordTranslation(text, 2000);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.join("")).toBe(text);
+    expect(chunks.every((chunk) => chunk.length <= 2000)).toBe(true);
+    expect(chunks.every((chunk) => !/[\uD800-\uDBFF]$/.test(chunk))).toBe(true);
+    expect(chunks.every((chunk) => !/^[\uDC00-\uDFFF]/.test(chunk))).toBe(true);
   });
 
   it("persists a chosen channel and supports turning automation off", async () => {
@@ -138,6 +150,30 @@ describe("translation service", () => {
     expect(interaction.followUp).not.toHaveBeenCalled();
   });
 
+  it("sends long slash-command translations as public text follow-ups", async () => {
+    const translation = "Traducere în română. ".repeat(240);
+    create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
+    const interaction = {
+      options: { getString: vi.fn((name: string) => name === "text" ? "Hello" : "Romanian") },
+      deferReply: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+      guildId: "guild",
+      user: { id: "member" },
+    };
+
+    await handleTranslateCommand(interaction as never);
+
+    const chunks = [
+      interaction.editReply.mock.calls[0]?.[0],
+      ...interaction.followUp.mock.calls.map(([payload]) => payload),
+    ];
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((payload) => payload.content.length <= 2000)).toBe(true);
+    expect(chunks.map((payload) => payload.content).join("")).toBe(translation.trim());
+    expect(chunks.every((payload) => payload.allowedMentions?.parse.length === 0)).toBe(true);
+  });
+
   it("posts a selected Discord message translation publicly from the Applications menu", async () => {
     const interaction = {
       targetMessage: { id: "message", content: "Hello" },
@@ -155,6 +191,31 @@ describe("translation service", () => {
       allowedMentions: { parse: [] },
     });
     expect(interaction.followUp).not.toHaveBeenCalled();
+  });
+
+  it("splits long message-context translations across normal public messages", async () => {
+    const translation = "Traducere în română. ".repeat(240);
+    create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
+    const interaction = {
+      targetMessage: { id: "message", content: "Hello" },
+      guildId: "guild",
+      user: { id: "member" },
+      reply: vi.fn().mockResolvedValue(undefined),
+      deferReply: vi.fn().mockResolvedValue(undefined),
+      editReply: vi.fn().mockResolvedValue(undefined),
+      followUp: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await handleTranslateMessageContext(interaction as never);
+
+    const chunks = [
+      interaction.editReply.mock.calls[0]?.[0],
+      ...interaction.followUp.mock.calls.map(([payload]) => payload),
+    ];
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((payload) => payload.content.length <= 2000)).toBe(true);
+    expect(chunks.map((payload) => payload.content).join("")).toBe(translation.trim());
+    expect(chunks.every((payload) => payload.allowedMentions?.parse.length === 0)).toBe(true);
   });
 
   it("blocks Discord context-menu translation after the server reaches its daily cap", async () => {
@@ -221,7 +282,7 @@ describe("translation service", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it("keeps long automatic translations in one Discord message", async () => {
+  it("splits long automatic translations into normal messages within Discord's limit", async () => {
     const translation = "Traducere în română. ".repeat(240);
     create.mockResolvedValueOnce({ choices: [{ message: { content: translation } }] });
     query.mockResolvedValueOnce({ rows: [{ value: "channel-long-translation" }] });
@@ -237,12 +298,12 @@ describe("translation service", () => {
 
     await translateDiscordMessage(message as never);
 
-    expect(reply).toHaveBeenCalledOnce();
-    const payload = reply.mock.calls[0]?.[0];
-    expect(payload?.content).toContain("Traducerea depășește limita de 2.000");
-    expect(payload?.embeds).toBeUndefined();
-    expect(payload?.files).toBeUndefined();
-    expect(payload?.allowedMentions).toEqual({ parse: [] });
+    const payloads = reply.mock.calls.map(([payload]) => payload);
+    expect(payloads.length).toBeGreaterThan(1);
+    expect(payloads.every((payload) => payload.content.length <= 2000)).toBe(true);
+    expect(payloads.map((payload) => payload.content).join("")).toBe(translation.trim());
+    expect(payloads.every((payload) => payload.embeds === undefined && payload.files === undefined)).toBe(true);
+    expect(payloads.every((payload) => payload.allowedMentions?.parse.length === 0)).toBe(true);
   });
 
   it("posts a normal public text reply when the translation fits Discord's limit", async () => {
