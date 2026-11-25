@@ -75,6 +75,7 @@ import {
   prophecyCooldownRemaining,
   reserveProphecy,
   getOracleTicketKindFromParentId,
+  isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
 import {
   handleTicketButton,
@@ -527,6 +528,10 @@ export async function maybeAlertOracleRecovery(
 
 export function isBotOnline(): boolean {
   return botClient !== null && botClient.isReady();
+}
+
+export function isOracleAiReady(): boolean {
+  return isOracleAiConfigured();
 }
 
 export function getBotReadyAt(): Date | null {

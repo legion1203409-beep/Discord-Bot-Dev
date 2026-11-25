@@ -9,6 +9,13 @@ export function OperatorHealthPage() {
   const health = useOracleHealth();
   const botTone = health === null ? "loading" : health.botOnline ? "ok" : "danger";
   const botLabel = health === null ? "Se verifică…" : !health.reachable ? "Stare necunoscută" : health.botOnline ? "Online" : "Offline";
+  const aiTone = health === null ? "loading" : health.oracleAiReady ? "ok" : "warn";
+  const aiLabel = health === null ? "Se verifică…" : health.oracleAiReady ? "Configurat" : "Neconfigurat";
+  const aiDetail = health === null
+    ? "Se verifică setările serviciului AI."
+    : health.oracleAiReady
+      ? "Configurația OpenAI este disponibilă pentru răspunsurile Oracolului."
+      : "Lipsește configurația OpenAI; Oracolul nu poate genera răspunsuri AI.";
   
   let replyTone: "loading" | "ok" | "warn" | "danger";
   let replyLabel: string;
@@ -54,6 +61,11 @@ export function OperatorHealthPage() {
           <div className={`ops-card ops-card--${botTone}`}>
             <span className="ops-card-label">Bot Discord</span>
             <span className="ops-card-value"><span className="ops-dot" />{botLabel}</span>
+          </div>
+          <div className={`ops-card ops-card--${aiTone}`}>
+            <span className="ops-card-label">Răspunsuri AI</span>
+            <span className="ops-card-value"><span className="ops-dot" />{aiLabel}</span>
+            <span className="ops-card-detail">{aiDetail}</span>
           </div>
           <div className="ops-card">
             <span className="ops-card-label">Shard</span>

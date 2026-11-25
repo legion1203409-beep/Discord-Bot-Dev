@@ -8,6 +8,7 @@ export interface OracleHealth {
   botUptime: number;
   oracleReplyMode: "full" | "degraded";
   oracleReplyReason: "active" | "disabled" | "portal_toggle_missing";
+  oracleAiReady: boolean;
   alertsConfigured: boolean;
   alertThresholdMs: number;
 }
@@ -27,6 +28,7 @@ export function useOracleHealth() {
         botUptime: typeof data.botUptime === "number" ? data.botUptime : 0,
         oracleReplyMode: data.oracleReplyMode === "full" ? "full" : "degraded",
         oracleReplyReason: data.oracleReplyReason === "active" || data.oracleReplyReason === "portal_toggle_missing" ? data.oracleReplyReason : "disabled",
+        oracleAiReady: data.oracleAiReady === true,
         alertsConfigured: Boolean(data.alertsConfigured),
         alertThresholdMs: typeof data.alertThresholdMs === "number" ? data.alertThresholdMs : 300_000,
       });
@@ -35,6 +37,7 @@ export function useOracleHealth() {
       setHealth({
         reachable: false, botOnline: false, shardStatus: null, botUptime: 0,
         oracleReplyMode: "degraded", oracleReplyReason: "disabled",
+        oracleAiReady: false,
         alertsConfigured: false, alertThresholdMs: 300_000,
       });
     }

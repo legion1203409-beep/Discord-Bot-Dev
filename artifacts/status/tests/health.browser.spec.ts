@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 const online = {
   botOnline: true, shardStatus: "ready", botUptime: 120,
   oracleReplyMode: "full", oracleReplyReason: "active",
+  oracleAiReady: true,
   alertsConfigured: true, alertThresholdMs: 300_000,
 };
 
@@ -29,6 +30,18 @@ test("an offline bot is not shown as able to reply", async ({ page }) => {
   await expect(page.getByText("Offline", { exact: true })).toBeVisible();
   await expect(page.getByText("Bot deconectat", { exact: true })).toBeVisible();
   await expect(page.getByText("Complet (active)", { exact: true })).toHaveCount(0);
+});
+
+test("shows AI readiness separately from Discord message intent", async ({ page }) => {
+  await page.route("**/api/healthz", (route) => route.fulfill({
+    json: { ...online, oracleReplyMode: "full", oracleAiReady: false },
+  }));
+  await page.goto("/#ops");
+
+  await expect(page.getByText("Complet (active)", { exact: true })).toBeVisible();
+  const aiCard = page.locator(".ops-card").filter({ hasText: "Răspunsuri AI" });
+  await expect(aiCard.getByText("Neconfigurat", { exact: true })).toBeVisible();
+  await expect(aiCard).toContainText("Lipsește configurația OpenAI");
 });
 
 test("a stalled health request stops showing loading after the deadline", async ({ page }) => {

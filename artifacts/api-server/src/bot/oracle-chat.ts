@@ -43,6 +43,11 @@ export function resolveOracleOpenAIConfig(
 const oracleOpenAIConfig = resolveOracleOpenAIConfig();
 const AI_ENABLED = oracleOpenAIConfig !== null;
 
+/** True when the bot has a usable OpenAI client configuration for Oracle replies. */
+export function isOracleAiReady(): boolean {
+  return AI_ENABLED;
+}
+
 /**
  * Read a positive-integer tuning value from the environment, falling back to the
  * default when the var is unset, empty, non-numeric, or not a positive integer.
