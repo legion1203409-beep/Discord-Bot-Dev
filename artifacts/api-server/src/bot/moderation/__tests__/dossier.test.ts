@@ -58,6 +58,19 @@ describe("dosarul", () => {
     expect(embed.fields?.map((f) => f.name)).toEqual(["👤 Despre cont", "🛡️ Sancțiuni"]);
     expect(embed.fields?.[1]?.value).toBe("Nicio sancțiune înregistrată.");
   });
+  it("include roluri, activitate recentă și istoricul tichetelor", () => {
+    const embed = buildDossierEmbed(base([], {
+      member: { joinedAt: daysAgo(90), roleCount: 2, roles: ["Moderator", "Membru verificat"], timeoutUntil: null, nickname: null },
+      insights: {
+        tickets: { total: 2, open: 1, latest: [{ category: "Ajutor", status: "open", openedAt: daysAgo(1) }] },
+        activity: { messages: 48, activeDays: 6, voiceMinutes: 120, voiceActiveDays: 3 },
+      },
+    })).toJSON();
+    const fields = Object.fromEntries((embed.fields ?? []).map((field) => [field.name, field.value]));
+    expect(fields["🎭 Roluri"]).toContain("Moderator");
+    expect(fields["🎫 Tickete anterioare"]).toContain("Total:** 2");
+    expect(fields["📈 Activitate recentă"]).toContain("48 mesaje");
+  });
   it("cine a plecat de pe server și cine are ban activ se vede", () => {
     const embed = buildDossierEmbed(base([], { member: null, banned: { reason: "reclame" } })).toJSON();
     const text = JSON.stringify(embed);
