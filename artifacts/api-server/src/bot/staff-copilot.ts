@@ -1,6 +1,6 @@
 /**
  * 🤖 Staff Copilot: /analizeaza-ticket, folosit într-un tichet, îi spune
- * staff-ului (doar lui, mesaj ascuns):
+ * staff-ului (răspuns public în canal după verificarea accesului):
  *  - problema principală,
  *  - riscul (scăzut / mediu / ridicat) și de ce,
  *  - sancțiunile anterioare ale membrului (direct din baza de date, nu de la AI),
@@ -232,7 +232,7 @@ export function buildCopilotEmbed(input: {
       { name: "✅ Recomandare", value: clip(analysis.recommendation, 1_024) },
       { name: "💡 Sfaturi pentru staff", value: clip(analysis.tips.map((tip) => `• ${tip}`).join("\n"), 1_024) },
     )
-    .setFooter({ text: `${input.usedAi ? "Analiză AI" : "Analiză simplă (fără AI)"} · ${input.messageCount} mesaje citite · doar tu vezi asta · e un ajutor, decizia e a ta` })
+    .setFooter({ text: `${input.usedAi ? "Analiză AI" : "Analiză simplă (fără AI)"} · ${input.messageCount} mesaje citite · publică în canal · ajutor pentru staff, nu verdict` })
     .setTimestamp(new Date());
   return embed;
 }
@@ -292,7 +292,7 @@ export async function handleStaffCopilotCommand(interaction: ChatInputCommandInt
     await interaction.reply({ content: "🛡️ Analiza tichetelor e doar pentru staff.", flags: MessageFlags.Ephemeral });
     return true;
   }
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await interaction.deferReply();
   try {
     const channel = interaction.channel as TextChannel;
     const fetched = await channel.messages.fetch({ limit: MAX_MESSAGES });

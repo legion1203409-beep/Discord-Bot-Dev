@@ -1,6 +1,6 @@
 /**
  * /dosar @membru: tot ce știe moderarea despre un membru, într-un singur mesaj
- * vizibil doar celui care a cerut-o: contul, intrarea pe server, sancțiunile
+ * public în canalul comenzii după verificarea rolului staff: contul, intrarea pe server, sancțiunile
  * (pe fel și ultimele cazuri), contestațiile și o stare generală
  * („curat”, „de urmărit”, „risc ridicat”). E doar citire, nu schimbă nimic.
  */
@@ -64,7 +64,7 @@ export function buildDossierEmbed(input: DossierInput): EmbedBuilder {
     .setThumbnail(user.avatarUrl)
     .setTitle(standing.label)
     .setDescription(`<@${user.id}> · \`${user.username}\` · \`${user.id}\`${user.bot ? " · 🤖 bot" : ""}\n${standing.why}`)
-    .setFooter({ text: "Dosar de moderare · doar pentru staff" })
+    .setFooter({ text: "Dosar de moderare · răspuns public în canal" })
     .setTimestamp(now);
 
   const who = [
@@ -157,7 +157,7 @@ export async function handleDossierCommand(interaction: ChatInputCommandInteract
     await interaction.reply({ content: "🛡️ Dosarul e doar pentru staff.", flags: MessageFlags.Ephemeral });
     return true;
   }
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  await interaction.deferReply();
   try {
     const user = interaction.options.getUser("membru", true);
     const embed = buildDossierEmbed(await load(interaction.guild, user, new Date()));

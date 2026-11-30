@@ -632,7 +632,7 @@ const slashCommands = [
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
   new SlashCommandBuilder()
     .setName("analizeaza-ticket")
-    .setDescription("🤖 Staff Copilot: problema, riscul, sancțiunile membrului și ce să faci (doar staff).")
+    .setDescription("🤖 Analiză publică în canal pentru staff: problema, riscul, sancțiunile și pașii următori.")
     .addUserOption((option) => option
       .setName("membru")
       .setDescription("Membrul tichetului (dacă nu e un tichet al botului)")),

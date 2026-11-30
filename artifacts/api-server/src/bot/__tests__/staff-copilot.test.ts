@@ -98,5 +98,7 @@ describe("staff copilot", () => {
     ]);
     expect(embed.fields?.[2]?.value).toContain("1 ⚠️ avertismente");
     expect(embed.footer?.text).toContain("Analiză AI");
+    expect(embed.footer?.text).toContain("publică în canal");
+    expect(embed.footer?.text).not.toContain("doar tu vezi asta");
   });
 });

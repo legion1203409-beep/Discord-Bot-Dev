@@ -50,6 +50,7 @@ describe("dosarul", () => {
     expect(text).toContain("contestație respinsă");
     expect(text).toContain("`abcdef12`");
     expect(text).toContain("400 zile");
+    expect(embed.footer?.text).toContain("răspuns public în canal");
   });
   it("un membru curat are un dosar scurt, fără secțiuni goale", () => {
     const embed = buildDossierEmbed(base([])).toJSON();
