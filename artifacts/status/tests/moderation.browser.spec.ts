@@ -1508,6 +1508,74 @@ test.describe("authenticated moderation console", () => {
     await expect(unavailableWarning).toHaveCount(0);
   });
 
+  test("repairs linked notification destinations and keeps both choices after reload", async ({ page }) => {
+    savedConfigs.get(guilds[0].id)!.audit.channelId = "555555555";
+    savedConfigs.get(guilds[0].id)!.activityLog.channelIds.messages = "666666666";
+    await page.route("**/api/moderation/guilds/*/metadata", async (route) => {
+      const guildId = route.request().url().match(/guilds\/(\d+)\/metadata/)?.[1] ?? guilds[0].id;
+      await route.fulfill({
+        json: {
+          guild: { id: guildId, name: guilds[0].name, ownerId: "999999999" },
+          roles: [],
+          channels: [
+            { id: "444444444", name: "audit-valid", type: 0 },
+            { id: "777777777", name: "activity-valid", type: 0 },
+          ],
+          emojis: [],
+          botCapabilities: { online: true, messageContent: true, guildMembers: true },
+        },
+      });
+    });
+
+    await page.goto("/moderare/jurnale/audit");
+    await chooseFirstGuild(page);
+
+    const issues = page.getByTestId("notification-channel-issues");
+    await expect(issues).toContainText("Canal de audit: 555555555");
+    await expect(issues).toContainText("Canal Mesaje: 666666666");
+
+    // Follow the warning's direct link, choose a valid ordinary destination,
+    // save it, then reload before moving on to the activity category.
+    await issues.getByRole("link", { name: /Corectează în Audit/ }).click();
+    await expect(page).toHaveURL(/\/moderare\/jurnale\/audit#notification-channel-audit-channelId$/);
+    const auditSelector = page.locator("#notification-channel-audit-channelId");
+    await auditSelector.selectOption("444444444");
+    await expect(issues).not.toContainText("Canal de audit: 555555555");
+    await expect(issues).toContainText("Canal Mesaje: 666666666");
+
+    const auditSave = page.waitForResponse((response) =>
+      response.url().includes("/api/moderation/guilds/111111111/config")
+      && response.request().method() === "PUT");
+    await page.getByTestId("button-save-logs").click();
+    await expect((await auditSave).ok()).toBeTruthy();
+    expect(savedConfigs.get(guilds[0].id)?.audit.channelId).toBe("444444444");
+
+    await page.reload();
+    await expect(page.locator("#notification-channel-audit-channelId")).toHaveValue("444444444");
+    await expect(page.getByTestId("notification-channel-issues")).toContainText("Canal Mesaje: 666666666");
+    await expect(page.getByTestId("notification-channel-issues")).not.toContainText("Canal de audit: 555555555");
+
+    // The activity destination was originally unavailable; its warning link
+    // must open the specific category before the valid channel can be saved.
+    const remainingIssues = page.getByTestId("notification-channel-issues");
+    await remainingIssues.getByRole("link", { name: /Corectează în Jurnale de activitate/ }).click();
+    await expect(page).toHaveURL(/\/moderare\/jurnale\/activitate#notification-channel-activityLog-channelIds-messages$/);
+    const activitySelector = page.locator("#notification-channel-activityLog-channelIds-messages");
+    await activitySelector.selectOption("777777777");
+    await expect(page.getByTestId("notification-channel-issues")).toHaveCount(0);
+
+    const activitySave = page.waitForResponse((response) =>
+      response.url().includes("/api/moderation/guilds/111111111/config")
+      && response.request().method() === "PUT");
+    await page.getByTestId("button-save-logs").click();
+    await expect((await activitySave).ok()).toBeTruthy();
+    expect(savedConfigs.get(guilds[0].id)?.activityLog.channelIds.messages).toBe("777777777");
+
+    await page.reload();
+    await expect(page.locator("#notification-channel-activityLog-channelIds-messages")).toHaveValue("777777777");
+    await expect(page.getByTestId("notification-channel-issues")).toHaveCount(0);
+  });
+
   test("configuration overview shows status and sends module changes to the dedicated editor", async ({ page }) => {
     await page.goto("/moderare/config");
     await chooseFirstGuild(page);
