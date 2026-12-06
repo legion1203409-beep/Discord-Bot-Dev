@@ -9,6 +9,7 @@ import {
   hasUnavailableDelete, isDiscordId, isValidInteger, isValidMuteMinutes, lockedActions, readMuteMinutes, readTicks, setMuteMinutes, toggleTick,
   type ActionKey, type RuleKind, type RuleLike,
 } from "./model";
+import { isNotificationDestinationChannel } from "./notification-destinations";
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
@@ -350,7 +351,6 @@ export function ChipsField({ label, hint, values, onChange, placeholder = "Scrie
 export type ChannelOption = { id: string; name: string; type: number | string; parentId?: string | null };
 export type RoleOption = { id: string; name: string; managed?: boolean; position?: number };
 
-const TEXT_CHANNEL_TYPES: ReadonlyArray<number | string> = [0, 5, "text", "announcement", "GuildText", "GuildAnnouncement", "GuildNews"];
 /**
  * Channels whose messages the bot reads and that the server accepts in its
  * channel lists: text, announcements and threads. Forums and media channels
@@ -394,7 +394,7 @@ export function ChannelField({ label, hint, value, channels, onChange, onCreate,
   wide?: boolean;
 }) {
   const id = useId();
-  const selectable = (channels ?? []).filter((channel) => TEXT_CHANNEL_TYPES.includes(channel.type));
+  const selectable = (channels ?? []).filter((channel) => isNotificationDestinationChannel(channel.type));
   const channelId = value ?? "";
   const available = selectable.some((channel) => channel.id === channelId);
   const unavailable = Boolean(channelId) && channels !== undefined && !available;
