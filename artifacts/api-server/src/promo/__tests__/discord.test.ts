@@ -113,7 +113,7 @@ describe("evenimente brute: ștergeri și editări", () => {
     client.emit(Events.Raw, raw("MESSAGE_DELETE", { id: "900000000000000001" }));
     client.emit(Events.Raw, raw("MESSAGE_DELETE_BULK", { ids: ["900000000000000002", "900000000000000003"] }));
     await vi.waitFor(() => expect(store.deleteByMessage).toHaveBeenCalledTimes(3));
-    expect(store.deleteByMessage.mock.calls.map((call) => call[1])).toEqual(["900000000000000001", "900000000000000002", "900000000000000003"]);
+    expect((store.deleteByMessage.mock.calls as unknown as unknown[][]).map((call) => call[1])).toEqual(["900000000000000001", "900000000000000002", "900000000000000003"]);
   });
 
   it("citește din nou mesajul doar la o editare adevărată, nu când Discord adaugă o previzualizare", async () => {

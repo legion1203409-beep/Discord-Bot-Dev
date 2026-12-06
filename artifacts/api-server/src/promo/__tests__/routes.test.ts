@@ -42,11 +42,11 @@ async function serve(mount: (app: express.Express) => void): Promise<string> {
     else res.status(500).json({ error: String(error) });
   };
   app.use(handler);
-  await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", resolve); });
+  await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", () => resolve()); });
   return `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
 }
 afterEach(async () => {
-  if (server) await new Promise((resolve) => server!.close(resolve));
+  if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
   server = null;
 });
 
@@ -61,7 +61,7 @@ describe("pagina publică", () => {
   it("fără promovare pornită nu arată nimic", async () => {
     const fake = store({ ...ON, enabled: false }, [listing()]);
     const base = await serve(mount(fake));
-    const body = await (await fetch(`${base}/api/promo/listings`)).json();
+    const body = await (await fetch(`${base}/api/promo/listings`)).json() as any;
     expect(body).toEqual({ enabled: false, total: 0, page: 1, pageSize: 12, items: [] });
     expect(fake.listPublic).not.toHaveBeenCalled();
     expect((await fetch(`${base}/api/promo/listings/7`)).status).toBe(404);
@@ -72,7 +72,7 @@ describe("pagina publică", () => {
     const base = await serve(mount(fake));
     const response = await fetch(`${base}/api/promo/listings?q=%20regat%20&sort=members&page=2&pageSize=5`);
     expect(response.headers.get("cache-control")).toBe("public, max-age=30");
-    const body = await response.json();
+    const body = await response.json() as any;
     expect(fake.listPublic).toHaveBeenCalledWith(GUILD, { channelIds: [CHANNEL], search: "regat", sort: "members", limit: 5, offset: 5 });
     expect(body).toMatchObject({ enabled: true, total: 1, page: 2, pageSize: 5 });
     expect(body.items[0]).toEqual({
@@ -96,7 +96,7 @@ describe("pagina publică", () => {
   it("deschide o postare cu tot textul, iar una care nu există primește 404", async () => {
     const fake = store(ON, [listing()]);
     const base = await serve(mount(fake));
-    const body = await (await fetch(`${base}/api/promo/listings/7`)).json();
+    const body = await (await fetch(`${base}/api/promo/listings/7`)).json() as any;
     expect(body.listing).toMatchObject({ id: 7, description: "O comunitate caldă.\nVino la noi." });
     expect(fake.getPublic).toHaveBeenCalledWith(GUILD, [CHANNEL], 7);
     for (const id of ["8", "abc", "0", "-3", "1.5"]) expect((await fetch(`${base}/api/promo/listings/${id}`)).status).toBe(404);
@@ -146,14 +146,14 @@ describe("panoul", () => {
 
   it("arată setările, numerele, starea importului și dacă botul poate citi mesajele", async () => {
     const base = await serve(mount);
-    const body = await (await send(base, "", "GET")).json();
+    const body = await (await send(base, "", "GET")).json() as any;
     expect(body).toMatchObject({
       config: saved, counts: { total: 3, servers: 2, hidden: 1, dead: 0 }, readsMessages: { ok: true },
       siteOrigin: "https://exemplu.ro", import: { state: "idle" },
     });
     expect(session).toHaveBeenCalledWith(expect.anything(), GUILD, "config");
     messageContent = () => ({ ok: false, reason: "disabled" });
-    expect((await (await send(base, "", "GET")).json()).readsMessages).toEqual({ ok: false, reason: "disabled" });
+    expect(((await (await send(base, "", "GET")).json()) as any).readsMessages).toEqual({ ok: false, reason: "disabled" });
     expect(progress.state).toBe("idle");
   });
 
@@ -190,7 +190,7 @@ describe("panoul", () => {
 
   it("listează postările pentru panou, cu autorul și starea invitației", async () => {
     const base = await serve(mount);
-    const body = await (await send(base, "/listings?filter=hidden&q=%20caldă&page=2&pageSize=10", "GET")).json();
+    const body = await (await send(base, "/listings?filter=hidden&q=%20caldă&page=2&pageSize=10", "GET")).json() as any;
     expect(store.listAdmin).toHaveBeenCalledWith(GUILD, { filter: "hidden", search: "caldă", limit: 10, offset: 10 });
     expect(session).toHaveBeenCalledWith(expect.anything(), GUILD, "operations");
     expect(body.items[0]).toMatchObject({ id: 7, authorName: "Ion Secret", inviteStatus: "valid", hidden: true, channelId: CHANNEL });
@@ -199,7 +199,7 @@ describe("panoul", () => {
 
   it("ascunde și arată din nou o postare, cu urmă în audit", async () => {
     const base = await serve(mount);
-    const hidden = await (await send(base, "/listings/7", "PATCH", { hidden: true })).json();
+    const hidden = await (await send(base, "/listings/7", "PATCH", { hidden: true })).json() as any;
     expect(hidden.listing.hidden).toBe(true);
     expect(store.setHidden).toHaveBeenCalledWith(GUILD, 7, true);
     expect(session).toHaveBeenLastCalledWith(expect.anything(), GUILD, "operations", true);
