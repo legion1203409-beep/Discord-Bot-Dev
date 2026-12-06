@@ -1,7 +1,19 @@
 "use strict";
 const PAGE = 12;
 const $ = (id) => document.getElementById(id);
-const state = { search: "", sort: "recent", page: 1, total: 0, items: [], token: 0 };
+const state = { search: "", sort: "recent", page: 1, total: 0, items: [], token: 0, cat: "", autoLoads: 0 };
+
+// Categorii ghicite din nume și text (cuvinte cheie). Sunt orientative: serverul nu are încă o categorie salvată.
+const CATS = [
+  ["gaming", "Gaming", /\b(gaming|gamer|gameri|jocuri|joc|minecraft|roblox|fortnite|valorant|cs2?|counter|lol|league|gta|fivem|rp|roleplay|pubg|fifa|steam|turnee|clan)\b/i],
+  ["anime", "Anime", /\b(anime|manga|otaku|weeb|cosplay|k-?pop)\b/i],
+  ["muzica", "Muzică", /\b(muzic[ăa]|music|rap|trap|manele|dj|beat|producători|producatori|cântăreți|cantareti|hip-?hop)\b/i],
+  ["arta", "Artă", /\b(art[ăa]|artiști|artisti|desen|pixel|design|fotografi\w*|creativ\w*|video|edit\w*)\b/i],
+  ["tech", "Tech", /\b(programatori|programare|dev|developer|cod|coding|python|javascript|it|tech|open source|linux|boți|boti|bot)\b/i],
+  ["comunitate", "Comunitate", /\b(comunitate|prieteni|chat|vorbim|socializ\w*|hangout|români|romani|romania|românia|voce)\b/i],
+];
+const catOf = (item) => { const text = `${item.server.name} ${item.excerpt}`; return CATS.find(([, , re]) => re.test(text))?.[0] ?? "altele"; };
+const inCat = (item) => !state.cat || catOf(item) === state.cat;
 
 function el(tag, attrs = {}, ...kids) {
   const node = document.createElement(tag);
@@ -17,6 +29,7 @@ const safeDiscord = (url) => { try { const u = new URL(url); return u.protocol =
 const safeImage = (url) => { try { const u = new URL(url); return u.protocol === "https:" && /(^|\.)discord(app)?\.(com|net)$/.test(u.hostname) ? u.href : null; } catch { return null; } };
 
 const nf = new Intl.NumberFormat("ro-RO");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const members = (n) => (n == null ? null : `${nf.format(n)} ${n === 1 ? "membru" : "membri"}`);
 function ago(iso) {
   const t = Date.parse(iso); if (!Number.isFinite(t)) return "";
@@ -32,9 +45,16 @@ function icon(server) {
   const letter = [...server.name.trim()].find((c) => /\p{L}|\p{N}/u.test(c)) ?? "?";
   return tint(el("span", { class: "ico fallback", "aria-hidden": "true" }, letter.toLocaleUpperCase("ro-RO")), server.name);
 }
+function countUp(node, target) {
+  if (reduceMotion || target < 20) return;
+  const start = performance.now(), dur = 900;
+  const step = (now) => { const p = Math.min(1, (now - start) / dur), v = Math.round(target * (1 - Math.pow(1 - p, 3))); node.textContent = members(v); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 function metaLine(item) {
   const m = el("div", { class: "meta" });
-  const mem = members(item.server.memberCount); if (mem) m.append(el("span", {}, mem));
+  const mem = members(item.server.memberCount);
+  if (mem) { const s = el("span", {}, mem); countUp(s, item.server.memberCount); m.append(s); }
   if (item.server.onlineCount != null) m.append(el("span", { class: "live" }, `${nf.format(item.server.onlineCount)} online`));
   m.append(el("span", {}, `postat ${ago(item.postedAt)}`));
   return m;
@@ -54,34 +74,54 @@ async function api(path) {
 async function load(append) {
   const token = ++state.token, status = $("status");
   status.className = ""; status.textContent = "Se încarcă…";
-  const q = new URLSearchParams({ sort: state.sort, page: String(state.page), pageSize: String(PAGE) });
+  const q = new URLSearchParams({ sort: state.sort, page: String(state.page), pageSize: String(state.cat ? 50 : PAGE) });
   if (state.search) q.set("q", state.search);
   try {
     const data = await api(`/api/promo/listings?${q}`);
     if (token !== state.token) return;
     state.total = data.total; state.items = append ? state.items.concat(data.items) : data.items;
     render(data.enabled);
+    if (state.cat && state.items.filter(inCat).length < 6 && state.items.length < state.total && state.autoLoads < 6) { state.autoLoads += 1; state.page += 1; load(true); }
   } catch (error) {
     if (token !== state.token) return;
     status.className = "err"; status.textContent = error.message || "Lista nu este disponibilă momentan."; $("more").hidden = true;
   }
 }
+function renderChips() {
+  const box = $("chips"); box.replaceChildren();
+  const present = new Set(state.items.map(catOf));
+  const all = [["", "Toate"], ...CATS.map(([id, label]) => [id, label]).filter(([id]) => present.has(id) || id === state.cat), ...(present.has("altele") ? [["altele", "Altele"]] : [])];
+  if (all.length <= 2 && !state.cat) return;
+  for (const [id, label] of all) {
+    const b = el("button", { type: "button", class: "chip", "aria-pressed": String(state.cat === id) }, label);
+    b.addEventListener("click", () => { state.cat = id; state.page = 1; state.autoLoads = 0; load(false); });
+    box.append(b);
+  }
+}
+function renderFresh() {
+  const box = $("fresh"), row = $("fresh-row"); row.replaceChildren();
+  const day = state.items.filter((i) => Date.now() - Date.parse(i.postedAt) < 864e5).slice(0, 8);
+  box.hidden = !day.length || !!state.search || !!state.cat || state.sort !== "recent";
+  for (const item of day) row.append(el("li", {}, el("a", { class: "mini", href: `#/${item.id}` }, icon(item.server), el("span", {}, el("b", {}, item.server.name), el("small", {}, `postat ${ago(item.postedAt)}`)))));
+}
 function render(enabled) {
   const rows = $("rows"); rows.replaceChildren();
+  renderChips(); renderFresh();
+  const shown = state.items.filter(inCat);
   $("status").textContent = ""; $("status").className = "";
   $("count").textContent = state.total ? `${nf.format(state.total)} ${state.total === 1 ? "server" : "servere"}` : "";
-  if (!state.items.length) {
-    const msg = !enabled ? "Lista e oprită momentan. Revino curând." : state.search ? "Niciun server nu se potrivește căutării." : "Încă nu e niciun server aici. Primul apare imediat ce este postat.";
+  if (!shown.length) {
+    const msg = !enabled ? "Lista e oprită momentan. Revino curând." : state.cat || state.search ? "Niciun server nu se potrivește." : "Încă nu e niciun server aici. Primul apare imediat ce este postat.";
     rows.append(el("li", { class: "empty" }, msg));
   }
-  for (const item of state.items) {
+  for (const item of shown) {
     const cover = item.images.map(safeImage).find(Boolean);
     const top = tint(el("a", { class: "cover", href: `#/${item.id}`, tabindex: "-1", "aria-hidden": "true" }, cover ? el("img", { src: cover, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null), item.server.name);
     rows.append(el("li", { class: "card" }, top, icon(item.server),
       el("div", { class: "cbody" }, el("h2", {}, el("a", { href: `#/${item.id}` }, item.server.name)), metaLine(item), el("p", { class: "ex" }, item.excerpt)),
       el("div", { class: "cfoot" }, joinButton(item), el("a", { class: "ghost sm", href: `#/${item.id}` }, "Detalii"))));
   }
-  $("more").hidden = state.items.length >= state.total;
+  $("more").hidden = state.items.length >= state.total || !!state.cat;
 }
 
 async function showDetail(id) {
