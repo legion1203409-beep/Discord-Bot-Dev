@@ -136,8 +136,8 @@ export async function translateText(text: string, targetLanguage: string): Promi
     maxRetries: 0,
   });
   const response = await client.chat.completions.create({
-    model: "gpt-4o-mini",
-    max_tokens: 2500,
+    model: "gpt-5.4-mini",
+    max_completion_tokens: 8192,
     messages: [
       { role: "system", content: `Tradu textul în ${language}. Păstrează sensul, formatul, linkurile și mențiunile. Răspunde doar cu traducerea, fără explicații.` },
       { role: "user", content: text },

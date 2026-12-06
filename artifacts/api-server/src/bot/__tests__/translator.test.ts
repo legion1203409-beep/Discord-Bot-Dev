@@ -46,8 +46,8 @@ describe("translation service", () => {
   it("translates manual text to the selected supported language", async () => {
     await expect(translateText("Hello", "Romanian")).resolves.toBe("Salut");
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
-      model: "gpt-4o-mini",
-      max_tokens: 2500,
+      model: "gpt-5.4-mini",
+      max_completion_tokens: 8192,
       messages: expect.arrayContaining([expect.objectContaining({ role: "user", content: "Hello" })]),
     }));
   });
