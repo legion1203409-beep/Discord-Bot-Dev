@@ -18,6 +18,7 @@ import { ControlGroupPage } from "./pages/moderation/panel/ControlGroup";
 import { MessagesGroupPage } from "./pages/moderation/panel/MessagesGroup";
 import { ServerSetupPage } from "./pages/moderation/ServerSetup";
 import { XpPage } from "./pages/moderation/panel/xp";
+import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
 import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
@@ -31,6 +32,7 @@ import { OperatorHealthPage } from "./pages/public/OperatorHealthPage";
 import { VerificationPage } from "./pages/public/VerificationPage";
 import { AppealPage } from "./pages/public/AppealPage";
 import { DailyStatsPage } from "./pages/public/DailyStatsPage";
+import { PromoPage, PromoDetailPage } from "./pages/public/PromoPage";
 import { useEffect, useState } from "react";
 
 function ScrollAnimations() {
@@ -165,6 +167,7 @@ function ModerationApp() {
           <Route path="/control/bot" component={ControlGroupPage} />
           <Route path="/pornire-server" component={ServerSetupPage} />
           <Route path="/ranguri-activitate" component={XpPage} />
+          <Route path="/promovare" component={PromoPanelPage} />
           <Route path="/asistent" component={OfflineAssistant} />
           <Route component={() => <div className="text-muted-foreground p-8 text-center border border-dashed border-border rounded-xl">Această secțiune este în lucru.</div>} />
         </Switch>
@@ -196,6 +199,10 @@ export default function App() {
         <Route path="/verificare" component={VerificationPage} />
         <Route path="/contestatie" component={AppealPage} />
         <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
+        <Route path="/promovare" component={() => <PublicLayout><PromoPage /></PublicLayout>} />
+        <Route path="/promovare/:id">
+          {(params) => <PublicLayout><PromoDetailPage id={params.id} /></PublicLayout>}
+        </Route>
         <Route path="/moderare" nest>
           <ModerationApp />
         </Route>

@@ -5,6 +5,7 @@ import healthRouter from "./health";
 import discordRouter from "./discord";
 import moderationRouter from "../moderation/router";
 import storageRouter from "./storage";
+import promoRouter from "./promo";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(healthRouter);
 router.use(discordRouter);
 router.use("/moderation", moderationRouter);
 router.use(storageRouter);
+router.use("/promo", promoRouter);
 
 export default router;

@@ -138,6 +138,7 @@ import {
   recordDeletedInvite,
   stopInviteTracking,
 } from "./invite-stats";
+import { applyPromoConfig, registerPromoListeners, startPromoService, stopPromoService } from "../promo/discord";
 import {
   failRecruitmentInviteCreation,
   finishRecruitmentInviteCreation,
@@ -410,6 +411,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   botClient = null;
   setModerationClient(null);
   stopActivityVoiceTicker();
+  stopPromoService();
   if (c) await c.destroy();
 }
 
@@ -5097,6 +5099,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
     // Initialize each guild the bot is in
     const guilds = c.guilds.cache;
     logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild scheduler");
+    // Promovarea: postările din canalul ales apar pe site (src/promo).
+    void startPromoService(client);
 
     for (const [guildId, guild] of guilds) {
       await initChannelConfig(guildId).catch((err) =>
@@ -5227,9 +5231,12 @@ export async function startBot(onReady?: () => void): Promise<void> {
     logger.info({ guildId: guild.id, guildName: guild.name }, "Bot left guild — cleaning up scheduler state");
     stopGuildScheduler(guild.id, { stopOracle: true });
     stopInviteTracking(guild.id);
+    applyPromoConfig(guild.id, { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true });
     traderMessageIds.delete(guild.id);
     traderSetupInProgress.delete(guild.id);
   });
+
+  registerPromoListeners(client);
 
   client.on(Events.Error, (err) => {
     logger.error({ err }, "Discord client error");
