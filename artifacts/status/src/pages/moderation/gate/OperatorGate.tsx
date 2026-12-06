@@ -11,7 +11,6 @@
  * respectivă.
  */
 import { useEffect, useRef, type CSSProperties } from "react";
-import { Link } from "wouter";
 import crest from "../../public/home/crest.webp";
 import { buildGateAmbience } from "./ambience";
 import type { GateAuth } from "./authState";
@@ -152,13 +151,13 @@ export function OperatorGate({ botName, auth, authError, botInviteUrl }: Operato
         ))}
       </div>
 
-      <Link className="gtBrand" href={START_PATH} aria-label="Regatul Cenușii, pagina de start" data-testid="link-gate-brand">
+      <a className="gtBrand" href={START_PATH} aria-label="Regatul Cenușii, pagina de start" data-testid="link-gate-brand">
         <img className="crestG" src={crest} alt="" width="38" height="38" />
         <span className="bw">
           <span className="bw1">REGATUL</span>
           <span className="bw2">CENUȘII</span>
         </span>
-      </Link>
+      </a>
 
       <main className="stage">
         <section className="gate" aria-labelledby="h-auth">
@@ -299,10 +298,10 @@ export function OperatorGate({ botName, auth, authError, botInviteUrl }: Operato
                       </ul>
                       <div className="acts">
                         <span className="ping">
-                          <Link className="btnP btnRealm" href={REALM_PATH} data-testid="link-server-guide-login">
+                          <a className="btnP btnRealm" href={REALM_PATH} data-testid="link-server-guide-login">
                             Intră în regat
                             <ArrowIcon />
-                          </Link>
+                          </a>
                         </span>
                       </div>
                     </div>

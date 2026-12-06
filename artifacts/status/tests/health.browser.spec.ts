@@ -46,8 +46,10 @@ test("shows AI readiness separately from Discord message intent", async ({ page 
 
 test("a stalled health request stops showing loading after the deadline", async ({ page }) => {
   await page.clock.install();
-  await page.route("**/api/healthz", () => {});
+  let requestStarted = false;
+  await page.route("**/api/healthz", () => { requestStarted = true; });
   await page.goto("/#ops");
+  await expect.poll(() => requestStarted).toBe(true);
   await page.clock.fastForward(11_000);
   await expect(page.getByText("Stare necunoscută", { exact: true })).toBeVisible();
 });

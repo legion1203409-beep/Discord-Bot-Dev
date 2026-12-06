@@ -148,14 +148,12 @@ test("/joc still leads to the server page", async ({ page }) => {
   await expect(page.locator("h1")).toContainText(heroTitle, { useInnerText: true });
 });
 
-test("shows the Discord loading screen for at least two seconds", async ({ page }) => {
+test("the moderator route opens directly on the operator gate", async ({ page }) => {
   await page.goto("/moderare");
-  const loadingScreen = page.getByRole("status", { name: "Se încarcă panoul de moderare" });
-  await expect(loadingScreen).toBeVisible();
-  await page.waitForTimeout(500);
-  await expect(loadingScreen).toBeVisible();
-  await expect(loadingScreen).toHaveCount(0, { timeout: 3_000 });
+  await expect(page.getByTestId("operator-gate")).toBeVisible();
+  await expect(page.getByRole("status", { name: "Se încarcă panoul de moderare" })).toHaveCount(0);
   await expect(page.getByTestId("discord-login-button")).toBeVisible();
+  await expect(page.getByTestId("button-open-panel")).toBeVisible();
 });
 
 test("the community page is usable on a narrow screen", async ({ page }) => {

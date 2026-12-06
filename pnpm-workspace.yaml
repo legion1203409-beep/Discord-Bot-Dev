@@ -43,6 +43,10 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  # Keep transitive runtime and tooling dependencies on scanner-confirmed fixes.
+  cross-spawn: 7.1.1
+  fast-xml-parser: 5.12.1
+  ws: 8.23.0
   # Keep test and app plugins on the same supported Vite major.
   vite: ^7.3.7
   # Current parent releases still resolve vulnerable transitive versions.
