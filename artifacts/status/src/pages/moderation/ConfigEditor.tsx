@@ -556,8 +556,8 @@ export function ConfigEditor({
         />
         {savedChannelUnavailable && (
           <p role="alert" className="text-xs text-destructive">
-            Canalul salvat nu este disponibil ca text în serverul selectat sau botul nu îl poate vedea.
-            Alege un canal din listă ori șterge ID-ul.
+            Canalul configurat nu mai există, este din alt server sau botul nu îl poate vedea.
+            Notificările sunt omise, iar botul nu schimbă automat destinația. Alege un canal text disponibil din listă sau șterge ID-ul.
           </p>
         )}
       </div>

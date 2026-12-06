@@ -1,13 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Guild } from "discord.js";
 import { defaultModerationConfig } from "../../../moderation/config";
+import { logger } from "../../../lib/logger";
 import { automaticLogDestination, notify, sharesActivityLogDestination } from "../engine";
+
+vi.mock("../../../lib/logger", () => ({ logger: { warn: vi.fn() } }));
+
+beforeEach(() => {
+  vi.mocked(logger.warn).mockClear();
+});
 
 describe("saved moderation notification settings", () => {
   const guildId = "123456789012345678";
-  function fixture(destinationGuildId = guildId) {
+  function fixture(destinationGuildId = guildId, channelExists = true) {
     const send = vi.fn(async (_payload: unknown) => undefined);
-    const channel = { guildId: destinationGuildId, isTextBased: () => true, send };
+    const channel = channelExists ? { guildId: destinationGuildId, isTextBased: () => true, send } : null;
     const fetch = vi.fn(async () => channel);
     const guild = {
       id: guildId,
@@ -213,6 +220,46 @@ describe("saved moderation notification settings", () => {
     const { guild, send } = fixture("another-guild");
     await notify(config, guild, "AI", "Flag", "987654321098765432");
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("sends to a valid text destination", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send } = fixture();
+
+    await notify(config, guild, "AI", "Flag", "valid-notification-channel");
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("logs a missing destination once until it becomes valid", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send, fetch } = fixture(guildId, false);
+
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    expect(send).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledOnce();
+
+    const restoredChannel = { guildId, isTextBased: () => true, send };
+    fetch.mockResolvedValue(restoredChannel);
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    expect(send).toHaveBeenCalledOnce();
+
+    fetch.mockResolvedValue(null);
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs an other-server destination only once", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send } = fixture("another-guild");
+
+    await notify(config, guild, "AI", "Flag", "cross-server-notification-channel");
+    await notify(config, guild, "AI", "Flag", "cross-server-notification-channel");
+
+    expect(send).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledOnce();
   });
 
   describe("alerting the staff", () => {

@@ -95,6 +95,8 @@ const roleRates = new SlidingRateLimiter();
 const lockdownEnsure = new Map<string, Promise<void>>();
 const aiUserRates = new SlidingRateLimiter();
 const aiGuildRates = new SlidingRateLimiter();
+const unavailableNotificationDestinations = new Set<string>();
+const MAX_UNAVAILABLE_NOTIFICATION_DESTINATIONS = 1_000;
 let aiClient: OpenAI | null = null;
 const automaticActions = new Map<string, number>();
 const repeatedMessages = new Map<string, { text: string; samples: Array<{ at: number; messageId?: string }> }>();
@@ -654,10 +656,19 @@ export async function notify(
   const id = preferredChannelId ?? (config.audit.enabled ? config.audit.channelId : null);
   if (!id) return;
   const channel = guild.channels.cache.get(id) ?? await guild.channels.fetch(id).catch(() => null);
+  const destinationKey = `${guild.id}:${id}`;
   if (!channel?.isTextBased() || !("send" in channel) || channel.guildId !== guild.id) {
-    logger.warn({ guildId: guild.id, channelId: id }, "Moderation notification destination is unavailable or belongs to another server");
+    if (!unavailableNotificationDestinations.has(destinationKey)) {
+      if (unavailableNotificationDestinations.size >= MAX_UNAVAILABLE_NOTIFICATION_DESTINATIONS) {
+        const oldestKey = unavailableNotificationDestinations.values().next().value;
+        if (oldestKey) unavailableNotificationDestinations.delete(oldestKey);
+      }
+      unavailableNotificationDestinations.add(destinationKey);
+      logger.warn({ guildId: guild.id, channelId: id }, "Moderation notification destination is unavailable or belongs to another server");
+    }
     return;
   }
+  unavailableNotificationDestinations.delete(destinationKey);
   const embed = options?.rich?.embed ?? buildEmbed(config, guild, title, description, templateContext);
   const pingRoles = options?.pingStaff ? staffPingRoleIds(config) : [];
   // Only the roles chosen in the settings may be pinged, never @everyone or a
