@@ -89,7 +89,7 @@ async function showDetail(id) {
   const back = el("a", { class: "back", href: "#/" }, "← Toate serverele");
   try {
     const { listing: item } = await api(`/api/promo/listings/${id}`);
-    document.title = `${item.server.name} · Hanul`;
+    document.title = `${item.server.name} · Cronica Cenușii`;
     const gal = el("div", { class: "gal" });
     for (const url of item.images) { const src = safeImage(url); if (src) gal.append(el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })); }
     const discord = safeDiscord(item.discordUrl);
@@ -106,7 +106,7 @@ async function showDetail(id) {
 function route() {
   const m = location.hash.match(/^#\/(\d+)$/);
   if (m) return void showDetail(m[1]);
-  document.title = "Hanul: servere de Discord";
+  document.title = "Cronica Cenușii: servere de Discord";
   $("detail-view").hidden = true; $("list-view").hidden = false;
 }
 

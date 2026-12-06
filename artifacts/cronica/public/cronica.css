@@ -7,7 +7,7 @@ a{color:inherit}
 .skip:focus{left:8px}
 :focus-visible{outline:2px solid var(--ember);outline-offset:3px;border-radius:6px}
 .top{display:flex;align-items:center;justify-content:space-between;max-width:960px;width:100%;margin:0 auto;padding:22px 24px}
-.brand{display:inline-flex;align-items:center;gap:10px;font:600 22px/1 var(--serif);text-decoration:none;letter-spacing:.01em}
+.brand{display:inline-flex;align-items:center;gap:10px;font:600 20px/1 var(--serif);text-decoration:none;letter-spacing:.01em}
 .flame{width:12px;height:16px;background:var(--ember);clip-path:path("M6 0c.6 3.4 5 4.8 5 9.6a5 5 0 0 1-10 0C1 7.6 2.4 6.600 3.200 4.600 4 5.800 4.600 6 4.800 6.600 5.600 4.600 5 2.200 6 0z");filter:drop-shadow(0 0 8px rgba(255,122,47,.7))}
 .count{color:var(--ink3);font-size:14px}
 main{flex:1;max-width:960px;width:100%;margin:0 auto;padding:0 24px 64px}

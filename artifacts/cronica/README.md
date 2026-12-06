@@ -1,4 +1,4 @@
-# Hanul
+# Cronica Cenușii
 
 Site separat de promovare: listează serverele Discord postate în canalul ales din panoul botului.
 Nu are dependențe și nu are build: `server.mjs` servește `public/` și trece doar
@@ -7,7 +7,7 @@ Nu are dependențe și nu are build: `server.mjs` servește `public/` și trece 
 ## Pornire
 
 ```
-API_ORIGIN=https://adresa-botului PORT=3000 node artifacts/hanul/server.mjs
+API_ORIGIN=https://adresa-botului PORT=3000 node artifacts/cronica/server.mjs
 ```
 
 - `API_ORIGIN`: adresa publică a botului (api-server). Fără ea, site-ul răspunde 503 la listă.

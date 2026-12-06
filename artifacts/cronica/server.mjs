@@ -1,6 +1,6 @@
-// Hanul: site separat de promovare a serverelor Discord.
+// Cronica Cenușii: site separat de promovare a serverelor Discord.
 // Fără dependențe: servește fișierele din public/ și trece /api/promo/* spre botul care are datele.
-// Pornire: API_ORIGIN=https://adresa-botului PORT=3000 node artifacts/hanul/server.mjs
+// Pornire: API_ORIGIN=https://adresa-botului PORT=3000 node artifacts/cronica/server.mjs
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -51,4 +51,4 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[".html"], "cache-control": "no-cache", ...SECURITY });
     res.end(req.method === "HEAD" ? undefined : data);
   }
-}).listen(port, "0.0.0.0", () => console.log(`Hanul pe portul ${port}${apiOrigin ? ` (date de la ${apiOrigin})` : " (fără API_ORIGIN)"}`));
+}).listen(port, "0.0.0.0", () => console.log(`Cronica Cenușii pe portul ${port}${apiOrigin ? ` (date de la ${apiOrigin})` : " (fără API_ORIGIN)"}`));
