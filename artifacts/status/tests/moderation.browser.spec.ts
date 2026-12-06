@@ -1454,6 +1454,47 @@ test.describe("authenticated moderation console", () => {
     expect(savedConfigs.get("111111111")!.permissions.allowManageGuild).not.toBe(false);
   });
 
+  test("rechecks notification channel issues against the newly selected server", async ({ page }) => {
+    savedConfigs.get(guilds[0].id)!.audit.channelId = "555555555";
+    savedConfigs.get(guilds[1].id)!.audit.channelId = "666666666";
+    const metadataRequests: string[] = [];
+    await page.route("**/api/moderation/guilds/*/metadata", async (route) => {
+      const guildId = route.request().url().match(/guilds\/(\d+)\/metadata/)?.[1] ?? guilds[0].id;
+      metadataRequests.push(guildId);
+      await route.fulfill({
+        json: {
+          guild: {
+            id: guildId,
+            name: guilds.find((guild) => guild.id === guildId)?.name ?? guilds[0].name,
+            ownerId: "999999999",
+          },
+          roles: [],
+          channels: guildId === guilds[0].id
+            ? [{ id: "444444444", name: "audit", type: 0 }]
+            : [{ id: "666666666", name: "moderation-log", type: 0 }],
+          emojis: [],
+          botCapabilities: { online: true, messageContent: true, guildMembers: true },
+        },
+      });
+    });
+
+    await page.goto("/moderare/jurnale/audit");
+    await chooseFirstGuild(page);
+
+    const issues = page.getByTestId("notification-channel-issues");
+    await expect(issues).toBeVisible();
+    await expect(issues).toContainText("Canal de audit: 555555555");
+    await expect.poll(() => metadataRequests).toContain(guilds[0].id);
+
+    await page.getByTestId("select-active-guild").click();
+    await page.getByRole("option", { name: guilds[1].name }).click();
+    await expect(page.getByTestId("select-active-guild")).toContainText(guilds[1].name);
+
+    await expect(page.getByTestId("notification-channel-issues")).toHaveCount(0);
+    await expect.poll(() => metadataRequests).toContain(guilds[1].id);
+    expect(configRequests.some(({ guildId, method }) => guildId === guilds[1].id && method === "GET")).toBe(true);
+  });
+
   test("shows when a saved moderation destination is unavailable and lets the operator replace it", async ({ page }) => {
     savedConfigs.get(guilds[0].id)!.audit.channelId = "555555555";
     await page.goto("/moderare/jurnale/audit");
