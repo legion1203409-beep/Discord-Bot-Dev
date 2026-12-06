@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cronica Cenușii: servere de Discord</title>
+  <meta name="description" content="Servere de Discord românești, strânse la un loc. Alege unul și intră direct.">
+  <meta name="theme-color" content="#060607">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="cronica.css">
+</head>
+<body>
+  <a class="skip" href="#main">Sari la conținut</a>
+  <header class="top">
+    <a class="brand" href="./" aria-label="Cronica Cenușii, pagina principală"><span class="flame" aria-hidden="true"></span>Cronica Cenușii</a>
+    <span class="count" id="count" aria-live="polite"></span>
+  </header>
+  <main id="main">
+    <section id="list-view">
+      <div class="hero">
+        <h1>Servere de Discord, la un loc.</h1>
+        <p>Alege unul și intră direct. Toate au fost postate de oamenii care le țin.</p>
+      </div>
+      <article class="pin" id="pin" aria-labelledby="pin-title">
+        <div class="pin-fx" id="pin-fx" aria-hidden="true"></div>
+        <div class="pin-logo"><img src="regat.png" alt="Sigla Regatul Cenușii" width="112" height="112"></div>
+        <div class="pin-body">
+          <span class="pin-tag">Fixat</span>
+          <h2 id="pin-title">Regatul Cenușii</h2>
+          <p>Comunitatea din spatele acestui loc. Aici se întâmplă lucrurile: jocuri, evenimente și un bot care își ține regatul în viață.</p>
+          <div class="pin-act">
+            <a class="join big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">Intră în regat</a>
+          </div>
+        </div>
+      </article>
+      <div class="tools">
+        <input id="search" type="search" placeholder="Caută după nume sau text" aria-label="Caută servere" autocomplete="off">
+        <div class="sort" role="group" aria-label="Sortare">
+          <button type="button" data-sort="recent" aria-pressed="true">Cele mai noi</button>
+          <button type="button" data-sort="members" aria-pressed="false">Cei mai mari</button>
+        </div>
+      </div>
+      <div id="status" role="status"></div>
+      <ul class="rows" id="rows"></ul>
+      <button type="button" class="more" id="more" hidden>Arată mai multe</button>
+    </section>
+    <section id="detail-view" hidden></section>
+  </main>
+  <footer class="foot">Cronica Cenușii nu e afiliată cu Discord. Fiecare server răspunde de ce postează.</footer>
+  <script src="config.js"></script>
+  <script src="cronica.js" defer></script>
+</body>
+</html>
