@@ -155,7 +155,7 @@ export function siteOrigin(): string | null {
 }
 
 export const listingSiteUrl = (origin: string, listing: Pick<PromoListing, "id">) =>
-  `${origin.replace(/\/+$/, "")}/cronica-cenusii/server/${listing.id}`;
+  `${origin.replace(/\/+$/, "")}/cronica-cenusii/#/${listing.id}`;
 
 async function replyWithSiteLink(message: Message, listing: PromoListing): Promise<void> {
   const origin = siteOrigin();
