@@ -1,5 +1,8 @@
+import { useCallback, useEffect } from "react";
 import { Link } from "wouter";
-import { findNotificationDestinationProblems, type NotificationChannel } from "./notification-destinations";
+import {
+  findNotificationDestinationProblems, NOTIFICATION_CHANNEL_TARGET_CHANGE_EVENT, type NotificationChannel,
+} from "./notification-destinations";
 import { Ico } from "./fields";
 
 export function NotificationChannelIssues({ config, channels }: {
@@ -7,6 +10,33 @@ export function NotificationChannelIssues({ config, channels }: {
   channels: readonly NotificationChannel[] | undefined;
 }) {
   const problems = findNotificationDestinationProblems(config, channels);
+  const focusTarget = useCallback(() => {
+    const targetId = decodeURIComponent(window.location.hash.slice(1));
+    if (!targetId.startsWith("notification-channel-")) return;
+
+    let attempts = 0;
+    const focusWhenReady = () => {
+      const target = document.getElementById(targetId);
+      if (target instanceof HTMLSelectElement && !target.closest("[inert]")) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "center" });
+        return;
+      }
+      if (attempts++ < 30) window.requestAnimationFrame(focusWhenReady);
+    };
+    window.requestAnimationFrame(focusWhenReady);
+  }, []);
+
+  useEffect(() => {
+    focusTarget();
+    window.addEventListener("hashchange", focusTarget);
+    window.addEventListener(NOTIFICATION_CHANNEL_TARGET_CHANGE_EVENT, focusTarget);
+    return () => {
+      window.removeEventListener("hashchange", focusTarget);
+      window.removeEventListener(NOTIFICATION_CHANNEL_TARGET_CHANGE_EVENT, focusTarget);
+    };
+  }, [focusTarget]);
+
   if (problems.length === 0) return null;
 
   return (
@@ -25,7 +55,10 @@ export function NotificationChannelIssues({ config, channels }: {
                     ? "Canalul există, dar nu este un canal text acceptat."
                     : "Canalul lipsește din serverul selectat, aparține altui server sau botul nu îl poate vedea."}
                 </p>
-                <Link className="mt-1 inline-block text-xs font-semibold underline underline-offset-2" href={problem.route}>
+                <Link
+                  className="mt-1 inline-block text-xs font-semibold underline underline-offset-2" href={problem.route}
+                  onClick={() => window.setTimeout(() => window.dispatchEvent(new Event(NOTIFICATION_CHANNEL_TARGET_CHANGE_EVENT)), 0)}
+                >
                   Corectează în {problem.page} → {problem.selector}
                 </Link>
               </li>

@@ -9,7 +9,7 @@ import {
   hasUnavailableDelete, isDiscordId, isValidInteger, isValidMuteMinutes, lockedActions, readMuteMinutes, readTicks, setMuteMinutes, toggleTick,
   type ActionKey, type RuleKind, type RuleLike,
 } from "./model";
-import { isNotificationDestinationChannel } from "./notification-destinations";
+import { isNotificationDestinationChannel, notificationChannelTargetId } from "./notification-destinations";
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
@@ -385,13 +385,15 @@ export function roleOptions(roles: RoleOption[] | undefined): PickerOption[] | u
     .map((role) => ({ id: role.id, name: role.name, note: role.managed ? "integrare" : undefined }));
 }
 
-export function ChannelField({ label, hint, value, channels, onChange, onCreate, creating, createDisabled, selectLabel, wide }: {
+export function ChannelField({ label, hint, value, channels, onChange, onCreate, creating, createDisabled, selectLabel, wide, targetId }: {
   label: string; hint?: React.ReactNode; value: string | null | undefined; channels: ChannelOption[] | undefined; onChange: (next: string | null) => void;
   onCreate?: () => void; creating?: boolean; createDisabled?: boolean;
   /** The list's own name, when "Canal pentru …" does not read well. */
   selectLabel?: string;
   /** Label above the list, for narrow columns. */
   wide?: boolean;
+  /** Stable destination ID used to focus this selector from a direct link. */
+  targetId?: string;
 }) {
   const id = useId();
   const selectable = (channels ?? []).filter((channel) => isNotificationDestinationChannel(channel.type));
@@ -401,7 +403,7 @@ export function ChannelField({ label, hint, value, channels, onChange, onCreate,
   return (
     <Fld label={label} hint={hint} labelId={`${id}-l`} wide={wide}>
       <div className="pn-chan">
-        <select className="pn-inp" aria-label={selectLabel ?? `Canal pentru ${label}`} value={channelId} onChange={(event) => onChange(event.target.value || null)}>
+        <select id={targetId} className="pn-inp" aria-label={selectLabel ?? `Canal pentru ${label}`} value={channelId} onChange={(event) => onChange(event.target.value || null)}>
           <option value="">Neconfigurat</option>
           {channelId && !available ? <option value={channelId}>Canal salvat, indisponibil ({channelId})</option> : null}
           {selectable.map((channel) => <option key={channel.id} value={channel.id}>#{channel.name}</option>)}

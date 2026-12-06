@@ -10,6 +10,12 @@ export type NotificationDestinationProblem = {
   reason: "unavailable" | "not-text";
 };
 
+export function notificationChannelTargetId(path: readonly (string | number)[]): string {
+  return `notification-channel-${path.join("-")}`;
+}
+
+export const NOTIFICATION_CHANNEL_TARGET_CHANGE_EVENT = "notification-channel-target-change";
+
 type DestinationDefinition = {
   path: string[];
   page: string;
@@ -61,11 +67,12 @@ export function findNotificationDestinationProblems(
     const configured = valueAt(config, destination.path);
     if (typeof configured !== "string" || !configured.trim()) continue;
 
-    const { path: _path, ...details } = destination;
+    const { path, ...details } = destination;
     const channel = channelsById.get(configured);
     if (!channel) {
       problems.push({
         ...details,
+        route: `${destination.route}#${notificationChannelTargetId(path)}`,
         channelId: configured,
         channelName: configured,
         reason: "unavailable",
@@ -75,6 +82,7 @@ export function findNotificationDestinationProblems(
     if (!isNotificationDestinationChannel(channel.type)) {
       problems.push({
         ...details,
+        route: `${destination.route}#${notificationChannelTargetId(path)}`,
         channelId: configured,
         channelName: `#${channel.name}`,
         reason: "not-text",

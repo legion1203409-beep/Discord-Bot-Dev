@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTIVITY_CATEGORIES } from "./logs-model";
-import { findNotificationDestinationProblems, isNotificationDestinationChannel } from "./notification-destinations";
+import { findNotificationDestinationProblems, isNotificationDestinationChannel, notificationChannelTargetId } from "./notification-destinations";
 
 describe("notification destination health", () => {
   it("ignores unset destinations and valid text or announcement channels", () => {
@@ -26,9 +26,14 @@ describe("notification destination health", () => {
 
     expect(problems).toHaveLength(2);
     expect(problems.map(({ selector, route, reason }) => [selector, route, reason])).toEqual([
-      ["Canal jurnal AutoMod", "/automod", "unavailable"],
-      ["Canal Mesaje", "/jurnale/activitate", "unavailable"],
+      ["Canal jurnal AutoMod", "/automod#notification-channel-autoMod-logChannelId", "unavailable"],
+      ["Canal Mesaje", "/jurnale/activitate#notification-channel-activityLog-channelIds-messages", "unavailable"],
     ]);
+  });
+
+  it("builds stable selector IDs from destination paths", () => {
+    expect(notificationChannelTargetId(["activityLog", "channelIds", "members"]))
+      .toBe("notification-channel-activityLog-channelIds-members");
   });
 
   it("covers every notification destination in protection, AI, audit, and activity logs", () => {
