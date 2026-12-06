@@ -31,6 +31,7 @@ import { OperatorHealthPage } from "./pages/public/OperatorHealthPage";
 import { VerificationPage } from "./pages/public/VerificationPage";
 import { AppealPage } from "./pages/public/AppealPage";
 import { DailyStatsPage } from "./pages/public/DailyStatsPage";
+import { PromoPage, PromoDetailPage } from "./pages/public/PromoPage";
 import { useEffect, useState } from "react";
 
 function ScrollAnimations() {
@@ -196,6 +197,10 @@ export default function App() {
         <Route path="/verificare" component={VerificationPage} />
         <Route path="/contestatie" component={AppealPage} />
         <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
+        <Route path="/promovare" component={() => <PublicLayout><PromoPage /></PublicLayout>} />
+        <Route path="/promovare/:id">
+          {(params) => <PublicLayout><PromoDetailPage id={params.id} /></PublicLayout>}
+        </Route>
         <Route path="/moderare" nest>
           <ModerationApp />
         </Route>
