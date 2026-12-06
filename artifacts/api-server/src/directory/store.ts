@@ -1,0 +1,311 @@
+/**
+ * Directorul de servere în baza de date: categorii editabile și serverele
+ * trimise de vizitatori, care ajung pe site doar după aprobarea staff-ului.
+ *
+ * Tabelele se creează la prima folosire (CREATE TABLE IF NOT EXISTS), ca la
+ * promovare, fără să atingă schema Drizzle a jocului.
+ */
+import { pool } from "@workspace/db";
+
+export type DirStatus = "pending" | "approved" | "rejected";
+export type DirInviteStatus = "valid" | "invalid" | "unknown";
+
+export interface DirCategory { slug: string; name: string; position: number; count: number }
+
+export interface DirServer {
+  id: number;
+  guildId: string;
+  inviteCode: string;
+  name: string;
+  iconUrl: string | null;
+  description: string;
+  categorySlug: string | null;
+  tags: string[];
+  website: string | null;
+  memberCount: number | null;
+  onlineCount: number | null;
+  status: DirStatus;
+  rejectReason: string | null;
+  featured: boolean;
+  inviteStatus: DirInviteStatus;
+  submittedAt: string;
+  publishedAt: string | null;
+  reviewedAt: string | null;
+}
+
+export interface DirServerInput {
+  guildId: string;
+  inviteCode: string;
+  name: string;
+  iconUrl: string | null;
+  description: string;
+  categorySlug: string;
+  tags: string[];
+  website: string | null;
+  memberCount: number | null;
+  onlineCount: number | null;
+}
+
+export interface PublicQuery { q?: string; category?: string; tag?: string; sort: "recent" | "members" | "featured"; page: number; pageSize: number }
+export interface AdminQuery { status: DirStatus | "all"; q?: string; page: number; pageSize: number }
+export interface ServerPatch { description?: string; categorySlug?: string | null; tags?: string[]; website?: string | null; featured?: boolean }
+
+export interface DirectoryStore {
+  listCategories(options?: { withCounts?: boolean }): Promise<DirCategory[]>;
+  saveCategory(input: { slug: string; name: string; position?: number }): Promise<void>;
+  deleteCategory(slug: string): Promise<boolean>;
+  categorySlugs(): Promise<Set<string>>;
+  /** created=false: serverul era deja în listă (în așteptare sau aprobat). */
+  submit(input: DirServerInput): Promise<{ created: boolean; status: DirStatus }>;
+  listPublic(query: PublicQuery): Promise<{ total: number; items: DirServer[] }>;
+  getPublic(id: number): Promise<DirServer | null>;
+  listAdmin(query: AdminQuery): Promise<{ total: number; items: DirServer[]; counts: Record<DirStatus, number> }>;
+  getById(id: number): Promise<DirServer | null>;
+  review(id: number, status: DirStatus, reviewer: string, reason: string | null): Promise<DirServer | null>;
+  patch(id: number, patch: ServerPatch): Promise<DirServer | null>;
+  setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void>;
+  dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string }>>;
+}
+
+export const DEFAULT_CATEGORIES: ReadonlyArray<readonly [string, string]> = [
+  ["gaming", "Gaming"], ["roleplay", "Roleplay"], ["social", "Social"], ["anime", "Anime"],
+  ["comunitati-romanesti", "Comunități românești"], ["minecraft", "Minecraft"], ["gta", "GTA"],
+  ["valorant", "Valorant"], ["counter-strike", "Counter-Strike"], ["music", "Music"],
+  ["technology", "Technology"], ["education", "Education"], ["entertainment", "Entertainment"],
+];
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS dir_categories (
+  slug TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS dir_servers (
+  id BIGSERIAL PRIMARY KEY,
+  guild_id TEXT NOT NULL UNIQUE,
+  invite_code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  icon_url TEXT,
+  description TEXT NOT NULL,
+  category_slug TEXT,
+  tags TEXT[] NOT NULL DEFAULT '{}',
+  website TEXT,
+  member_count INTEGER,
+  online_count INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  reject_reason TEXT,
+  featured BOOLEAN NOT NULL DEFAULT false,
+  invite_status TEXT NOT NULL DEFAULT 'valid' CHECK (invite_status IN ('valid','invalid','unknown')),
+  invite_checked_at TIMESTAMPTZ,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at TIMESTAMPTZ,
+  reviewed_at TIMESTAMPTZ,
+  reviewed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
+CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
+`;
+
+const COLUMNS = `id, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count,
+  status, reject_reason, featured, invite_status, submitted_at, published_at, reviewed_at`;
+
+type Row = Record<string, unknown>;
+const iso = (value: unknown) => (value instanceof Date ? value.toISOString() : typeof value === "string" ? new Date(value).toISOString() : null);
+const num = (value: unknown) => (value == null ? null : Number(value));
+
+function toServer(row: Row): DirServer {
+  return {
+    id: Number(row.id), guildId: String(row.guild_id), inviteCode: String(row.invite_code), name: String(row.name),
+    iconUrl: (row.icon_url as string | null) ?? null, description: String(row.description),
+    categorySlug: (row.category_slug as string | null) ?? null, tags: (row.tags as string[]) ?? [],
+    website: (row.website as string | null) ?? null, memberCount: num(row.member_count), onlineCount: num(row.online_count),
+    status: row.status as DirStatus, rejectReason: (row.reject_reason as string | null) ?? null, featured: row.featured === true,
+    inviteStatus: row.invite_status as DirInviteStatus, submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
+  };
+}
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+export class PostgresDirectoryStore implements DirectoryStore {
+  private schema: Promise<void> | null = null;
+
+  ensureSchema(): Promise<void> {
+    if (!this.schema) {
+      this.schema = (async () => {
+        await pool.query(SCHEMA_SQL);
+        const values = DEFAULT_CATEGORIES.map((_, index) => `($${index * 2 + 1}, $${index * 2 + 2}, ${index})`).join(", ");
+        // Categoriile de pornire se pun o singură dată, doar într-un tabel gol: ce șterge staff-ul nu revine.
+        await pool.query(
+          `INSERT INTO dir_categories (slug, name, position) SELECT * FROM (VALUES ${values}) AS v(slug, name, position)
+           WHERE NOT EXISTS (SELECT 1 FROM dir_categories) ON CONFLICT DO NOTHING`,
+          DEFAULT_CATEGORIES.flat(),
+        );
+      })().catch((error) => { this.schema = null; throw error; });
+    }
+    return this.schema;
+  }
+
+  async listCategories(options?: { withCounts?: boolean }): Promise<DirCategory[]> {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `SELECT c.slug, c.name, c.position,
+              ${options?.withCounts ? "COALESCE(n.count, 0)" : "0"} AS count
+         FROM dir_categories c
+         ${options?.withCounts ? `LEFT JOIN (SELECT category_slug, COUNT(*)::int AS count FROM dir_servers
+            WHERE status = 'approved' AND invite_status <> 'invalid' GROUP BY category_slug) n ON n.category_slug = c.slug` : ""}
+        ORDER BY c.position, c.name`,
+    );
+    return rows.map((row) => ({ slug: row.slug, name: row.name, position: Number(row.position), count: Number(row.count) }));
+  }
+
+  async saveCategory(input: { slug: string; name: string; position?: number }): Promise<void> {
+    await this.ensureSchema();
+    await pool.query(
+      `INSERT INTO dir_categories (slug, name, position)
+       VALUES ($1, $2, COALESCE($3, (SELECT COALESCE(MAX(position), -1) + 1 FROM dir_categories)))
+       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, position = COALESCE($3, dir_categories.position)`,
+      [input.slug, input.name, input.position ?? null],
+    );
+  }
+
+  async deleteCategory(slug: string): Promise<boolean> {
+    await this.ensureSchema();
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("UPDATE dir_servers SET category_slug = NULL WHERE category_slug = $1", [slug]);
+      const { rowCount } = await client.query("DELETE FROM dir_categories WHERE slug = $1", [slug]);
+      await client.query("COMMIT");
+      return (rowCount ?? 0) > 0;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async categorySlugs(): Promise<Set<string>> {
+    return new Set((await this.listCategories()).map((category) => category.slug));
+  }
+
+  async submit(input: DirServerInput): Promise<{ created: boolean; status: DirStatus }> {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH prev AS (SELECT status FROM dir_servers WHERE guild_id = $1)
+       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (guild_id) DO UPDATE SET
+         -- un server respins poate fi retrimis; unul în așteptare sau aprobat rămâne cum e
+         invite_code = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.invite_code ELSE dir_servers.invite_code END,
+         name = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.name ELSE dir_servers.name END,
+         icon_url = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.icon_url ELSE dir_servers.icon_url END,
+         description = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.description ELSE dir_servers.description END,
+         category_slug = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.category_slug ELSE dir_servers.category_slug END,
+         tags = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.tags ELSE dir_servers.tags END,
+         website = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.website ELSE dir_servers.website END,
+         member_count = EXCLUDED.member_count, online_count = EXCLUDED.online_count,
+         status = CASE WHEN dir_servers.status = 'rejected' THEN 'pending' ELSE dir_servers.status END,
+         reject_reason = CASE WHEN dir_servers.status = 'rejected' THEN NULL ELSE dir_servers.reject_reason END,
+         submitted_at = CASE WHEN dir_servers.status = 'rejected' THEN now() ELSE dir_servers.submitted_at END
+       RETURNING status, (SELECT status FROM prev) AS prev_status`,
+      [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount],
+    );
+    const row = rows[0]!;
+    // Nou sau retrimis după respingere = o cerere nouă pentru staff; în așteptare sau aprobat = deja în listă.
+    return { created: row.prev_status == null || row.prev_status === "rejected", status: row.status as DirStatus };
+  }
+
+  async listPublic(query: PublicQuery): Promise<{ total: number; items: DirServer[] }> {
+    await this.ensureSchema();
+    const where = ["status = 'approved'", "invite_status <> 'invalid'"];
+    const params: unknown[] = [];
+    if (query.q) { params.push(`%${escapeLike(query.q)}%`); where.push(`(name ILIKE $${params.length} OR description ILIKE $${params.length} OR EXISTS (SELECT 1 FROM unnest(tags) t WHERE t ILIKE $${params.length}))`); }
+    if (query.category) { params.push(query.category); where.push(`category_slug = $${params.length}`); }
+    if (query.tag) { params.push(query.tag); where.push(`$${params.length} = ANY(tags)`); }
+    const order = query.sort === "members" ? "member_count DESC NULLS LAST, id DESC"
+      : query.sort === "featured" ? "featured DESC, published_at DESC, id DESC" : "published_at DESC, id DESC";
+    const clause = where.join(" AND ");
+    const total = Number((await pool.query(`SELECT COUNT(*) FROM dir_servers WHERE ${clause}`, params)).rows[0]!.count);
+    params.push(query.pageSize, (query.page - 1) * query.pageSize);
+    const { rows } = await pool.query(
+      `SELECT ${COLUMNS} FROM dir_servers WHERE ${clause} ORDER BY ${order} LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
+    return { total, items: rows.map(toServer) };
+  }
+
+  async getPublic(id: number): Promise<DirServer | null> {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT ${COLUMNS} FROM dir_servers WHERE id = $1 AND status = 'approved' AND invite_status <> 'invalid'`, [id]);
+    return rows[0] ? toServer(rows[0]) : null;
+  }
+
+  async listAdmin(query: AdminQuery) {
+    await this.ensureSchema();
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (query.status !== "all") { params.push(query.status); where.push(`status = $${params.length}`); }
+    if (query.q) { params.push(`%${escapeLike(query.q)}%`); where.push(`(name ILIKE $${params.length} OR description ILIKE $${params.length})`); }
+    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const total = Number((await pool.query(`SELECT COUNT(*) FROM dir_servers ${clause}`, params)).rows[0]!.count);
+    const countRows = (await pool.query("SELECT status, COUNT(*)::int AS n FROM dir_servers GROUP BY status")).rows;
+    const counts: Record<DirStatus, number> = { pending: 0, approved: 0, rejected: 0 };
+    for (const row of countRows) counts[row.status as DirStatus] = Number(row.n);
+    params.push(query.pageSize, (query.page - 1) * query.pageSize);
+    const { rows } = await pool.query(
+      `SELECT ${COLUMNS} FROM dir_servers ${clause} ORDER BY (status = 'pending') DESC, submitted_at DESC, id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
+    return { total, items: rows.map(toServer), counts };
+  }
+
+  async getById(id: number): Promise<DirServer | null> {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT ${COLUMNS} FROM dir_servers WHERE id = $1`, [id]);
+    return rows[0] ? toServer(rows[0]) : null;
+  }
+
+  async review(id: number, status: DirStatus, reviewer: string, reason: string | null): Promise<DirServer | null> {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `UPDATE dir_servers SET status = $2, reviewed_at = now(), reviewed_by = $3,
+         reject_reason = CASE WHEN $2 = 'rejected' THEN $4 ELSE NULL END,
+         published_at = CASE WHEN $2 = 'approved' THEN COALESCE(published_at, now()) ELSE published_at END,
+         featured = CASE WHEN $2 = 'approved' THEN featured ELSE false END
+       WHERE id = $1 RETURNING ${COLUMNS}`, [id, status, reviewer, reason]);
+    return rows[0] ? toServer(rows[0]) : null;
+  }
+
+  async patch(id: number, patch: ServerPatch): Promise<DirServer | null> {
+    await this.ensureSchema();
+    const sets: string[] = [];
+    const params: unknown[] = [id];
+    const add = (column: string, value: unknown) => { params.push(value); sets.push(`${column} = $${params.length}`); };
+    if (patch.description !== undefined) add("description", patch.description);
+    if (patch.categorySlug !== undefined) add("category_slug", patch.categorySlug);
+    if (patch.tags !== undefined) add("tags", patch.tags);
+    if (patch.website !== undefined) add("website", patch.website);
+    // „Recomandat” are sens doar pentru un server aprobat.
+    if (patch.featured !== undefined) { params.push(patch.featured); sets.push(`featured = ($${params.length} AND status = 'approved')`); }
+    if (!sets.length) return this.getById(id);
+    const { rows } = await pool.query(`UPDATE dir_servers SET ${sets.join(", ")} WHERE id = $1 RETURNING ${COLUMNS}`, params);
+    return rows[0] ? toServer(rows[0]) : null;
+  }
+
+  async setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void> {
+    await this.ensureSchema();
+    await pool.query(
+      `UPDATE dir_servers SET invite_status = $2, invite_checked_at = now(),
+         member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count) WHERE id = $1`,
+      [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null]);
+  }
+
+  async dueForRevalidation(limit: number, olderThanMs: number) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `SELECT id, invite_code FROM dir_servers WHERE status = 'approved'
+         AND (invite_checked_at IS NULL OR invite_checked_at < now() - ($2 || ' milliseconds')::interval)
+       ORDER BY invite_checked_at NULLS FIRST LIMIT $1`, [limit, String(olderThanMs)]);
+    return rows.map((row) => ({ id: Number(row.id), inviteCode: String(row.invite_code) }));
+  }
+}
+
+export const directoryStore: DirectoryStore & { ensureSchema(): Promise<void> } = new PostgresDirectoryStore();

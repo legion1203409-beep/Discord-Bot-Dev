@@ -3,6 +3,7 @@ import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
+import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
@@ -4974,6 +4975,10 @@ const moderationErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, 
 ;
 
 
+registerDirectoryAdminRoutes(router, {
+  asyncRoute, parse, snowflake, sessionAndGuild,
+  audit: (entry) => moderationStore.writeAudit(entry),
+});
 registerPromoAdminRoutes(router, {
   asyncRoute, parse, snowflake, sessionAndGuild,
   getClient: getModerationClient,
