@@ -95,8 +95,8 @@ const roleRates = new SlidingRateLimiter();
 const lockdownEnsure = new Map<string, Promise<void>>();
 const aiUserRates = new SlidingRateLimiter();
 const aiGuildRates = new SlidingRateLimiter();
-const unavailableNotificationDestinations = new Set<string>();
-const MAX_UNAVAILABLE_NOTIFICATION_DESTINATIONS = 1_000;
+const notificationDestinationIssues = new Map<string, "unavailable" | "send-permission" | "permission-denied" | "send-failed">();
+const MAX_NOTIFICATION_DESTINATION_ISSUES = 1_000;
 let aiClient: OpenAI | null = null;
 const automaticActions = new Map<string, number>();
 const repeatedMessages = new Map<string, { text: string; samples: Array<{ at: number; messageId?: string }> }>();
@@ -644,6 +644,28 @@ export function staffPingRoleIds(config: ModerationConfig): string[] {
   return [...new Set(config.permissions.staffRoleIds)].slice(0, 10);
 }
 
+function warnNotificationDestinationOnce(
+  key: string,
+  issue: "unavailable" | "send-permission" | "permission-denied" | "send-failed",
+  details: Record<string, unknown>,
+): void {
+  if (notificationDestinationIssues.get(key) === issue) return;
+  notificationDestinationIssues.delete(key);
+  if (notificationDestinationIssues.size >= MAX_NOTIFICATION_DESTINATION_ISSUES) {
+    const oldestKey = notificationDestinationIssues.keys().next().value;
+    if (oldestKey) notificationDestinationIssues.delete(oldestKey);
+  }
+  notificationDestinationIssues.set(key, issue);
+  const message = issue === "unavailable"
+    ? "Moderation notification destination is unavailable or belongs to another server"
+    : issue === "send-permission"
+      ? "Moderation notification destination is missing the Send Messages permission"
+      : issue === "permission-denied"
+        ? "Discord denied the moderation notification; verify Send Messages and content permissions for this channel"
+        : "Moderation notification could not be sent";
+  logger.warn(details, message);
+}
+
 export async function notify(
   config: ModerationConfig,
   guild: Guild,
@@ -658,17 +680,18 @@ export async function notify(
   const channel = guild.channels.cache.get(id) ?? await guild.channels.fetch(id).catch(() => null);
   const destinationKey = `${guild.id}:${id}`;
   if (!channel?.isTextBased() || !("send" in channel) || channel.guildId !== guild.id) {
-    if (!unavailableNotificationDestinations.has(destinationKey)) {
-      if (unavailableNotificationDestinations.size >= MAX_UNAVAILABLE_NOTIFICATION_DESTINATIONS) {
-        const oldestKey = unavailableNotificationDestinations.values().next().value;
-        if (oldestKey) unavailableNotificationDestinations.delete(oldestKey);
-      }
-      unavailableNotificationDestinations.add(destinationKey);
-      logger.warn({ guildId: guild.id, channelId: id }, "Moderation notification destination is unavailable or belongs to another server");
-    }
+    warnNotificationDestinationOnce(destinationKey, "unavailable", { guildId: guild.id, channelId: id });
     return;
   }
-  unavailableNotificationDestinations.delete(destinationKey);
+  const botMember = guild.members.me ?? await guild.members.fetchMe().catch(() => null);
+  if (botMember && !botMember.permissionsIn(channel).has(PermissionFlagsBits.SendMessages)) {
+    warnNotificationDestinationOnce(destinationKey, "send-permission", {
+      guildId: guild.id,
+      channelId: id,
+      requiredPermission: "Send Messages",
+    });
+    return;
+  }
   const embed = options?.rich?.embed ?? buildEmbed(config, guild, title, description, templateContext);
   const pingRoles = options?.pingStaff ? staffPingRoleIds(config) : [];
   // Only the roles chosen in the settings may be pinged, never @everyone or a
@@ -678,7 +701,20 @@ export async function notify(
   await channel.send(embed
     ? { ...(mentions ? { content: mentions } : {}), embeds: [embed, ...(options?.rich?.extraEmbeds ?? [])], ...(options?.rich?.files?.length ? { files: options.rich.files } : {}), allowedMentions }
     : { content: `${mentions ? `${mentions}\n` : ""}**${title}**\n${description}`.slice(0, 2_000), allowedMentions },
-  ).catch((error) => logger.warn({ error, guildId: guild.id, channelId: id }, "Moderation notification could not be sent"));
+  ).then(() => {
+    notificationDestinationIssues.delete(destinationKey);
+  }).catch((error) => {
+    if ((error as { code?: unknown })?.code === 50013) {
+      warnNotificationDestinationOnce(destinationKey, "permission-denied", {
+        error,
+        guildId: guild.id,
+        channelId: id,
+        permissionHint: "Send Messages; Embed Links when sending embeds",
+      });
+      return;
+    }
+    warnNotificationDestinationOnce(destinationKey, "send-failed", { error, guildId: guild.id, channelId: id });
+  });
 }
 
 async function persistLockdown(channel: TextChannel): Promise<void> {

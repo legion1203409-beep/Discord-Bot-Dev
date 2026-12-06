@@ -524,6 +524,7 @@ export function ConfigEditor({
   const channelSelectorField = (currentValue: string | null, label: string, path: Path) => {
     const channelId = currentValue ?? "";
     const channelAvailable = selectableTextChannels.some((channel) => channel.id === channelId);
+    const selectedChannel = selectableTextChannels.find((channel) => channel.id === channelId);
     const savedChannelUnavailable = Boolean(channelId) &&
       discordChannels !== undefined &&
       !channelAvailable;
@@ -554,6 +555,11 @@ export function ConfigEditor({
           onChange={(event) => set(path, event.target.value.trim() || null)}
           className="bg-background/50 font-mono text-xs"
         />
+        {channelId && (
+          <p className="text-xs text-muted-foreground" role="note">
+            Pentru notificări în {selectedChannel ? `#${selectedChannel.name}` : `<#${channelId}>`}, botul are nevoie de permisiunile Discord „View Channel” și „Send Messages” în acel canal; pentru mesajele cu embed, activează și „Embed Links”.
+          </p>
+        )}
         {savedChannelUnavailable && (
           <p role="alert" className="text-xs text-destructive">
             Canalul configurat nu mai există, este din alt server sau botul nu îl poate vedea.
