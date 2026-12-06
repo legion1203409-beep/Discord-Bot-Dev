@@ -24,11 +24,13 @@ function ago(iso) {
   for (const [u, s] of [["year", 31536e6], ["month", 2592e6], ["week", 6048e5], ["day", 864e5], ["hour", 36e5], ["minute", 6e4]]) if (d >= s) return f.format(-Math.floor(d / s), u);
   return "chiar acum";
 }
+function hue(text) { let h = 0; for (const c of text) h = (h * 31 + c.codePointAt(0)) % 360; return h; }
+function tint(node, name) { const h = hue(name); node.style.setProperty("--h", String(h)); return node; }
 function icon(server) {
   const src = server.iconUrl && safeImage(server.iconUrl);
-  if (src) return el("span", { class: "ico" }, el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }));
+  if (src) return tint(el("span", { class: "ico" }, el("img", { src, alt: `Sigla ${server.name}`, loading: "lazy", referrerpolicy: "no-referrer" })), server.name);
   const letter = [...server.name.trim()].find((c) => /\p{L}|\p{N}/u.test(c)) ?? "?";
-  return el("span", { class: "ico", "aria-hidden": "true" }, letter.toLocaleUpperCase("ro-RO"));
+  return tint(el("span", { class: "ico fallback", "aria-hidden": "true" }, letter.toLocaleUpperCase("ro-RO")), server.name);
 }
 function metaLine(item) {
   const m = el("div", { class: "meta" });
@@ -72,9 +74,11 @@ function render(enabled) {
     rows.append(el("li", { class: "empty" }, msg));
   }
   for (const item of state.items) {
-    rows.append(el("li", { class: "row" }, icon(item.server),
-      el("div", {}, el("h2", {}, el("a", { href: `#/${item.id}` }, item.server.name)), metaLine(item), el("p", { class: "ex" }, item.excerpt)),
-      joinButton(item)));
+    const cover = item.images.map(safeImage).find(Boolean);
+    const top = tint(el("a", { class: "cover", href: `#/${item.id}`, tabindex: "-1", "aria-hidden": "true" }, cover ? el("img", { src: cover, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null), item.server.name);
+    rows.append(el("li", { class: "card" }, top, icon(item.server),
+      el("div", { class: "cbody" }, el("h2", {}, el("a", { href: `#/${item.id}` }, item.server.name)), metaLine(item), el("p", { class: "ex" }, item.excerpt)),
+      el("div", { class: "cfoot" }, joinButton(item), el("a", { class: "ghost sm", href: `#/${item.id}` }, "Detalii"))));
   }
   $("more").hidden = state.items.length >= state.total;
 }
@@ -89,7 +93,9 @@ async function showDetail(id) {
     const gal = el("div", { class: "gal" });
     for (const url of item.images) { const src = safeImage(url); if (src) gal.append(el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })); }
     const discord = safeDiscord(item.discordUrl);
-    view.replaceChildren(...[back,
+    const bannerSrc = item.images.map(safeImage).find(Boolean);
+    const banner = tint(el("div", { class: "cover big", "aria-hidden": "true" }, bannerSrc ? el("img", { src: bannerSrc, alt: "", referrerpolicy: "no-referrer" }) : null), item.server.name);
+    view.replaceChildren(...[back, banner,
       el("div", { class: "dhead" }, icon(item.server), el("div", {}, el("h1", {}, item.server.name), metaLine(item))),
       el("div", { class: "dact" }, joinButton(item), discord ? el("a", { class: "ghost", href: discord, target: "_blank", rel: "noopener noreferrer" }, "Vezi postarea pe Discord") : null),
       el("p", { class: "desc" }, item.description ?? item.excerpt), gal.children.length ? gal : null].filter(Boolean));
