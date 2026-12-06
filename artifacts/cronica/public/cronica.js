@@ -120,3 +120,18 @@ for (const b of document.querySelectorAll(".sort button")) b.addEventListener("c
 $("more").addEventListener("click", () => { state.page += 1; load(true); });
 addEventListener("hashchange", route);
 route(); load(false);
+
+// Scântei care urcă în cardul fixat
+(function () {
+  const fx = document.getElementById("pin-fx");
+  if (!fx || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (let i = 0; i < 18; i++) {
+    const e = document.createElement("i"); e.className = "ember";
+    e.style.setProperty("--x", `${Math.round(Math.random() * 100)}%`);
+    e.style.setProperty("--s", `${(2 + Math.random() * 3).toFixed(1)}px`);
+    e.style.setProperty("--d", `${(4 + Math.random() * 5).toFixed(1)}s`);
+    e.style.setProperty("--w", `${(-Math.random() * 8).toFixed(1)}s`);
+    e.style.setProperty("--dx", `${Math.round(Math.random() * 60 - 30)}px`);
+    fx.append(e);
+  }
+})();

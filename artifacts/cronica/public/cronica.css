@@ -14,6 +14,27 @@ main{flex:1;max-width:960px;width:100%;margin:0 auto;padding:0 24px 64px}
 .hero{padding:56px 0 34px}
 h1{margin:0 0 12px;font:600 clamp(34px,6vw,56px)/1.05 var(--serif);letter-spacing:-.015em;max-width:16ch}
 .hero p{margin:0;color:var(--ink2);max-width:46ch}
+.pin{position:relative;isolation:isolate;display:flex;gap:26px;align-items:center;margin:0 0 34px;padding:28px;border-radius:26px;background:linear-gradient(160deg,#16110f,#0a0809 60%);overflow:hidden;animation:rise .8s .15s cubic-bezier(.2,.7,.2,1) both}
+.pin::before{content:"";position:absolute;inset:0;z-index:-2;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--a,0deg),transparent 0 55%,rgba(255,122,47,.95) 75%,#ffd0a0 80%,rgba(255,122,47,.95) 85%,transparent 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spin 5s linear infinite}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes spin{to{--a:360deg}}
+.pin::after{content:"";position:absolute;z-index:-1;inset:auto -10% -60% -10%;height:90%;background:radial-gradient(50% 60% at 50% 100%,rgba(255,122,47,.28),transparent 70%);animation:glow 4s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:.55;transform:scaleX(.9)}50%{opacity:1;transform:scaleX(1.08)}}
+.pin-fx{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.ember{position:absolute;bottom:-10px;left:var(--x);width:var(--s);height:var(--s);border-radius:50%;background:#ffb27a;box-shadow:0 0 8px 2px rgba(255,122,47,.8);opacity:0;animation:float var(--d) var(--w) linear infinite}
+@keyframes float{0%{transform:translate(0,0);opacity:0}12%{opacity:.9}100%{transform:translate(var(--dx),-260px);opacity:0}}
+.pin-logo{flex:none;position:relative;width:132px;height:132px;display:grid;place-items:center}
+.pin-logo::before{content:"";position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,rgba(255,122,47,.5),transparent 68%);animation:breathe 3.2s ease-in-out infinite}
+.pin-logo img{position:relative;width:112px;height:112px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px rgba(255,160,90,.5),0 10px 40px -8px rgba(255,122,47,.8);animation:bob 6s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.12);opacity:1}}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-6px) rotate(1.5deg)}}
+.pin-tag{display:inline-block;margin-bottom:8px;padding:3px 11px;border-radius:999px;background:rgba(255,122,47,.14);border:1px solid rgba(255,122,47,.45);color:#ffb27a;font:600 12.5px var(--sans);animation:tag 2.4s ease-in-out infinite}
+@keyframes tag{0%,100%{box-shadow:0 0 0 0 rgba(255,122,47,.45)}60%{box-shadow:0 0 0 8px rgba(255,122,47,0)}}
+.pin h2{margin:0 0 8px;font:600 clamp(28px,4.4vw,40px)/1.08 var(--serif);letter-spacing:-.01em}
+.pin p{margin:0 0 18px;color:var(--ink2);max-width:52ch}
+.join.big{height:48px;padding:0 26px;font-size:16px;position:relative;overflow:hidden}
+.join.big::after{content:"";position:absolute;top:0;bottom:0;width:60%;left:-80%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:shine 3.4s ease-in-out infinite}
+@keyframes shine{0%,55%{left:-80%}100%{left:140%}}
 .tools{display:flex;flex-wrap:wrap;gap:12px;padding:0 0 18px}
 #search{flex:1 1 260px;height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--bg2);color:var(--ink);font:inherit}
 #search::placeholder{color:var(--ink3)}
@@ -63,7 +84,7 @@ h1{margin:0 0 12px;font:600 clamp(34px,6vw,56px)/1.05 var(--serif);letter-spacin
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .gal img{width:100%;border-radius:14px;border:1px solid var(--line2);display:block}
 .foot{max-width:960px;width:100%;margin:0 auto;padding:22px 24px 34px;border-top:1px solid var(--line);color:var(--ink3);font-size:13px}
-@media(max-width:640px){.hero{padding-top:36px}.dhead{gap:14px}.dhead .ico{width:76px;height:76px;border-radius:22px;font-size:30px}}
+@media(max-width:640px){.pin{flex-direction:column;align-items:flex-start;padding:22px}.hero{padding-top:36px}.dhead{gap:14px}.dhead .ico{width:76px;height:76px;border-radius:22px;font-size:30px}}
 /* Mișcare: flacăra pâlpâie, cardurile urcă pe rând la încărcare, poza se apropie la hover */
 @keyframes flicker{0%,100%{transform:scale(1) rotate(0);opacity:1}18%{transform:scale(1.08,.94) rotate(-3deg);opacity:.92}37%{transform:scale(.94,1.1) rotate(2deg);opacity:1}61%{transform:scale(1.05,.97) rotate(-2deg);opacity:.9}82%{transform:scale(.97,1.06) rotate(3deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
