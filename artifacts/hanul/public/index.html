@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hanul: servere de Discord</title>
+  <meta name="description" content="Servere de Discord românești, strânse la un loc. Alege unul și intră direct.">
+  <meta name="theme-color" content="#060607">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/hanul.css">
+</head>
+<body>
+  <a class="skip" href="#main">Sari la conținut</a>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Hanul, pagina principală"><span class="flame" aria-hidden="true"></span>Hanul</a>
+    <span class="count" id="count" aria-live="polite"></span>
+  </header>
+  <main id="main">
+    <section id="list-view">
+      <div class="hero">
+        <h1>Servere de Discord, la un loc.</h1>
+        <p>Alege unul și intră direct. Toate au fost postate de oamenii care le țin.</p>
+      </div>
+      <div class="tools">
+        <input id="search" type="search" placeholder="Caută după nume sau text" aria-label="Caută servere" autocomplete="off">
+        <div class="sort" role="group" aria-label="Sortare">
+          <button type="button" data-sort="recent" aria-pressed="true">Cele mai noi</button>
+          <button type="button" data-sort="members" aria-pressed="false">Cei mai mari</button>
+        </div>
+      </div>
+      <div id="status" role="status"></div>
+      <ul class="rows" id="rows"></ul>
+      <button type="button" class="more" id="more" hidden>Arată mai multe</button>
+    </section>
+    <section id="detail-view" hidden></section>
+  </main>
+  <footer class="foot">Hanul nu e afiliată cu Discord. Fiecare server răspunde de ce postează.</footer>
+  <script src="/hanul.js" defer></script>
+</body>
+</html>
