@@ -1,6 +1,7 @@
 "use strict";
 const PAGE = 12;
 const $ = (id) => document.getElementById(id);
+let statsLoaded = false;
 const state = { search: "", sort: "recent", page: 1, total: 0, items: [], token: 0, cat: "", autoLoads: 0 };
 
 // Categorii ghicite din nume și text (cuvinte cheie). Sunt orientative: serverul nu are încă o categorie salvată.
@@ -146,6 +147,12 @@ async function showDetail(id) {
 }
 function route() {
   const m = location.hash.match(/^#\/(\d+)$/);
+  $("regat-view").hidden = true;
+  if (location.hash === "#/regat") {
+    $("list-view").hidden = true; $("detail-view").hidden = true; $("regat-view").hidden = false;
+    document.title = "Regatul Cenușii: serverul oficial · Cronica Cenușii";
+    window.scrollTo(0, 0); loadRegatStats(); return;
+  }
   if (m) return void showDetail(m[1]);
   document.title = "Cronica Cenușii: servere de Discord";
   $("detail-view").hidden = true; $("list-view").hidden = false;
@@ -162,11 +169,11 @@ $("more").addEventListener("click", () => { state.page += 1; load(true); });
 addEventListener("hashchange", route);
 route(); load(false);
 
-// Scântei care urcă în cardul fixat
-(function () {
-  const fx = document.getElementById("pin-fx");
-  if (!fx || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  for (let i = 0; i < 18; i++) {
+// Scântei care urcă (în cardul oficial și pe bannerul regatului)
+function embers(id, count) {
+  const fx = document.getElementById(id);
+  if (!fx || reduceMotion) return;
+  for (let i = 0; i < count; i++) {
     const e = document.createElement("i"); e.className = "ember";
     e.style.setProperty("--x", `${Math.round(Math.random() * 100)}%`);
     e.style.setProperty("--s", `${(2 + Math.random() * 3).toFixed(1)}px`);
@@ -175,4 +182,28 @@ route(); load(false);
     e.style.setProperty("--dx", `${Math.round(Math.random() * 60 - 30)}px`);
     fx.append(e);
   }
-})();
+}
+embers("pin-fx", 18);
+embers("r-fx", 34);
+
+// Statistici reale ale regatului: apar doar dacă botul răspunde live
+async function loadRegatStats() {
+  if (statsLoaded) return;
+  try {
+    const data = await api("/api/discord/stats");
+    if (!data.live) return;
+    const box = $("r-stats"); box.replaceChildren();
+    for (const [label, value] of [["Membri", data.totalMembers], ["Online acum", data.onlineCount]]) {
+      if (typeof value !== "number") continue;
+      box.append(el("div", {}, el("dd", {}, nf.format(value)), el("dt", {}, label)));
+      const last = box.lastChild.firstChild; countUpNumber(last, value);
+    }
+    if (box.children.length) { $("r-stats-sec").hidden = false; statsLoaded = true; }
+  } catch { /* fără cifre inventate: secțiunea rămâne ascunsă */ }
+}
+function countUpNumber(node, target) {
+  if (reduceMotion || target < 20) return;
+  const start = performance.now(), dur = 1400;
+  const step = (now) => { const p = Math.min(1, (now - start) / dur); node.textContent = nf.format(Math.round(target * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
