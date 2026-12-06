@@ -1,0 +1,112 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearActiveConfigs,
+  ingestMessage,
+  isPromoChannel,
+  setActiveConfig,
+} from "../service";
+import type { PromoMessageLike } from "../parse";
+import type { PromoConfig, PromoListing, PromoStore } from "../store";
+
+const config: PromoConfig = {
+  enabled: true,
+  channelIds: ["100000000000000003"],
+  requireInvite: true,
+  replyWithSiteLink: true,
+};
+
+function message(patch: Partial<PromoMessageLike> = {}): PromoMessageLike {
+  return {
+    id: "100000000000000001",
+    guildId: "100000000000000002",
+    channelId: "100000000000000003",
+    cleanContent: "Comunitatea noastră https://discord.gg/Regat123",
+    createdTimestamp: Date.parse("2026-12-06T12:00:00Z"),
+    author: { id: "100000000000000004", bot: false, username: "membru" },
+    member: { displayName: "Membru" },
+    attachments: { values: () => [] },
+    embeds: [],
+    ...patch,
+  };
+}
+
+function listing(input: Parameters<PromoStore["upsertListing"]>[0]): PromoListing {
+  const { inviteChecked, ...fields } = input;
+  return {
+    id: 1,
+    ...fields,
+    inviteCheckedAt: inviteChecked ? new Date() : null,
+    hidden: false,
+  };
+}
+
+describe("promo service", () => {
+  beforeEach(() => clearActiveConfigs());
+
+  it("deletes a saved listing when the edited message no longer has a required invite", async () => {
+    const deleteByMessage = vi.fn(async () => 1);
+    const upsertListing = vi.fn();
+    const store = { deleteByMessage, upsertListing } as unknown as PromoStore;
+
+    const result = await ingestMessage({
+      store,
+      invites: { resolve: vi.fn() },
+      gateway: { channel: vi.fn() },
+    }, message({ cleanContent: "Am șters invitația din postare." }), config);
+
+    expect(result).toEqual({ kind: "skipped", reason: "no-invite" });
+    expect(deleteByMessage).toHaveBeenCalledWith("100000000000000002", "100000000000000001");
+    expect(upsertListing).not.toHaveBeenCalled();
+  });
+
+  it("saves a valid server invite using Discord-resolved server details", async () => {
+    const upsertListing = vi.fn(async (input: Parameters<PromoStore["upsertListing"]>[0]) => ({
+      listing: listing(input),
+      created: true,
+    }));
+    const result = await ingestMessage({
+      store: { upsertListing } as unknown as PromoStore,
+      invites: {
+        resolve: vi.fn(async () => ({
+          status: "valid" as const,
+          guildId: "100000000000000005",
+          guildName: "Regatul de test",
+          guildIcon: null,
+          memberCount: 42,
+          onlineCount: 8,
+        })),
+      },
+      gateway: { channel: vi.fn() },
+    }, message(), config);
+
+    expect(result.kind).toBe("saved");
+    expect(upsertListing).toHaveBeenCalledWith(expect.objectContaining({
+      inviteCode: "Regat123",
+      targetGuildId: "100000000000000005",
+      title: "Regatul de test",
+      memberCount: 42,
+      onlineCount: 8,
+    }));
+  });
+
+  it("does not ingest bot messages", async () => {
+    const deleteByMessage = vi.fn();
+    const upsertListing = vi.fn();
+    const result = await ingestMessage({
+      store: { deleteByMessage, upsertListing } as unknown as PromoStore,
+      invites: { resolve: vi.fn() },
+      gateway: { channel: vi.fn() },
+    }, message({ author: { id: "100000000000000006", bot: true, username: "bot" } }), config);
+
+    expect(result).toEqual({ kind: "skipped", reason: "bot" });
+    expect(deleteByMessage).not.toHaveBeenCalled();
+    expect(upsertListing).not.toHaveBeenCalled();
+  });
+
+  it("activates only configured channels", () => {
+    setActiveConfig("100000000000000002", config);
+    expect(isPromoChannel("100000000000000002", "100000000000000003")).toBe(true);
+    expect(isPromoChannel("100000000000000002", "100000000000000007")).toBe(false);
+    expect(isPromoChannel(null, "100000000000000003")).toBe(false);
+  });
+});

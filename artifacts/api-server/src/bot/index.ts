@@ -162,6 +162,13 @@ import {
   stopInviteTracking,
 } from "./invite-stats";
 import {
+  applyPromoConfig,
+  initializePromoGuild,
+  registerPromoListeners,
+  startPromoService,
+  stopPromoService,
+} from "../promo/discord";
+import {
   failRecruitmentInviteCreation,
   finishRecruitmentInviteCreation,
   RecruitmentInviteLimitError,
@@ -434,6 +441,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   botClient = null;
   setModerationClient(null);
   stopActivityVoiceTicker();
+  stopPromoService();
   if (c) await c.destroy();
 }
 
@@ -5106,6 +5114,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     // Initialize each guild the bot is in
     const guilds = c.guilds.cache;
     logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild services");
+    void startPromoService(client);
 
     for (const [guildId, guild] of guilds) {
       if (yieldedLeadership) return;
@@ -5201,6 +5210,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
   // Start non-game services when the bot joins a new guild.
   client.on(Events.GuildCreate, async (guild) => {
     logger.info({ guildId: guild.id, guildName: guild.name }, "Bot joined new guild");
+    void initializePromoGuild(guild.id).catch((err) =>
+      logger.warn({ err, guildId: guild.id }, "Failed to load promotion settings for new guild"),
+    );
     // Clear any guild-specific commands so only global commands show (prevents duplicates)
     void new REST().setToken(token!).put(
       Routes.applicationGuildCommands(APPLICATION_ID, guild.id),
@@ -5238,12 +5250,19 @@ export async function startBot(onReady?: () => void): Promise<void> {
     stopDailyStatsScheduler(guild.id);
     stopOracleCouncilScheduler(guild.id);
     stopInviteTracking(guild.id);
+    applyPromoConfig(guild.id, {
+      enabled: false,
+      channelIds: [],
+      requireInvite: true,
+      replyWithSiteLink: true,
+    });
   });
 
   client.on(Events.Error, (err) => {
     logger.error({ err }, "Discord client error");
   });
 
+  registerPromoListeners(client);
   registerTranslationMessageHandler(client);
 
   client.on(Events.MessageCreate, (message) => {
@@ -5398,6 +5417,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       botClient = null;
       setModerationClient(null);
       stopActivityVoiceTicker();
+      stopPromoService();
       shardStatus = "fatal_disconnect";
       client.destroy();
       void sendAlert(
@@ -5661,6 +5681,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     botClient = null;
     setModerationClient(null);
     stopActivityVoiceTicker();
+    stopPromoService();
     stopActiveTopScheduler();
     stopDailyProphecyScheduler();
     stopDailyQuestionScheduler();

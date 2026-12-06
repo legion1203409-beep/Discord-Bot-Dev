@@ -49,6 +49,7 @@ export function Navigation() {
           <Link href="/server" onClick={closeMenu} data-testid="link-nav-server-guide" aria-current={location === "/server" ? "page" : undefined} className={location === "/server" ? "active" : ""}>Ghid server</Link>
           <Link href="/verificare" onClick={closeMenu} data-testid="link-nav-verification" aria-current={location === "/verificare" ? "page" : undefined} className={location === "/verificare" ? "active" : ""}>Verificare membru</Link>
           <Link href="/statistici" onClick={closeMenu} data-testid="link-nav-stats" aria-current={location === "/statistici" ? "page" : undefined} className={location === "/statistici" ? "active" : ""}>Cronica live</Link>
+          <a href="/cronica-cenusii/" onClick={closeMenu} data-testid="link-nav-cronica">Servere Discord</a>
           <Link href="/moderare" onClick={closeMenu} data-testid="link-nav-home" className="nav-console-link">Consolă operator</Link>
           
           <a className="nav-cta nav-cta--mobile" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent("discord_cta_click", { location: "nav_mobile" })} data-testid="link-nav-discord-mobile">

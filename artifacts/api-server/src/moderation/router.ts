@@ -3,6 +3,7 @@ import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { GUILD_ID } from "../bot/index";
+import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
 import {
@@ -4988,6 +4989,21 @@ const moderationErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, 
 
 ;
 
+
+registerPromoAdminRoutes(router, {
+  asyncRoute,
+  parse,
+  snowflake,
+  sessionAndGuild,
+  getClient: getModerationClient,
+  messageContent: () => {
+    const client = getModerationClient();
+    return client?.options.intents.has(GatewayIntentBits.MessageContent)
+      ? { ok: true as const, reason: "active" as const }
+      : { ok: false as const, reason: "disabled" as const };
+  },
+  audit: (entry) => moderationStore.writeAudit(entry),
+});
 
 router.use(moderationErrorHandler)
 ;
