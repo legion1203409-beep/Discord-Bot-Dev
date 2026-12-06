@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_INVITE_TRACKING_CONFIG, normalizeInviteTrackingConfig } from "../db";
 import {
   allocateInviteUseCredits,
   buildInviteJoinLogEmbed,
   buildInviteStatsEmbed,
+  createVanityInviteSnapshot,
+  fetchGuildInviteSnapshotRows,
   getDueInviteReportPeriod,
+  reconcileInviteUseSnapshot,
+  restoreInviteUsageSnapshot,
   resolveInviteCodesForJoinBatch,
   type InviteStatsResponse,
 } from "../invite-stats";
@@ -30,6 +34,34 @@ describe("invite statistics attribution", () => {
       ["", 2],
     ]));
     expect(pendingUses.size).toBe(0);
+  });
+
+  it("restores persisted use counts after restart and keeps changes captured during startup", () => {
+    const persisted = restoreInviteUsageSnapshot([
+      { invite_code: "alpha", discord_uses: "5" },
+      { invite_code: "invalid", discord_uses: "-1" },
+    ]);
+    const reconciled = reconcileInviteUseSnapshot(
+      persisted,
+      new Map(),
+      [{ code: "alpha", uses: 7 }],
+      true,
+    );
+
+    expect(reconciled.deltas).toEqual(new Map([["alpha", 2]]));
+    expect(reconciled.pendingUsesByCode).toEqual(new Map([["alpha", 2]]));
+    expect(resolveInviteCodesForJoinBatch(2, reconciled.pendingUsesByCode)).toEqual(["alpha", "alpha"]);
+  });
+
+  it("removes invalid invite credits when Discord resets or deletes a code", () => {
+    const reconciled = reconcileInviteUseSnapshot(
+      new Map([["alpha", 5], ["deleted", 2]]),
+      new Map([["alpha", 1], ["deleted", 1]]),
+      [{ code: "alpha", uses: 0 }],
+      true,
+    );
+
+    expect(reconciled.pendingUsesByCode).toEqual(new Map());
   });
 });
 
@@ -65,6 +97,49 @@ describe("invite join log attribution", () => {
     expect(embed.thumbnail?.url).toBe("https://cdn.discordapp.com/embed/avatars/1.png");
     expect(embed.fields?.find((field) => field.name === "🔗 Invitația")?.value).toContain("4 din 10 folosiri");
     expect(embed.fields?.find((field) => field.name === "📅 Cont creat")?.value).toContain("⚠️ 2 zile");
+  });
+
+  it("recognizes the server's vanity invite without inventing a personal inviter", () => {
+    const vanity = createVanityInviteSnapshot("server", "ashes", 12);
+    expect(vanity).toMatchObject({
+      code: "ashes",
+      inviterId: null,
+      inviterName: "Linkul personalizat al serverului",
+      uses: 12,
+    });
+    expect(createVanityInviteSnapshot("server", null, null)).toBeNull();
+
+    const embed = buildInviteJoinLogEmbed("Server", {
+      memberId: "111111111",
+      inviteCode: vanity!.code,
+      inviterId: vanity!.inviterId,
+      inviterName: vanity!.inviterName,
+      attributionAmbiguous: false,
+    }).toJSON();
+    expect(embed.title).toBe("🎟️ Membru nou prin invitație");
+    expect(embed.description).toContain("Linkul personalizat al serverului");
+    expect(embed.description).toContain("ashes");
+  });
+
+  it("fetches the server vanity code when the guild supports vanity URLs", async () => {
+    const fetchVanityData = vi.fn().mockResolvedValue({ code: "ashes", uses: 12 });
+    const guild = {
+      id: "server",
+      features: ["VANITY_URL"],
+      members: { me: { permissions: { has: () => true } } },
+      invites: { fetch: async () => new Map() },
+      fetchVanityData,
+    };
+
+    await expect(fetchGuildInviteSnapshotRows(guild as never)).resolves.toMatchObject([
+      {
+        guildId: "server",
+        code: "ashes",
+        inviterName: "Linkul personalizat al serverului",
+        uses: 12,
+      },
+    ]);
+    expect(fetchVanityData).toHaveBeenCalledOnce();
   });
 
   it("says plainly when the inviter is unknown", () => {
