@@ -2,7 +2,8 @@ import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
-import { GUILD_ID } from "../bot/index";
+import { GUILD_ID, getOracleReplyMode } from "../bot/index";
+import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
 import {
@@ -4939,6 +4940,16 @@ const moderationErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, 
 
 ;
 
+
+registerPromoAdminRoutes(router, {
+  asyncRoute, parse, snowflake, sessionAndGuild,
+  getClient: getModerationClient,
+  messageContent: () => {
+    const mode = getOracleReplyMode();
+    return { ok: mode.mode === "full", reason: mode.reason };
+  },
+  audit: (entry) => moderationStore.writeAudit(entry),
+});
 
 router.use(moderationErrorHandler)
 ;
