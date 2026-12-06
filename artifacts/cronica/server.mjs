@@ -35,6 +35,10 @@ async function proxy(req, res, url) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); res.end(); return; }
+  if (url.pathname === "/config.js") { // în modul cu server, datele trec prin el
+    res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "no-cache", ...SECURITY });
+    res.end('window.CRONICA = { api: "" };'); return;
+  }
   if (url.pathname.startsWith("/api/")) {
     if (PROXIED.test(url.pathname)) return proxy(req, res, url);
     res.writeHead(404); res.end(); return;

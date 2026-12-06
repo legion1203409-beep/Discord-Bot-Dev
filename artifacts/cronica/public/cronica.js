@@ -44,8 +44,9 @@ function joinButton(item, cls = "join") {
   return href ? el("a", { class: cls, href, target: "_blank", rel: "noopener noreferrer" }, "Intră pe server") : el("a", { class: cls, "aria-disabled": "true" }, "Invitație indisponibilă");
 }
 
+const API = ((window.CRONICA && window.CRONICA.api) || "").replace(/\/+$/, "");
 async function api(path) {
-  const res = await fetch(path, { headers: { accept: "application/json" } });
+  const res = await fetch(API + path, { headers: { accept: "application/json" } });
   if (!res.ok) throw new Error(res.status === 404 ? "404" : "Lista nu este disponibilă momentan.");
   return res.json();
 }

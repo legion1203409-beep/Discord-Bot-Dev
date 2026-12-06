@@ -14,3 +14,10 @@ API_ORIGIN=https://adresa-botului PORT=3000 node artifacts/cronica/server.mjs
 - `PORT`: implicit 3000.
 
 Pe Replit, într-un proiect separat: comanda de rulare de mai sus, cu `API_ORIGIN` ca secret/variabilă.
+
+## GitHub Pages (fără Replit)
+
+`.github/workflows/cronica-pages.yml` publică `artifacts/cronica/public` pe GitHub Pages la fiecare push pe `main`.
+Pași, o singură dată: Settings → Pages → Source: **GitHub Actions**. Adresa va fi
+`https://legion1203409-beep.github.io/Discord-Bot-Dev/`.
+Datele vin de la adresa din `public/config.js` (acum `https://codelinked.app`); botul are deja CORS deschis.
