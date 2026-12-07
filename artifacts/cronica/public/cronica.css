@@ -228,3 +228,12 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 .linkbtn:hover{color:var(--gold)}
 .report .form{margin-top:12px}
 .tags + .desc{margin-top:16px}
+
+.account{display:flex;align-items:center;gap:12px;font-size:14px}
+.account a{color:var(--ink2);text-decoration:none}.account a:hover{color:var(--gold)}
+.me-av{border-radius:50%;box-shadow:0 0 0 1px var(--gold)}.me-name{color:var(--ink)}
+.ghost.login{height:36px;cursor:pointer}
+.login-box{display:grid;gap:14px;justify-items:start;padding:20px 0}
+.fav[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.top{flex-wrap:wrap;gap:10px}
+@media(max-width:760px){.me-name,.account a{display:none}.nav{margin-right:6px}}

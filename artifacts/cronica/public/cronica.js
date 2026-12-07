@@ -68,7 +68,7 @@ function tagList(item) {
 function reportBox(item) {
   if (item.src !== "dir") return null;
   const box = el("div", { class: "report" });
-  const open = el("button", { type: "button", class: "linkbtn" }, "Raportează serverul");
+  const open = el("button", { type: "button", class: "linkbtn" }, user.me ? "Raportează serverul" : "Conectează-te ca să raportezi");
   const form = el("form", { class: "form", hidden: true, novalidate: true });
   const reasons = [["invalid_link", "Link invalid"], ["inactive", "Server inactiv"], ["inappropriate", "Conținut necorespunzător"], ["spam", "Spam"], ["scam", "Înșelătorie"], ["misleading", "Descriere înșelătoare"]];
   const select = el("select", { name: "reason", required: true }, el("option", { value: "" }, "Alege motivul"), ...reasons.map(([v, l]) => el("option", { value: v }, l)));
@@ -77,14 +77,13 @@ function reportBox(item) {
   const send = el("button", { type: "submit", class: "ghost" }, "Trimite raportarea");
   const out = el("p", { class: "form-out", role: "status" });
   form.append(el("label", {}, "Motiv", select), el("label", {}, "Detalii", details), el("label", { class: "hp", "aria-hidden": "true" }, "Companie", trap), send);
-  open.addEventListener("click", () => { form.hidden = !form.hidden; });
+  open.addEventListener("click", () => { if (!user.me) { goLogin(location.hash); return; } form.hidden = !form.hidden; });
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); out.className = "form-out"; out.textContent = "";
     if (!select.value) { out.className = "form-out err"; out.textContent = "Alege un motiv."; return; }
     send.disabled = true;
     try {
-      const res = await fetch(`${API}/api/directory/servers/${item.id.slice(1)}/reports`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: select.value, details: details.value.trim(), company: trap.value }) });
-      const body = await res.json().catch(() => ({}));
+      const { res, data: body } = await authApi(`/api/directory/servers/${item.id.slice(1)}/reports`, "POST", { reason: select.value, details: details.value.trim(), company: trap.value });
       if (res.ok) { form.hidden = true; out.className = "form-out ok"; out.textContent = body.alreadyReported ? "Ai raportat deja serverul pentru motivul ăsta." : "Mulțumim. Echipa va analiza raportarea."; toast("Raportare trimisă."); }
       else { out.className = "form-out err"; out.textContent = body.error || "Nu am putut trimite raportarea."; }
     } catch { out.className = "form-out err"; out.textContent = "Nu s-a putut ajunge la server. Încearcă din nou."; }
@@ -96,6 +95,22 @@ function reportBox(item) {
 function toast(text) {
   const t = el("div", { class: "toast", role: "status" }, text); document.body.append(t);
   setTimeout(() => t.remove(), 2600);
+}
+function favButton(item) {
+  if (item.src !== "dir") return null;
+  const num = Number(item.id.slice(1));
+  const b = el("button", { type: "button", class: "ghost fav" });
+  const paint = () => { const on = user.favorites.has(num); b.textContent = on ? "★ La favorite" : "☆ Adaugă la favorite"; b.setAttribute("aria-pressed", String(on)); };
+  paint();
+  b.addEventListener("click", async () => {
+    if (!user.me) { goLogin(location.hash); return; }
+    const on = !user.favorites.has(num); b.disabled = true;
+    const { res } = await authApi(`/api/directory/servers/${num}/favorite`, on ? "PUT" : "DELETE");
+    b.disabled = false;
+    if (res.ok) { on ? user.favorites.add(num) : user.favorites.delete(num); paint(); toast(on ? "Adăugat la favorite." : "Scos de la favorite."); }
+    else toast("Nu am putut salva. Încearcă din nou.");
+  });
+  return b;
 }
 function copyButton(item) {
   const href = item.inviteUrl && safeDiscord(item.inviteUrl); if (!href) return null;
@@ -109,6 +124,48 @@ function joinButton(item, cls = "join") {
 }
 
 const API = ((window.CRONICA && window.CRONICA.api) || "").replace(/\/+$/, "");
+const TOKEN_KEY = "cronica_token";
+const getToken = () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } };
+const setToken = (value) => { try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch { /* fără stocare: rămâi deconectat */ } };
+const user = { me: null, favorites: new Set() };
+const authHeaders = () => { const t = getToken(); return t ? { authorization: `Bearer ${t}` } : {}; };
+function loginUrl() { return `${API}/api/moderation/oauth/discord?cronica=1&returnTo=${encodeURIComponent(location.origin + location.pathname)}`; }
+function goLogin(next) { try { sessionStorage.setItem("cronica_after", next || location.hash || "#/"); } catch { /* ok */ } location.href = loginUrl(); }
+async function authApi(path, method = "GET", body) {
+  const res = await fetch(API + path, { method, headers: { accept: "application/json", ...(body ? { "content-type": "application/json" } : {}), ...authHeaders() }, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) { setToken(null); user.me = null; renderAccount(); }
+  return { res, data };
+}
+function takeLoginResult() {
+  const m = location.hash.match(/^#(auth|autherr)=(.+)$/); if (!m) return;
+  if (m[1] === "auth") { setToken(m[2]); } else toast(m[2] === "cancelled" ? "Conectarea a fost anulată." : "Conectarea nu a mers. Încearcă din nou.");
+  let after = "#/"; try { after = sessionStorage.getItem("cronica_after") || "#/"; sessionStorage.removeItem("cronica_after"); } catch { /* ok */ }
+  history.replaceState(null, "", location.pathname + location.search + (/^#\/[a-z0-9-]*$/i.test(after) || after === "#/" ? after : "#/"));
+}
+async function loadMe() {
+  if (!getToken()) { user.me = null; user.favorites = new Set(); return renderAccount(); }
+  try {
+    const { data } = await authApi("/api/directory/me");
+    user.me = data.authenticated ? data.user : null; user.favorites = new Set(data.favorites || []);
+    if (!data.authenticated) setToken(null);
+  } catch { /* rămâne cum era */ }
+  renderAccount();
+}
+function renderAccount() {
+  const box = $("account"); if (!box) return; box.replaceChildren();
+  if (!user.me) { const b = el("button", { type: "button", class: "ghost sm login" }, "Conectează-te cu Discord"); b.addEventListener("click", () => goLogin()); box.append(b); return; }
+  const av = user.me.avatarUrl && safeImage(user.me.avatarUrl);
+  if (av) box.append(el("img", { class: "me-av", src: av, alt: "", width: "28", height: "28", referrerpolicy: "no-referrer" }));
+  box.append(el("span", { class: "me-name" }, user.me.name), el("a", { href: "#/serverele-mele" }, "Serverele mele"), el("a", { href: "#/favorite" }, "Favorite"));
+  const out = el("button", { type: "button", class: "linkbtn" }, "Deconectare");
+  out.addEventListener("click", () => { setToken(null); user.me = null; user.favorites = new Set(); renderAccount(); location.hash = "#/"; toast("Te-ai deconectat."); });
+  box.append(out);
+}
+function loginPrompt(text, next) {
+  const b = el("button", { type: "button", class: "join big" }, "Conectează-te cu Discord"); b.addEventListener("click", () => goLogin(next));
+  return el("div", { class: "login-box" }, el("p", { class: "add-p" }, text), b);
+}
 async function api(path) {
   const res = await fetch(API + path, { headers: { accept: "application/json" } });
   if (!res.ok) throw new Error(res.status === 404 ? "404" : "Lista nu este disponibilă momentan.");
@@ -215,11 +272,33 @@ async function showDetail(id) {
     const banner = tint(el("div", { class: "cover big", "aria-hidden": "true" }, bannerSrc ? el("img", { src: bannerSrc, alt: "", referrerpolicy: "no-referrer" }) : null), item.server.name);
     view.replaceChildren(...[back, banner,
       el("div", { class: "dhead" }, icon(item.server), el("div", {}, el("h1", {}, item.server.name), metaLine(item))),
-      el("div", { class: "dact" }, joinButton(item), copyButton(item), item.website && /^https:\/\//.test(item.website) ? el("a", { class: "ghost", href: item.website, target: "_blank", rel: "noopener noreferrer" }, "Site-ul serverului") : null, discord ? el("a", { class: "ghost", href: discord, target: "_blank", rel: "noopener noreferrer" }, "Vezi postarea pe Discord") : null),
+      el("div", { class: "dact" }, joinButton(item), favButton(item), copyButton(item), item.website && /^https:\/\//.test(item.website) ? el("a", { class: "ghost", href: item.website, target: "_blank", rel: "noopener noreferrer" }, "Site-ul serverului") : null, discord ? el("a", { class: "ghost", href: discord, target: "_blank", rel: "noopener noreferrer" }, "Vezi postarea pe Discord") : null),
       item.category ? el("p", { class: "dcat" }, catNames[item.category] || item.category) : null, tagList(item), el("p", { class: "desc" }, item.description ?? item.excerpt), reportBox(item), gal.children.length ? gal : null].filter(Boolean));
   } catch (error) {
     view.replaceChildren(back, el("p", { class: "empty", role: "alert" }, error.message === "404" ? "Serverul ăsta nu mai e în listă." : "Pagina nu a putut fi încărcată. Încearcă din nou peste puțin timp."));
   }
+}
+const STATUS = { pending: "În așteptare", approved: "Aprobat", rejected: "Respins" };
+async function showAccountList(kind) {
+  const view = $("page-view");
+  $("list-view").hidden = true; $("detail-view").hidden = true; view.hidden = false; window.scrollTo(0, 0);
+  const title = kind === "mine" ? "Serverele mele" : "Favorite";
+  document.title = `${title} · Cronica Cenușii`;
+  const back = el("a", { class: "back", href: "#/" }, "← Toate serverele"), head = el("h1", { class: "add-h" }, title);
+  if (!getToken()) { view.replaceChildren(back, head, loginPrompt(kind === "mine" ? "Conectează-te ca să-ți vezi serverele trimise." : "Conectează-te ca să-ți vezi favoritele.", location.hash)); return; }
+  view.replaceChildren(back, head, el("p", { class: "empty", role: "status" }, "Se încarcă…"));
+  const { res, data } = await authApi(kind === "mine" ? "/api/directory/mine" : "/api/directory/favorites");
+  if (res.status === 401) { view.replaceChildren(back, head, loginPrompt("Sesiunea a expirat. Conectează-te din nou.", location.hash)); return; }
+  if (!res.ok) { view.replaceChildren(back, head, el("p", { class: "empty", role: "alert" }, "Lista nu a putut fi încărcată.")); return; }
+  const list = el("ul", { class: "rows" });
+  for (const raw of data.items) {
+    const item = normDir(raw);
+    const live = raw.status ? raw.status === "approved" : true;
+    list.append(el("li", { class: "card" }, icon(item.server),
+      el("div", { class: "cbody" }, el("h2", {}, live ? el("a", { href: `#/${item.id}` }, item.server.name) : item.server.name),
+        raw.status ? el("p", { class: "ex" }, `${STATUS[raw.status] || raw.status}${raw.rejectReason ? `: ${raw.rejectReason}` : ""}`) : metaLine(item), tagList(item))));
+  }
+  view.replaceChildren(back, head, data.items.length ? list : el("p", { class: "empty" }, kind === "mine" ? "N-ai trimis niciun server încă." : "N-ai niciun favorit încă. Apasă „Adaugă la favorite” pe pagina unui server."));
 }
 function showPage(slug) {
   const page = (window.CRONICA_PAGES || {})[slug], view = $("page-view");
@@ -253,6 +332,7 @@ function route() {
     window.scrollTo(0, 0); loadRegatStats(); return;
   }
   if (m) return void showDetail(m[1]);
+  if (location.hash === "#/serverele-mele" || location.hash === "#/favorite") return void showAccountList(location.hash === "#/favorite" ? "fav" : "mine");
   if (!["", "#", "#/", "#directory"].includes(location.hash)) return void showPage(location.hash.replace(/^#\//, ""));
   document.title = "Cronica Cenușii: servere de Discord";
   $("detail-view").hidden = true; $("list-view").hidden = false;
@@ -267,7 +347,7 @@ for (const b of document.querySelectorAll(".sort button")) b.addEventListener("c
 });
 $("more").addEventListener("click", () => { state.page += 1; load(true); });
 addEventListener("hashchange", route);
-loadCategories().then(() => state.items.length && render(true)); route(); load(false);
+takeLoginResult(); loadCategories().then(() => state.items.length && render(true)); loadMe().then(() => { if (location.hash === "#/adauga" || /^#\/d\d+$/.test(location.hash)) route(); }); route(); load(false);
 
 // Scântei care urcă (în cardul oficial și pe bannerul regatului)
 function embers(id, count) {
@@ -311,17 +391,21 @@ function countUpNumber(node, target) {
 // Formular de trimitere: serverul intră în așteptare până îl aprobă staff-ul
 
 async function initForm() {
+  const gate = $("add-gate"), form = $("add-form");
+  gate.replaceChildren();
+  if (!user.me) { form.hidden = true; gate.append(loginPrompt("Ca să trimiți un server, conectează-te cu Discord. Așa știm cine îl trimite și oprim spamul.", "#/adauga")); return; }
+  if (!$("add-out").classList.contains("ok")) form.hidden = false;
   if (formReady) return; formReady = true;
   const select = $("f-category");
   try { for (const c of (await api("/api/directory/categories")).categories) select.append(el("option", { value: c.slug }, c.name)); }
   catch { select.append(el("option", { value: "" }, "Categoriile nu s-au încărcat")); }
-  const form = $("add-form"), out = $("add-out"), btn = $("f-send");
+  const out = $("add-out"), btn = $("f-send");
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); out.className = "form-out"; out.textContent = ""; btn.disabled = true; btn.textContent = "Se trimite…";
     const val = (n) => form.elements[n].value.trim();
     try {
-      const res = await fetch(API + "/api/directory/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ invite: val("invite"), category: val("category"), description: val("description"), website: val("website"), tags: val("tags").split(/[,\s]+/).filter(Boolean), company: val("company") }) });
-      const body = await res.json().catch(() => ({}));
+      const { res, data: body } = await authApi("/api/directory/submissions", "POST", ({ invite: val("invite"), category: val("category"), description: val("description"), website: val("website"), tags: val("tags").split(/[,\s]+/).filter(Boolean), company: val("company") }));
+      if (res.status === 401) { initForm(); return; }
       if (res.ok && body.ok) { form.hidden = true; out.className = "form-out ok"; out.textContent = body.alreadyListed ? "Serverul e deja în listă." : `${body.name ? body.name + " a fost trimis" : "Serverul a fost trimis"}. Apare în listă după ce e aprobat.`; toast("Trimis spre aprobare."); return; }
       out.className = "form-out err"; out.textContent = body.error || body.message || "Nu am putut trimite serverul. Încearcă din nou.";
     } catch { out.className = "form-out err"; out.textContent = "Nu s-a putut ajunge la server. Verifică conexiunea și încearcă din nou."; }

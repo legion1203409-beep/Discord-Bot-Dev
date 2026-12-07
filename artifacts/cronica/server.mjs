@@ -17,12 +17,12 @@ const SECURITY = {
 };
 
 /** Doar listele publice, nimic altceva din bot. */
-const PROXIED = /^\/api\/(promo\/listings(\/\d+)?|directory\/(categories|servers(\/\d+)?)|discord\/stats)$/;
+const PROXIED = /^\/api\/(promo\/listings(\/\d+)?|directory\/(categories|servers(\/\d+)?|me|mine|favorites)|discord\/stats)$/;
 
 async function proxy(req, res, url) {
   if (!apiOrigin) { res.writeHead(503, { "content-type": "application/json" }); res.end('{"error":"API_ORIGIN lipsește"}'); return; }
   try {
-    const upstream = await fetch(`${apiOrigin}${url.pathname}${url.search}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    const upstream = await fetch(`${apiOrigin}${url.pathname}${url.search}`, { headers: { accept: "application/json", ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) }, signal: AbortSignal.timeout(8000) });
     const body = Buffer.from(await upstream.arrayBuffer());
     res.writeHead(upstream.status, { "content-type": "application/json", "cache-control": upstream.headers.get("cache-control") ?? "public, max-age=30", ...SECURITY });
     res.end(body);
