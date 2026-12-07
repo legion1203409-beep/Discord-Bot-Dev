@@ -65,6 +65,34 @@ function tagList(item) {
   if (!item.tags?.length) return null;
   return el("ul", { class: "tags", "aria-label": "Etichete" }, ...item.tags.map((t) => el("li", {}, `#${t}`)));
 }
+function reportBox(item) {
+  if (item.src !== "dir") return null;
+  const box = el("div", { class: "report" });
+  const open = el("button", { type: "button", class: "linkbtn" }, "Raportează serverul");
+  const form = el("form", { class: "form", hidden: true, novalidate: true });
+  const reasons = [["invalid_link", "Link invalid"], ["inactive", "Server inactiv"], ["inappropriate", "Conținut necorespunzător"], ["spam", "Spam"], ["scam", "Înșelătorie"], ["misleading", "Descriere înșelătoare"]];
+  const select = el("select", { name: "reason", required: true }, el("option", { value: "" }, "Alege motivul"), ...reasons.map(([v, l]) => el("option", { value: v }, l)));
+  const details = el("textarea", { name: "details", rows: "3", maxlength: "500", placeholder: "Ce nu e în regulă? (opțional)" });
+  const trap = el("input", { name: "company", tabindex: "-1", autocomplete: "off" });
+  const send = el("button", { type: "submit", class: "ghost" }, "Trimite raportarea");
+  const out = el("p", { class: "form-out", role: "status" });
+  form.append(el("label", {}, "Motiv", select), el("label", {}, "Detalii", details), el("label", { class: "hp", "aria-hidden": "true" }, "Companie", trap), send);
+  open.addEventListener("click", () => { form.hidden = !form.hidden; });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); out.className = "form-out"; out.textContent = "";
+    if (!select.value) { out.className = "form-out err"; out.textContent = "Alege un motiv."; return; }
+    send.disabled = true;
+    try {
+      const res = await fetch(`${API}/api/directory/servers/${item.id.slice(1)}/reports`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: select.value, details: details.value.trim(), company: trap.value }) });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) { form.hidden = true; out.className = "form-out ok"; out.textContent = body.alreadyReported ? "Ai raportat deja serverul pentru motivul ăsta." : "Mulțumim. Echipa va analiza raportarea."; toast("Raportare trimisă."); }
+      else { out.className = "form-out err"; out.textContent = body.error || "Nu am putut trimite raportarea."; }
+    } catch { out.className = "form-out err"; out.textContent = "Nu s-a putut ajunge la server. Încearcă din nou."; }
+    finally { send.disabled = false; }
+  });
+  box.append(open, form, out);
+  return box;
+}
 function toast(text) {
   const t = el("div", { class: "toast", role: "status" }, text); document.body.append(t);
   setTimeout(() => t.remove(), 2600);
@@ -188,14 +216,33 @@ async function showDetail(id) {
     view.replaceChildren(...[back, banner,
       el("div", { class: "dhead" }, icon(item.server), el("div", {}, el("h1", {}, item.server.name), metaLine(item))),
       el("div", { class: "dact" }, joinButton(item), copyButton(item), item.website && /^https:\/\//.test(item.website) ? el("a", { class: "ghost", href: item.website, target: "_blank", rel: "noopener noreferrer" }, "Site-ul serverului") : null, discord ? el("a", { class: "ghost", href: discord, target: "_blank", rel: "noopener noreferrer" }, "Vezi postarea pe Discord") : null),
-      item.category ? el("p", { class: "dcat" }, catNames[item.category] || item.category) : null, tagList(item), el("p", { class: "desc" }, item.description ?? item.excerpt), gal.children.length ? gal : null].filter(Boolean));
+      item.category ? el("p", { class: "dcat" }, catNames[item.category] || item.category) : null, tagList(item), el("p", { class: "desc" }, item.description ?? item.excerpt), reportBox(item), gal.children.length ? gal : null].filter(Boolean));
   } catch (error) {
     view.replaceChildren(back, el("p", { class: "empty", role: "alert" }, error.message === "404" ? "Serverul ăsta nu mai e în listă." : "Pagina nu a putut fi încărcată. Încearcă din nou peste puțin timp."));
   }
 }
+function showPage(slug) {
+  const page = (window.CRONICA_PAGES || {})[slug], view = $("page-view");
+  $("list-view").hidden = true; $("detail-view").hidden = true; view.hidden = false; window.scrollTo(0, 0);
+  const back = el("a", { class: "back", href: "#/" }, "← Toate serverele");
+  if (!page) {
+    document.title = "Pagina nu există · Cronica Cenușii";
+    view.replaceChildren(back, el("h1", { class: "add-h" }, "Pagina asta s-a stins"), el("p", { class: "add-p" }, "Linkul e greșit sau pagina nu mai există."), el("a", { class: "join big", href: "#/" }, "Înapoi la servere"));
+    return;
+  }
+  document.title = `${page.title} · Cronica Cenușii`;
+  const body = el("div", { class: "prose" });
+  for (const [kind, a, b] of page.blocks) {
+    if (kind === "h") body.append(el("h2", {}, a));
+    else if (kind === "ul") body.append(el("ul", {}, ...a.map((t) => el("li", {}, t))));
+    else if (kind === "link") { const href = safeDiscord(a); if (href) body.append(el("a", { class: "join big", href, target: "_blank", rel: "noopener noreferrer" }, b)); }
+    else body.append(el("p", {}, a));
+  }
+  view.replaceChildren(back, el("h1", { class: "add-h" }, page.title), body);
+}
 function route() {
   const m = location.hash.match(/^#\/(d?\d+)$/);
-  $("regat-view").hidden = true; $("add-view").hidden = true;
+  $("regat-view").hidden = true; $("add-view").hidden = true; $("page-view").hidden = true;
   if (location.hash === "#/adauga") {
     $("list-view").hidden = true; $("detail-view").hidden = true; $("add-view").hidden = false;
     document.title = "Adaugă serverul tău · Cronica Cenușii"; window.scrollTo(0, 0); initForm(); return;
@@ -206,6 +253,7 @@ function route() {
     window.scrollTo(0, 0); loadRegatStats(); return;
   }
   if (m) return void showDetail(m[1]);
+  if (!["", "#", "#/", "#directory"].includes(location.hash)) return void showPage(location.hash.replace(/^#\//, ""));
   document.title = "Cronica Cenușii: servere de Discord";
   $("detail-view").hidden = true; $("list-view").hidden = false;
 }

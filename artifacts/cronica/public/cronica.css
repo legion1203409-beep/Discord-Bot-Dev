@@ -212,3 +212,19 @@ html{overflow-x:clip}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 20px;border-radius:12px;background:var(--bg2);border:1px solid var(--gold);color:var(--ink);z-index:20;animation:rise .3s both}
 button.ghost{font:inherit;background:none;cursor:pointer}
 .form[hidden]{display:none}
+
+.foot{display:grid;gap:10px}
+.foot-nav{display:flex;flex-wrap:wrap;gap:6px 18px}
+.foot-nav a{color:var(--ink2);text-decoration:none;font-size:14px}
+.foot-nav a:hover{color:var(--gold)}
+.foot p{margin:0}
+.prose{max-width:64ch}
+.prose h2{margin:28px 0 8px;font:600 22px/1.2 var(--serif);color:var(--gold)}
+.prose p,.prose li{color:var(--ink);line-height:1.65}
+.prose ul{padding-left:20px}
+.prose .join{margin-top:12px}
+.report{margin:8px 0 24px}
+.linkbtn{background:none;border:0;padding:0;color:var(--ink3);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.linkbtn:hover{color:var(--gold)}
+.report .form{margin-top:12px}
+.tags + .desc{margin-top:16px}

@@ -72,6 +72,7 @@ export function DirectorPage() {
           </ul>
         ) : null}
       </SectionCard>
+      <Reports guildId={guildId} onChanged={reload} />
       {data ? <Categories guildId={guildId} categories={data.categories} onChanged={reload} /> : null}
     </div>
   );
@@ -194,6 +195,53 @@ function Categories({ guildId, categories, onChanged }: { guildId: string; categ
         <label className="promo-since"><span className="pn-lbl">Categorie nouă</span><input className="pn-inp" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
         <button type="submit" className="pn-btn" disabled={busy || name.trim().length < 2}><Ico name="check" />Adaugă</button>
       </form>
+    </SectionCard>
+  );
+}
+
+interface Report { id: number; serverId: number; serverName: string; reason: string; details: string | null; status: "open" | "resolved" | "dismissed"; createdAt: string }
+const REASONS: Record<string, string> = { invalid_link: "Link invalid", inactive: "Server inactiv", inappropriate: "Conținut necorespunzător", spam: "Spam", scam: "Înșelătorie", misleading: "Descriere înșelătoare" };
+
+function Reports({ guildId, onChanged }: { guildId: string; onChanged: () => void }) {
+  const [data, setData] = useState<{ open: number; items: Report[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiFetchWithMeta<{ open: number; items: Report[] }>(`/guilds/${guildId}/directory/reports?status=open`, { signal: controller.signal })
+      .then(({ data: next }) => { if (!controller.signal.aborted) { setData(next); setError(null); } })
+      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure, "Raportările nu au putut fi încărcate.")); });
+    return () => controller.abort();
+  }, [guildId, tick]);
+  const close = async (item: Report, status: "resolved" | "dismissed") => {
+    setBusy(item.id); setError(null);
+    try { await apiFetchWithMeta(`/guilds/${guildId}/directory/reports/${item.id}`, { method: "POST", body: JSON.stringify({ status }) }); setTick((v) => v + 1); onChanged(); }
+    catch (failure) { setError(errorText(failure, "Nu am putut închide raportarea.")); }
+    finally { setBusy(null); }
+  };
+  return (
+    <SectionCard title="Raportări" small={data ? `${data.open} deschise` : undefined} testId="director-reports">
+      {error ? <p className="pn-err" role="alert">{error}</p> : null}
+      {data && data.items.length === 0 ? <p className="pn-fh promo-empty" role="status">Nicio raportare deschisă.</p> : null}
+      {data && data.items.length > 0 ? (
+        <ul className="promo-rows">
+          {data.items.map((item) => (
+            <li key={item.id} className="promo-row" data-testid={`dir-report-${item.id}`}>
+              <div className="promo-row-main">
+                <b>{item.serverName}</b>
+                <span className="promo-row-by">{REASONS[item.reason] ?? item.reason} · {when(item.createdAt)}</span>
+                {item.details ? <p>{item.details}</p> : null}
+              </div>
+              <div className="dir-btns">
+                <button type="button" className="pn-btn pn-btn-sm" disabled={busy === item.id} onClick={() => close(item, "resolved")}>Rezolvată</button>
+                <button type="button" className="pn-btn-ghost pn-btn-sm" disabled={busy === item.id} onClick={() => close(item, "dismissed")}>Respinge</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="pn-fh">Ca să scoți un server din listă, mută-l la „Respinse” în „Trimiteri”.</p>
     </SectionCard>
   );
 }

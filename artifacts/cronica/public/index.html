@@ -66,6 +66,7 @@
       <button type="button" class="more" id="more" hidden>Arată mai multe</button>
     </section>
     <section id="detail-view" hidden></section>
+    <section id="page-view" class="page" hidden></section>
     <section id="add-view" hidden>
       <a class="back" href="#/">← Toate serverele</a>
       <h1 class="add-h">Adaugă serverul tău</h1>
@@ -148,8 +149,12 @@
     </section>
 
   </main>
-  <footer class="foot">Cronica Cenușii nu e afiliată cu Discord. Fiecare server răspunde de ce postează.</footer>
+  <footer class="foot">
+    <nav class="foot-nav" aria-label="Informații"><a href="#/despre">Despre noi</a><a href="#/regulament">Regulament</a><a href="#/confidentialitate">Confidențialitate</a><a href="#/termeni">Termeni</a><a href="#/faq">Întrebări</a><a href="#/contact">Contact</a></nav>
+    <p>Cronica Cenușii nu e afiliată cu Discord. Fiecare server răspunde de ce postează.</p>
+  </footer>
   <script src="config.js"></script>
+  <script src="pages.js"></script>
   <script src="cronica.js" defer></script>
 </body>
 </html>
