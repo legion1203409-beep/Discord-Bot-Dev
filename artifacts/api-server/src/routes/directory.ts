@@ -2,9 +2,10 @@
  * Directorul de servere, pe site: lista și pagina unui server (doar cele
  * aprobate de staff), categoriile și trimiterea unui server nou.
  */
-import { Router, type IRouter, type Request } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod";
 import { getBotClient, isBotOnline } from "../bot/index";
+import { avatarUrl, cronicaIdentityFromRequest, type CronicaIdentity } from "../directory/auth";
 import { toPublicServer } from "../directory/present";
 import { createSubmitLimiters, submitServer, type SubmitDeps } from "../directory/service";
 import { directoryStore, REPORT_REASONS, type DirectoryStore } from "../directory/store";
@@ -69,17 +70,61 @@ export function createDirectoryPublicRouter(
     } catch (error) { next(error); }
   });
 
+  const NEED_LOGIN = { ok: false, error: "Conectează-te cu Discord ca să continui.", message: "Conectează-te cu Discord ca să continui.", login: true };
+  const identity = (req: Request, res: Response): CronicaIdentity | null => {
+    const who = cronicaIdentityFromRequest(req);
+    if (!who) res.set("Cache-Control", "no-store").status(401).json(NEED_LOGIN);
+    return who;
+  };
+
+  router.get("/me", async (req, res, next) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      const who = cronicaIdentityFromRequest(req);
+      if (!who) { res.json({ authenticated: false }); return; }
+      res.json({ authenticated: true, user: { id: who.userId, name: who.name, avatarUrl: avatarUrl(who) }, favorites: await store.favoriteIds(who.userId) });
+    } catch (error) { next(error); }
+  });
+
+  router.get("/mine", async (req, res, next) => {
+    try {
+      const who = identity(req, res); if (!who) return;
+      const items = await store.listByUser(who.userId);
+      res.set("Cache-Control", "no-store").json({ items: items.map((item) => ({ ...toPublicServer(item), status: item.status, rejectReason: item.rejectReason })) });
+    } catch (error) { next(error); }
+  });
+
+  router.get("/favorites", async (req, res, next) => {
+    try {
+      const who = identity(req, res); if (!who) return;
+      res.set("Cache-Control", "no-store").json({ items: (await store.listFavorites(who.userId)).map(toPublicServer) });
+    } catch (error) { next(error); }
+  });
+
+  for (const method of ["put", "delete"] as const) {
+    router[method]("/servers/:id/favorite", async (req, res, next) => {
+      try {
+        const who = identity(req, res); if (!who) return;
+        const id = Number(req.params.id);
+        const result = Number.isSafeInteger(id) && id > 0 ? await store.setFavorite(who.userId, id, method === "put") : null;
+        if (!result) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
+        res.set("Cache-Control", "no-store").json(result);
+      } catch (error) { next(error); }
+    });
+  }
+
   const reportBody = z.object({ reason: z.enum(REPORT_REASONS as unknown as [string, ...string[]]), details: z.string().max(500).optional(), company: z.string().max(100).optional() });
   const reportLimit = new RateLimiter(10, 60 * 60_000);
   router.post("/servers/:id/reports", async (req, res, next) => {
     try {
       res.set("Cache-Control", "no-store");
+      const who = identity(req, res); if (!who) return;
       const id = Number(req.params.id);
       const body = reportBody.safeParse(req.body);
       if (!Number.isSafeInteger(id) || id < 1) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
       if (!body.success) { res.status(400).json({ error: "Alege un motiv din listă." }); return; }
       if (body.data.company) { res.status(201).json({ ok: true }); return; }
-      const key = visitorKey(req);
+      const key = `u:${who.userId}`;
       if (!reportLimit.take(key)) { res.status(429).json({ error: "Ai trimis prea multe raportări. Încearcă mai târziu." }); return; }
       const details = body.data.details ? cleanText(body.data.details, 500) || null : null;
       const result = await store.addReport({ serverId: id, reason: body.data.reason as never, details, reporterKey: key });
@@ -91,7 +136,8 @@ export function createDirectoryPublicRouter(
   router.post("/submissions", async (req, res, next) => {
     try {
       res.set("Cache-Control", "no-store");
-      const outcome = await submitServer(deps, visitorKey(req), req.body);
+      const who = identity(req, res); if (!who) return;
+      const outcome = await submitServer(deps, who.userId, req.body);
       res.status(outcome.status).json(outcome.body);
     } catch (error) { next(error); }
   });

@@ -53,7 +53,7 @@ export async function submitServer(deps: SubmitDeps, visitor: string, body: unkn
   const result = await deps.store.submit({
     guildId: invite.guildId, inviteCode: parsed.value.inviteCode, name: invite.guildName.slice(0, 100), iconUrl: invite.guildIcon,
     description: parsed.value.description, categorySlug: parsed.value.categorySlug, tags: parsed.value.tags, website: parsed.value.website,
-    memberCount: invite.memberCount, onlineCount: invite.onlineCount,
+    memberCount: invite.memberCount, onlineCount: invite.onlineCount, submittedBy: visitor,
   });
   if (!result.created) {
     return { status: 409, body: { ok: false, field: "invite", message: result.status === "approved" ? "Serverul acesta e deja în listă." : "Serverul acesta a fost deja trimis și așteaptă aprobarea." } };

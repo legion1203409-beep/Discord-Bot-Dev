@@ -20,8 +20,10 @@ const BOT_INVITE_PERMISSIONS =
 
 export interface PendingOAuthState {
   expiresAt: number;
-  purpose: "moderation" | "verification" | "appeal";
+  purpose: "moderation" | "verification" | "appeal" | "cronica";
   guildId?: string;
+  /** Pentru purpose "cronica": pagina de unde a plecat omul, deja verificată. */
+  returnTo?: string;
 }
 
 /**
@@ -189,6 +191,11 @@ export function beginAppealOAuth(res: Response, guildId: string): string {
   return beginOAuth(res, { purpose: "appeal", guildId });
 }
 
+/** Autentificare pe Cronica Cenușii: doar cine ești (identify). */
+export function beginCronicaOAuth(res: Response, returnTo: string): string {
+  return beginOAuth(res, { purpose: "cronica", returnTo });
+}
+
 function beginOAuth(res: Response, pendingState: Omit<PendingOAuthState, "expiresAt">): string {
   const config = getDiscordOAuthConfig();
   if (!config) throw new Error("Discord OAuth is not configured");
@@ -208,7 +215,7 @@ function beginOAuth(res: Response, pendingState: Omit<PendingOAuthState, "expire
   url.searchParams.set("client_id", config.clientId);
   const scopes = pendingState.purpose === "moderation"
     ? ["identify", "guilds", "email", "guilds.members.read"]
-    : pendingState.purpose === "appeal"
+    : pendingState.purpose === "appeal" || pendingState.purpose === "cronica"
       ? ["identify"]
       : ["identify", "guilds"];
   url.searchParams.set("scope", scopes.join(" "));

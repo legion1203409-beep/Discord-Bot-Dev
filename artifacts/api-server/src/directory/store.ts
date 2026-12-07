@@ -45,6 +45,7 @@ export interface DirServerInput {
   website: string | null;
   memberCount: number | null;
   onlineCount: number | null;
+  submittedBy: string;
 }
 
 export interface PublicQuery { q?: string; category?: string; tag?: string; sort: "recent" | "members" | "featured"; page: number; pageSize: number }
@@ -60,6 +61,11 @@ export interface DirReport {
 }
 
 export interface DirectoryStore {
+  listByUser(userId: string): Promise<DirServer[]>;
+  /** null: serverul nu e aprobat. */
+  setFavorite(userId: string, serverId: number, on: boolean): Promise<{ favorite: boolean } | null>;
+  listFavorites(userId: string): Promise<DirServer[]>;
+  favoriteIds(userId: string): Promise<number[]>;
   /** created=false: același vizitator a raportat deja serverul pentru motivul ăsta și raportul e încă deschis. */
   addReport(input: { serverId: number; reason: ReportReason; details: string | null; reporterKey: string }): Promise<{ created: boolean } | null>;
   listReports(query: { status: ReportStatus | "all"; page: number; pageSize: number }): Promise<{ total: number; open: number; items: DirReport[] }>;
@@ -129,6 +135,14 @@ CREATE TABLE IF NOT EXISTS dir_reports (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS dir_reports_once_idx ON dir_reports (server_id, reporter_hash, reason) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS dir_reports_status_idx ON dir_reports (status, created_at DESC);
+ALTER TABLE dir_servers ADD COLUMN IF NOT EXISTS submitted_by TEXT;
+CREATE INDEX IF NOT EXISTS dir_servers_user_idx ON dir_servers (submitted_by);
+CREATE TABLE IF NOT EXISTS dir_favorites (
+  user_id TEXT NOT NULL,
+  server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, server_id)
+);
 CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
 `;
@@ -219,6 +233,37 @@ export class PostgresDirectoryStore implements DirectoryStore {
     return rows[0] ? toReport(rows[0]) : null;
   }
 
+  async listByUser(userId: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT ${COLUMNS} FROM dir_servers WHERE submitted_by = $1 ORDER BY submitted_at DESC LIMIT 50`, [userId]);
+    return rows.map(toServer);
+  }
+
+  async setFavorite(userId: string, serverId: number, on: boolean) {
+    await this.ensureSchema();
+    const exists = await pool.query(`SELECT 1 FROM dir_servers WHERE id = $1 AND status = 'approved'`, [serverId]);
+    if (!exists.rows.length) return null;
+    if (on) await pool.query(`INSERT INTO dir_favorites (user_id, server_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, serverId]);
+    else await pool.query(`DELETE FROM dir_favorites WHERE user_id = $1 AND server_id = $2`, [userId, serverId]);
+    return { favorite: on };
+  }
+
+  async listFavorites(userId: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `SELECT ${COLUMNS.split(",").map((c) => `s.${c.trim()}`).join(", ")} FROM dir_favorites f JOIN dir_servers s ON s.id = f.server_id
+       WHERE f.user_id = $1 AND s.status = 'approved' AND s.invite_status <> 'invalid' ORDER BY f.created_at DESC LIMIT 200`,
+      [userId],
+    );
+    return rows.map(toServer);
+  }
+
+  async favoriteIds(userId: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT server_id FROM dir_favorites WHERE user_id = $1`, [userId]);
+    return rows.map((row) => Number(row.server_id));
+  }
+
   async listCategories(options?: { withCounts?: boolean }): Promise<DirCategory[]> {
     await this.ensureSchema();
     const { rows } = await pool.query(
@@ -267,8 +312,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     await this.ensureSchema();
     const { rows } = await pool.query(
       `WITH prev AS (SELECT status FROM dir_servers WHERE guild_id = $1)
-       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, submitted_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        ON CONFLICT (guild_id) DO UPDATE SET
          -- un server respins poate fi retrimis; unul în așteptare sau aprobat rămâne cum e
          invite_code = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.invite_code ELSE dir_servers.invite_code END,
@@ -281,9 +326,10 @@ export class PostgresDirectoryStore implements DirectoryStore {
          member_count = EXCLUDED.member_count, online_count = EXCLUDED.online_count,
          status = CASE WHEN dir_servers.status = 'rejected' THEN 'pending' ELSE dir_servers.status END,
          reject_reason = CASE WHEN dir_servers.status = 'rejected' THEN NULL ELSE dir_servers.reject_reason END,
+         submitted_by = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.submitted_by ELSE dir_servers.submitted_by END,
          submitted_at = CASE WHEN dir_servers.status = 'rejected' THEN now() ELSE dir_servers.submitted_at END
        RETURNING status, (SELECT status FROM prev) AS prev_status`,
-      [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount],
+      [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount, input.submittedBy],
     );
     const row = rows[0]!;
     // Nou sau retrimis după respingere = o cerere nouă pentru staff; în așteptare sau aprobat = deja în listă.
