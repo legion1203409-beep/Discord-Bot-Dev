@@ -71,7 +71,17 @@
     <section id="add-view" hidden>
       <a class="back" href="#/">← Toate serverele</a>
       <h1 class="add-h">Adaugă serverul tău</h1>
-      <p class="add-p">Trimite linkul de invitație. Numele, sigla și numărul de membri vin direct de la Discord, iar serverul apare în listă după aprobare.</p>
+      <section class="via" aria-labelledby="via-h">
+        <h2 id="via-h">Cel mai simplu: postează pe Discord</h2>
+        <ol>
+          <li>Intră pe serverul Regatul Cenușii.</li>
+          <li>Postează invitația serverului tău în canalul de promovare.</li>
+          <li>Botul citește mesajul și serverul apare singur aici, cu nume, siglă și membri de la Discord.</li>
+        </ol>
+        <a class="join big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">Intră pe Discord și postează</a>
+      </section>
+      <h2 class="alt-h">Sau trimite-l de aici</h2>
+      <p class="add-p">Conectează-te cu Discord, pune invitația și o descriere. Serverul apare în listă după ce e aprobat.</p>
       <div id="add-gate"></div>
       <form id="add-form" class="form" novalidate>
         <label>Invitație Discord<input name="invite" required placeholder="discord.gg/cod" autocomplete="off" maxlength="200"></label>
