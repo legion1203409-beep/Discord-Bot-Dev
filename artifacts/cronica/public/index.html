@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cronica Cenușii: servere de Discord</title>
   <meta name="description" content="Servere de Discord românești, strânse la un loc. Alege unul și intră direct.">
-  <meta name="theme-color" content="#060607">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Cronica Cenușii: servere de Discord">
+  <meta property="og:description" content="Servere de Discord românești, strânse la un loc. Alege unul și intră direct.">
+  <meta property="og:image" content="https://legion1203409-beep.github.io/Discord-Bot-Dev/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#080808">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="cronica.css">
 </head>
@@ -13,26 +20,34 @@
   <a class="skip" href="#main">Sari la conținut</a>
   <header class="top">
     <a class="brand" href="./" aria-label="Cronica Cenușii, pagina principală"><span class="flame" aria-hidden="true"></span>Cronica Cenușii</a>
+    <nav class="nav" aria-label="Principal"><a href="#directory">Comunități</a><a href="#/regat">Regatul</a><a href="#/adauga">Adaugă server</a></nav>
+    <div class="account" id="account"></div>
     <span class="count" id="count" aria-live="polite"></span>
   </header>
   <main id="main">
     <section id="list-view">
       <div class="hero">
-        <h1>Servere de Discord, la un loc.</h1>
-        <p>Alege unul și intră direct. Toate au fost postate de oamenii care le țin.</p>
+        <h1>Cronica Cenușii</h1>
+        <p class="motto">Din cenușă se nasc comunități.</p>
+        <div class="hero-act"><a class="join big" href="#directory">Descoperă comunitățile</a><a class="ghost" href="#/adauga">Adaugă serverul tău</a></div>
       </div>
-      <article class="pin" id="pin" aria-labelledby="pin-title">
+      <article class="royal" id="pin" aria-labelledby="royal-title">
+        <img class="royal-bg" src="regat/card.jpg" alt="" width="900" height="369">
         <div class="pin-fx" id="pin-fx" aria-hidden="true"></div>
-        <div class="pin-logo"><img src="regat.png" alt="Sigla Regatul Cenușii" width="112" height="112"></div>
-        <div class="pin-body">
-          <span class="pin-tag">Fixat</span>
-          <h2 id="pin-title">Regatul Cenușii</h2>
-          <p>Comunitatea din spatele acestui loc. Aici se întâmplă lucrurile: jocuri, evenimente și un bot care își ține regatul în viață.</p>
-          <div class="pin-act">
-            <a class="join big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">Intră în regat</a>
+        <div class="royal-in">
+          <div class="royal-emblem"><img src="regat.png" alt="Emblema Regatului Cenușii" width="120" height="120"></div>
+          <div class="royal-txt">
+            <span class="royal-tag"><svg viewBox="0 0 24 16" width="16" height="11" aria-hidden="true"><path d="M2 14 1 4l5 4 6-7 6 7 5-4-1 10z" fill="currentColor"/></svg>Server oficial</span>
+            <h2 id="royal-title">Regatul Cenușii</h2>
+            <p>Din cenușă se nasc regate.</p>
+            <div class="royal-act">
+              <a class="join gold big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">Intră în regat</a>
+              <a class="ghost gold" href="#/regat">Descoperă regatul</a>
+            </div>
           </div>
         </div>
       </article>
+      <div id="directory"></div>
       <div class="tools">
         <input id="search" type="search" placeholder="Caută după nume sau text" aria-label="Caută servere" autocomplete="off">
         <div class="sort" role="group" aria-label="Sortare">
@@ -40,14 +55,118 @@
           <button type="button" data-sort="members" aria-pressed="false">Cei mai mari</button>
         </div>
       </div>
+      <div class="chips" id="chips" role="group" aria-label="Categorii"></div>
+      <section class="fresh" id="rec" hidden aria-labelledby="rec-title"><h2 id="rec-title">Servere recomandate</h2><ul class="fresh-row" id="rec-row"></ul></section>
+      <section class="fresh" id="pop" hidden aria-labelledby="pop-title"><h2 id="pop-title">Cele mai populare</h2><ul class="fresh-row" id="pop-row"></ul></section>
+      <section class="fresh" id="fresh" hidden aria-labelledby="fresh-title">
+        <h2 id="fresh-title"><span class="pulse" aria-hidden="true"></span>Nou azi</h2>
+        <ul class="fresh-row" id="fresh-row"></ul>
+      </section>
       <div id="status" role="status"></div>
       <ul class="rows" id="rows"></ul>
       <button type="button" class="more" id="more" hidden>Arată mai multe</button>
     </section>
     <section id="detail-view" hidden></section>
+    <section id="page-view" class="page" hidden></section>
+    <section id="add-view" hidden>
+      <a class="back" href="#/">← Toate serverele</a>
+      <h1 class="add-h">Adaugă serverul tău</h1>
+      <section class="via" aria-labelledby="via-h">
+        <h2 id="via-h">Cel mai simplu: postează pe Discord</h2>
+        <ol>
+          <li>Intră pe serverul Regatul Cenușii.</li>
+          <li>Postează invitația serverului tău în canalul de promovare.</li>
+          <li>Botul citește mesajul și serverul apare singur aici, cu nume, siglă și membri de la Discord.</li>
+        </ol>
+        <a class="join big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">Intră pe Discord și postează</a>
+      </section>
+      <h2 class="alt-h">Sau trimite-l de aici</h2>
+      <p class="add-p">Conectează-te cu Discord, pune invitația și o descriere. Serverul apare în listă după ce e aprobat.</p>
+      <div id="add-gate"></div>
+      <form id="add-form" class="form" novalidate>
+        <label>Invitație Discord<input name="invite" required placeholder="discord.gg/cod" autocomplete="off" maxlength="200"></label>
+        <label>Categorie<select name="category" id="f-category" required><option value="">Alege o categorie</option></select></label>
+        <label>Descriere<textarea name="description" required rows="5" minlength="20" maxlength="600" placeholder="Ce face comunitatea ta? Între 20 și 600 de caractere."></textarea></label>
+        <label>Etichete (până la 5, separate prin virgulă)<input name="tags" placeholder="fun, roleplay, români" autocomplete="off"></label>
+        <label>Site (opțional)<input name="website" type="url" placeholder="https://" autocomplete="off"></label>
+        <label class="hp" aria-hidden="true">Companie<input name="company" tabindex="-1" autocomplete="off"></label>
+        <button class="join big" id="f-send" type="submit">Trimite serverul</button>
+      </form>
+      <p id="add-out" class="form-out" role="status"></p>
+    </section>
+    <section id="regat-view" class="regat" hidden aria-labelledby="regat-title">
+      <header class="r-hero">
+        <img class="r-banner" src="regat/banner.jpg" alt="Poarta castelului Regatului Cenușii, sub nori întunecați" width="1024" height="570">
+        <div class="r-fx" id="r-fx" aria-hidden="true"></div>
+        <div class="r-hero-in">
+          <svg class="r-crown" viewBox="0 0 48 32" width="64" height="42" aria-hidden="true"><path d="M4 28 2 8l10 8L24 2l12 14 10-8-2 20z" fill="url(#gold)"/><defs><linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#b8802a"/><stop offset=".5" stop-color="#EBCB85"/><stop offset="1" stop-color="#b8802a"/></linearGradient></defs></svg>
+          <h1 id="regat-title">REGATUL CENUȘII</h1>
+          <p class="r-motto">Din cenușă se nasc regate.</p>
+          <a class="join gold big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">INTRĂ ÎN REGAT</a>
+        </div>
+      </header>
+      <div class="r-wrap">
+        <a class="back" href="#/">← Toate serverele</a>
+        <section class="r-sec r-about">
+          <div class="r-seal"><img src="regat.png" alt="Emblema Regatului" width="140" height="140"></div>
+          <div>
+            <h2>Despre regat</h2>
+            <p>Regatul Cenușii este o comunitate românească pe Discord, construită în jurul conversațiilor, întâlnirilor și al oamenilor care o țin vie. Aici își găsesc locul cei care vor un colț al lor, cu reguli clare și un bot care veghează.</p>
+          </div>
+        </section>
+        <section class="r-sec" aria-labelledby="r-stats-t" id="r-stats-sec" hidden>
+          <h2 id="r-stats-t">Regatul acum</h2>
+          <dl class="r-stats" id="r-stats"></dl>
+          <p class="r-note">Cifre reale, luate live de la bot.</p>
+        </section>
+        <section class="r-sec" aria-labelledby="r-game-t">
+          <h2 id="r-game-t">Jocul regatului</h2>
+          <p class="r-lead">Click RPG Survival: lupți cu monștri, aduni Oboli de Cenușă și îți întărești personajul.</p>
+          <ul class="r-cards">
+            <li><b>Umbre fără sfârșit</b><span>Monștrii cresc în nivel la nesfârșit, iar cu fiecare nivel cresc viața, lovitura și șansa de a te nimeri.</span></li>
+            <li><b>Forja Cenușii</b><span>Magazinul regal: cumperi atac, apărare, evitare, lovitură critică și viață cu Oboli de Cenușă. Prețurile cresc cu fiecare cumpărătură.</span></li>
+            <li><b>Niveluri și daruri</b><span>Câștigi experiență și avansezi, iar regatul îți recunoaște puterea.</span></li>
+          </ul>
+        </section>
+        <section class="r-sec" aria-labelledby="r-ev-t">
+          <h2 id="r-ev-t">Evenimente</h2>
+          <div class="r-event">
+            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-6 1 2 2 2 2 3 1-3 0-5 1-8z" fill="#E87532"/></svg>
+            <div><b>Ora Umbrelor</b><p>Umbrele se ridică, iar regatul cheamă luptătorii. Un val nesfârșit de creaturi vine peste ei, iar moartea în event este definitivă până la următoarea chemare.</p></div>
+          </div>
+        </section>
+        <section class="r-sec" aria-labelledby="r-bot-t">
+          <h2 id="r-bot-t">Botul oficial: Oracolul Cenușii</h2>
+          <p class="r-lead">Un companion care ascultă, răspunde și ține ritmul comunității. Veghează regatul cu moderare, verificare de membri și protecție împotriva spamului.</p>
+          <a class="ghost gold" href="https://codelinked.app" target="_blank" rel="noopener noreferrer">Vezi site-ul botului</a>
+        </section>
+        <section class="r-sec" aria-labelledby="r-gal-t">
+          <h2 id="r-gal-t">Personaje din regat</h2>
+          <ul class="r-gal">
+            <li><img src="regat/p1.jpg" alt="Cavaler în armură neagră, cu sabia în mână" loading="lazy" width="480" height="600"></li>
+            <li><img src="regat/p2.jpg" alt="Alchimist cu glugă, deasupra unui ceaun cu fum verde" loading="lazy" width="480" height="600"></li>
+            <li><img src="regat/p3.jpg" alt="Groparul Etern, cu o lopată printre morminte" loading="lazy" width="480" height="600"></li>
+            <li><img src="regat/p4.jpg" alt="Călăul cu masca de fier și un topor" loading="lazy" width="480" height="600"></li>
+          </ul>
+        </section>
+        <section class="r-sec r-links" aria-labelledby="r-links-t">
+          <h2 id="r-links-t">Linkuri oficiale</h2>
+          <ul>
+            <li><a href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">Serverul de Discord<small>discord.gg/regatulcenusii</small></a></li>
+            <li><a href="https://codelinked.app" target="_blank" rel="noopener noreferrer">Site-ul oficial al botului<small>codelinked.app</small></a></li>
+            <li><a href="https://codelinked.app/statistici" target="_blank" rel="noopener noreferrer">Statistici zilnice<small>codelinked.app/statistici</small></a></li>
+          </ul>
+        </section>
+      </div>
+    </section>
+
   </main>
-  <footer class="foot">Cronica Cenușii nu e afiliată cu Discord. Fiecare server răspunde de ce postează.</footer>
+  <footer class="foot">
+    <nav class="foot-nav" aria-label="Informații"><a href="#/despre">Despre noi</a><a href="#/regulament">Regulament</a><a href="#/confidentialitate">Confidențialitate</a><a href="#/termeni">Termeni</a><a href="#/faq">Întrebări</a><a href="#/contact">Contact</a></nav>
+    <p>Cronica Cenușii nu e afiliată cu Discord. Fiecare server răspunde de ce postează.</p>
+  </footer>
   <script src="config.js"></script>
+  <script src="pages.js"></script>
   <script src="cronica.js" defer></script>
 </body>
 </html>

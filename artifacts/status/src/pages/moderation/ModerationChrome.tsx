@@ -84,6 +84,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "control-server", label: "Botul pe server", description: "Conexiunea și permisiunile botului", href: "/control/bot", icon: Bot, tint: "violet", keywords: "permisiuni intents conectat offline iesire" },
     { id: "channels", label: "Canalele jocului", description: "Unde postează jocul, Consiliul și Frăția", href: "/canale", icon: Server, tint: "violet", keywords: "canale destinatii cufere joc" },
     { id: "promo", label: "Promovare", description: "Postările din canalele alese apar pe site, cu buton spre server", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "promovare servere lista site reclama postari import" },
+    { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri" },
     { id: "bot-messages", label: "Mesajele jocului", description: "Mesajul pentru jocul oprit", href: "/bot?tab=messages", icon: MessageCircle, tint: "violet", keywords: "joc oprit" },
   ] },
   { heading: "Oracol", items: [

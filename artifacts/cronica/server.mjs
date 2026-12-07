@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const port = Number(process.env.PORT ?? 3000);
 const apiOrigin = (process.env.API_ORIGIN ?? "").replace(/\/+$/, "");
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml", ".ico": "image/x-icon" };
 const SECURITY = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -17,12 +17,12 @@ const SECURITY = {
 };
 
 /** Doar listele publice, nimic altceva din bot. */
-const PROXIED = /^\/api\/promo\/listings(\/\d+)?$/;
+const PROXIED = /^\/api\/(promo\/listings(\/\d+)?|directory\/(categories|servers(\/\d+)?|me|mine|favorites)|discord\/stats)$/;
 
 async function proxy(req, res, url) {
   if (!apiOrigin) { res.writeHead(503, { "content-type": "application/json" }); res.end('{"error":"API_ORIGIN lipsește"}'); return; }
   try {
-    const upstream = await fetch(`${apiOrigin}${url.pathname}${url.search}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    const upstream = await fetch(`${apiOrigin}${url.pathname}${url.search}`, { headers: { accept: "application/json", ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) }, signal: AbortSignal.timeout(8000) });
     const body = Buffer.from(await upstream.arrayBuffer());
     res.writeHead(upstream.status, { "content-type": "application/json", "cache-control": upstream.headers.get("cache-control") ?? "public, max-age=30", ...SECURITY });
     res.end(body);

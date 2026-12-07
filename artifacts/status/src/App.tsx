@@ -19,6 +19,7 @@ import { MessagesGroupPage } from "./pages/moderation/panel/MessagesGroup";
 import { ServerSetupPage } from "./pages/moderation/ServerSetup";
 import { XpPage } from "./pages/moderation/panel/xp";
 import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
+import { DirectorPage as DirectorPanelPage } from "./pages/moderation/panel/director";
 import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
@@ -169,6 +170,7 @@ function ModerationApp() {
           <Route path="/pornire-server" component={ServerSetupPage} />
           <Route path="/ranguri-activitate" component={XpPage} />
           <Route path="/promovare" component={PromoPanelPage} />
+          <Route path="/director" component={DirectorPanelPage} />
           <Route path="/asistent" component={OfflineAssistant} />
           <Route component={() => <div className="text-muted-foreground p-8 text-center border border-dashed border-border rounded-xl">Această secțiune este în lucru.</div>} />
         </Switch>
