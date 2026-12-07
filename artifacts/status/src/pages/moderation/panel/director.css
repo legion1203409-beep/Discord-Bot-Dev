@@ -1,0 +1,7 @@
+.pn .dir-tabs { padding: 4px 0 12px; }
+.pn .dir-edit { display: grid; gap: 10px; margin-top: 8px; max-width: 520px; }
+.pn .dir-edit label { display: grid; gap: 6px; }
+.pn .dir-edit textarea.pn-inp { height: auto; padding-top: 10px; resize: vertical; }
+.pn .dir-btns { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.pn .dir-row { flex-wrap: wrap; }
+@media (max-width: 640px) { .pn .dir-btns { width: 100%; } }

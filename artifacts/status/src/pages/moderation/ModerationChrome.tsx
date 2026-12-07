@@ -83,6 +83,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "provisioning", label: "Canale și acces", description: "Botul creează canalele și le dă acces rolurilor", href: "/control/canale", icon: SlidersHorizontal, tint: "violet", keywords: "provisioning canale permisiuni roluri acces creare" },
     { id: "control-server", label: "Botul pe server", description: "Conexiunea și permisiunile botului", href: "/control/bot", icon: Bot, tint: "violet", keywords: "permisiuni intents conectat offline iesire" },
     { id: "promo", label: "Promovare", description: "Alege canalele și gestionează serverele afișate public", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "cronica promovare servere canale site invitații" },
+    { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri" },
   ] },
   { heading: "Oracol", items: [
     primary("oracle"),

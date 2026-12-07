@@ -25,6 +25,7 @@ const MessagesGroupPage = lazy(() => import("./pages/moderation/panel/MessagesGr
 const ServerSetupPage = lazy(() => import("./pages/moderation/ServerSetup").then((module) => ({ default: module.ServerSetupPage })));
 const XpPage = lazy(() => import("./pages/moderation/panel/xp").then((module) => ({ default: module.XpPage })));
 const PromoPanelPage = lazy(() => import("./pages/moderation/panel/promo").then((module) => ({ default: module.PromoPage })));
+const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director").then((module) => ({ default: module.DirectorPage })));
 const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant").then((module) => ({ default: module.OfflineAssistant })));
 const TranslatorPage = lazy(() => import("./pages/moderation/TranslatorPage").then((module) => ({ default: module.TranslatorPage })));
 const HomePage = lazy(() => import("./pages/public/home/HomePage").then((module) => ({ default: module.HomePage })));
@@ -169,6 +170,7 @@ function ModerationApp() {
           <Route path="/pornire-server" component={ServerSetupPage} />
           <Route path="/ranguri-activitate" component={XpPage} />
           <Route path="/promovare" component={PromoPanelPage} />
+          <Route path="/director" component={DirectorPanelPage} />
           <Route path="/asistent" component={OfflineAssistant} />
           <Route component={() => <div className="text-muted-foreground p-8 text-center border border-dashed border-border rounded-xl">Această secțiune este în lucru.</div>} />
         </Switch>

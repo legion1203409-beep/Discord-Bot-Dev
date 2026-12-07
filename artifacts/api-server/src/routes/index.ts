@@ -6,6 +6,7 @@ import discordRouter from "./discord";
 import moderationRouter from "../moderation/router";
 import storageRouter from "./storage";
 import promoRouter from "./promo";
+import directoryRouter from "./directory";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(discordRouter);
 router.use("/moderation", moderationRouter);
 router.use(storageRouter);
 router.use("/promo", promoRouter);
+router.use("/directory", directoryRouter);
 
 export default router;

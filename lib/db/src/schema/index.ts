@@ -13,3 +13,4 @@ export * from "./support-tickets";
 export * from "./server-setup";
 export * from "./runtime-owned-tables";
 export * from "./promo";
+export * from "./directory";

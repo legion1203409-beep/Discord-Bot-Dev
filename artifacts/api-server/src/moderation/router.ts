@@ -4,6 +4,8 @@ import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { GUILD_ID } from "../bot/index";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
+import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
+import { allowedReturnUrl, createCronicaToken } from "../directory/auth";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
 import {
@@ -103,6 +105,7 @@ import
 
 
   beginAppealOAuth,
+  beginCronicaOAuth,
   beginDiscordOAuth,
   beginVerificationOAuth,
   consumeDiscordOAuthRequest,
@@ -2061,6 +2064,32 @@ async function finishAppealOAuth(req: Request, res: Response, guildId: string | 
   }
 }
 
+async function finishCronicaOAuth(req: Request, res: Response, returnTo: string | undefined): Promise<void> {
+  const target = allowedReturnUrl(returnTo);
+  if (!target) {
+    res.status(400).send("Adresa de întoarcere nu e permisă.");
+    return;
+  }
+  const back = (fragment: string) => res.redirect(`${target}#${fragment}`);
+  const oauthError = typeof req.query.error === "string" ? req.query.error : undefined;
+  if (oauthError === "access_denied") {
+    back("autherr=cancelled");
+    return;
+  }
+  const code = typeof req.query.code === "string" ? req.query.code : undefined;
+  if (!code || oauthError) {
+    back("autherr=failed");
+    return;
+  }
+  try {
+    const user = await fetchDiscordOAuthUser(await exchangeDiscordOAuthCode(code));
+    back(`auth=${createCronicaToken({ userId: user.id, name: user.name, username: user.username, avatar: user.avatar })}`);
+  } catch (error) {
+    logger.warn({ errorType: error instanceof Error ? error.name : typeof error }, "Cronica Discord sign-in failed");
+    back("autherr=failed");
+  }
+}
+
 function appealGuildId(req: Request): string {
   return typeof req.query.guildId === "string" && /^\d{5,25}$/.test(req.query.guildId) ? req.query.guildId : GUILD_ID;
 }
@@ -2138,6 +2167,15 @@ router.get("/oauth/discord", (req, res) =>
 
     assertLoginRateLimit(req)
 ;
+    if (req.query.cronica === "1") {
+      const returnTo = allowedReturnUrl(req.query.returnTo);
+      if (!returnTo) {
+        res.status(400).send("Adresa de întoarcere nu e permisă.");
+        return;
+      }
+      res.redirect(beginCronicaOAuth(res, returnTo));
+      return;
+    }
     if (req.query.appeal === "1") {
       const requested = typeof req.query.guildId === "string" && /^\d{5,25}$/.test(req.query.guildId) ? req.query.guildId : GUILD_ID;
       res.redirect(beginAppealOAuth(res, requested));
@@ -2245,6 +2283,10 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
   // A ban appeal signs in with identify only and goes back to the appeal page.
   if (pendingState.purpose === "appeal") {
     await finishAppealOAuth(req, res, pendingState.guildId);
+    return;
+  }
+  if (pendingState.purpose === "cronica") {
+    await finishCronicaOAuth(req, res, pendingState.returnTo);
     return;
   }
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined
@@ -5002,6 +5044,14 @@ registerPromoAdminRoutes(router, {
       ? { ok: true as const, reason: "active" as const }
       : { ok: false as const, reason: "disabled" as const };
   },
+  audit: (entry) => moderationStore.writeAudit(entry),
+});
+
+registerDirectoryAdminRoutes(router, {
+  asyncRoute,
+  parse,
+  snowflake,
+  sessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),
 });
 

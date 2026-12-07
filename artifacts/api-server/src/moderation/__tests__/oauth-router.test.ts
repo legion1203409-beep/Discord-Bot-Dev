@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   configured: vi.fn(),
   invite: vi.fn(),
   beginVerification: vi.fn(),
+  beginCronica: vi.fn(),
+  allowedReturnUrl: vi.fn(),
+  createCronicaToken: vi.fn(),
   verificationWebsiteUrl: vi.fn(),
   createTicket: vi.fn(),
   consumeTicket: vi.fn(),
@@ -72,6 +75,12 @@ vi.mock("../oauth", () => ({
   fetchDiscordOAuthUser: mocks.appealUser,
   getAppealWebsiteUrl: mocks.appealUrl,
   beginAppealOAuth: mocks.beginAppeal,
+  beginCronicaOAuth: mocks.beginCronica,
+}));
+
+vi.mock("../../directory/auth", () => ({
+  allowedReturnUrl: mocks.allowedReturnUrl,
+  createCronicaToken: mocks.createCronicaToken,
 }));
 
 vi.mock("../appeals", () => ({
@@ -188,6 +197,9 @@ describe("Discord OAuth moderation routes", () => {
       session: { userId: "987654321", csrfToken: "csrf", expiresAt: new Date("2030-01-01T00:00:00.000Z") },
     });
     mocks.beginVerification.mockReturnValue("https://discord.com/oauth2/authorize?state=verification-state");
+    mocks.beginCronica.mockReturnValue("https://discord.com/oauth2/authorize?state=cronica-state");
+    mocks.allowedReturnUrl.mockImplementation((value: unknown) => value === "https://codelinked.app/cronica-cenusii/" ? value : null);
+    mocks.createCronicaToken.mockReturnValue("signed-cronica-token");
     mocks.verificationWebsiteUrl.mockImplementation((guildId: string) => `https://codelinked.app/verificare?guildId=${encodeURIComponent(guildId)}`);
     mocks.createTicket.mockResolvedValue("a".repeat(43));
     mocks.consumeTicket.mockResolvedValue({ guildId: "123456789", userId: "987654321" });
@@ -211,6 +223,33 @@ describe("Discord OAuth moderation routes", () => {
       bot: null,
     });
     expect(mocks.invite).toHaveBeenCalledWith();
+  });
+
+  it("starts Cronica sign-in only for an allowlisted return address", async () => {
+    const denied = await fetch(`${base}/oauth/discord?cronica=1&returnTo=https%3A%2F%2Fevil.example%2F`, { redirect: "manual" });
+    expect(denied.status).toBe(400);
+    expect(mocks.beginCronica).not.toHaveBeenCalled();
+
+    const allowed = await fetch(`${base}/oauth/discord?cronica=1&returnTo=https%3A%2F%2Fcodelinked.app%2Fcronica-cenusii%2F`, { redirect: "manual" });
+    expect(allowed.status).toBe(302);
+    expect(allowed.headers.get("location")).toBe("https://discord.com/oauth2/authorize?state=cronica-state");
+    expect(mocks.beginCronica).toHaveBeenCalledWith(expect.anything(), "https://codelinked.app/cronica-cenusii/");
+  });
+
+  it("returns a signed Cronica identity in the URL fragment without a panel session", async () => {
+    mocks.consumeRequest.mockReturnValue({
+      purpose: "cronica",
+      returnTo: "https://codelinked.app/cronica-cenusii/",
+      expiresAt: Date.now() + 60_000,
+    });
+    mocks.appealUser.mockResolvedValue({ id: "987654321", name: "Ana", username: "ana", avatar: null });
+
+    const response = await fetch(`${base}/oauth/discord/callback?state=valid&code=one-time-code`, { redirect: "manual" });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://codelinked.app/cronica-cenusii/#auth=signed-cronica-token");
+    expect(mocks.createCronicaToken).toHaveBeenCalledWith({ userId: "987654321", name: "Ana", username: "ana", avatar: null });
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
   });
 
   it("does not offer a dead invitation when the application ID is unavailable", async () => {
