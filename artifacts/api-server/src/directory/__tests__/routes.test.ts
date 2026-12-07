@@ -13,6 +13,9 @@ import { createDirectoryPublicRouter } from "../../routes/directory";
 import { registerDirectoryAdminRoutes } from "../admin-routes";
 import { createSubmitLimiters } from "../service";
 import type { DirServer, DirectoryStore } from "../store";
+import { allowedReturnUrl, createCronicaToken, parseCronicaToken } from "../auth";
+
+const auth = (userId = "700000000000000001") => ({ authorization: `Bearer ${createCronicaToken({ userId, name: "Ana", username: "ana", avatar: null })}` });
 
 const GUILD = "100000000000000001";
 const server = (over: Partial<DirServer> = {}): DirServer => ({
@@ -48,6 +51,11 @@ describe("director, pe site", () => {
     listCategories: vi.fn(async () => [{ slug: "gaming", name: "Gaming", position: 0, count: 1 }]),
     categorySlugs: vi.fn(async () => new Set(["gaming"])),
     submit: vi.fn(async () => ({ created: true, status: "pending" })),
+    listByUser: vi.fn(async () => [server({ status: "rejected", rejectReason: "Spam" })]),
+    listFavorites: vi.fn(async () => [server()]),
+    favoriteIds: vi.fn(async () => [5]),
+    setFavorite: vi.fn(async (_user: string, id: number, on: boolean) => (id === 5 ? { favorite: on } : null)),
+    addReport: vi.fn(async (input: { serverId: number }) => (input.serverId === 5 ? { created: true } : null)),
   });
   const mount = (fake: ReturnType<typeof store>, extra = {}) => (app: express.Express) =>
     app.use("/api/directory", createDirectoryPublicRouter(fake as unknown as DirectoryStore, extra));
@@ -81,21 +89,101 @@ describe("director, pe site", () => {
     const fake = store([]);
     const invites = () => ({ resolve: async () => ({ status: "valid" as const, guildId: "4", guildName: "Server", guildIcon: null, memberCount: 3, onlineCount: 1 }) });
     const base = await serve(mount(fake, { invites }));
-    const response = await post(`${base}/api/directory/submissions`, { invite: "discord.gg/abc", category: "gaming", description: "O comunitate prietenoasă de oameni care joacă." });
+    const response = await post(`${base}/api/directory/submissions`, { invite: "discord.gg/abc", category: "gaming", description: "O comunitate prietenoasă de oameni care joacă." }, auth());
     expect(response.status).toBe(201);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await json(response)).toMatchObject({ ok: true, state: "pending" });
     expect(fake.submit).toHaveBeenCalledOnce();
   });
 
-  it("limita se numără pe cel care trimite (ultima adresă din X-Forwarded-For)", async () => {
+  it("primește raportări, ignoră capcana și refuză motive inventate", async () => {
+    const fake = store([server()]);
+    const base = await serve(mount(fake));
+    const url = `${base}/api/directory/servers`;
+    expect((await post(`${url}/5/reports`, { reason: "spam", details: "  link   fals " }, auth())).status).toBe(201);
+    expect(fake.addReport).toHaveBeenCalledWith(expect.objectContaining({ serverId: 5, reason: "spam", details: "link fals" }));
+    expect((await post(`${url}/5/reports`, { reason: "altceva" }, auth())).status).toBe(400);
+    expect((await post(`${url}/999/reports`, { reason: "spam" }, auth())).status).toBe(404);
+    expect((await post(`${url}/abc/reports`, { reason: "spam" }, auth())).status).toBe(404);
+    fake.addReport.mockClear();
+    expect((await post(`${url}/5/reports`, { reason: "spam", company: "bot" }, auth())).status).toBe(201);
+    expect(fake.addReport).not.toHaveBeenCalled();
+  });
+
+  it("limita se numără pe contul Discord, nu pe adresă", async () => {
     const fake = store([]);
     const invites = () => ({ resolve: async () => ({ status: "valid" as const, guildId: "4", guildName: "Server", guildIcon: null, memberCount: null, onlineCount: null }) });
     const base = await serve(mount(fake, { invites, ...createSubmitLimiters() }));
-    const send = (ip: string) => post(`${base}/api/directory/submissions`, { invite: "discord.gg/abc", category: "gaming", description: "O comunitate prietenoasă de oameni care joacă." }, { "x-forwarded-for": `9.9.9.9, ${ip}` });
-    for (let i = 0; i < 3; i += 1) expect((await send("10.0.0.1")).status).toBe(201);
-    expect((await send("10.0.0.1")).status).toBe(429);
-    expect((await send("10.0.0.2")).status).toBe(201);
+    const send = (user: string) => post(`${base}/api/directory/submissions`, { invite: "discord.gg/abc", category: "gaming", description: "O comunitate prietenoasă de oameni care joacă." }, auth(user));
+    for (let i = 0; i < 3; i += 1) expect((await send("700000000000000001")).status).toBe(201);
+    expect((await send("700000000000000001")).status).toBe(429);
+    expect((await send("700000000000000002")).status).toBe(201);
+  });
+});
+
+describe("conectare cu Discord", () => {
+  const fake = () => ({
+    listByUser: vi.fn(async () => [server({ status: "rejected", rejectReason: "Spam" })]),
+    listFavorites: vi.fn(async () => [server()]),
+    favoriteIds: vi.fn(async () => [5]),
+    setFavorite: vi.fn(async (_user: string, id: number, on: boolean) => (id === 5 ? { favorite: on } : null)),
+    submit: vi.fn(), addReport: vi.fn(), categorySlugs: vi.fn(async () => new Set(["gaming"])),
+  });
+  const mount = (store: ReturnType<typeof fake>) => (app: express.Express) => app.use("/api/directory", createDirectoryPublicRouter(store as unknown as DirectoryStore));
+
+  it("fără cont nu se poate trimite, raporta sau salva nimic", async () => {
+    const store = fake();
+    const base = await serve(mount(store));
+    const u = `${base}/api/directory`;
+    expect((await post(`${u}/submissions`, { invite: "x" })).status).toBe(401);
+    expect((await post(`${u}/servers/5/reports`, { reason: "spam" })).status).toBe(401);
+    expect((await fetch(`${u}/servers/5/favorite`, { method: "PUT" })).status).toBe(401);
+    expect((await fetch(`${u}/mine`)).status).toBe(401);
+    expect((await fetch(`${u}/favorites`)).status).toBe(401);
+    expect((await json(await fetch(`${u}/me`))).authenticated).toBe(false);
+    expect((await post(`${u}/submissions`, { invite: "x" }, { authorization: "Bearer inventat.fals" })).status).toBe(401);
+    expect(store.submit).not.toHaveBeenCalled();
+    expect(store.addReport).not.toHaveBeenCalled();
+    expect(store.setFavorite).not.toHaveBeenCalled();
+  });
+
+  it("cu cont: /me, serverele mele și favoritele", async () => {
+    const store = fake();
+    const base = await serve(mount(store));
+    const u = `${base}/api/directory`;
+    const me = await json(await fetch(`${u}/me`, { headers: auth() }));
+    expect(me).toMatchObject({ authenticated: true, user: { id: "700000000000000001", name: "Ana" }, favorites: [5] });
+    const mine = await json(await fetch(`${u}/mine`, { headers: auth() }));
+    expect(mine.items[0]).toMatchObject({ id: 5, status: "rejected", rejectReason: "Spam" });
+    expect((await fetch(`${u}/servers/5/favorite`, { method: "PUT", headers: auth() })).status).toBe(200);
+    expect(store.setFavorite).toHaveBeenLastCalledWith("700000000000000001", 5, true);
+    expect((await fetch(`${u}/servers/5/favorite`, { method: "DELETE", headers: auth() })).status).toBe(200);
+    expect(store.setFavorite).toHaveBeenLastCalledWith("700000000000000001", 5, false);
+    expect((await fetch(`${u}/servers/999/favorite`, { method: "PUT", headers: auth() })).status).toBe(404);
+    expect((await json(await fetch(`${u}/favorites`, { headers: auth() }))).items).toHaveLength(1);
+  });
+});
+
+describe("jeton și adresă de întoarcere", () => {
+  const who = { userId: "700000000000000001", name: "Ana", username: "ana", avatar: null };
+  it("jetonul expiră și nu poate fi falsificat", () => {
+    const token = createCronicaToken(who, 1_000);
+    expect(parseCronicaToken(token, 2_000)?.userId).toBe(who.userId);
+    expect(parseCronicaToken(token, 1_000 + 15 * 24 * 3_600_000)).toBeNull();
+    const [payload, sig] = token.split(".");
+    const forged = Buffer.from(JSON.stringify({ kind: "cronica", ...who, userId: "999999999999999999", exp: 9e15 })).toString("base64url");
+    expect(parseCronicaToken(`${forged}.${sig}`, 2_000)).toBeNull();
+    expect(parseCronicaToken(`${payload}.${sig}.x`, 2_000)).toBeNull();
+    expect(parseCronicaToken(null)).toBeNull();
+  });
+  it("întoarcerea doar spre site-uri permise, fără query sau fragment", () => {
+    expect(allowedReturnUrl("https://codelinked.app/cronica-cenusii/?a=1#/x")).toBe("https://codelinked.app/cronica-cenusii/");
+    expect(allowedReturnUrl("https://legion1203409-beep.github.io/Discord-Bot-Dev/")).toBe("https://legion1203409-beep.github.io/Discord-Bot-Dev/");
+    expect(allowedReturnUrl("https://evil.example/")).toBeNull();
+    expect(allowedReturnUrl("https://codelinked.app.evil.example/")).toBeNull();
+    expect(allowedReturnUrl("http://codelinked.app/")).toBeNull();
+    expect(allowedReturnUrl("javascript:alert(1)")).toBeNull();
+    expect(allowedReturnUrl(undefined)).toBeNull();
   });
 });
 
@@ -109,6 +197,8 @@ describe("director, în panou", () => {
       patch: vi.fn(async (id: number) => server({ id })),
       saveCategory: vi.fn(async () => undefined),
       deleteCategory: vi.fn(async () => true),
+      listReports: vi.fn(async () => ({ total: 0, open: 0, items: [] })),
+      resolveReport: vi.fn(async (reportId: number, status: string) => ({ id: reportId, serverId: 5, serverName: "Regatul", reason: "spam", details: null, status, createdAt: "2026-12-05T09:00:00.000Z", resolvedAt: null })),
     };
     const audit = vi.fn(async () => undefined);
     const purposes: string[] = [];
@@ -165,6 +255,25 @@ describe("director, în panou", () => {
     expect((await json(await fetch(url))).counts.pending).toBe(1);
     expect((await post(`${url}/categories`, { name: "Comunități Noi" })).status).toBe(201);
     expect(purposes).toEqual(["operations", "config+csrf"]);
+  });
+
+  it("raportările: listare și rezolvare, doar cu acces și audit", async () => {
+    const denied = admin(false);
+    const deniedBase = await serve(denied.mount);
+    expect((await fetch(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/reports`)).status).toBe(403);
+    expect((await post(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/reports/3`, { status: "resolved" })).status).toBe(403);
+    expect(denied.fake.resolveReport).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => http!.close(() => resolve())); http = null;
+
+    const { fake, mount, audit } = admin(true);
+    const base = await serve(mount);
+    const url = `${base}/api/moderation/guilds/${GUILD}/directory/reports`;
+    expect((await fetch(url)).status).toBe(200);
+    expect(fake.listReports).toHaveBeenCalledWith({ status: "open", page: 1, pageSize: 20 });
+    expect((await post(`${url}/3`, { status: "banat" })).status).toBe(400);
+    expect((await post(`${url}/3`, { status: "dismissed" })).status).toBe(200);
+    expect(fake.resolveReport).toHaveBeenCalledWith(3, "dismissed", "700000000000000001");
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.report_dismissed", targetId: "3" }));
   });
 
   it("verifică editările: descriere, categorie și site", async () => {

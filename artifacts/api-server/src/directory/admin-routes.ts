@@ -44,6 +44,26 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
   const noStore = (res: Response) => res.set("Cache-Control", "no-store");
   const fail = (res: Response, status: number, message: string) => { res.status(status).json({ error: message }); };
 
+  const reportList = z.object({ status: z.enum(["open", "resolved", "dismissed", "all"]).default("open"), page: z.coerce.number().int().min(1).max(1000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20) });
+  const reportBody = z.object({ status: z.enum(["resolved", "dismissed"]) }).strict();
+
+  router.get("/guilds/:guildId/directory/reports", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    await sessionAndGuild(req, guildId, "operations");
+    noStore(res).json(await store.listReports(parse(reportList, req.query)));
+  }));
+
+  router.post("/guilds/:guildId/directory/reports/:reportId", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    const session = await sessionAndGuild(req, guildId, "operations", true);
+    const reportId = parse(id, req.params.reportId);
+    const body = parse(reportBody, req.body);
+    const report = await store.resolveReport(reportId, body.status, session.userId);
+    if (!report) { fail(res, 404, "Raportul nu există."); return; }
+    await deps.audit({ guildId, actorId: session.userId, eventType: `directory.report_${body.status}`, targetType: "directory_report", targetId: String(report.id), detail: { server: report.serverName, reason: report.reason } });
+    noStore(res).json({ report });
+  }));
+
   router.get("/guilds/:guildId/directory", asyncRoute(async (req, res) => {
     const guildId = parse(snowflake, req.params.guildId);
     await sessionAndGuild(req, guildId, "operations");
