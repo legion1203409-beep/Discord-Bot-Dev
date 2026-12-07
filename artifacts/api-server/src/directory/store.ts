@@ -5,6 +5,7 @@
  * Tabelele se creează la prima folosire (CREATE TABLE IF NOT EXISTS), ca la
  * promovare, fără să atingă schema Drizzle a jocului.
  */
+import { createHash } from "node:crypto";
 import { pool } from "@workspace/db";
 
 export type DirStatus = "pending" | "approved" | "rejected";
@@ -50,7 +51,19 @@ export interface PublicQuery { q?: string; category?: string; tag?: string; sort
 export interface AdminQuery { status: DirStatus | "all"; q?: string; page: number; pageSize: number }
 export interface ServerPatch { description?: string; categorySlug?: string | null; tags?: string[]; website?: string | null; featured?: boolean }
 
+export type ReportReason = "invalid_link" | "inactive" | "inappropriate" | "spam" | "scam" | "misleading";
+export const REPORT_REASONS: readonly ReportReason[] = ["invalid_link", "inactive", "inappropriate", "spam", "scam", "misleading"];
+export type ReportStatus = "open" | "resolved" | "dismissed";
+export interface DirReport {
+  id: number; serverId: number; serverName: string; reason: ReportReason; details: string | null;
+  status: ReportStatus; createdAt: string; resolvedAt: string | null;
+}
+
 export interface DirectoryStore {
+  /** created=false: același vizitator a raportat deja serverul pentru motivul ăsta și raportul e încă deschis. */
+  addReport(input: { serverId: number; reason: ReportReason; details: string | null; reporterKey: string }): Promise<{ created: boolean } | null>;
+  listReports(query: { status: ReportStatus | "all"; page: number; pageSize: number }): Promise<{ total: number; open: number; items: DirReport[] }>;
+  resolveReport(id: number, status: "resolved" | "dismissed", reviewer: string): Promise<DirReport | null>;
   listCategories(options?: { withCounts?: boolean }): Promise<DirCategory[]>;
   saveCategory(input: { slug: string; name: string; position?: number }): Promise<void>;
   deleteCategory(slug: string): Promise<boolean>;
@@ -103,6 +116,19 @@ CREATE TABLE IF NOT EXISTS dir_servers (
   reviewed_at TIMESTAMPTZ,
   reviewed_by TEXT
 );
+CREATE TABLE IF NOT EXISTS dir_reports (
+  id BIGSERIAL PRIMARY KEY,
+  server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL CHECK (reason IN ('invalid_link','inactive','inappropriate','spam','scam','misleading')),
+  details TEXT,
+  reporter_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','dismissed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at TIMESTAMPTZ,
+  resolved_by TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS dir_reports_once_idx ON dir_reports (server_id, reporter_hash, reason) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS dir_reports_status_idx ON dir_reports (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
 `;
@@ -125,6 +151,13 @@ function toServer(row: Row): DirServer {
   };
 }
 
+function toReport(row: Row): DirReport {
+  return {
+    id: Number(row.id), serverId: Number(row.server_id), serverName: String(row.server_name), reason: row.reason as ReportReason,
+    details: (row.details as string | null) ?? null, status: row.status as ReportStatus, createdAt: iso(row.created_at)!, resolvedAt: iso(row.resolved_at),
+  };
+}
+
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 export class PostgresDirectoryStore implements DirectoryStore {
@@ -144,6 +177,46 @@ export class PostgresDirectoryStore implements DirectoryStore {
       })().catch((error) => { this.schema = null; throw error; });
     }
     return this.schema;
+  }
+
+  async addReport(input: { serverId: number; reason: ReportReason; details: string | null; reporterKey: string }) {
+    await this.ensureSchema();
+    const hash = createHash("sha256").update(input.reporterKey).digest("hex");
+    const { rows } = await pool.query(
+      `INSERT INTO dir_reports (server_id, reason, details, reporter_hash)
+       SELECT id, $2, $3, $4 FROM dir_servers WHERE id = $1 AND status = 'approved'
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [input.serverId, input.reason, input.details, hash],
+    );
+    if (rows.length) return { created: true };
+    const exists = await pool.query(`SELECT 1 FROM dir_servers WHERE id = $1 AND status = 'approved'`, [input.serverId]);
+    return exists.rows.length ? { created: false } : null;
+  }
+
+  async listReports(query: { status: ReportStatus | "all"; page: number; pageSize: number }) {
+    await this.ensureSchema();
+    const where = query.status === "all" ? "" : "WHERE r.status = $1";
+    const params = query.status === "all" ? [] : [query.status];
+    const total = await pool.query(`SELECT count(*)::int AS n FROM dir_reports r ${where}`, params);
+    const open = await pool.query(`SELECT count(*)::int AS n FROM dir_reports WHERE status = 'open'`);
+    const { rows } = await pool.query(
+      `SELECT r.id, r.server_id, s.name AS server_name, r.reason, r.details, r.status, r.created_at, r.resolved_at
+       FROM dir_reports r JOIN dir_servers s ON s.id = r.server_id ${where}
+       ORDER BY r.created_at DESC LIMIT ${Number(query.pageSize)} OFFSET ${(Number(query.page) - 1) * Number(query.pageSize)}`,
+      params,
+    );
+    return { total: Number(total.rows[0].n), open: Number(open.rows[0].n), items: rows.map(toReport) };
+  }
+
+  async resolveReport(id: number, status: "resolved" | "dismissed", reviewer: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH u AS (UPDATE dir_reports SET status = $2, resolved_at = now(), resolved_by = $3 WHERE id = $1 RETURNING *)
+       SELECT u.id, u.server_id, s.name AS server_name, u.reason, u.details, u.status, u.created_at, u.resolved_at
+       FROM u JOIN dir_servers s ON s.id = u.server_id`,
+      [id, status, reviewer],
+    );
+    return rows[0] ? toReport(rows[0]) : null;
   }
 
   async listCategories(options?: { withCounts?: boolean }): Promise<DirCategory[]> {

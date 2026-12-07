@@ -7,7 +7,8 @@ import { z } from "zod";
 import { getBotClient, isBotOnline } from "../bot/index";
 import { toPublicServer } from "../directory/present";
 import { createSubmitLimiters, submitServer, type SubmitDeps } from "../directory/service";
-import { directoryStore, type DirectoryStore } from "../directory/store";
+import { directoryStore, REPORT_REASONS, type DirectoryStore } from "../directory/store";
+import { RateLimiter, cleanText } from "../directory/validate";
 import { createInviteResolver } from "../promo/discord";
 
 const listQuery = z.object({
@@ -65,6 +66,25 @@ export function createDirectoryPublicRouter(
       const server = await store.getPublic(id);
       if (!server) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
       res.set("Cache-Control", "public, max-age=30").json({ server: toPublicServer(server) });
+    } catch (error) { next(error); }
+  });
+
+  const reportBody = z.object({ reason: z.enum(REPORT_REASONS as unknown as [string, ...string[]]), details: z.string().max(500).optional(), company: z.string().max(100).optional() });
+  const reportLimit = new RateLimiter(10, 60 * 60_000);
+  router.post("/servers/:id/reports", async (req, res, next) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      const id = Number(req.params.id);
+      const body = reportBody.safeParse(req.body);
+      if (!Number.isSafeInteger(id) || id < 1) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
+      if (!body.success) { res.status(400).json({ error: "Alege un motiv din listă." }); return; }
+      if (body.data.company) { res.status(201).json({ ok: true }); return; }
+      const key = visitorKey(req);
+      if (!reportLimit.take(key)) { res.status(429).json({ error: "Ai trimis prea multe raportări. Încearcă mai târziu." }); return; }
+      const details = body.data.details ? cleanText(body.data.details, 500) || null : null;
+      const result = await store.addReport({ serverId: id, reason: body.data.reason as never, details, reporterKey: key });
+      if (!result) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
+      res.status(result.created ? 201 : 200).json({ ok: true, alreadyReported: !result.created });
     } catch (error) { next(error); }
   });
 

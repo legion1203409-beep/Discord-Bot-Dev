@@ -48,6 +48,7 @@ describe("director, pe site", () => {
     listCategories: vi.fn(async () => [{ slug: "gaming", name: "Gaming", position: 0, count: 1 }]),
     categorySlugs: vi.fn(async () => new Set(["gaming"])),
     submit: vi.fn(async () => ({ created: true, status: "pending" })),
+    addReport: vi.fn(async (input: { serverId: number }) => (input.serverId === 5 ? { created: true } : null)),
   });
   const mount = (fake: ReturnType<typeof store>, extra = {}) => (app: express.Express) =>
     app.use("/api/directory", createDirectoryPublicRouter(fake as unknown as DirectoryStore, extra));
@@ -88,6 +89,20 @@ describe("director, pe site", () => {
     expect(fake.submit).toHaveBeenCalledOnce();
   });
 
+  it("primește raportări, ignoră capcana și refuză motive inventate", async () => {
+    const fake = store([server()]);
+    const base = await serve(mount(fake));
+    const url = `${base}/api/directory/servers`;
+    expect((await post(`${url}/5/reports`, { reason: "spam", details: "  link   fals " })).status).toBe(201);
+    expect(fake.addReport).toHaveBeenCalledWith(expect.objectContaining({ serverId: 5, reason: "spam", details: "link fals" }));
+    expect((await post(`${url}/5/reports`, { reason: "altceva" })).status).toBe(400);
+    expect((await post(`${url}/999/reports`, { reason: "spam" })).status).toBe(404);
+    expect((await post(`${url}/abc/reports`, { reason: "spam" })).status).toBe(404);
+    fake.addReport.mockClear();
+    expect((await post(`${url}/5/reports`, { reason: "spam", company: "bot" })).status).toBe(201);
+    expect(fake.addReport).not.toHaveBeenCalled();
+  });
+
   it("limita se numără pe cel care trimite (ultima adresă din X-Forwarded-For)", async () => {
     const fake = store([]);
     const invites = () => ({ resolve: async () => ({ status: "valid" as const, guildId: "4", guildName: "Server", guildIcon: null, memberCount: null, onlineCount: null }) });
@@ -109,6 +124,8 @@ describe("director, în panou", () => {
       patch: vi.fn(async (id: number) => server({ id })),
       saveCategory: vi.fn(async () => undefined),
       deleteCategory: vi.fn(async () => true),
+      listReports: vi.fn(async () => ({ total: 0, open: 0, items: [] })),
+      resolveReport: vi.fn(async (reportId: number, status: string) => ({ id: reportId, serverId: 5, serverName: "Regatul", reason: "spam", details: null, status, createdAt: "2026-12-05T09:00:00.000Z", resolvedAt: null })),
     };
     const audit = vi.fn(async () => undefined);
     const purposes: string[] = [];
@@ -165,6 +182,25 @@ describe("director, în panou", () => {
     expect((await json(await fetch(url))).counts.pending).toBe(1);
     expect((await post(`${url}/categories`, { name: "Comunități Noi" })).status).toBe(201);
     expect(purposes).toEqual(["operations", "config+csrf"]);
+  });
+
+  it("raportările: listare și rezolvare, doar cu acces și audit", async () => {
+    const denied = admin(false);
+    const deniedBase = await serve(denied.mount);
+    expect((await fetch(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/reports`)).status).toBe(403);
+    expect((await post(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/reports/3`, { status: "resolved" })).status).toBe(403);
+    expect(denied.fake.resolveReport).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => http!.close(() => resolve())); http = null;
+
+    const { fake, mount, audit } = admin(true);
+    const base = await serve(mount);
+    const url = `${base}/api/moderation/guilds/${GUILD}/directory/reports`;
+    expect((await fetch(url)).status).toBe(200);
+    expect(fake.listReports).toHaveBeenCalledWith({ status: "open", page: 1, pageSize: 20 });
+    expect((await post(`${url}/3`, { status: "banat" })).status).toBe(400);
+    expect((await post(`${url}/3`, { status: "dismissed" })).status).toBe(200);
+    expect(fake.resolveReport).toHaveBeenCalledWith(3, "dismissed", "700000000000000001");
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.report_dismissed", targetId: "3" }));
   });
 
   it("verifică editările: descriere, categorie și site", async () => {
