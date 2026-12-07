@@ -12,6 +12,8 @@ export type PanelApi = {
   set: (path: Path, value: unknown) => void;
   /** Changes one value of the draft starting from its newest state. */
   update: (path: Path, change: (current: any) => any) => void;
+  /** Removes one unavailable notification destination and saves only its section. */
+  removeNotificationDestination?: (path: Path) => Promise<void>;
   /** Discord channels of the server, or undefined when the list could not be read. */
   channels: ChannelOption[] | undefined;
   /** Discord roles of the server, or undefined when the list could not be read. */

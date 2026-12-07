@@ -29,6 +29,10 @@ describe("notification destination health", () => {
       ["Canal jurnal AutoMod", "/automod#notification-channel-autoMod-logChannelId", "unavailable"],
       ["Canal Mesaje", "/jurnale/activitate#notification-channel-activityLog-channelIds-messages", "unavailable"],
     ]);
+    expect(problems.map(({ path }) => path)).toEqual([
+      ["autoMod", "logChannelId"],
+      ["activityLog", "channelIds", "messages"],
+    ]);
   });
 
   it("builds stable selector IDs from destination paths", () => {

@@ -4,6 +4,7 @@ export type NotificationChannel = { id: string; name: string; type: number | str
 export type NotificationDestinationProblem = {
   channelId: string;
   channelName: string;
+  path: readonly string[];
   page: string;
   route: string;
   selector: string;
@@ -72,6 +73,7 @@ export function findNotificationDestinationProblems(
     if (!channel) {
       problems.push({
         ...details,
+        path,
         route: `${destination.route}#${notificationChannelTargetId(path)}`,
         channelId: configured,
         channelName: configured,
@@ -82,6 +84,7 @@ export function findNotificationDestinationProblems(
     if (!isNotificationDestinationChannel(channel.type)) {
       problems.push({
         ...details,
+        path,
         route: `${destination.route}#${notificationChannelTargetId(path)}`,
         channelId: configured,
         channelName: `#${channel.name}`,
