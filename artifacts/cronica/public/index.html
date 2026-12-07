@@ -12,7 +12,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#060607">
+  <meta name="theme-color" content="#080808">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="cronica.css">
 </head>
@@ -20,13 +20,15 @@
   <a class="skip" href="#main">Sari la conținut</a>
   <header class="top">
     <a class="brand" href="./" aria-label="Cronica Cenușii, pagina principală"><span class="flame" aria-hidden="true"></span>Cronica Cenușii</a>
+    <nav class="nav" aria-label="Principal"><a href="#directory">Comunități</a><a href="#/regat">Regatul</a><a href="#/adauga">Adaugă server</a></nav>
     <span class="count" id="count" aria-live="polite"></span>
   </header>
   <main id="main">
     <section id="list-view">
       <div class="hero">
-        <h1>Servere de Discord, la un loc.</h1>
-        <p>Alege unul și intră direct. Toate au fost postate de oamenii care le țin.</p>
+        <h1>Cronica Cenușii</h1>
+        <p class="motto">Din cenușă se nasc comunități.</p>
+        <div class="hero-act"><a class="join big" href="#directory">Descoperă comunitățile</a><a class="ghost" href="#/adauga">Adaugă serverul tău</a></div>
       </div>
       <article class="royal" id="pin" aria-labelledby="royal-title">
         <img class="royal-bg" src="regat/card.jpg" alt="" width="900" height="369">
@@ -44,6 +46,7 @@
           </div>
         </div>
       </article>
+      <div id="directory"></div>
       <div class="tools">
         <input id="search" type="search" placeholder="Caută după nume sau text" aria-label="Caută servere" autocomplete="off">
         <div class="sort" role="group" aria-label="Sortare">
@@ -52,6 +55,8 @@
         </div>
       </div>
       <div class="chips" id="chips" role="group" aria-label="Categorii"></div>
+      <section class="fresh" id="rec" hidden aria-labelledby="rec-title"><h2 id="rec-title">Servere recomandate</h2><ul class="fresh-row" id="rec-row"></ul></section>
+      <section class="fresh" id="pop" hidden aria-labelledby="pop-title"><h2 id="pop-title">Cele mai populare</h2><ul class="fresh-row" id="pop-row"></ul></section>
       <section class="fresh" id="fresh" hidden aria-labelledby="fresh-title">
         <h2 id="fresh-title"><span class="pulse" aria-hidden="true"></span>Nou azi</h2>
         <ul class="fresh-row" id="fresh-row"></ul>
@@ -61,12 +66,27 @@
       <button type="button" class="more" id="more" hidden>Arată mai multe</button>
     </section>
     <section id="detail-view" hidden></section>
+    <section id="add-view" hidden>
+      <a class="back" href="#/">← Toate serverele</a>
+      <h1 class="add-h">Adaugă serverul tău</h1>
+      <p class="add-p">Trimite linkul de invitație. Numele, sigla și numărul de membri vin direct de la Discord, iar serverul apare în listă după aprobare.</p>
+      <form id="add-form" class="form" novalidate>
+        <label>Invitație Discord<input name="invite" required placeholder="discord.gg/cod" autocomplete="off" maxlength="200"></label>
+        <label>Categorie<select name="category" id="f-category" required><option value="">Alege o categorie</option></select></label>
+        <label>Descriere<textarea name="description" required rows="5" minlength="20" maxlength="600" placeholder="Ce face comunitatea ta? Între 20 și 600 de caractere."></textarea></label>
+        <label>Etichete (până la 5, separate prin virgulă)<input name="tags" placeholder="fun, roleplay, români" autocomplete="off"></label>
+        <label>Site (opțional)<input name="website" type="url" placeholder="https://" autocomplete="off"></label>
+        <label class="hp" aria-hidden="true">Companie<input name="company" tabindex="-1" autocomplete="off"></label>
+        <button class="join big" id="f-send" type="submit">Trimite serverul</button>
+      </form>
+      <p id="add-out" class="form-out" role="status"></p>
+    </section>
     <section id="regat-view" class="regat" hidden aria-labelledby="regat-title">
       <header class="r-hero">
         <img class="r-banner" src="regat/banner.jpg" alt="Poarta castelului Regatului Cenușii, sub nori întunecați" width="1024" height="570">
         <div class="r-fx" id="r-fx" aria-hidden="true"></div>
         <div class="r-hero-in">
-          <svg class="r-crown" viewBox="0 0 48 32" width="64" height="42" aria-hidden="true"><path d="M4 28 2 8l10 8L24 2l12 14 10-8-2 20z" fill="url(#gold)"/><defs><linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#b8802a"/><stop offset=".5" stop-color="#ffe3a1"/><stop offset="1" stop-color="#b8802a"/></linearGradient></defs></svg>
+          <svg class="r-crown" viewBox="0 0 48 32" width="64" height="42" aria-hidden="true"><path d="M4 28 2 8l10 8L24 2l12 14 10-8-2 20z" fill="url(#gold)"/><defs><linearGradient id="gold" x1="0" x2="1"><stop offset="0" stop-color="#b8802a"/><stop offset=".5" stop-color="#EBCB85"/><stop offset="1" stop-color="#b8802a"/></linearGradient></defs></svg>
           <h1 id="regat-title">REGATUL CENUȘII</h1>
           <p class="r-motto">Din cenușă se nasc regate.</p>
           <a class="join gold big" href="https://discord.gg/regatulcenusii" target="_blank" rel="noopener noreferrer">INTRĂ ÎN REGAT</a>
@@ -98,7 +118,7 @@
         <section class="r-sec" aria-labelledby="r-ev-t">
           <h2 id="r-ev-t">Evenimente</h2>
           <div class="r-event">
-            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-6 1 2 2 2 2 3 1-3 0-5 1-8z" fill="#ff7a2f"/></svg>
+            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 3-6 1 2 2 2 2 3 1-3 0-5 1-8z" fill="#E87532"/></svg>
             <div><b>Ora Umbrelor</b><p>Umbrele se ridică, iar regatul cheamă luptătorii. Un val nesfârșit de creaturi vine peste ei, iar moartea în event este definitivă până la următoarea chemare.</p></div>
           </div>
         </section>

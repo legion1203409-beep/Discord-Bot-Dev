@@ -17,7 +17,7 @@ const SECURITY = {
 };
 
 /** Doar listele publice, nimic altceva din bot. */
-const PROXIED = /^\/api\/promo\/listings(\/\d+)?$/;
+const PROXIED = /^\/api\/(promo\/listings(\/\d+)?|directory\/(categories|servers(\/\d+)?)|discord\/stats)$/;
 
 async function proxy(req, res, url) {
   if (!apiOrigin) { res.writeHead(503, { "content-type": "application/json" }); res.end('{"error":"API_ORIGIN lipsește"}'); return; }
