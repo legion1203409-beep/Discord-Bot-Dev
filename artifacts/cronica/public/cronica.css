@@ -247,3 +247,20 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 .via ol{margin:0 0 18px;padding-left:22px;color:var(--ink);line-height:1.7}
 .alt-h{margin:0 0 6px;font:600 20px var(--serif);color:var(--ink)}
 .via{margin-top:20px}.login-box .add-p{display:none}
+
+.stars-line{color:var(--gold)}
+.reviews{margin:28px 0;max-width:64ch}
+.reviews h2{margin:0 0 12px;font:600 22px/1.2 var(--serif);color:var(--gold)}
+.rv-avg{font-size:30px;font-family:var(--serif)}
+.rv-stars{color:var(--gold);letter-spacing:2px}
+.rv-sum p{margin:0 0 14px}
+.rv-form{display:grid;gap:10px;margin:0 0 20px}
+.rv-form textarea{padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--bg2);color:var(--ink);font:inherit}
+.star-pick{display:flex;gap:2px}
+.star{background:none;border:0;padding:2px 4px;font-size:30px;line-height:1;color:var(--line2);cursor:pointer;transition:color .15s,transform .15s}
+.star.on,.star:hover{color:var(--gold)}.star:hover{transform:scale(1.12)}
+.rv-list{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.rv-list li{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
+.rv-list p{margin:6px 0 4px;line-height:1.55}
+.rv-h2 small{color:var(--ink3)}
+@media(prefers-reduced-motion:reduce){.star{transition:none}.star:hover{transform:none}}
