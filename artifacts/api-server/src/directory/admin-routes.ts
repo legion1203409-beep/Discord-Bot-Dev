@@ -47,6 +47,23 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
   const reportList = z.object({ status: z.enum(["open", "resolved", "dismissed", "all"]).default("open"), page: z.coerce.number().int().min(1).max(1000).default(1), pageSize: z.coerce.number().int().min(1).max(50).default(20) });
   const reportBody = z.object({ status: z.enum(["resolved", "dismissed"]) }).strict();
 
+  const hideBody = z.object({ hidden: z.boolean() }).strict();
+  router.get("/guilds/:guildId/directory/review-reports", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    await sessionAndGuild(req, guildId, "operations");
+    noStore(res).json({ items: await store.listReportedReviews() });
+  }));
+  router.post("/guilds/:guildId/directory/reviews/:reviewId", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    const session = await sessionAndGuild(req, guildId, "operations", true);
+    const reviewId = parse(id, req.params.reviewId);
+    const body = parse(hideBody, req.body);
+    const review = await store.setReviewHidden(reviewId, body.hidden);
+    if (!review) { fail(res, 404, "Recenzia nu există."); return; }
+    await deps.audit({ guildId, actorId: session.userId, eventType: body.hidden ? "directory.review_hidden" : "directory.review_shown", targetType: "directory_review", targetId: String(review.id), detail: { server: review.serverName, author: review.userId } });
+    noStore(res).json({ review });
+  }));
+
   router.get("/guilds/:guildId/directory/reports", asyncRoute(async (req, res) => {
     const guildId = parse(snowflake, req.params.guildId);
     await sessionAndGuild(req, guildId, "operations");

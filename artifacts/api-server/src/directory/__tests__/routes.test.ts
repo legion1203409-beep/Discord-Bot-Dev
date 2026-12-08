@@ -51,6 +51,7 @@ describe("director, pe site", () => {
     listCategories: vi.fn(async () => [{ slug: "gaming", name: "Gaming", position: 0, count: 1 }]),
     categorySlugs: vi.fn(async () => new Set(["gaming"])),
     submit: vi.fn(async () => ({ created: true, status: "pending" })),
+    ratingsFor: vi.fn(async () => new Map()),
     listByUser: vi.fn(async () => [server({ status: "rejected", rejectReason: "Spam" })]),
     listFavorites: vi.fn(async () => [server()]),
     favoriteIds: vi.fn(async () => [5]),
@@ -164,6 +165,77 @@ describe("conectare cu Discord", () => {
   });
 });
 
+describe("evaluări cu stele", () => {
+  const review = { id: 9, serverId: 5, userId: "700000000000000002", userName: "Dan", userAvatar: null, stars: 4, body: "Comunitate bună.", hidden: false, reportCount: 0, createdAt: "2026-12-05T09:00:00.000Z", updatedAt: "2026-12-05T09:00:00.000Z" };
+  const fake = (own = false) => ({
+    getPublic: vi.fn(async (id: number) => (id === 5 ? server() : null)),
+    ratingsFor: vi.fn(async () => new Map([[5, { average: 4.5, count: 2 }]])),
+    listReviews: vi.fn(async () => ({ summary: { average: 4.5, count: 2, distribution: [0, 0, 0, 1, 1] }, items: [review], total: 2 })),
+    myReview: vi.fn(async () => null),
+    isOwnServer: vi.fn(async () => own),
+    upsertReview: vi.fn(async (_id: number, _a: unknown, stars: number, body: string | null) => ({ ...review, stars, body })),
+    deleteReview: vi.fn(async () => true),
+    reportReview: vi.fn(async (id: number) => (id === 9 ? { created: true } : null)),
+    listPublic: vi.fn(async () => ({ total: 1, items: [server()] })),
+  });
+  const mount = (store: ReturnType<typeof fake>) => (app: express.Express) => app.use("/api/directory", createDirectoryPublicRouter(store as unknown as DirectoryStore));
+
+  it("arată media la liste și recenziile la server, fără date interne", async () => {
+    const store = fake();
+    const base = await serve(mount(store));
+    const list = await json(await fetch(`${base}/api/directory/servers`));
+    expect(list.items[0].rating).toEqual({ average: 4.5, count: 2 });
+    const body = await json(await fetch(`${base}/api/directory/servers/5/reviews`, { headers: auth("700000000000000002") }));
+    expect(body.summary).toMatchObject({ average: 4.5, count: 2 });
+    expect(body.items[0]).toMatchObject({ stars: 4, author: "Dan", mine: true });
+    expect(JSON.stringify(body)).not.toMatch(/userId|700000000000000002|reportCount|hidden/);
+    expect((await fetch(`${base}/api/directory/servers/999/reviews`)).status).toBe(404);
+  });
+
+  it("evaluarea cere cont, stele între 1 și 5 și refuză serverul propriu și invitațiile", async () => {
+    const store = fake();
+    const base = await serve(mount(store));
+    const url = `${base}/api/directory/servers/5/review`;
+    const put = (body: unknown, headers: Record<string, string> = auth()) => fetch(url, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    expect((await put({ stars: 5 }, {})).status).toBe(401);
+    expect((await put({ stars: 6 })).status).toBe(400);
+    expect((await put({ stars: 0 })).status).toBe(400);
+    expect((await put({ stars: 3.5 })).status).toBe(400);
+    expect((await put({ stars: 5, extra: 1 })).status).toBe(400);
+    expect((await put({ stars: 5, body: "intră pe discord.gg/abc" })).status).toBe(422);
+    expect(store.upsertReview).not.toHaveBeenCalled();
+    expect((await put({ stars: 5, body: "  Foarte   bun  " })).status).toBe(200);
+    expect(store.upsertReview).toHaveBeenCalledWith(5, expect.objectContaining({ userId: "700000000000000001" }), 5, "Foarte bun");
+    expect((await put({ stars: 5 })).status).toBe(200);
+  });
+
+  it("nu poți evalua propriul server", async () => {
+    const store = fake(true);
+    const base = await serve(mount(store));
+    const res = await fetch(`${base}/api/directory/servers/5/review`, { method: "PUT", headers: { "content-type": "application/json", ...auth() }, body: JSON.stringify({ stars: 5 }) });
+    expect(res.status).toBe(403);
+    expect(store.upsertReview).not.toHaveBeenCalled();
+  });
+
+  it("limita de evaluări pe cont", async () => {
+    const store = fake();
+    const base = await serve(mount(store));
+    const put = () => fetch(`${base}/api/directory/servers/5/review`, { method: "PUT", headers: { "content-type": "application/json", ...auth("700000000000000009") }, body: JSON.stringify({ stars: 4 }) });
+    for (let i = 0; i < 20; i += 1) expect((await put()).status).toBe(200);
+    expect((await put()).status).toBe(429);
+  });
+
+  it("șterge evaluarea proprie și raportează recenzii", async () => {
+    const store = fake();
+    const base = await serve(mount(store));
+    expect((await fetch(`${base}/api/directory/servers/5/review`, { method: "DELETE", headers: auth() })).status).toBe(200);
+    expect(store.deleteReview).toHaveBeenCalledWith(5, "700000000000000001");
+    expect((await post(`${base}/api/directory/reviews/9/report`, {}, auth())).status).toBe(201);
+    expect((await post(`${base}/api/directory/reviews/8/report`, {}, auth())).status).toBe(404);
+    expect((await post(`${base}/api/directory/reviews/9/report`, {})).status).toBe(401);
+  });
+});
+
 describe("jeton și adresă de întoarcere", () => {
   const who = { userId: "700000000000000001", name: "Ana", username: "ana", avatar: null };
   it("jetonul expiră și nu poate fi falsificat", () => {
@@ -197,6 +269,8 @@ describe("director, în panou", () => {
       patch: vi.fn(async (id: number) => server({ id })),
       saveCategory: vi.fn(async () => undefined),
       deleteCategory: vi.fn(async () => true),
+      listReportedReviews: vi.fn(async () => []),
+      setReviewHidden: vi.fn(async (reviewId: number, hidden: boolean) => ({ id: reviewId, serverId: 5, serverName: "Regatul", userId: "1", hidden })),
       listReports: vi.fn(async () => ({ total: 0, open: 0, items: [] })),
       resolveReport: vi.fn(async (reportId: number, status: string) => ({ id: reportId, serverId: 5, serverName: "Regatul", reason: "spam", details: null, status, createdAt: "2026-12-05T09:00:00.000Z", resolvedAt: null })),
     };
@@ -274,6 +348,23 @@ describe("director, în panou", () => {
     expect((await post(`${url}/3`, { status: "dismissed" })).status).toBe(200);
     expect(fake.resolveReport).toHaveBeenCalledWith(3, "dismissed", "700000000000000001");
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.report_dismissed", targetId: "3" }));
+  });
+
+  it("recenzii raportate: doar cu acces; ascunderea intră în audit", async () => {
+    const denied = admin(false);
+    const deniedBase = await serve(denied.mount);
+    expect((await fetch(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/review-reports`)).status).toBe(403);
+    expect((await post(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/reviews/9`, { hidden: true })).status).toBe(403);
+    expect(denied.fake.setReviewHidden).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => http!.close(() => resolve())); http = null;
+    const { fake, mount, audit } = admin(true);
+    const base = await serve(mount);
+    const url = `${base}/api/moderation/guilds/${GUILD}/directory`;
+    expect((await fetch(`${url}/review-reports`)).status).toBe(200);
+    expect((await post(`${url}/reviews/9`, { hidden: "da" })).status).toBe(400);
+    expect((await post(`${url}/reviews/9`, { hidden: true })).status).toBe(200);
+    expect(fake.setReviewHidden).toHaveBeenCalledWith(9, true);
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.review_hidden", targetId: "9" }));
   });
 
   it("verifică editările: descriere, categorie și site", async () => {
