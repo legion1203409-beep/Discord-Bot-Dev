@@ -1,4 +1,4 @@
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, Redirect, useSearch } from "wouter";
 import "./index.css";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
@@ -33,6 +33,8 @@ const OperatorHealthPage = lazy(() => import("./pages/public/OperatorHealthPage"
 const VerificationPage = lazy(() => import("./pages/public/VerificationPage").then((module) => ({ default: module.VerificationPage })));
 const AppealPage = lazy(() => import("./pages/public/AppealPage").then((module) => ({ default: module.AppealPage })));
 const DailyStatsPage = lazy(() => import("./pages/public/DailyStatsPage").then((module) => ({ default: module.DailyStatsPage })));
+const PromoPage = lazy(() => import("./pages/public/PromoPage").then((module) => ({ default: module.PromoPage })));
+const PromoDetailPage = lazy(() => import("./pages/public/PromoPage").then((module) => ({ default: module.PromoDetailPage })));
 
 function ScrollAnimations() {
   useEffect(() => {
@@ -135,7 +137,7 @@ function ModerationApp() {
           <Route path="/config/embeduri" component={() => <Redirect to="/setari/notificari" replace />} />
           <Route path="/canale" component={() => <Redirect to="/control/canale" replace />} />
           <Route path="/provisioning" component={() => <Redirect to="/control/canale" replace />} />
-          <Route path="/bot" component={() => <Redirect to="/control" replace />} />
+          <Route path="/bot" component={LegacyBotRedirect} />
           <Route path="/verificare" component={VerificationGroupPage} />
           <Route path="/verificare/setari" component={VerificationGroupPage} />
           <Route path="/verificare/mesaje" component={VerificationGroupPage} />
@@ -179,6 +181,12 @@ function ModerationApp() {
   );
 }
 
+function LegacyBotRedirect() {
+  const search = useSearch();
+  const tab = new URLSearchParams(search).get("tab");
+  return <Redirect to={tab === "roles" ? "/control/canale" : "/control"} replace />;
+}
+
 function NotFound() {
   return (
     <div className="public-not-found flex min-h-[100dvh] items-center justify-center p-6">
@@ -203,6 +211,12 @@ export default function App() {
           <Route path="/verificare" component={VerificationPage} />
           <Route path="/contestatie" component={AppealPage} />
           <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
+          <Route path="/promovare">
+            {() => <PublicLayout><PromoPage /></PublicLayout>}
+          </Route>
+          <Route path="/promovare/:id">
+            {(params) => <PublicLayout><PromoDetailPage id={params.id} /></PublicLayout>}
+          </Route>
           <Route path="/moderare" nest>
             <ModerationApp />
           </Route>

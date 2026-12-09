@@ -10,7 +10,7 @@ describe("verification editor ownership", () => {
 
     expect(app).not.toContain("BotControlPage");
     expect(app).toContain('path="/canale" component={() => <Redirect to="/control/canale" replace />}');
-    expect(app).toContain('path="/bot" component={() => <Redirect to="/control" replace />}');
+    expect(app).toContain('path="/bot" component={LegacyBotRedirect}');
 
     expect(verification).toContain("Panoul din Discord");
     expect(verification).toContain("Așa apare în Discord");

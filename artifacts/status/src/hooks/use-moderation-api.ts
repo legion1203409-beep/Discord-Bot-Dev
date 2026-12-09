@@ -1018,7 +1018,7 @@ export function useModerationConfig(guildId: string | null) {
   return {
     data: dataGuildId === guildId ? data : null,
     version: dataGuildId === guildId ? version : null,
-    loading: loading || Boolean(guildId && dataGuildId !== guildId),
+    loading: loading || Boolean(guildId && dataGuildId !== guildId && !error),
     error,
     update,
     updateSection,

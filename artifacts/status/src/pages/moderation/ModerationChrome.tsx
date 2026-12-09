@@ -23,6 +23,9 @@ import {
 
 type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string };
 
+const normalizeSearchText = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("ro");
+
 const primaryItems: NavigationItem[] = [
   { id: "overview", label: "Privire generală", description: "Centrul de comandă al serverului", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
   { id: "translator", label: "Traducător", description: "Tradu mesaje manual sau automat în canal", href: "/traducator", icon: Languages, tint: "blue", keywords: "traducere translator limba translate" },
@@ -309,10 +312,10 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
       ...primaryItems.filter((item) => !preferences.order.includes(item.id))];
   }, [preferences.order]);
   const results = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("ro");
+    const needle = normalizeSearchText(query.trim());
     const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading })));
     if (!needle) return items.slice(0, 10);
-    return items.filter((item) => `${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`.toLocaleLowerCase("ro").includes(needle)).slice(0, 16);
+    return items.filter((item) => normalizeSearchText(`${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`).includes(needle)).slice(0, 16);
   }, [query]);
 
   useEffect(() => {
