@@ -6,6 +6,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod";
 import { getBotClient, isBotOnline } from "../bot/index";
 import { avatarUrl, cronicaIdentityFromRequest, type CronicaIdentity } from "../directory/auth";
+import { notify, reviewNotice } from "../directory/notify";
 import { toPublicServer } from "../directory/present";
 import { createSubmitLimiters, submitServer, type SubmitDeps } from "../directory/service";
 import { directoryStore, REPORT_REASONS, type DirectoryStore } from "../directory/store";
@@ -115,6 +116,20 @@ export function createDirectoryPublicRouter(
     });
   }
 
+  router.get("/notifications", async (req, res, next) => {
+    try {
+      const who = identity(req, res); if (!who) return;
+      res.set("Cache-Control", "no-store").json(await store.listNotifications(who.userId));
+    } catch (error) { next(error); }
+  });
+  router.post("/notifications/read", async (req, res, next) => {
+    try {
+      const who = identity(req, res); if (!who) return;
+      await store.markNotificationsRead(who.userId);
+      res.set("Cache-Control", "no-store").json({ ok: true });
+    } catch (error) { next(error); }
+  });
+
   // --- evaluări: stele 1-5 și, opțional, o recenzie. Un cont, o evaluare pe server. ---
   const reviewBody = z.object({ stars: z.number().int().min(1).max(5), body: z.string().max(600).optional() }).strict();
   const reviewLimit = new RateLimiter(20, 60 * 60_000);
@@ -150,8 +165,11 @@ export function createDirectoryPublicRouter(
       const text = body.data.body ? cleanText(body.data.body, 600) : "";
       if (/discord(?:app)?\.com\/invite|discord\.gg\//i.test(text)) { res.status(422).json({ error: "Recenziile nu pot conține invitații Discord." }); return; }
       if (!reviewLimit.take(who.userId)) { res.status(429).json({ error: "Prea multe evaluări într-o oră. Încearcă mai târziu." }); return; }
+      const had = await store.myReview(id, who.userId);
       const saved = await store.upsertReview(id, { userId: who.userId, name: who.name, avatar: who.avatar }, body.data.stars, text || null);
       if (!saved) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
+      const server = await store.getPublic(id);
+      if (!had && server?.submittedBy && server.submittedBy !== who.userId) void notify(store, reviewNotice(server.submittedBy, id, server.name, body.data.stars));
       res.json({ ok: true, review: reviewOut(saved, who.userId) });
     } catch (error) { next(error); }
   });

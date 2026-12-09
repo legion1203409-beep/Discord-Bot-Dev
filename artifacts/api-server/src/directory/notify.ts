@@ -1,0 +1,32 @@
+/**
+ * Notificări pentru cine a trimis un server: se salvează pe site (clopoțel) și
+ * se încearcă și un mesaj privat pe Discord. Niciuna nu trebuie să strice
+ * acțiunea principală, deci nu aruncă erori.
+ */
+import { getBotClient } from "../bot/index";
+import type { DirectoryStore } from "./store";
+
+export type DmSender = (userId: string, text: string) => Promise<void>;
+
+export const discordDm: DmSender = async (userId, text) => {
+  const client = getBotClient();
+  if (!client) return;
+  const user = await client.users.fetch(userId);
+  await user.send({ content: text.slice(0, 1800), allowedMentions: { parse: [] } });
+};
+
+export type Notice = { userId: string; kind: "approved" | "rejected" | "review"; title: string; text: string; serverId: number | null };
+
+export async function notify(store: Pick<DirectoryStore, "addNotification">, notice: Notice, dm: DmSender = discordDm): Promise<void> {
+  try { await store.addNotification(notice); } catch { /* clopoțelul e secundar */ }
+  try { await dm(notice.userId, `**${notice.title}**\n${notice.text}`); } catch { /* mesaje private închise sau botul oprit */ }
+}
+
+export const approvedNotice = (userId: string, serverId: number, name: string): Notice =>
+  ({ userId, kind: "approved", serverId, title: "Serverul tău a fost aprobat", text: `„${name}” apare acum în Cronica Cenușii.` });
+
+export const rejectedNotice = (userId: string, serverId: number, name: string, reason: string | null): Notice =>
+  ({ userId, kind: "rejected", serverId, title: "Serverul tău a fost respins", text: `„${name}” nu a fost aprobat.${reason ? ` Motiv: ${reason}` : ""} Îl poți retrimite după ce rezolvi.` });
+
+export const reviewNotice = (userId: string, serverId: number, name: string, stars: number): Notice =>
+  ({ userId, kind: "review", serverId, title: "Ai primit o evaluare", text: `„${name}” a primit ${stars} ${stars === 1 ? "stea" : "stele"}.` });

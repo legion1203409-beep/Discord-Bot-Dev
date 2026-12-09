@@ -14,6 +14,7 @@ export type DirInviteStatus = "valid" | "invalid" | "unknown";
 export interface DirCategory { slug: string; name: string; position: number; count: number }
 
 export interface DirServer {
+  submittedBy?: string | null;
   id: number;
   guildId: string;
   inviteCode: string;
@@ -67,7 +68,12 @@ export interface DirReview {
 export interface RatingSummary { average: number; count: number; distribution: [number, number, number, number, number] }
 export interface ReviewAuthor { userId: string; name: string; avatar: string | null }
 
+export interface DirNotification { id: number; kind: "approved" | "rejected" | "review"; title: string; text: string; serverId: number | null; read: boolean; createdAt: string }
+
 export interface DirectoryStore {
+  addNotification(input: { userId: string; kind: DirNotification["kind"]; title: string; text: string; serverId: number | null }): Promise<void>;
+  listNotifications(userId: string): Promise<{ items: DirNotification[]; unread: number }>;
+  markNotificationsRead(userId: string): Promise<void>;
   /** null: serverul nu e aprobat. */
   upsertReview(serverId: number, author: ReviewAuthor, stars: number, body: string | null): Promise<DirReview | null>;
   deleteReview(serverId: number, userId: string): Promise<boolean>;
@@ -180,11 +186,22 @@ CREATE TABLE IF NOT EXISTS dir_review_reports (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (review_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS dir_notifications (
+  id BIGSERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  server_id BIGINT,
+  is_read BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS dir_notifications_user_idx ON dir_notifications (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
 `;
 
-const COLUMNS = `id, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count,
+const COLUMNS = `id, submitted_by, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count,
   status, reject_reason, featured, invite_status, submitted_at, published_at, reviewed_at`;
 
 type Row = Record<string, unknown>;
@@ -193,7 +210,7 @@ const num = (value: unknown) => (value == null ? null : Number(value));
 
 function toServer(row: Row): DirServer {
   return {
-    id: Number(row.id), guildId: String(row.guild_id), inviteCode: String(row.invite_code), name: String(row.name),
+    id: Number(row.id), submittedBy: (row.submitted_by as string | null) ?? null, guildId: String(row.guild_id), inviteCode: String(row.invite_code), name: String(row.name),
     iconUrl: (row.icon_url as string | null) ?? null, description: String(row.description),
     categorySlug: (row.category_slug as string | null) ?? null, tags: (row.tags as string[]) ?? [],
     website: (row.website as string | null) ?? null, memberCount: num(row.member_count), onlineCount: num(row.online_count),
@@ -309,6 +326,24 @@ export class PostgresDirectoryStore implements DirectoryStore {
     await this.ensureSchema();
     const { rows } = await pool.query(`SELECT server_id FROM dir_favorites WHERE user_id = $1`, [userId]);
     return rows.map((row) => Number(row.server_id));
+  }
+
+  async addNotification(input: { userId: string; kind: DirNotification["kind"]; title: string; text: string; serverId: number | null }) {
+    await this.ensureSchema();
+    await pool.query(`INSERT INTO dir_notifications (user_id, kind, title, body, server_id) VALUES ($1,$2,$3,$4,$5)`, [input.userId, input.kind, input.title, input.text, input.serverId]);
+    await pool.query(`DELETE FROM dir_notifications WHERE user_id = $1 AND id NOT IN (SELECT id FROM dir_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50)`, [input.userId]);
+  }
+
+  async listNotifications(userId: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT id, kind, title, body, server_id, is_read, created_at FROM dir_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [userId]);
+    const items = rows.map((row): DirNotification => ({ id: Number(row.id), kind: row.kind as DirNotification["kind"], title: String(row.title), text: String(row.body), serverId: row.server_id == null ? null : Number(row.server_id), read: Boolean(row.is_read), createdAt: iso(row.created_at)! }));
+    return { items, unread: items.filter((item) => !item.read).length };
+  }
+
+  async markNotificationsRead(userId: string) {
+    await this.ensureSchema();
+    await pool.query(`UPDATE dir_notifications SET is_read = true WHERE user_id = $1 AND NOT is_read`, [userId]);
   }
 
   async isOwnServer(serverId: number, userId: string) {

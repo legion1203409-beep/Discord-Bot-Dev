@@ -236,6 +236,19 @@ describe("evaluări cu stele", () => {
   });
 });
 
+describe("notificări", () => {
+  it("se văd doar cu cont, apoi se marchează citite", async () => {
+    const store = { listNotifications: vi.fn(async () => ({ items: [{ id: 1, kind: "approved", title: "Aprobat", text: "ok", serverId: 5, read: false, createdAt: "2026-12-05T09:00:00.000Z" }], unread: 1 })), markNotificationsRead: vi.fn(async () => undefined) };
+    const base = await serve((app) => app.use("/api/directory", createDirectoryPublicRouter(store as unknown as DirectoryStore)));
+    expect((await fetch(`${base}/api/directory/notifications`)).status).toBe(401);
+    expect((await post(`${base}/api/directory/notifications/read`, {})).status).toBe(401);
+    expect((await json(await fetch(`${base}/api/directory/notifications`, { headers: auth() }))).unread).toBe(1);
+    expect((await post(`${base}/api/directory/notifications/read`, {}, auth())).status).toBe(200);
+    expect(store.markNotificationsRead).toHaveBeenCalledWith("700000000000000001");
+    expect(store.listNotifications).toHaveBeenCalledWith("700000000000000001");
+  });
+});
+
 describe("jeton și adresă de întoarcere", () => {
   const who = { userId: "700000000000000001", name: "Ana", username: "ana", avatar: null };
   it("jetonul expiră și nu poate fi falsificat", () => {
@@ -265,16 +278,18 @@ describe("director, în panou", () => {
       listAdmin: vi.fn(async () => ({ total: 1, items: [server({ status: "pending", publishedAt: null })], counts: { pending: 1, approved: 0, rejected: 0 } })),
       listCategories: vi.fn(async () => []),
       categorySlugs: vi.fn(async () => new Set(["gaming"])),
-      review: vi.fn(async (id: number, status: string) => server({ id, status: status as DirServer["status"] })),
+      review: vi.fn(async (id: number, status: string, _by: string, reason: string | null) => server({ id, status: status as DirServer["status"], rejectReason: reason, submittedBy: "800000000000000001" })),
       patch: vi.fn(async (id: number) => server({ id })),
       saveCategory: vi.fn(async () => undefined),
       deleteCategory: vi.fn(async () => true),
       listReportedReviews: vi.fn(async () => []),
+      addNotification: vi.fn(async () => undefined),
       setReviewHidden: vi.fn(async (reviewId: number, hidden: boolean) => ({ id: reviewId, serverId: 5, serverName: "Regatul", userId: "1", hidden })),
       listReports: vi.fn(async () => ({ total: 0, open: 0, items: [] })),
       resolveReport: vi.fn(async (reportId: number, status: string) => ({ id: reportId, serverId: 5, serverName: "Regatul", reason: "spam", details: null, status, createdAt: "2026-12-05T09:00:00.000Z", resolvedAt: null })),
     };
     const audit = vi.fn(async () => undefined);
+    const notify = vi.fn(async () => undefined);
     const purposes: string[] = [];
     const asyncRoute = (handler: (req: any, res: any) => Promise<void>): RequestHandler => (req, res, next) => { handler(req, res).catch(next); };
     const mount = (app: express.Express) => {
@@ -286,11 +301,11 @@ describe("director, în panou", () => {
           if (!allowed) throw new ModerationAuthError(403, "Fără acces.");
           return { userId: "700000000000000001" };
         },
-        audit, store: fake as unknown as DirectoryStore,
+        audit, store: fake as unknown as DirectoryStore, notify,
       });
       app.use("/api/moderation", router);
     };
-    return { fake, audit, purposes, mount };
+    return { fake, audit, purposes, mount, notify };
   }
 
   it("fără acces, nu atinge baza", async () => {
@@ -320,6 +335,16 @@ describe("director, în panou", () => {
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.server_approved", targetId: "5" }));
     expect(purposes).toContain("operations+csrf");
     expect((await post(`${url}/5/review`, { status: "approved", extra: 1 })).status).toBe(400);
+  });
+
+  it("anunță cine a trimis serverul când e aprobat sau respins", async () => {
+    const { mount, notify } = admin(true);
+    const base = await serve(mount);
+    const url = `${base}/api/moderation/guilds/${GUILD}/directory/5/review`;
+    await post(url, { status: "approved" });
+    expect(notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ userId: "800000000000000001", kind: "approved" }));
+    await post(url, { status: "rejected", reason: "Spam" });
+    expect(notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ kind: "rejected", text: expect.stringContaining("Spam") }));
   });
 
   it("listarea nu cere CSRF, iar categoriile cer permisiunea de configurare", async () => {

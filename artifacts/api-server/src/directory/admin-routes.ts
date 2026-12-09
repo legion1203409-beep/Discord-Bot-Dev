@@ -3,6 +3,7 @@
  * trimise, editarea lor, „recomandat” și categoriile. Aceleași reguli de acces ca
  * în restul panoului: verificate pe server, nu doar ascunse în interfață.
  */
+import { approvedNotice, notify as notifyUser, rejectedNotice } from "./notify";
 import type { RequestHandler, Response, Router } from "express";
 import { z } from "zod";
 import type { AuthenticatedRequest } from "../moderation/auth";
@@ -17,6 +18,7 @@ export interface DirectoryAdminDeps {
   sessionAndGuild: (req: AuthenticatedRequest, guildId: string, purpose: "operations" | "config" | "audit", csrf?: boolean) => Promise<{ userId: string }>;
   audit: (entry: { guildId: string; actorId: string; eventType: string; targetType: string; targetId: string; detail: Record<string, unknown> }) => Promise<unknown>;
   store?: DirectoryStore;
+  notify?: typeof notifyUser;
 }
 
 const listQuery = z.object({
@@ -98,6 +100,10 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
     const server = await store.review(serverId, body.status, session.userId, body.status === "rejected" ? cleanText(body.reason, 300) : null);
     if (!server) { fail(res, 404, "Serverul nu există."); return; }
     await deps.audit({ guildId, actorId: session.userId, eventType: `directory.server_${body.status}`, targetType: "directory_server", targetId: String(server.id), detail: { name: server.name, reason: body.reason ?? null } });
+    if (server.submittedBy && (body.status === "approved" || body.status === "rejected")) {
+      const send = deps.notify ?? notifyUser;
+      await send(store, body.status === "approved" ? approvedNotice(server.submittedBy, server.id, server.name) : rejectedNotice(server.submittedBy, server.id, server.name, server.rejectReason));
+    }
     noStore(res).json({ server: toAdminServer(server) });
   }));
 
