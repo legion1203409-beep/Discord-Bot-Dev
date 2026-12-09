@@ -189,7 +189,7 @@ const API = ((window.CRONICA && window.CRONICA.api) || "").replace(/\/+$/, "");
 const TOKEN_KEY = "cronica_token";
 const getToken = () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } };
 const setToken = (value) => { try { value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY); } catch { /* fără stocare: rămâi deconectat */ } };
-const user = { me: null, favorites: new Set() };
+const user = { me: null, favorites: new Set(), unread: 0 };
 const authHeaders = () => { const t = getToken(); return t ? { authorization: `Bearer ${t}` } : {}; };
 function loginUrl() { return `${API}/api/moderation/oauth/discord?cronica=1&returnTo=${encodeURIComponent(location.origin + location.pathname)}`; }
 function goLogin(next) { try { sessionStorage.setItem("cronica_after", next || location.hash || "#/"); } catch { /* ok */ } location.href = loginUrl(); }
@@ -211,6 +211,7 @@ async function loadMe() {
     const { data } = await authApi("/api/directory/me");
     user.me = data.authenticated ? data.user : null; user.favorites = new Set(data.favorites || []);
     if (!data.authenticated) setToken(null);
+    else { const n = await authApi("/api/directory/notifications"); user.unread = n.res.ok ? n.data.unread || 0 : 0; }
   } catch { /* rămâne cum era */ }
   renderAccount();
 }
@@ -219,7 +220,7 @@ function renderAccount() {
   if (!user.me) { const b = el("button", { type: "button", class: "ghost sm login" }, "Conectează-te cu Discord"); b.addEventListener("click", () => goLogin()); box.append(b); return; }
   const av = user.me.avatarUrl && safeImage(user.me.avatarUrl);
   if (av) box.append(el("img", { class: "me-av", src: av, alt: "", width: "28", height: "28", referrerpolicy: "no-referrer" }));
-  box.append(el("span", { class: "me-name" }, user.me.name), el("a", { href: "#/serverele-mele" }, "Serverele mele"), el("a", { href: "#/favorite" }, "Favorite"));
+  box.append(el("span", { class: "me-name" }, user.me.name), el("a", { href: "#/serverele-mele" }, "Serverele mele"), el("a", { href: "#/favorite" }, "Favorite"), el("a", { href: "#/notificari", class: "bell", "aria-label": user.unread ? `Notificări, ${user.unread} necitite` : "Notificări" }, "Notificări", ...(user.unread ? [el("span", { class: "badge" }, String(user.unread))] : [])));
   const out = el("button", { type: "button", class: "linkbtn" }, "Deconectare");
   out.addEventListener("click", () => { setToken(null); user.me = null; user.favorites = new Set(); renderAccount(); location.hash = "#/"; toast("Te-ai deconectat."); });
   box.append(out);
@@ -341,6 +342,20 @@ async function showDetail(id) {
   }
 }
 const STATUS = { pending: "În așteptare", approved: "Aprobat", rejected: "Respins" };
+async function showNotifications() {
+  const view = $("page-view");
+  $("list-view").hidden = true; $("detail-view").hidden = true; view.hidden = false; window.scrollTo(0, 0);
+  document.title = "Notificări · Cronica Cenușii";
+  const back = el("a", { class: "back", href: "#/" }, "← Toate serverele"), head = el("h1", { class: "add-h" }, "Notificări");
+  if (!getToken()) { view.replaceChildren(back, head, loginPrompt("Conectează-te ca să-ți vezi notificările.", location.hash)); return; }
+  view.replaceChildren(back, head, el("p", { class: "empty", role: "status" }, "Se încarcă…"));
+  const { res, data } = await authApi("/api/directory/notifications");
+  if (!res.ok) { view.replaceChildren(back, head, el("p", { class: "empty", role: "alert" }, "Notificările nu au putut fi încărcate.")); return; }
+  const list = el("ul", { class: "rv-list" });
+  for (const n of data.items) list.append(el("li", { class: n.read ? "" : "unread" }, el("b", {}, n.title), el("p", {}, n.text), el("small", { class: "empty" }, ago(n.createdAt)), n.serverId && n.kind !== "rejected" ? el("a", { href: `#/d${n.serverId}` }, " Vezi serverul") : null));
+  view.replaceChildren(back, head, data.items.length ? list : el("p", { class: "empty" }, "Nicio notificare încă. Vei primi una când un server e aprobat sau respins sau când primești o evaluare."));
+  if (data.unread) { await authApi("/api/directory/notifications/read", "POST", {}); user.unread = 0; renderAccount(); }
+}
 async function showAccountList(kind) {
   const view = $("page-view");
   $("list-view").hidden = true; $("detail-view").hidden = true; view.hidden = false; window.scrollTo(0, 0);
@@ -394,6 +409,7 @@ function route() {
     window.scrollTo(0, 0); loadRegatStats(); return;
   }
   if (m) return void showDetail(m[1]);
+  if (location.hash === "#/notificari") return void showNotifications();
   if (location.hash === "#/serverele-mele" || location.hash === "#/favorite") return void showAccountList(location.hash === "#/favorite" ? "fav" : "mine");
   if (!["", "#", "#/", "#directory"].includes(location.hash)) return void showPage(location.hash.replace(/^#\//, ""));
   document.title = "Cronica Cenușii: servere de Discord";
