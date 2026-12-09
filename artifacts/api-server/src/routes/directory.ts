@@ -6,6 +6,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod";
 import { getBotClient, isBotOnline } from "../bot/index";
 import { avatarUrl, cronicaIdentityFromRequest, type CronicaIdentity } from "../directory/auth";
+import { sweepExpired } from "../directory/sweep";
 import { notify, reviewNotice } from "../directory/notify";
 import { toPublicServer } from "../directory/present";
 import { createSubmitLimiters, submitServer, type SubmitDeps } from "../directory/service";
@@ -57,8 +58,10 @@ export function createDirectoryPublicRouter(
       if (!parsed.success) { res.status(400).json({ error: "Căutare invalidă." }); return; }
       const query = parsed.data;
       const { total, items } = await store.listPublic({ ...query, q: query.q || undefined });
-      const ratings = await store.ratingsFor(items.map((item) => item.id));
-      res.set("Cache-Control", "public, max-age=30").json({ total, page: query.page, pageSize: query.pageSize, items: items.map((item) => ({ ...toPublicServer(item), rating: ratings.get(item.id) ?? null })) });
+      void sweepExpired(store);
+      const ids = items.map((item) => item.id);
+      const [ratings, plans] = await Promise.all([store.ratingsFor(ids), store.activePlans(ids)]);
+      res.set("Cache-Control", "public, max-age=30").json({ total, page: query.page, pageSize: query.pageSize, items: items.map((item) => ({ ...toPublicServer(item), rating: ratings.get(item.id) ?? null, promo: plans.get(item.id) ?? null })) });
     } catch (error) { next(error); }
   });
 
@@ -69,7 +72,8 @@ export function createDirectoryPublicRouter(
       const server = await store.getPublic(id);
       if (!server) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
       const rating = (await store.ratingsFor([server.id])).get(server.id) ?? null;
-      res.set("Cache-Control", "public, max-age=30").json({ server: { ...toPublicServer(server), rating } });
+      const promo = (await store.activePlans([server.id])).get(server.id) ?? null;
+      res.set("Cache-Control", "public, max-age=30").json({ server: { ...toPublicServer(server), rating, promo } });
     } catch (error) { next(error); }
   });
 

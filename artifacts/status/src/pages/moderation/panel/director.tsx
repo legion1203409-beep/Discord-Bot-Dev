@@ -73,6 +73,7 @@ export function DirectorPage() {
         ) : null}
       </SectionCard>
       <Reports guildId={guildId} onChanged={reload} />
+      <Promotions guildId={guildId} approved={tab === "approved" ? data?.items ?? [] : []} />
       <ReviewReports guildId={guildId} />
       {data ? <Categories guildId={guildId} categories={data.categories} onChanged={reload} /> : null}
     </div>
@@ -288,6 +289,67 @@ function ReviewReports({ guildId }: { guildId: string }) {
         </ul>
       ) : null}
       <p className="pn-fh">Recenzia ascunsă nu mai apare pe site și nu mai intră în medie.</p>
+    </SectionCard>
+  );
+}
+
+interface Promotion { id: number; serverId: number; serverName: string; plan: "premium" | "featured"; startsAt: string; endsAt: string; note: string | null; cancelledAt: string | null; active: boolean }
+const PLAN_LABEL = { premium: "Premium", featured: "Featured" } as const;
+
+function Promotions({ guildId, approved }: { guildId: string; approved: DirItem[] }) {
+  const [items, setItems] = useState<Promotion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [serverId, setServerId] = useState("");
+  const [plan, setPlan] = useState<"premium" | "featured">("premium");
+  const [days, setDays] = useState(30);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiFetchWithMeta<{ items: Promotion[] }>(`/guilds/${guildId}/directory/promotions`, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) { setItems(data.items); setError(null); } })
+      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure, "Promovările nu au putut fi încărcate.")); });
+    return () => controller.abort();
+  }, [guildId, tick]);
+  const run = async (path: string, method: string, body?: unknown) => {
+    setBusy(true); setError(null);
+    try { await apiFetchWithMeta(`/guilds/${guildId}/directory/${path}`, { method, body: body ? JSON.stringify(body) : undefined }); setTick((v) => v + 1); return true; }
+    catch (failure) { setError(errorText(failure, "Nu am putut salva promovarea.")); return false; }
+    finally { setBusy(false); }
+  };
+  const date = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", { day: "numeric", month: "short", year: "numeric" });
+  return (
+    <SectionCard title="Promovări" small="Gratuit, Premium, Featured" testId="director-promotions">
+      <p className="pn-fh">Gratuit e implicit: orice server aprobat. Premium primește insigna „Promovat” și apare în raftul de promovate; Featured apare și în „Recomandate”. Nu există plăți: planurile le acorzi tu, pentru o perioadă.</p>
+      {error ? <p className="pn-err" role="alert">{error}</p> : null}
+      <form className="promo-actions" onSubmit={async (e) => { e.preventDefault(); if (serverId && await run(`${serverId}/promotion`, "POST", { plan, days, note: note.trim() || undefined })) setNote(""); }}>
+        <label className="promo-since"><span className="pn-lbl">Server (din fila Aprobate)</span>
+          <select className="pn-inp" value={serverId} onChange={(e) => setServerId(e.target.value)}>
+            <option value="">{approved.length ? "Alege un server" : "Deschide fila Aprobate"}</option>
+            {approved.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>
+        <label className="promo-since"><span className="pn-lbl">Plan</span>
+          <select className="pn-inp" value={plan} onChange={(e) => setPlan(e.target.value as "premium" | "featured")}><option value="premium">Premium</option><option value="featured">Featured</option></select></label>
+        <label className="promo-since"><span className="pn-lbl">Zile (1–365)</span><input className="pn-inp" type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.min(365, Math.max(1, Number(e.target.value) || 1)))} /></label>
+        <label className="promo-since"><span className="pn-lbl">Notiță (opțional)</span><input className="pn-inp" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <button type="submit" className="pn-btn" disabled={busy || !serverId}>Acordă planul</button>
+      </form>
+      {items && items.length === 0 ? <p className="pn-fh promo-empty">Nicio promovare încă.</p> : null}
+      {items && items.length > 0 ? (
+        <ul className="promo-rows">
+          {items.map((item) => (
+            <li key={item.id} className="promo-row" data-testid={`dir-promo-${item.id}`}>
+              <div className="promo-row-main">
+                <b>{item.serverName}</b>
+                <span className="promo-row-by">{PLAN_LABEL[item.plan]} · {date(item.startsAt)} – {date(item.endsAt)} · {item.active ? "activă" : item.cancelledAt ? "oprită" : "expirată"}</span>
+                {item.note ? <p>{item.note}</p> : null}
+              </div>
+              {item.active ? <div className="dir-btns"><button type="button" className="pn-btn-ghost pn-btn-sm" disabled={busy} onClick={() => run(`promotions/${item.id}`, "DELETE")}>Oprește</button></div> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </SectionCard>
   );
 }

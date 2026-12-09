@@ -68,9 +68,21 @@ export interface DirReview {
 export interface RatingSummary { average: number; count: number; distribution: [number, number, number, number, number] }
 export interface ReviewAuthor { userId: string; name: string; avatar: string | null }
 
-export interface DirNotification { id: number; kind: "approved" | "rejected" | "review"; title: string; text: string; serverId: number | null; read: boolean; createdAt: string }
+export interface DirNotification { id: number; kind: "approved" | "rejected" | "review" | "promotion"; title: string; text: string; serverId: number | null; read: boolean; createdAt: string }
+
+export type PromoPlan = "premium" | "featured";
+export interface DirPromotion {
+  id: number; serverId: number; serverName: string; plan: PromoPlan; startsAt: string; endsAt: string;
+  note: string | null; grantedBy: string; cancelledAt: string | null; active: boolean;
+}
 
 export interface DirectoryStore {
+  grantPromotion(input: { serverId: number; plan: PromoPlan; days: number; note: string | null; grantedBy: string }): Promise<DirPromotion | null>;
+  cancelPromotion(id: number): Promise<DirPromotion | null>;
+  listPromotions(): Promise<DirPromotion[]>;
+  activePlans(serverIds: number[]): Promise<Map<number, { plan: PromoPlan; endsAt: string }>>;
+  /** Promoțiile expirate despre care nu s-a anunțat încă; le marchează și le întoarce. */
+  takeExpiredPromotions(): Promise<Array<{ id: number; serverId: number; serverName: string; plan: PromoPlan; submittedBy: string | null }>>;
   addNotification(input: { userId: string; kind: DirNotification["kind"]; title: string; text: string; serverId: number | null }): Promise<void>;
   listNotifications(userId: string): Promise<{ items: DirNotification[]; unread: number }>;
   markNotificationsRead(userId: string): Promise<void>;
@@ -197,6 +209,19 @@ CREATE TABLE IF NOT EXISTS dir_notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS dir_notifications_user_idx ON dir_notifications (user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS dir_promotions (
+  id BIGSERIAL PRIMARY KEY,
+  server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
+  plan TEXT NOT NULL CHECK (plan IN ('premium','featured')),
+  starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ends_at TIMESTAMPTZ NOT NULL,
+  note TEXT,
+  granted_by TEXT NOT NULL,
+  cancelled_at TIMESTAMPTZ,
+  expiry_notified BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS dir_promotions_active_idx ON dir_promotions (server_id, ends_at) WHERE cancelled_at IS NULL;
 CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
 `;
@@ -216,6 +241,16 @@ function toServer(row: Row): DirServer {
     website: (row.website as string | null) ?? null, memberCount: num(row.member_count), onlineCount: num(row.online_count),
     status: row.status as DirStatus, rejectReason: (row.reject_reason as string | null) ?? null, featured: row.featured === true,
     inviteStatus: row.invite_status as DirInviteStatus, submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
+  };
+}
+
+const PROMO_SELECT = `p.id, p.server_id, s.name AS server_name, p.plan, p.starts_at, p.ends_at, p.note, p.granted_by, p.cancelled_at,
+  (p.cancelled_at IS NULL AND p.ends_at > now() AND p.starts_at <= now()) AS active`;
+function toPromotion(row: Row): DirPromotion {
+  return {
+    id: Number(row.id), serverId: Number(row.server_id), serverName: String(row.server_name), plan: row.plan as PromoPlan,
+    startsAt: iso(row.starts_at)!, endsAt: iso(row.ends_at)!, note: (row.note as string | null) ?? null, grantedBy: String(row.granted_by),
+    cancelledAt: iso(row.cancelled_at), active: row.active === true,
   };
 }
 
@@ -344,6 +379,58 @@ export class PostgresDirectoryStore implements DirectoryStore {
   async markNotificationsRead(userId: string) {
     await this.ensureSchema();
     await pool.query(`UPDATE dir_notifications SET is_read = true WHERE user_id = $1 AND NOT is_read`, [userId]);
+  }
+
+  async grantPromotion(input: { serverId: number; plan: PromoPlan; days: number; note: string | null; grantedBy: string }) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH ins AS (
+         INSERT INTO dir_promotions (server_id, plan, ends_at, note, granted_by)
+         SELECT id, $2, now() + ($3 || ' days')::interval, $4, $5 FROM dir_servers WHERE id = $1 AND status = 'approved'
+         RETURNING *)
+       SELECT ${PROMO_SELECT} FROM ins p JOIN dir_servers s ON s.id = p.server_id`,
+      [input.serverId, input.plan, String(input.days), input.note, input.grantedBy],
+    );
+    return rows[0] ? toPromotion(rows[0]) : null;
+  }
+
+  async cancelPromotion(id: number) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH u AS (UPDATE dir_promotions SET cancelled_at = now() WHERE id = $1 AND cancelled_at IS NULL RETURNING *)
+       SELECT ${PROMO_SELECT} FROM u p JOIN dir_servers s ON s.id = p.server_id`,
+      [id],
+    );
+    return rows[0] ? toPromotion(rows[0]) : null;
+  }
+
+  async listPromotions() {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT ${PROMO_SELECT} FROM dir_promotions p JOIN dir_servers s ON s.id = p.server_id ORDER BY active DESC, p.created_at DESC LIMIT 200`);
+    return rows.map(toPromotion);
+  }
+
+  async activePlans(serverIds: number[]) {
+    await this.ensureSchema();
+    const out = new Map<number, { plan: PromoPlan; endsAt: string }>();
+    if (!serverIds.length) return out;
+    const { rows } = await pool.query(
+      `SELECT DISTINCT ON (server_id) server_id, plan, ends_at FROM dir_promotions
+       WHERE server_id = ANY($1::bigint[]) AND cancelled_at IS NULL AND starts_at <= now() AND ends_at > now()
+       ORDER BY server_id, (plan = 'featured') DESC, ends_at DESC`,
+      [serverIds],
+    );
+    for (const row of rows) out.set(Number(row.server_id), { plan: row.plan as PromoPlan, endsAt: iso(row.ends_at)! });
+    return out;
+  }
+
+  async takeExpiredPromotions() {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH u AS (UPDATE dir_promotions SET expiry_notified = true WHERE NOT expiry_notified AND cancelled_at IS NULL AND ends_at <= now() RETURNING id, server_id, plan)
+       SELECT u.id, u.server_id, u.plan, s.name, s.submitted_by FROM u JOIN dir_servers s ON s.id = u.server_id`,
+    );
+    return rows.map((row) => ({ id: Number(row.id), serverId: Number(row.server_id), serverName: String(row.name), plan: row.plan as PromoPlan, submittedBy: (row.submitted_by as string | null) ?? null }));
   }
 
   async isOwnServer(serverId: number, userId: string) {
@@ -513,7 +600,7 @@ export class PostgresDirectoryStore implements DirectoryStore {
     if (query.category) { params.push(query.category); where.push(`category_slug = $${params.length}`); }
     if (query.tag) { params.push(query.tag); where.push(`$${params.length} = ANY(tags)`); }
     const order = query.sort === "members" ? "member_count DESC NULLS LAST, id DESC"
-      : query.sort === "featured" ? "featured DESC, published_at DESC, id DESC" : "published_at DESC, id DESC";
+      : query.sort === "featured" ? "featured DESC, EXISTS (SELECT 1 FROM dir_promotions p WHERE p.server_id = dir_servers.id AND p.cancelled_at IS NULL AND p.starts_at <= now() AND p.ends_at > now()) DESC, published_at DESC, id DESC" : "published_at DESC, id DESC";
     const clause = where.join(" AND ");
     const total = Number((await pool.query(`SELECT COUNT(*) FROM dir_servers WHERE ${clause}`, params)).rows[0]!.count);
     params.push(query.pageSize, (query.page - 1) * query.pageSize);
