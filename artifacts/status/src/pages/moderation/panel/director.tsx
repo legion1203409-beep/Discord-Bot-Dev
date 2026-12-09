@@ -249,6 +249,7 @@ function Reports({ guildId, onChanged }: { guildId: string; onChanged: () => voi
 
 interface ReportedReview {
   id: number;
+  source: "directory" | "promo";
   serverName: string;
   userName: string;
   stars: number;
@@ -260,15 +261,21 @@ interface ReportedReview {
 function ReviewReports({ guildId }: { guildId: string }) {
   const [items, setItems] = useState<ReportedReview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    void apiFetchWithMeta<{ items: ReportedReview[] }>(`/guilds/${guildId}/directory/review-reports`, { signal: controller.signal })
-      .then(({ data }) => {
+    void Promise.all([
+      apiFetchWithMeta<{ items: Omit<ReportedReview, "source">[] }>(`/guilds/${guildId}/directory/review-reports`, { signal: controller.signal }),
+      apiFetchWithMeta<{ items: Omit<ReportedReview, "source">[] }>(`/guilds/${guildId}/promo/review-reports`, { signal: controller.signal }),
+    ])
+      .then(([directory, promo]) => {
         if (!controller.signal.aborted) {
-          setItems(data.items);
+          setItems([
+            ...directory.data.items.map((item) => ({ ...item, source: "directory" as const })),
+            ...promo.data.items.map((item) => ({ ...item, source: "promo" as const })),
+          ]);
           setError(null);
         }
       })
@@ -279,10 +286,12 @@ function ReviewReports({ guildId }: { guildId: string }) {
   }, [guildId, tick]);
 
   const toggle = async (item: ReportedReview) => {
-    setBusy(item.id);
+    const key = `${item.source}:${item.id}`;
+    setBusy(key);
     setError(null);
     try {
-      await apiFetchWithMeta(`/guilds/${guildId}/directory/reviews/${item.id}`, {
+      const path = item.source === "promo" ? "promo" : "directory";
+      await apiFetchWithMeta(`/guilds/${guildId}/${path}/reviews/${item.id}`, {
         method: "POST",
         body: JSON.stringify({ hidden: !item.hidden }),
       });
@@ -301,7 +310,7 @@ function ReviewReports({ guildId }: { guildId: string }) {
       {items && items.length > 0 ? (
         <ul className="promo-rows">
           {items.map((item) => (
-            <li key={item.id} className="promo-row" data-testid={`dir-review-${item.id}`}>
+            <li key={`${item.source}-${item.id}`} className="promo-row" data-testid={`${item.source}-review-${item.id}`}>
               <div className="promo-row-main">
                 <b>{item.serverName}</b>
                 <span className="promo-row-by">
@@ -314,7 +323,7 @@ function ReviewReports({ guildId }: { guildId: string }) {
                 <button
                   type="button"
                   className={item.hidden ? "pn-btn-ghost pn-btn-sm" : "pn-btn pn-btn-sm"}
-                  disabled={busy === item.id}
+                  disabled={busy === `${item.source}:${item.id}`}
                   onClick={() => void toggle(item)}
                 >
                   {item.hidden ? "Arată din nou" : "Ascunde"}

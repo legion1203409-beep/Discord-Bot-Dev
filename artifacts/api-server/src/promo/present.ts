@@ -15,9 +15,13 @@ export interface PublicPromoListing {
   inviteUrl: string | null;
   discordUrl: string;
   postedAt: string;
+  rating: { average: number; count: number } | null;
 }
 
-export function toPublicListing(listing: PromoListing, options: { full?: boolean } = {}): PublicPromoListing {
+export function toPublicListing(
+  listing: PromoListing,
+  options: { full?: boolean; rating?: { average: number; count: number } | null } = {},
+): PublicPromoListing {
   return {
     id: listing.id,
     title: listing.title,
@@ -33,6 +37,7 @@ export function toPublicListing(listing: PromoListing, options: { full?: boolean
     inviteUrl: listing.inviteCode ? inviteUrl(listing.inviteCode) : null,
     discordUrl: discordMessageUrl(listing.guildId, listing.channelId, listing.messageId),
     postedAt: listing.postedAt.toISOString(),
+    rating: options.rating ?? null,
   };
 }
 

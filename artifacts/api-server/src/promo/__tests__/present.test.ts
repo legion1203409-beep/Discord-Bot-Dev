@@ -30,10 +30,14 @@ describe("public promo listing projection", () => {
     const publicListing = toPublicListing(listing);
     expect(publicListing.inviteUrl).toBe("https://discord.gg/regat123");
     expect(publicListing.server.name).toBe("Regatul de test");
+    expect(publicListing.rating).toBeNull();
     expect(publicListing).not.toHaveProperty("authorName");
     expect(publicListing).not.toHaveProperty("channelId");
     expect(publicListing).not.toHaveProperty("guildId");
     expect(publicListing).not.toHaveProperty("messageId");
     expect(publicListing).not.toHaveProperty("description");
+
+    expect(toPublicListing(listing, { rating: { average: 4.5, count: 2 } }).rating)
+      .toEqual({ average: 4.5, count: 2 });
   });
 });

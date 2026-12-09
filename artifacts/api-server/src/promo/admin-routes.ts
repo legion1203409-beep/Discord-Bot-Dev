@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ModerationAuthError, type AuthenticatedRequest } from "../moderation/auth";
 import { applyPromoConfig, createPromoDeps, siteOrigin } from "./discord";
 import { toAdminListing } from "./present";
+import { promoReviewStore, type PromoReviewStore } from "./reviews";
 import { getImportProgress, startImport } from "./service";
 import {
   PROMO_MAX_CHANNELS,
@@ -26,6 +27,7 @@ export interface PromoAdminDeps {
   messageContent: () => { ok: boolean; reason: "active" | "disabled" | "portal_toggle_missing" };
   audit: (entry: { guildId: string; actorId: string; eventType: string; targetType: string; targetId: string; detail: Record<string, unknown> }) => Promise<unknown>;
   store?: PromoStore;
+  reviewStore?: PromoReviewStore;
 }
 
 const configBody = z.object({
@@ -52,6 +54,7 @@ const listingId = z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): void {
   const { asyncRoute, parse, snowflake, sessionAndGuild } = deps;
   const store = deps.store ?? promoStore;
+  const reviewStore = deps.reviewStore ?? promoReviewStore;
   const noStore = (res: Response) => res.set("Cache-Control", "no-store");
 
   async function overview(guildId: string) {
@@ -177,5 +180,29 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
       detail: { title: listing.title, targetGuildId: listing.targetGuildId },
     }).catch(() => undefined);
     noStore(res).json({ listing: toAdminListing(listing) });
+  }));
+
+  router.get("/guilds/:guildId/promo/review-reports", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    await sessionAndGuild(req, guildId, "operations");
+    noStore(res).json({ items: await reviewStore.listReportedReviews() });
+  }));
+
+  router.post("/guilds/:guildId/promo/reviews/:reviewId", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    const session = await sessionAndGuild(req, guildId, "operations", true);
+    const id = parse(listingId, req.params.reviewId);
+    const { hidden } = parse(hideBody, req.body);
+    const review = await reviewStore.setReviewHidden(id, hidden);
+    if (!review) throw new ModerationAuthError(404, "Recenzia nu există.");
+    await deps.audit({
+      guildId,
+      actorId: session.userId,
+      eventType: hidden ? "promo.review_hidden" : "promo.review_shown",
+      targetType: "promo_review",
+      targetId: String(id),
+      detail: { server: review.serverName, author: review.userId },
+    }).catch(() => undefined);
+    noStore(res).json({ review });
   }));
 }
