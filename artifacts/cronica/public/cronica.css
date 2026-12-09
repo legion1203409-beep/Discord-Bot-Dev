@@ -267,3 +267,5 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 
 .badge{display:inline-block;margin-left:6px;min-width:18px;padding:0 6px;border-radius:999px;background:var(--ember);color:#1a0e05;font-size:12px;font-weight:700;text-align:center}
 .rv-list li.unread{border-color:var(--gold)}
+
+.promo-pill{margin-left:10px;padding:2px 10px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);font:600 12px/1.6 var(--sans,inherit);vertical-align:middle}

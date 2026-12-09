@@ -235,7 +235,7 @@ async function api(path) {
   return res.json();
 }
 
-const normDir = (s) => ({ id: `d${s.id}`, src: "dir", server: { name: s.name, iconUrl: s.iconUrl, memberCount: s.memberCount, onlineCount: s.onlineCount }, excerpt: s.excerpt, description: s.description, postedAt: s.publishedAt, images: [], inviteUrl: s.inviteUrl, discordUrl: null, category: s.category, tags: s.tags || [], website: s.website, featured: !!s.featured, verified: true, rating: s.rating || null });
+const normDir = (s) => ({ id: `d${s.id}`, src: "dir", server: { name: s.name, iconUrl: s.iconUrl, memberCount: s.memberCount, onlineCount: s.onlineCount }, excerpt: s.excerpt, description: s.description, postedAt: s.publishedAt, images: [], inviteUrl: s.inviteUrl, discordUrl: null, category: s.category, tags: s.tags || [], website: s.website, featured: !!s.featured || s.promo?.plan === "featured", promo: s.promo || null, verified: true, rating: s.rating || null });
 const codeOf = (item) => (item.inviteUrl || "").toLowerCase().split("/").pop();
 function merge(list, sort) {
   const seen = new Map();
@@ -297,6 +297,7 @@ function miniRow(box, row, items, key) {
 }
 function renderShelves() {
   miniRow($("rec"), $("rec-row"), state.items.filter((i) => i.featured).slice(0, 8), () => "recomandat");
+  miniRow($("prm"), $("prm-row"), state.items.filter((i) => i.promo && !i.featured).slice(0, 8), () => "promovat");
   const top = state.items.filter((i) => i.server.memberCount != null).sort((a, b) => b.server.memberCount - a.server.memberCount).slice(0, 6);
   miniRow($("pop"), $("pop-row"), state.items.length > 6 ? top : [], (i) => members(i.server.memberCount));
 }
@@ -315,7 +316,7 @@ function render(enabled) {
     const cover = item.images.map(safeImage).find(Boolean);
     const top = tint(el("a", { class: "cover", href: `#/${item.id}`, tabindex: "-1", "aria-hidden": "true" }, cover ? el("img", { src: cover, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null), item.server.name);
     rows.append(el("li", { class: "card" }, top, icon(item.server),
-      el("div", { class: "cbody" }, el("h2", {}, el("a", { href: `#/${item.id}` }, item.server.name)), metaLine(item), el("p", { class: "ex" }, item.excerpt), tagList(item)),
+      el("div", { class: "cbody" }, el("h2", {}, el("a", { href: `#/${item.id}` }, item.server.name), item.promo ? el("span", { class: "promo-pill" }, "Promovat") : null), metaLine(item), el("p", { class: "ex" }, item.excerpt), tagList(item)),
       el("div", { class: "cfoot" }, joinButton(item), el("a", { class: "ghost sm", href: `#/${item.id}` }, "Detalii"))));
   }
   $("more").hidden = !state.more || !!state.cat;
