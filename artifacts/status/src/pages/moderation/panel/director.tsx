@@ -73,6 +73,7 @@ export function DirectorPage() {
         ) : null}
       </SectionCard>
       <Reports guildId={guildId} onChanged={reload} />
+      <ReviewReports guildId={guildId} />
       {data ? <Categories guildId={guildId} categories={data.categories} onChanged={reload} /> : null}
     </div>
   );
@@ -242,6 +243,51 @@ function Reports({ guildId, onChanged }: { guildId: string; onChanged: () => voi
         </ul>
       ) : null}
       <p className="pn-fh">Ca să scoți un server din listă, mută-l la „Respinse” în „Trimiteri”.</p>
+    </SectionCard>
+  );
+}
+
+interface ReportedReview { id: number; serverName: string; userName: string; stars: number; body: string | null; hidden: boolean; reportCount: number }
+
+function ReviewReports({ guildId }: { guildId: string }) {
+  const [items, setItems] = useState<ReportedReview[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiFetchWithMeta<{ items: ReportedReview[] }>(`/guilds/${guildId}/directory/review-reports`, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) { setItems(data.items); setError(null); } })
+      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure, "Recenziile raportate nu au putut fi încărcate.")); });
+    return () => controller.abort();
+  }, [guildId, tick]);
+  const toggle = async (item: ReportedReview) => {
+    setBusy(item.id); setError(null);
+    try { await apiFetchWithMeta(`/guilds/${guildId}/directory/reviews/${item.id}`, { method: "POST", body: JSON.stringify({ hidden: !item.hidden }) }); setTick((v) => v + 1); }
+    catch (failure) { setError(errorText(failure, "Nu am putut schimba recenzia.")); }
+    finally { setBusy(null); }
+  };
+  return (
+    <SectionCard title="Recenzii raportate" small={items ? `${items.length}` : undefined} testId="director-review-reports">
+      {error ? <p className="pn-err" role="alert">{error}</p> : null}
+      {items && items.length === 0 ? <p className="pn-fh promo-empty" role="status">Nicio recenzie raportată.</p> : null}
+      {items && items.length > 0 ? (
+        <ul className="promo-rows">
+          {items.map((item) => (
+            <li key={item.id} className="promo-row" data-testid={`dir-review-${item.id}`}>
+              <div className="promo-row-main">
+                <b>{item.serverName}</b>
+                <span className="promo-row-by">{item.userName} · {"★".repeat(item.stars)} · {item.reportCount} {item.reportCount === 1 ? "raportare" : "raportări"}{item.hidden ? " · ascunsă" : ""}</span>
+                {item.body ? <p>{item.body}</p> : null}
+              </div>
+              <div className="dir-btns">
+                <button type="button" className={item.hidden ? "pn-btn-ghost pn-btn-sm" : "pn-btn pn-btn-sm"} disabled={busy === item.id} onClick={() => toggle(item)}>{item.hidden ? "Arată din nou" : "Ascunde"}</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="pn-fh">Recenzia ascunsă nu mai apare pe site și nu mai intră în medie.</p>
     </SectionCard>
   );
 }

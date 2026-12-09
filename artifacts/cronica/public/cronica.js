@@ -58,12 +58,74 @@ function metaLine(item) {
   const mem = members(item.server.memberCount);
   if (mem) { const s = el("span", {}, mem); countUp(s, item.server.memberCount); m.append(s); }
   if (item.server.onlineCount != null) m.append(el("span", { class: "live" }, `${nf.format(item.server.onlineCount)} online`));
+  if (item.rating && item.rating.count) m.append(el("span", { class: "stars-line", title: `${item.rating.average} din 5, ${item.rating.count} evaluări` }, `★ ${String(item.rating.average).replace(".", ",")} (${item.rating.count})`));
   m.append(el("span", {}, `postat ${ago(item.postedAt)}`));
   return m;
 }
 function tagList(item) {
   if (!item.tags?.length) return null;
   return el("ul", { class: "tags", "aria-label": "Etichete" }, ...item.tags.map((t) => el("li", {}, `#${t}`)));
+}
+function starRow(value, onPick) {
+  const row = el("div", { class: "star-pick", role: "radiogroup", "aria-label": "Evaluare în stele" });
+  const btns = [1, 2, 3, 4, 5].map((n) => {
+    const b = el("button", { type: "button", class: "star", role: "radio", "aria-label": `${n} ${n === 1 ? "stea" : "stele"}`, "aria-checked": "false" }, "★");
+    b.addEventListener("click", () => { onPick(n); paint(n); });
+    return b;
+  });
+  function paint(n) { btns.forEach((b, i) => { b.classList.toggle("on", i < n); b.setAttribute("aria-checked", String(i + 1 === n)); }); }
+  row.append(...btns); paint(value || 0);
+  return row;
+}
+function stars(n) { return "★".repeat(n) + "☆".repeat(5 - n); }
+function reviewsBox(item) {
+  if (item.src !== "dir") return null;
+  const num = Number(item.id.slice(1));
+  const box = el("section", { class: "reviews", "aria-labelledby": "rv-h" }, el("h2", { id: "rv-h" }, "Evaluări"));
+  const body = el("div", {}); box.append(body);
+  async function load() {
+    let data;
+    try { const res = await fetch(`${API}/api/directory/servers/${num}/reviews`, { headers: { accept: "application/json", ...authHeaders() } }); data = await res.json(); if (!res.ok) throw new Error(); }
+    catch { body.replaceChildren(el("p", { class: "empty" }, "Evaluările nu s-au putut încărca.")); return; }
+    const { summary, items, mine, canReview } = data;
+    const top = el("div", { class: "rv-sum" }, summary.count
+      ? el("p", {}, el("b", { class: "rv-avg" }, String(summary.average).replace(".", ",")), el("span", { class: "rv-stars", "aria-hidden": "true" }, " " + stars(Math.round(summary.average))), el("small", {}, ` din ${summary.count} ${summary.count === 1 ? "evaluare" : "evaluări"}`))
+      : el("p", { class: "empty" }, "Nicio evaluare încă."));
+    const parts = [top];
+    if (!user.me) parts.push(el("button", { type: "button", class: "ghost" }, "Conectează-te ca să evaluezi"));
+    else if (!canReview) parts.push(el("p", { class: "empty" }, "Nu poți evalua propriul server."));
+    else {
+      let pick = mine ? mine.stars : 0;
+      const text = el("textarea", { rows: "3", maxlength: "600", placeholder: "Scrie ce ți-a plăcut (opțional)" }); text.value = mine?.body || "";
+      const out = el("p", { class: "form-out", role: "status" });
+      const send = el("button", { type: "button", class: "ghost" }, mine ? "Actualizează evaluarea" : "Trimite evaluarea");
+      send.addEventListener("click", async () => {
+        if (!pick) { out.className = "form-out err"; out.textContent = "Alege câte stele dai."; return; }
+        send.disabled = true;
+        const { res, data: r } = await authApi(`/api/directory/servers/${num}/review`, "PUT", { stars: pick, body: text.value.trim() || undefined });
+        send.disabled = false;
+        if (res.ok) { toast("Evaluare salvată."); load(); } else { out.className = "form-out err"; out.textContent = r.error || "Nu am putut salva evaluarea."; }
+      });
+      const rm = mine ? el("button", { type: "button", class: "linkbtn" }, "Șterge evaluarea mea") : null;
+      rm?.addEventListener("click", async () => { const { res } = await authApi(`/api/directory/servers/${num}/review`, "DELETE"); if (res.ok) { toast("Evaluare ștearsă."); load(); } });
+      parts.push(el("div", { class: "rv-form" }, starRow(pick, (n) => { pick = n; }), text, el("div", { class: "dact" }, send, rm), out));
+    }
+    if (!user.me) parts[1].addEventListener("click", () => goLogin(location.hash));
+    const list = el("ul", { class: "rv-list" });
+    for (const r of items) {
+      const rep = el("button", { type: "button", class: "linkbtn" }, "Raportează");
+      rep.addEventListener("click", async () => {
+        if (!user.me) { goLogin(location.hash); return; }
+        const { res, data: d } = await authApi(`/api/directory/reviews/${r.id}/report`, "POST", {});
+        toast(res.ok ? (d.alreadyReported ? "Ai raportat deja recenzia." : "Mulțumim, recenzia va fi verificată.") : "Nu am putut trimite raportarea.");
+      });
+      list.append(el("li", {}, el("div", { class: "rv-h2" }, el("b", {}, r.author), el("span", { class: "rv-stars", "aria-label": `${r.stars} din 5` }, " " + stars(r.stars)), el("small", {}, ` ${ago(r.updatedAt)}`)), el("p", {}, r.body), r.mine ? null : rep));
+    }
+    parts.push(list);
+    body.replaceChildren(...parts.filter(Boolean));
+  }
+  load();
+  return box;
 }
 function reportBox(item) {
   if (item.src !== "dir") return null;
@@ -172,7 +234,7 @@ async function api(path) {
   return res.json();
 }
 
-const normDir = (s) => ({ id: `d${s.id}`, src: "dir", server: { name: s.name, iconUrl: s.iconUrl, memberCount: s.memberCount, onlineCount: s.onlineCount }, excerpt: s.excerpt, description: s.description, postedAt: s.publishedAt, images: [], inviteUrl: s.inviteUrl, discordUrl: null, category: s.category, tags: s.tags || [], website: s.website, featured: !!s.featured, verified: true });
+const normDir = (s) => ({ id: `d${s.id}`, src: "dir", server: { name: s.name, iconUrl: s.iconUrl, memberCount: s.memberCount, onlineCount: s.onlineCount }, excerpt: s.excerpt, description: s.description, postedAt: s.publishedAt, images: [], inviteUrl: s.inviteUrl, discordUrl: null, category: s.category, tags: s.tags || [], website: s.website, featured: !!s.featured, verified: true, rating: s.rating || null });
 const codeOf = (item) => (item.inviteUrl || "").toLowerCase().split("/").pop();
 function merge(list, sort) {
   const seen = new Map();
@@ -273,7 +335,7 @@ async function showDetail(id) {
     view.replaceChildren(...[back, banner,
       el("div", { class: "dhead" }, icon(item.server), el("div", {}, el("h1", {}, item.server.name), metaLine(item))),
       el("div", { class: "dact" }, joinButton(item), favButton(item), copyButton(item), item.website && /^https:\/\//.test(item.website) ? el("a", { class: "ghost", href: item.website, target: "_blank", rel: "noopener noreferrer" }, "Site-ul serverului") : null, discord ? el("a", { class: "ghost", href: discord, target: "_blank", rel: "noopener noreferrer" }, "Vezi postarea pe Discord") : null),
-      item.category ? el("p", { class: "dcat" }, catNames[item.category] || item.category) : null, tagList(item), el("p", { class: "desc" }, item.description ?? item.excerpt), reportBox(item), gal.children.length ? gal : null].filter(Boolean));
+      item.category ? el("p", { class: "dcat" }, catNames[item.category] || item.category) : null, tagList(item), el("p", { class: "desc" }, item.description ?? item.excerpt), reviewsBox(item), reportBox(item), gal.children.length ? gal : null].filter(Boolean));
   } catch (error) {
     view.replaceChildren(back, el("p", { class: "empty", role: "alert" }, error.message === "404" ? "Serverul ăsta nu mai e în listă." : "Pagina nu a putut fi încărcată. Încearcă din nou peste puțin timp."));
   }
