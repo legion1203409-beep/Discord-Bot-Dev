@@ -1,6 +1,6 @@
 "use strict";
 // Pagini de text. Doar ce face site-ul de fapt; nimic inventat.
-const INVITE = "https://discord.gg/regatulcenusii";
+const INVITE = "https://discord.gg/rgvPhHuZ4w";
 window.CRONICA_PAGES = {
   despre: { title: "Despre noi", blocks: [
     ["p", "Cronica Cenușii e o listă de servere de Discord. Fiecare server e trimis de oamenii care îl țin și intră în listă după ce un om din echipă îl aprobă."],
