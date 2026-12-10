@@ -90,3 +90,11 @@ export const promotionEndedNotice = (userId: string, serverId: number, name: str
   title: "Promovarea a expirat",
   text: `Planul ${PLAN_NAME[plan]} pentru „${name}” s-a încheiat. Serverul rămâne în listă.`,
 });
+
+export const removedNotice = (userId: string, name: string): Notice => ({
+  userId,
+  kind: "removed",
+  serverId: null,
+  title: "Listarea ta a fost ascunsă",
+  text: `Invitația pentru „${name}” a fost invalidă la două verificări consecutive. Listarea nu mai apare public, dar recenziile și istoricul au fost păstrate. Actualizează invitația și retrimite listarea.`,
+});

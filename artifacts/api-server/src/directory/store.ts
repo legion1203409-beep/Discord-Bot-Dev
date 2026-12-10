@@ -120,6 +120,8 @@ export interface DirectoryStore {
   patch(id: number, patch: ServerPatch): Promise<DirServer | null>;
   setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void>;
   dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string }>>;
+  /** Ascunde o listare cu invitație confirmată invalidă; păstrează recenziile și istoricul. */
+  hideDeadInvite(id: number, inviteCode: string): Promise<{ id: number; name: string; submittedBy: string | null } | null>;
 }
 
 export const DEFAULT_CATEGORIES: ReadonlyArray<readonly [string, string]> = [
@@ -681,6 +683,26 @@ export class PostgresDirectoryStore implements DirectoryStore {
       `UPDATE dir_servers SET invite_status = $2, invite_checked_at = now(),
          member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count) WHERE id = $1`,
       [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null]);
+  }
+
+  async hideDeadInvite(id: number, inviteCode: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `UPDATE dir_servers
+       SET status = 'rejected',
+           reject_reason = 'Invitația a fost invalidă la două verificări consecutive.',
+           reviewed_at = now(),
+           reviewed_by = 'system:invite-revalidation',
+           featured = false,
+           invite_status = 'invalid',
+           invite_checked_at = now()
+       WHERE id = $1 AND invite_code = $2 AND status = 'approved'
+       RETURNING id, name, submitted_by`,
+      [id, inviteCode],
+    );
+    return rows[0]
+      ? { id: Number(rows[0].id), name: String(rows[0].name), submittedBy: rows[0].submitted_by == null ? null : String(rows[0].submitted_by) }
+      : null;
   }
 
   async dueForRevalidation(limit: number, olderThanMs: number) {
