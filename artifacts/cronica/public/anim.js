@@ -52,13 +52,7 @@
     document.addEventListener("pointermove", (e) => {
       const c = e.target.closest?.(".card,.mini,.r-cards li,.r-links a");
       if (c) { const r = c.getBoundingClientRect(); c.style.setProperty("--mx", `${e.clientX - r.left}px`); c.style.setProperty("--my", `${e.clientY - r.top}px`); }
-      const t = e.target.closest?.(".royal,.pin");
-      if (t) {
-        const r = t.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-        t.style.transform = `perspective(1100px) rotateX(${(-y * 3).toFixed(2)}deg) rotateY(${(x * 4).toFixed(2)}deg)`;
-      }
     }, { passive: true });
-    document.addEventListener("pointerout", (e) => { const t = e.target.closest?.(".royal,.pin"); if (t && !t.contains(e.relatedTarget)) t.style.transform = ""; });
   }
 
   // Ripple pe butoane
@@ -85,29 +79,7 @@
   addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
   /* ===== Nivel 2: scântei pe tot site-ul, titlu litera cu litera, butoane magnetice, lumină la cursor ===== */
-  // Scântei (canvas fix, în spatele conținutului)
-  const cv = document.createElement("canvas"); cv.className = "embers"; cv.setAttribute("aria-hidden", "true"); document.body.prepend(cv);
-  const cx = cv.getContext("2d"); let W = 0, H = 0, dpr = 1;
-  const size = () => { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); };
-  size(); addEventListener("resize", size);
-  const N = innerWidth < 700 ? 28 : 60;
-  const mk = (init) => ({ x: Math.random() * W, y: init ? Math.random() * H : H + 20, r: 1 + Math.random() * 2.2, v: .35 + Math.random() * 1.1, s: Math.random() * 6.28, a: .55 + Math.random() * .45, h: Math.random() < .25 ? 42 : 24 });
-  const ps = Array.from({ length: N }, () => mk(true));
-  let last = 0, mxs = 0;
-  const frame = (t) => {
-    requestAnimationFrame(frame);
-    if (document.hidden || t - last < 30) return; last = t;
-    cx.clearRect(0, 0, W, H);
-    for (const p of ps) {
-      p.y -= p.v; p.x += Math.sin(t / 1400 + p.s) * .4 + mxs * .02;
-      if (p.y < -20) Object.assign(p, mk(false));
-      const fade = Math.min(1, p.y / (H * .35)), fl = .7 + .3 * Math.sin(t / 180 + p.s);
-      const g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 6);
-      g.addColorStop(0, `hsla(${p.h},95%,65%,${p.a * fade * fl})`); g.addColorStop(1, `hsla(${p.h},95%,55%,0)`);
-      cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r * 6, 0, 6.283); cx.fill();
-    }
-  };
-  requestAnimationFrame(frame);
+  let mxs = 0;
 
   // Titlul din hero: literele intră pe rând
   const h1 = document.querySelector(".hero h1");
@@ -130,4 +102,5 @@
       }
     }, { passive: true });
   }
+  setTimeout(() => document.documentElement.classList.add("ready"), 7000); // plasă de siguranță pentru intro
 })();

@@ -310,3 +310,92 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 .card .ico{animation:bob 5s ease-in-out infinite}
 .card:nth-child(2n) .ico{animation-delay:-2s}.card:nth-child(3n) .ico{animation-delay:-3.5s}
 @media(prefers-reduced-motion:reduce){.embers,.cursor-glow{display:none}.hero h1 .ch{animation:none;opacity:1;transform:none;filter:none}}
+
+/* ===================== NIVEL 3 ===================== */
+.hero::before{display:none}
+/* --- INTRO: poarta se deschide --- */
+.intro{position:fixed;inset:0;z-index:200;perspective:1500px;overflow:hidden;cursor:pointer;transition:opacity .6s var(--ease-out)}
+.intro.out{opacity:0;pointer-events:none}
+.intro-stage{position:absolute;inset:0;transform-style:preserve-3d;animation:push 3.7s cubic-bezier(.45,0,.2,1) forwards}
+@keyframes push{0%{transform:scale(1.02);opacity:0}12%{opacity:1}100%{transform:scale(1.9)}}
+.intro-back{position:absolute;inset:0;background:#050505;animation:glow 3.7s linear forwards}
+@keyframes glow{0%,42%{background:#050505}58%{background:radial-gradient(ellipse at 50% 55%,#fff3d0 0,#f0b25a 22%,#e87532 50%,#2a0d04 100%)}100%{background:radial-gradient(ellipse at 50% 55%,#fff3d0 0,#f0b25a 25%,#e87532 60%,#1a0803 100%)}}
+.door{position:absolute;top:0;bottom:0;width:50%;overflow:hidden;backface-visibility:hidden;box-shadow:inset 0 0 90px rgba(0,0,0,.65)}
+.door.l{left:0;transform-origin:0 50%;animation:dl 1.5s 1.65s cubic-bezier(.65,0,.25,1) forwards}
+.door.r{right:0;transform-origin:100% 50%;animation:dr 1.5s 1.65s cubic-bezier(.65,0,.25,1) forwards}
+@keyframes dl{to{transform:rotateY(-112deg)}}
+@keyframes dr{to{transform:rotateY(112deg)}}
+.door-img{position:absolute;top:0;bottom:0;width:200%;background:url("regat/banner.jpg") center/cover no-repeat;filter:brightness(.85) contrast(1.05)}
+.door.r .door-img{left:-100%}
+.intro-seam{position:absolute;top:0;bottom:0;left:calc(50% - 2px);width:4px;background:linear-gradient(180deg,transparent,#ffd9a0,#fff,#ffd9a0,transparent);filter:blur(1px);opacity:0;box-shadow:0 0 40px 14px rgba(255,170,70,.8);animation:seam 1.7s 1.2s ease-in forwards}
+@keyframes seam{0%{opacity:0;transform:scaleX(.3)}40%{opacity:1;transform:scaleX(1.6)}100%{opacity:0;transform:scaleX(14)}}
+.intro-title{position:absolute;left:0;right:0;bottom:16%;text-align:center;pointer-events:none;font:600 clamp(20px,4.6vw,44px)/1 var(--serif);letter-spacing:.32em;text-transform:uppercase;color:#f2d9a0;text-shadow:0 0 24px rgba(232,117,50,.9),0 2px 0 #000;animation:ititle 2.6s .35s ease both}
+@keyframes ititle{0%{opacity:0;letter-spacing:.7em;filter:blur(10px)}30%{opacity:1;letter-spacing:.32em;filter:none}75%{opacity:1}100%{opacity:0;transform:scale(1.2)}}
+.intro-skip{position:absolute;right:18px;bottom:18px;z-index:2;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#e8e1d3;font:500 13px var(--sans,inherit);cursor:pointer;backdrop-filter:blur(6px)}
+.intro-skip:hover{border-color:var(--gold)}
+.introing{overflow:hidden}
+/* conținutul așteaptă intro-ul */
+html:not(.ready) .hero h1 .ch{animation-play-state:paused}
+html:not(.ready) .hero p,html:not(.ready) .hero-act{animation-play-state:paused}
+/* --- LUMEA 3D --- */
+.world{position:fixed;inset:0;z-index:-3;overflow:hidden;pointer-events:none;background:#080808}
+.w-sky{position:absolute;inset:-6%;background:url("regat/banner.jpg") center 28%/cover no-repeat;
+  transform:translate3d(calc(var(--mx0,0)*-12px),calc(var(--sy,0)*-.18px + var(--my0,0)*-8px),0) scale(calc(1.08 + var(--sp,0)*.55));
+  filter:brightness(calc(.5 - var(--sp,0)*.26)) saturate(calc(.85 - var(--sp,0)*.4)) blur(calc(2px + var(--sp,0)*5px));will-change:transform,filter}
+.w-fog{position:absolute;left:-20%;right:-20%;height:55%;opacity:.5;background:radial-gradient(ellipse 340px 90px at 20% 60%,rgba(190,190,200,.16),transparent 70%),radial-gradient(ellipse 420px 110px at 62% 40%,rgba(190,190,200,.13),transparent 70%),radial-gradient(ellipse 300px 80px at 90% 70%,rgba(190,190,200,.15),transparent 70%);will-change:transform}
+.w-fog.f1{bottom:-6%;transform:translate3d(0,calc(var(--sy,0)*-.12px),0);animation:fogA 38s linear infinite alternate}
+.w-fog.f2{bottom:22%;opacity:.35;transform:translate3d(0,calc(var(--sy,0)*-.3px),0);animation:fogB 52s linear infinite alternate}
+@keyframes fogA{from{margin-left:-6%}to{margin-left:6%}}
+@keyframes fogB{from{margin-left:5%}to{margin-left:-7%}}
+.w-tower{position:absolute;bottom:-2%;height:78vh;width:24vw;max-width:330px;will-change:transform;filter:drop-shadow(0 0 30px rgba(0,0,0,.9))}
+.w-tower.l{left:-2%;transform:translate3d(calc(var(--mx0,0)*14px),calc(var(--sy,0)*-.55px),0)}
+.w-tower.r{right:-2%;transform:translate3d(calc(var(--mx0,0)*14px),calc(var(--sy,0)*-.7px),0) scaleX(-1)}
+.w-tower .win rect{animation:win 3.4s ease-in-out infinite}
+.w-tower .win rect:nth-child(2n){animation-delay:-1.3s}.w-tower .win rect:nth-child(3n){animation-delay:-2.2s}
+@keyframes win{0%,100%{opacity:.95}45%{opacity:.35}60%{opacity:.8}}
+.w-shade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 35%,transparent 25%,rgba(8,8,8,.75) 100%),linear-gradient(180deg,rgba(8,8,8,.1),rgba(8,8,8,.55) 55%,#080808 100%)}
+@media(max-width:900px){.w-tower{display:none}}
+/* --- FOC: lumina focului de jos, pâlpâie --- */
+.heat{position:fixed;left:0;right:0;bottom:0;height:30vh;z-index:-1;pointer-events:none;mix-blend-mode:screen;overflow:hidden;-webkit-mask-image:linear-gradient(0deg,#000 15%,transparent 100%);mask-image:linear-gradient(0deg,#000 15%,transparent 100%);opacity:.8}
+.heat::before{content:"";position:absolute;left:-10%;right:-10%;bottom:-8%;height:120%;filter:blur(18px);
+  background:repeating-radial-gradient(ellipse 90px 170px at 50% 100%,rgba(232,117,50,.42),rgba(232,117,50,.18) 40%,transparent 72%) 0 0/170px 100% repeat-x;animation:fire 2.4s ease-in-out infinite alternate}
+.heat::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(232,117,50,.22),rgba(120,40,10,.08) 45%,transparent);animation:heat 1.9s ease-in-out infinite alternate}
+@keyframes fire{0%{transform:scaleY(.82) translateX(-24px);opacity:.75}50%{transform:scaleY(1.05) translateX(10px);opacity:1}100%{transform:scaleY(.9) translateX(30px);opacity:.82}}
+@keyframes heat{0%{opacity:.6}35%{opacity:1}60%{opacity:.7}100%{opacity:.95}}
+/* titlu și motto: se mișcă în adâncime cu mouse-ul */
+@media(hover:hover){.hero h1{translate:calc(var(--mx0,0)*-16px) calc(var(--my0,0)*-9px)}.hero .motto{translate:calc(var(--mx0,0)*-8px) calc(var(--my0,0)*-4px)}}
+/* --- INTRĂRI cu arc, în perspectivă, cu săritură --- */
+.js-anim .rv{opacity:0;filter:blur(10px);transform:perspective(900px) translateY(90px) rotateX(24deg) scale(.9);transition:none}
+.js-anim .rv.in{opacity:1;filter:none;transform:none;
+  animation:enterT 1.15s cubic-bezier(.3,1.45,.5,1) backwards,enterF .8s ease-out backwards;animation-delay:calc(var(--i,0)*75ms);
+  transition:transform .3s var(--ease-out),border-color .2s,box-shadow .35s}
+@keyframes enterT{from{transform:perspective(900px) translateY(90px) rotateX(24deg) scale(.9)}}
+@keyframes enterF{from{opacity:0;filter:blur(10px)}}
+.js-anim .rv.in.tilting{transition:transform .12s linear,border-color .2s,box-shadow .35s}
+/* --- CARDURI 3D --- */
+.card,.mini,.royal,.pin,.r-cards li{--rx:0;--ry:0;--gx:50%;--gy:50%}
+.card::after,.mini::after,.royal::after,.r-cards li::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;opacity:0;transition:opacity .3s;background:radial-gradient(circle at var(--gx) var(--gy),rgba(255,236,190,.22),rgba(255,236,190,0) 45%)}
+.card.tilting::after,.mini.tilting::after,.royal.tilting::after,.r-cards li.tilting::after{opacity:1}
+.card.tilting{box-shadow:0 30px 60px -22px rgba(0,0,0,.95),0 0 40px -6px rgba(232,117,50,.35)}
+.card .ico{transition:transform .2s var(--ease-out)}
+.card.tilting .ico{transform:translate3d(calc(var(--rx)*-9px),calc(var(--ry)*-9px),0) scale(1.08)}
+.card .cover img{transition:transform .35s var(--ease-out)}
+.card.tilting .cover img{transform:scale(1.14) translate3d(calc(var(--rx)*-10px),calc(var(--ry)*-8px),0)}
+.card.tilting .cbody{transform:translate3d(calc(var(--rx)*3px),calc(var(--ry)*3px),0)}
+.card .cbody{transition:transform .2s var(--ease-out)}
+.royal.tilting .royal-emblem{transform:translate3d(calc(var(--rx)*-12px),calc(var(--ry)*-10px),0) scale(1.06)}
+.royal-emblem{transition:transform .25s var(--ease-out)}
+/* buton de răsucire + verso */
+.flipbtn{position:absolute;top:12px;right:12px;z-index:6;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);background:rgba(8,8,8,.6);color:#f2d9a0;cursor:pointer;backdrop-filter:blur(6px);transition:transform .35s var(--ease-out),border-color .2s,background .2s}
+.flipbtn:hover{border-color:var(--gold);background:rgba(40,24,10,.85);transform:rotate(180deg)}
+.flipbtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.card.flipped>:not(.cback):not(.flipbtn){display:none}
+.cback{display:none;flex:1;flex-direction:column;gap:14px;padding:26px 22px 22px;background:radial-gradient(ellipse at 50% 0,rgba(232,117,50,.16),transparent 60%),linear-gradient(180deg,#14100c,#0a0a0d);overflow:auto}
+.card.flipped .cback{display:flex}
+.cback h3{margin:0 40px 0 0;font:600 22px/1.2 var(--serif);color:#f2d9a0}
+.cb-text{margin:0;color:var(--ink);line-height:1.6;overflow-wrap:anywhere;flex:1}
+.cback .cfoot{margin-top:auto}
+.card.flipped{border-color:rgba(212,175,98,.55)}
+@media(prefers-reduced-motion:reduce){.intro,.world,.heat{display:none}}
+body{background:none}
+.intro.out{transition-duration:.8s}
