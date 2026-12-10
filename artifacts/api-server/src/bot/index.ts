@@ -139,6 +139,7 @@ import {
   recordDeletedInvite,
   stopInviteTracking,
 } from "./invite-stats";
+import { startDirectoryMaintenance, stopDirectoryMaintenance } from "../directory/maintenance";
 import { applyPromoConfig, registerPromoListeners, startPromoService, stopPromoService } from "../promo/discord";
 import {
   failRecruitmentInviteCreation,
@@ -413,6 +414,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   setModerationClient(null);
   stopActivityVoiceTicker();
   stopPromoService();
+  stopDirectoryMaintenance();
   if (c) await c.destroy();
 }
 
@@ -5103,6 +5105,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild scheduler");
     // Promovarea: postările din canalul ales apar pe site (src/promo).
     void startPromoService(client);
+    void startDirectoryMaintenance(client);
 
     for (const [guildId, guild] of guilds) {
       await initChannelConfig(guildId).catch((err) =>

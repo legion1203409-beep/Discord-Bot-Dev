@@ -77,6 +77,9 @@ function resolverFrom(map: Record<string, ResolvedInvite>): InviteResolver & { c
   return { calls, resolve: async (code) => { calls.push(code); return map[code.toLowerCase()] ?? { status: "invalid" }; } };
 }
 
+const deletedMessages: string[] = [];
+let canDelete = true;
+
 function channelOf(messages: PromoMessageLike[]): PromoChannelPort {
   const sorted = [...messages].sort((a, b) => b.createdTimestamp - a.createdTimestamp);
   return {
@@ -86,6 +89,7 @@ function channelOf(messages: PromoMessageLike[]): PromoChannelPort {
       return sorted.slice(start, start + limit);
     },
     fetchMessage: async (id) => messages.find((item) => item.id === id) ?? null,
+    deleteMessage: async (id) => { if (!canDelete) return false; deletedMessages.push(id); return true; },
   };
 }
 
@@ -102,6 +106,7 @@ function setup(messages: PromoMessageLike[] = [], invites: Record<string, Resolv
 }
 
 beforeEach(() => {
+  deletedMessages.length = 0; canDelete = true;
   setActiveConfig(GUILD, config);
 });
 
@@ -342,12 +347,41 @@ describe("întreținere", () => {
   it("reverifică invitațiile: aduce numele și membrii noi, marchează invitațiile moarte", async () => {
     const { deps, store } = setup([], { regat: valid("Nume nou"), moarta: { status: "invalid" }, neclar: { status: "unknown" } });
     store.due = [row({ id: 1, inviteCode: "regat" }), row({ id: 2, inviteCode: "moarta" }), row({ id: 3, inviteCode: "neclar" })];
-    expect(await revalidateInvites(deps)).toBe(3);
+    expect(await revalidateInvites(deps, { confirmMs: 0 })).toBe(3);
     expect(store.updates).toEqual([
       [1, { status: "valid", targetGuildId: "400000000000000001", targetGuildName: "Nume nou", targetGuildIcon: expect.any(String), memberCount: 120, onlineCount: 30 }],
-      [2, { status: "invalid" }],
       [3, { status: "unknown" }],
     ]);
+  });
+
+  it("invitația moartă (confirmată a doua oară): șterge mesajul din canal și postarea de pe site", async () => {
+    const { deps, store, resolver } = setup([], { moarta: { status: "invalid" } });
+    const listing = row({ id: 9, messageId: "900000000000000009", inviteCode: "moarta" });
+    store.rows.set(`${GUILD}:${listing.messageId}`, listing);
+    store.due = [listing];
+    await revalidateInvites(deps, { confirmMs: 0 });
+    expect(deletedMessages).toEqual([listing.messageId]);
+    expect(store.rows.size).toBe(0);
+    expect(resolver.calls).toEqual(["moarta", "moarta"]);
+  });
+
+  it("dacă botul nu are voie să șteargă mesajul, postarea rămâne marcată ca moartă", async () => {
+    canDelete = false;
+    const { deps, store } = setup([], { moarta: { status: "invalid" } });
+    store.due = [row({ id: 2, inviteCode: "moarta" })];
+    await revalidateInvites(deps, { confirmMs: 0 });
+    expect(deletedMessages).toEqual([]);
+    expect(store.updates).toEqual([[2, { status: "invalid" }]]);
+  });
+
+  it("un „invalid” trecător (a doua verificare reușește) nu șterge nimic", async () => {
+    const { deps, store } = setup([], {});
+    const answers: ResolvedInvite[] = [{ status: "invalid" }, valid("Înapoi")];
+    deps.invites = { resolve: async () => answers.shift()! };
+    store.due = [row({ id: 5, inviteCode: "regat" })];
+    await revalidateInvites(deps, { confirmMs: 0 });
+    expect(deletedMessages).toEqual([]);
+    expect(store.updates[0]?.[1]).toMatchObject({ status: "valid", targetGuildName: "Înapoi" });
   });
 
   it("împrospătează pozele din mesajul original și șterge postarea dacă mesajul nu mai e", async () => {
