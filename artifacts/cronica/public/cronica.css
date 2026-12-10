@@ -282,3 +282,31 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 #detail-view,#page-view,#add-view,#regat-view{animation:view .45s var(--ease-out) both}
 @keyframes view{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.scrollbar{display:none}}
+
+/* ===== Nivel 2 ===== */
+.embers{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.cursor-glow{position:fixed;left:-260px;top:-260px;width:520px;height:520px;border-radius:50%;pointer-events:none;z-index:-1;background:radial-gradient(circle,rgba(232,117,50,.13),rgba(212,175,98,.05) 45%,transparent 70%);transition:transform .35s var(--ease-out);will-change:transform}
+/* titlu: fiecare literă cade din ceață și se aprinde */
+.hero h1 .ch{display:inline-block;opacity:0;transform:translateY(-.5em) scale(1.5) rotate(-6deg);filter:blur(10px);animation:letter .9s var(--ease-out) forwards;animation-delay:calc(.15s + var(--c)*55ms)}
+@keyframes letter{60%{color:var(--gold2);text-shadow:0 0 28px rgba(232,117,50,.9)}to{opacity:1;transform:none;filter:none;color:var(--ink);text-shadow:0 0 0 transparent}}
+.hero p{animation:rise .9s 1.1s var(--ease-out) both}
+.hero-act{animation:rise .9s 1.3s var(--ease-out) both}
+/* intrări mai spectaculoase, în perspectivă */
+.js-anim .rv{transform:perspective(900px) translateY(60px) rotateX(14deg) scale(.94);filter:blur(8px);transition-duration:.95s}
+.js-anim .rv.in{transform:none}
+.js-anim .rv.in.card,.js-anim .rv.in.mini{transition:opacity .9s var(--ease-out),transform .3s var(--ease-out),border-color .2s,box-shadow .3s}
+.js-anim .shelf h2.rv,.js-anim .r-sec h2.rv{transform:translateX(-40px)}
+.js-anim .shelf h2.rv.in,.js-anim .r-sec h2.rv.in{transform:none}
+/* margine aprinsă care se rotește la hover */
+.card::before,.mini::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;opacity:0;transition:opacity .35s;z-index:2;
+  background:conic-gradient(from var(--a,0deg),transparent 0 55%,rgba(232,117,50,.95) 75%,#ffd9a8 80%,rgba(232,117,50,.95) 85%,transparent 0);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spin 3.5s linear infinite}
+.card:hover::before,.mini:hover::before{opacity:1}
+.mini{overflow:hidden}
+/* insigna LIVE și chip-urile prind viață */
+.chip:hover{transform:translateY(-2px);border-color:var(--gold)}
+.chip{transition-property:background,color,border-color,transform}
+/* iconițele serverelor plutesc ușor pe carduri */
+.card .ico{animation:bob 5s ease-in-out infinite}
+.card:nth-child(2n) .ico{animation-delay:-2s}.card:nth-child(3n) .ico{animation-delay:-3.5s}
+@media(prefers-reduced-motion:reduce){.embers,.cursor-glow{display:none}.hero h1 .ch{animation:none;opacity:1;transform:none;filter:none}}
