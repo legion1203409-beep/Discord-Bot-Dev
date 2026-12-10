@@ -60,7 +60,25 @@ export interface DirReport {
   status: ReportStatus; createdAt: string; resolvedAt: string | null;
 }
 
+export interface DirReview {
+  id: number; serverId: number; userId: string; userName: string; userAvatar: string | null;
+  stars: number; body: string | null; hidden: boolean; reportCount: number; createdAt: string; updatedAt: string;
+}
+export interface RatingSummary { average: number; count: number; distribution: [number, number, number, number, number] }
+export interface ReviewAuthor { userId: string; name: string; avatar: string | null }
+
 export interface DirectoryStore {
+  /** null: serverul nu e aprobat. */
+  upsertReview(serverId: number, author: ReviewAuthor, stars: number, body: string | null): Promise<DirReview | null>;
+  deleteReview(serverId: number, userId: string): Promise<boolean>;
+  listReviews(serverId: number, page: number, pageSize: number): Promise<{ summary: RatingSummary; items: DirReview[]; total: number }>;
+  myReview(serverId: number, userId: string): Promise<DirReview | null>;
+  ratingsFor(serverIds: number[]): Promise<Map<number, { average: number; count: number }>>;
+  /** created=false: ai raportat deja. null: recenzia nu există. */
+  reportReview(reviewId: number, userId: string): Promise<{ created: boolean } | null>;
+  listReportedReviews(): Promise<Array<DirReview & { serverName: string }>>;
+  setReviewHidden(reviewId: number, hidden: boolean): Promise<(DirReview & { serverName: string }) | null>;
+  isOwnServer(serverId: number, userId: string): Promise<boolean>;
   listByUser(userId: string): Promise<DirServer[]>;
   /** null: serverul nu e aprobat. */
   setFavorite(userId: string, serverId: number, on: boolean): Promise<{ favorite: boolean } | null>;
@@ -143,6 +161,25 @@ CREATE TABLE IF NOT EXISTS dir_favorites (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, server_id)
 );
+CREATE TABLE IF NOT EXISTS dir_reviews (
+  id BIGSERIAL PRIMARY KEY,
+  server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  user_name TEXT NOT NULL,
+  user_avatar TEXT,
+  stars SMALLINT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  body TEXT,
+  hidden BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (server_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS dir_review_reports (
+  review_id BIGINT NOT NULL REFERENCES dir_reviews(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (review_id, user_id)
+);
 CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
 CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
 `;
@@ -164,6 +201,16 @@ function toServer(row: Row): DirServer {
     inviteStatus: row.invite_status as DirInviteStatus, submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
   };
 }
+
+function toReview(row: Row): DirReview {
+  return {
+    id: Number(row.id), serverId: Number(row.server_id), userId: String(row.user_id), userName: String(row.user_name), userAvatar: (row.user_avatar as string | null) ?? null,
+    stars: Number(row.stars), body: (row.body as string | null) ?? null, hidden: Boolean(row.hidden), reportCount: Number(row.report_count ?? 0),
+    createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)!,
+  };
+}
+const REVIEW_SELECT = `r.id, r.server_id, r.user_id, r.user_name, r.user_avatar, r.stars, r.body, r.hidden, r.created_at, r.updated_at,
+  (SELECT count(*) FROM dir_review_reports x WHERE x.review_id = r.id) AS report_count`;
 
 function toReport(row: Row): DirReport {
   return {
@@ -262,6 +309,93 @@ export class PostgresDirectoryStore implements DirectoryStore {
     await this.ensureSchema();
     const { rows } = await pool.query(`SELECT server_id FROM dir_favorites WHERE user_id = $1`, [userId]);
     return rows.map((row) => Number(row.server_id));
+  }
+
+  async isOwnServer(serverId: number, userId: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT 1 FROM dir_servers WHERE id = $1 AND submitted_by = $2`, [serverId, userId]);
+    return rows.length > 0;
+  }
+
+  async upsertReview(serverId: number, author: ReviewAuthor, stars: number, body: string | null) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH up AS (
+         INSERT INTO dir_reviews (server_id, user_id, user_name, user_avatar, stars, body)
+         SELECT id, $2, $3, $4, $5, $6 FROM dir_servers WHERE id = $1 AND status = 'approved'
+         ON CONFLICT (server_id, user_id) DO UPDATE SET user_name = EXCLUDED.user_name, user_avatar = EXCLUDED.user_avatar,
+           stars = EXCLUDED.stars, body = EXCLUDED.body, updated_at = now()
+         RETURNING *)
+       SELECT ${REVIEW_SELECT} FROM up r`,
+      [serverId, author.userId, author.name, author.avatar, stars, body],
+    );
+    return rows[0] ? toReview(rows[0]) : null;
+  }
+
+  async deleteReview(serverId: number, userId: string) {
+    await this.ensureSchema();
+    const { rowCount } = await pool.query(`DELETE FROM dir_reviews WHERE server_id = $1 AND user_id = $2`, [serverId, userId]);
+    return (rowCount ?? 0) > 0;
+  }
+
+  async myReview(serverId: number, userId: string) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`SELECT ${REVIEW_SELECT} FROM dir_reviews r WHERE r.server_id = $1 AND r.user_id = $2`, [serverId, userId]);
+    return rows[0] ? toReview(rows[0]) : null;
+  }
+
+  async listReviews(serverId: number, page: number, pageSize: number) {
+    await this.ensureSchema();
+    const dist = await pool.query(`SELECT stars, count(*)::int AS n FROM dir_reviews WHERE server_id = $1 AND NOT hidden GROUP BY stars`, [serverId]);
+    const distribution: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    let sum = 0; let count = 0;
+    for (const row of dist.rows) { distribution[Number(row.stars) - 1] = Number(row.n); sum += Number(row.stars) * Number(row.n); count += Number(row.n); }
+    const { rows } = await pool.query(
+      `SELECT ${REVIEW_SELECT} FROM dir_reviews r WHERE r.server_id = $1 AND NOT r.hidden AND r.body IS NOT NULL
+       ORDER BY r.updated_at DESC LIMIT ${Number(pageSize)} OFFSET ${(Number(page) - 1) * Number(pageSize)}`,
+      [serverId],
+    );
+    return { summary: { average: count ? Math.round((sum / count) * 10) / 10 : 0, count, distribution }, items: rows.map(toReview), total: count };
+  }
+
+  async ratingsFor(serverIds: number[]) {
+    await this.ensureSchema();
+    const out = new Map<number, { average: number; count: number }>();
+    if (!serverIds.length) return out;
+    const { rows } = await pool.query(
+      `SELECT server_id, round(avg(stars)::numeric, 1) AS avg, count(*)::int AS n FROM dir_reviews WHERE server_id = ANY($1::bigint[]) AND NOT hidden GROUP BY server_id`,
+      [serverIds],
+    );
+    for (const row of rows) out.set(Number(row.server_id), { average: Number(row.avg), count: Number(row.n) });
+    return out;
+  }
+
+  async reportReview(reviewId: number, userId: string) {
+    await this.ensureSchema();
+    const exists = await pool.query(`SELECT user_id FROM dir_reviews WHERE id = $1 AND NOT hidden`, [reviewId]);
+    if (!exists.rows.length) return null;
+    if (exists.rows[0].user_id === userId) return { created: false };
+    const { rowCount } = await pool.query(`INSERT INTO dir_review_reports (review_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [reviewId, userId]);
+    return { created: (rowCount ?? 0) > 0 };
+  }
+
+  async listReportedReviews() {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `SELECT ${REVIEW_SELECT}, s.name AS server_name FROM dir_reviews r JOIN dir_servers s ON s.id = r.server_id
+       WHERE EXISTS (SELECT 1 FROM dir_review_reports x WHERE x.review_id = r.id) ORDER BY r.hidden ASC, r.updated_at DESC LIMIT 100`,
+    );
+    return rows.map((row) => ({ ...toReview(row), serverName: String(row.server_name) }));
+  }
+
+  async setReviewHidden(reviewId: number, hidden: boolean) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(
+      `WITH u AS (UPDATE dir_reviews SET hidden = $2 WHERE id = $1 RETURNING *)
+       SELECT ${REVIEW_SELECT}, s.name AS server_name FROM u r JOIN dir_servers s ON s.id = r.server_id`,
+      [reviewId, hidden],
+    );
+    return rows[0] ? { ...toReview(rows[0]), serverName: String(rows[0].server_name) } : null;
   }
 
   async listCategories(options?: { withCounts?: boolean }): Promise<DirCategory[]> {
