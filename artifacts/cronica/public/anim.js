@@ -93,12 +93,13 @@
     const glow = document.createElement("div"); glow.className = "cursor-glow"; document.body.append(glow);
     addEventListener("pointermove", (e) => { glow.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; mxs = (e.clientX / innerWidth - .5) * 20; }, { passive: true });
     // Butoane magnetice
-    const mags = () => document.querySelectorAll(".join.big,.hero-act .ghost,.pin .join,.royal .join");
+    const mags = () => document.querySelectorAll(".pin .join,.royal .join");
     addEventListener("pointermove", (e) => {
       for (const b of mags()) {
         const r = b.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
         const d = Math.hypot(dx, dy), R = Math.max(r.width, 120);
-        b.style.translate = d < R ? `${(dx * .22).toFixed(1)}px ${(dy * .3).toFixed(1)}px` : "";
+        const cl = (v, m) => Math.max(-m, Math.min(m, v));
+        b.style.translate = d < R ? `${cl(dx * .12, 5).toFixed(1)}px ${cl(dy * .18, 4).toFixed(1)}px` : "";
       }
     }, { passive: true });
   }
