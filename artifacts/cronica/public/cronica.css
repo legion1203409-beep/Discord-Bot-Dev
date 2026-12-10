@@ -322,9 +322,6 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 .intro-flood{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 40%,#fff2cf 0,#ffb454 22%,#e87532 55%,#4a1304 100%)}
 .intro.flare .intro-flood{animation:flare 1.1s ease-in forwards}
 @keyframes flare{to{opacity:1}}
-.intro-title{position:absolute;z-index:3;left:0;right:0;bottom:11%;text-align:center;pointer-events:none;font:600 clamp(20px,4.6vw,44px)/1 var(--serif);letter-spacing:.32em;text-transform:uppercase;color:#f2d9a0;text-shadow:0 0 24px rgba(232,117,50,.9),0 2px 0 #000;opacity:0}
-.intro.go .intro-title{animation:ititle 3s 2.1s ease forwards}
-@keyframes ititle{0%{opacity:0;letter-spacing:.7em;filter:blur(10px)}35%{opacity:1;letter-spacing:.32em;filter:none}85%{opacity:1}100%{opacity:0}}
 .intro-skip{position:absolute;right:18px;bottom:18px;z-index:4;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#e8e1d3;font:500 13px var(--sans,inherit);cursor:pointer;backdrop-filter:blur(6px)}
 .intro-skip:hover{border-color:var(--gold)}
 .introing{overflow:hidden}

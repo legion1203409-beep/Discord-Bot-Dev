@@ -14,7 +14,6 @@
     const intro = el("div", "intro", `
       <video class="intro-vid" poster="regat/intro-poster.jpg" muted playsinline preload="auto"><source src="regat/intro.mp4" type="video/mp4"><source src="regat/intro.webm" type="video/webm"></video>
       <div class="intro-flood"></div>
-      <div class="intro-title"><span>Regatul Cenușii</span></div>
       <button type="button" class="intro-skip">Sari peste</button>`);
     const vid = intro.querySelector("video");
     intro.setAttribute("aria-hidden", "true");
