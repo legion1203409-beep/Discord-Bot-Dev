@@ -131,6 +131,17 @@ export function createGateway(client: Client): PromoGateway {
             throw error;
           }
         },
+        async deleteMessage(id) {
+          try {
+            await messages.delete(id);
+            return true;
+          } catch (error) {
+            const code = errorCode(error);
+            if (code === UNKNOWN_MESSAGE) return true;
+            if (code === MISSING_ACCESS || code === MISSING_PERMISSIONS) return false;
+            throw error;
+          }
+        },
         async fetchMessage(id) {
           try {
             return await messages.fetch({ message: id, force: true });

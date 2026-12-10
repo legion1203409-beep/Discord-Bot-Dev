@@ -15,7 +15,7 @@ export const discordDm: DmSender = async (userId, text) => {
   await user.send({ content: text.slice(0, 1800), allowedMentions: { parse: [] } });
 };
 
-export type Notice = { userId: string; kind: "approved" | "rejected" | "review" | "promotion"; title: string; text: string; serverId: number | null };
+export type Notice = { userId: string; kind: "approved" | "rejected" | "review" | "promotion" | "removed"; title: string; text: string; serverId: number | null };
 
 export async function notify(store: Pick<DirectoryStore, "addNotification">, notice: Notice, dm: DmSender = discordDm): Promise<void> {
   try { await store.addNotification(notice); } catch { /* clopoțelul e secundar */ }
@@ -36,3 +36,6 @@ export const promotionNotice = (userId: string, serverId: number, name: string, 
   ({ userId, kind: "promotion", serverId, title: `Promovare ${PLAN_NAME[plan]} activă`, text: `„${name}” are planul ${PLAN_NAME[plan]} până pe ${new Date(endsAt).toLocaleDateString("ro-RO", { day: "numeric", month: "long", year: "numeric" })}.` });
 export const promotionEndedNotice = (userId: string, serverId: number, name: string, plan: "premium" | "featured"): Notice =>
   ({ userId, kind: "promotion", serverId, title: "Promovarea a expirat", text: `Planul ${PLAN_NAME[plan]} pentru „${name}” s-a încheiat. Serverul rămâne în listă.` });
+
+export const removedNotice = (userId: string, name: string): Notice =>
+  ({ userId, kind: "removed", serverId: null, title: "Serverul tău a fost scos din listă", text: `Invitația pentru „${name}” a expirat sau a fost ștearsă, așa că serverul nu mai apare în Cronica Cenușii. Îl poți retrimite cu o invitație nouă, permanentă.` });

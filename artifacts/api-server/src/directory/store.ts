@@ -68,7 +68,7 @@ export interface DirReview {
 export interface RatingSummary { average: number; count: number; distribution: [number, number, number, number, number] }
 export interface ReviewAuthor { userId: string; name: string; avatar: string | null }
 
-export interface DirNotification { id: number; kind: "approved" | "rejected" | "review" | "promotion"; title: string; text: string; serverId: number | null; read: boolean; createdAt: string }
+export interface DirNotification { id: number; kind: "approved" | "rejected" | "review" | "promotion" | "removed"; title: string; text: string; serverId: number | null; read: boolean; createdAt: string }
 
 export type PromoPlan = "premium" | "featured";
 export interface DirPromotion {
@@ -120,6 +120,8 @@ export interface DirectoryStore {
   patch(id: number, patch: ServerPatch): Promise<DirServer | null>;
   setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void>;
   dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string }>>;
+  /** Șterge definitiv un server cu invitația moartă; întoarce numele și cine l-a trimis. */
+  removeDead(id: number): Promise<{ name: string; submittedBy: string | null } | null>;
 }
 
 export const DEFAULT_CATEGORIES: ReadonlyArray<readonly [string, string]> = [
@@ -671,6 +673,12 @@ export class PostgresDirectoryStore implements DirectoryStore {
       `UPDATE dir_servers SET invite_status = $2, invite_checked_at = now(),
          member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count) WHERE id = $1`,
       [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null]);
+  }
+
+  async removeDead(id: number) {
+    await this.ensureSchema();
+    const { rows } = await pool.query(`DELETE FROM dir_servers WHERE id = $1 RETURNING name, submitted_by`, [id]);
+    return rows[0] ? { name: String(rows[0].name), submittedBy: rows[0].submitted_by == null ? null : String(rows[0].submitted_by) } : null;
   }
 
   async dueForRevalidation(limit: number, olderThanMs: number) {

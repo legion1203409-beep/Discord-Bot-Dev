@@ -25,6 +25,8 @@ export interface PromoChannelPort {
   fetchPage(before: string | undefined, limit: number): Promise<PromoMessageLike[]>;
   /** Mesajul întreg, sau null dacă nu mai există. */
   fetchMessage(id: string): Promise<PromoMessageLike | null>;
+  /** Șterge mesajul din canal. true = a dispărut (sau nu mai exista); false = botul n-are voie. */
+  deleteMessage(id: string): Promise<boolean>;
 }
 
 export class PromoChannelError extends Error {
@@ -328,12 +330,22 @@ const imageRetryAfter = new Map<number, number>();
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export async function revalidateInvites(deps: PromoDeps, options: { limit?: number; pauseMs?: number } = {}): Promise<number> {
+export async function revalidateInvites(deps: PromoDeps, options: { limit?: number; pauseMs?: number; confirmMs?: number } = {}): Promise<number> {
   const now = (deps.now ?? (() => new Date()))().getTime();
   const due = await deps.store.dueForRevalidation(options.limit ?? 10, new Date(now - REVALIDATE_LIVE_AFTER_MS), new Date(now - REVALIDATE_DEAD_AFTER_MS));
   for (const [index, listing] of due.entries()) {
     if (index > 0 && options.pauseMs) await sleep(options.pauseMs);
-    const result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+    let result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+    if (result.status === "invalid") {
+      // Un singur „invalid” poate fi o scăpare; confirmăm încă o dată înainte să ștergem ceva.
+      await sleep(options.confirmMs ?? 2_000);
+      result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+    }
+    if (result.status === "invalid") {
+      if (await removeDeadListing(deps, listing)) continue;
+      await deps.store.updateInviteInfo(listing.id, { status: "invalid" });
+      continue;
+    }
     if (result.status === "valid" || result.status === "blocked") {
       await deps.store.updateInviteInfo(listing.id, {
         status: result.status, targetGuildId: result.guildId, targetGuildName: result.guildName,
@@ -344,6 +356,24 @@ export async function revalidateInvites(deps: PromoDeps, options: { limit?: numb
     }
   }
   return due.length;
+}
+
+/** Invitația e moartă: ștergem mesajul din canal și serverul de pe site. Dacă botul n-are voie să șteargă, lăsăm înregistrarea (ascunsă) ca să nu reapară. */
+async function removeDeadListing(deps: PromoDeps, listing: PromoListing): Promise<boolean> {
+  try {
+    const channel = await deps.gateway.channel(listing.channelId);
+    if (!(await channel.deleteMessage(listing.messageId))) {
+      deps.log?.warn({ listingId: listing.id }, "Dead promo invite: bot cannot delete the message (needs Manage Messages)");
+      return false;
+    }
+  } catch (error) {
+    if (!(error instanceof PromoChannelError && error.reason === "missing")) {
+      deps.log?.warn({ error, listingId: listing.id }, "Dead promo invite: message delete failed");
+      return false;
+    }
+  }
+  await deps.store.deleteById(listing.id);
+  return true;
 }
 
 export async function refreshImages(deps: PromoDeps, options: { limit?: number; pauseMs?: number } = {}): Promise<number> {
