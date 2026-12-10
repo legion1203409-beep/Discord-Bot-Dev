@@ -12,20 +12,24 @@
   if (home && !seen) {
     try { sessionStorage.setItem("cronica_intro", "1"); } catch { /* ok */ }
     const intro = el("div", "intro", `
-      <div class="intro-stage"><div class="dragon-wrap">
-        <img src="regat/banner.jpg" alt="" decoding="async">
-        <i class="eye e1"></i><i class="eye e2"></i><i class="mouth"></i>
-      </div></div>
+      <video class="intro-vid" poster="regat/intro-poster.jpg" muted playsinline preload="auto"><source src="regat/intro.mp4" type="video/mp4"><source src="regat/intro.webm" type="video/webm"></video>
       <div class="intro-flood"></div>
       <div class="intro-title"><span>Regatul Cenușii</span></div>
       <button type="button" class="intro-skip">Sari peste</button>`);
+    const vid = intro.querySelector("video");
     intro.setAttribute("aria-hidden", "true");
     document.body.append(intro); root.classList.add("introing");
     let done = false;
-    const finish = () => { if (done) return; done = true; intro.classList.add("out"); root.classList.remove("introing"); root.classList.add("ready"); setTimeout(() => intro.remove(), 700); };
+    const finish = () => { if (done) return; done = true; intro.classList.add("out"); root.classList.remove("introing"); root.classList.add("ready"); setTimeout(() => intro.remove(), 900); };
     intro.addEventListener("click", finish);
     addEventListener("keydown", finish, { once: true });
-    setTimeout(finish, 3900);
+    // Dacă videoclipul nu pornește (autoplay blocat, rețea lentă), nu blocăm site-ul.
+    const giveUp = setTimeout(finish, 3500);
+    vid.addEventListener("playing", () => { clearTimeout(giveUp); intro.classList.add("go"); setTimeout(finish, 9000); }, { once: true });
+    vid.addEventListener("timeupdate", () => { if (vid.duration && vid.currentTime > vid.duration - 1.1) intro.classList.add("flare"); });
+    vid.addEventListener("ended", finish);
+    vid.querySelector("source:last-child").addEventListener("error", finish);
+    vid.play().catch(finish);
   } else root.classList.add("ready");
 
   /* ---------- 2. LUMEA 3D: castel pe straturi care reacționează la scroll și la mouse ---------- */
