@@ -257,3 +257,28 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 #count,.stat b,.members,.rating,.cnt{font-variant-numeric:tabular-nums}
 .card .t,.mini .t{max-width:65ch}
 .ico,.me-av,.pin-logo img,.royal-emblem img{flex-shrink:0}
+
+/* ===== Mișcare avansată (activată doar de anim.js, respectă reduced-motion) ===== */
+.scrollbar{position:fixed;top:0;left:0;right:0;height:2px;z-index:50;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--ember),var(--gold2));pointer-events:none}
+.js-anim .rv{opacity:0;transform:translateY(26px) scale(.98);filter:blur(4px);animation:none!important;
+  transition:opacity .7s var(--ease-out),transform .7s var(--ease-out),filter .7s var(--ease-out);transition-delay:calc(var(--i,0)*60ms)}
+.js-anim .rv.in{opacity:1;transform:none;filter:none}
+.js-anim .rv.in.card,.js-anim .rv.in.mini{transition:opacity .7s var(--ease-out),transform .25s var(--ease-out),border-color .2s,box-shadow .3s;transition-delay:0s}
+.js-anim .royal.rv.in,.js-anim .pin.rv.in{transition:transform .35s var(--ease-out),opacity .7s var(--ease-out);will-change:transform}
+/* spotlight care urmărește cursorul */
+.card,.mini,.r-cards li,.r-links a{--mx:50%;--my:0%}
+.card::after,.mini::after,.r-cards li::after,.r-links a::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(260px circle at var(--mx) var(--my),rgba(212,175,98,.14),transparent 70%)}
+.card:hover::after,.mini:hover::after,.r-cards li:hover::after,.r-links a:hover::after{opacity:1}
+.mini,.r-cards li,.r-links a{position:relative}
+@media(hover:hover){.card:hover,.mini:hover,.r-cards li:hover{transform:translateY(-4px);border-color:rgba(212,175,98,.45);box-shadow:0 18px 40px -20px rgba(0,0,0,.9),0 0 0 1px rgba(212,175,98,.12)}}
+/* parallax pe fundalul din hero */
+.hero::before{transform:translateY(var(--py,0px)) scale(1.06)}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:rip .6s var(--ease-out);pointer-events:none}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+/* skeleton la încărcare */
+.empty[role=status]{background:linear-gradient(90deg,transparent,rgba(255,255,255,.05),transparent) 0 0/200% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
+/* tranziție între pagini */
+#detail-view,#page-view,#add-view,#regat-view{animation:view .45s var(--ease-out) both}
+@keyframes view{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.scrollbar{display:none}}
