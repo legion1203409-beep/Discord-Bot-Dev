@@ -247,3 +247,13 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 .via ol{margin:0 0 18px;padding-left:22px;color:var(--ink);line-height:1.7}
 .alt-h{margin:0 0 6px;font:600 20px var(--serif);color:var(--ink)}
 .via{margin-top:20px}.login-box .add-p{display:none}
+
+/* Finisaj: curbe ease-out mai ferme, feedback la apăsare, cifre stabile */
+:root{--ease-out:cubic-bezier(.23,1,.32,1)}
+.join,.chip,.mini,.card,.r-links a{transition-timing-function:var(--ease-out)}
+.join{transition-property:transform,box-shadow;transition-duration:.16s,.2s}
+.join:active,.chip:active,.btn:active{transform:scale(.97)}
+.card:active,.mini:active{transform:scale(.99)}
+#count,.stat b,.members,.rating,.cnt{font-variant-numeric:tabular-nums}
+.card .t,.mini .t{max-width:65ch}
+.ico,.me-av,.pin-logo img,.royal-emblem img{flex-shrink:0}
