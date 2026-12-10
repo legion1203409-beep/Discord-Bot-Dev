@@ -313,25 +313,26 @@ button.ghost{font:inherit;background:none;cursor:pointer}
 
 /* ===================== NIVEL 3 ===================== */
 .hero::before{display:none}
-/* --- INTRO: poarta se deschide --- */
-.intro{position:fixed;inset:0;z-index:200;perspective:1500px;overflow:hidden;cursor:pointer;transition:opacity .6s var(--ease-out)}
+/* --- INTRO: dragonul se trezește și suflă foc --- */
+.intro{position:fixed;inset:0;z-index:200;overflow:hidden;cursor:pointer;background:#030202;transition:opacity .7s var(--ease-out);animation:shake 3.9s linear both}
 .intro.out{opacity:0;pointer-events:none}
-.intro-stage{position:absolute;inset:0;transform-style:preserve-3d;animation:push 3.7s cubic-bezier(.45,0,.2,1) forwards}
-@keyframes push{0%{transform:scale(1.02);opacity:0}12%{opacity:1}100%{transform:scale(1.9)}}
-.intro-back{position:absolute;inset:0;background:#050505;animation:glow 3.7s linear forwards}
-@keyframes glow{0%,42%{background:#050505}58%{background:radial-gradient(ellipse at 50% 55%,#fff3d0 0,#f0b25a 22%,#e87532 50%,#2a0d04 100%)}100%{background:radial-gradient(ellipse at 50% 55%,#fff3d0 0,#f0b25a 25%,#e87532 60%,#1a0803 100%)}}
-.door{position:absolute;top:0;bottom:0;width:50%;overflow:hidden;backface-visibility:hidden;box-shadow:inset 0 0 90px rgba(0,0,0,.65)}
-.door.l{left:0;transform-origin:0 50%;animation:dl 1.5s 1.65s cubic-bezier(.65,0,.25,1) forwards}
-.door.r{right:0;transform-origin:100% 50%;animation:dr 1.5s 1.65s cubic-bezier(.65,0,.25,1) forwards}
-@keyframes dl{to{transform:rotateY(-112deg)}}
-@keyframes dr{to{transform:rotateY(112deg)}}
-.door-img{position:absolute;top:0;bottom:0;width:200%;background:url("regat/banner.jpg") center/cover no-repeat;filter:brightness(.85) contrast(1.05)}
-.door.r .door-img{left:-100%}
-.intro-seam{position:absolute;top:0;bottom:0;left:calc(50% - 2px);width:4px;background:linear-gradient(180deg,transparent,#ffd9a0,#fff,#ffd9a0,transparent);filter:blur(1px);opacity:0;box-shadow:0 0 40px 14px rgba(255,170,70,.8);animation:seam 1.7s 1.2s ease-in forwards}
-@keyframes seam{0%{opacity:0;transform:scaleX(.3)}40%{opacity:1;transform:scaleX(1.6)}100%{opacity:0;transform:scaleX(14)}}
-.intro-title{position:absolute;left:0;right:0;bottom:16%;text-align:center;pointer-events:none;font:600 clamp(20px,4.6vw,44px)/1 var(--serif);letter-spacing:.32em;text-transform:uppercase;color:#f2d9a0;text-shadow:0 0 24px rgba(232,117,50,.9),0 2px 0 #000;animation:ititle 2.6s .35s ease both}
-@keyframes ititle{0%{opacity:0;letter-spacing:.7em;filter:blur(10px)}30%{opacity:1;letter-spacing:.32em;filter:none}75%{opacity:1}100%{opacity:0;transform:scale(1.2)}}
-.intro-skip{position:absolute;right:18px;bottom:18px;z-index:2;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#e8e1d3;font:500 13px var(--sans,inherit);cursor:pointer;backdrop-filter:blur(6px)}
+.intro::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(0,0,0,.85) 100%)}
+@keyframes shake{0%,42%{transform:none}46%{transform:translate(-3px,2px)}50%{transform:translate(4px,-3px)}54%{transform:translate(-4px,-2px)}58%{transform:translate(3px,3px)}62%{transform:translate(-2px,1px)}68%,100%{transform:none}}
+.intro-stage{position:absolute;inset:0;transform-origin:50% 52%;animation:push 3.6s cubic-bezier(.4,0,.25,1) forwards}
+@keyframes push{0%{transform:scale(1.04);opacity:0}25%{opacity:1}100%{transform:scale(2.1)}}
+.dragon-wrap{position:absolute;left:50%;top:50%;width:max(100vw,183.33vh);aspect-ratio:1408/768;transform:translate(-50%,-50%);animation:wake 3.6s linear forwards}
+@keyframes wake{0%{filter:brightness(.25) saturate(.7)}35%{filter:brightness(.55) saturate(.9)}55%{filter:brightness(1) saturate(1.1)}100%{filter:brightness(1.2) saturate(1.2)}}
+.dragon-wrap img{display:block;width:100%;height:100%}
+.eye{position:absolute;width:6%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%) scale(.2);opacity:0;mix-blend-mode:screen;background:radial-gradient(circle,#fff2b0 0,#ffa733 22%,#ff4d00 45%,transparent 70%);animation:eye 3s .5s ease-out forwards}
+.eye.e1{left:47.9%;top:49.6%}.eye.e2{left:52.9%;top:49.6%}
+@keyframes eye{0%{opacity:0;transform:translate(-50%,-50%) scale(.2)}35%{opacity:1;transform:translate(-50%,-50%) scale(1)}55%{opacity:.7}70%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:1;transform:translate(-50%,-50%) scale(1.4)}}
+.mouth{position:absolute;left:50.8%;top:59%;width:14%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%) scale(.1);opacity:0;mix-blend-mode:screen;background:radial-gradient(circle,#fff 0,#ffd27a 20%,#ff7a1a 45%,transparent 70%);animation:mouth 2s 1.5s ease-in forwards}
+@keyframes mouth{0%{opacity:0;transform:translate(-50%,-50%) scale(.1)}40%{opacity:1}100%{opacity:1;transform:translate(-50%,-50%) scale(5)}}
+.intro-flood{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(circle at 50.8% 59%,#fff6dc 0,#ffc15c 16%,#e87532 42%,#7a1d05 100%);clip-path:circle(0 at 50.8% 59%);animation:flood 1.3s 2.35s cubic-bezier(.5,0,.3,1) forwards}
+@keyframes flood{to{clip-path:circle(150% at 50.8% 59%)}}
+.intro-title{position:absolute;z-index:3;left:0;right:0;bottom:12%;text-align:center;pointer-events:none;font:600 clamp(20px,4.6vw,44px)/1 var(--serif);letter-spacing:.32em;text-transform:uppercase;color:#f2d9a0;text-shadow:0 0 24px rgba(232,117,50,.9),0 2px 0 #000;animation:ititle 2.7s .5s ease both}
+@keyframes ititle{0%{opacity:0;letter-spacing:.7em;filter:blur(10px)}30%{opacity:1;letter-spacing:.32em;filter:none}75%{opacity:1}100%{opacity:0;transform:scale(1.15)}}
+.intro-skip{position:absolute;right:18px;bottom:18px;z-index:4;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#e8e1d3;font:500 13px var(--sans,inherit);cursor:pointer;backdrop-filter:blur(6px)}
 .intro-skip:hover{border-color:var(--gold)}
 .introing{overflow:hidden}
 /* conținutul așteaptă intro-ul */

@@ -12,12 +12,11 @@
   if (home && !seen) {
     try { sessionStorage.setItem("cronica_intro", "1"); } catch { /* ok */ }
     const intro = el("div", "intro", `
-      <div class="intro-stage">
-        <div class="intro-back"></div>
-        <div class="door l"><div class="door-img"></div></div>
-        <div class="door r"><div class="door-img"></div></div>
-        <div class="intro-seam"></div>
-      </div>
+      <div class="intro-stage"><div class="dragon-wrap">
+        <img src="regat/banner.jpg" alt="" decoding="async">
+        <i class="eye e1"></i><i class="eye e2"></i><i class="mouth"></i>
+      </div></div>
+      <div class="intro-flood"></div>
       <div class="intro-title"><span>Regatul Cenușii</span></div>
       <button type="button" class="intro-skip">Sari peste</button>`);
     intro.setAttribute("aria-hidden", "true");
@@ -26,15 +25,11 @@
     const finish = () => { if (done) return; done = true; intro.classList.add("out"); root.classList.remove("introing"); root.classList.add("ready"); setTimeout(() => intro.remove(), 700); };
     intro.addEventListener("click", finish);
     addEventListener("keydown", finish, { once: true });
-    setTimeout(finish, 3500);
+    setTimeout(finish, 3900);
   } else root.classList.add("ready");
 
   /* ---------- 2. LUMEA 3D: castel pe straturi care reacționează la scroll și la mouse ---------- */
-  const tower = (right) => `<svg class="w-tower ${right ? "r" : "l"}" viewBox="0 0 300 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#050506">
-    <path d="M0 700V330h40v-26h14v26h16v-26h14v26h16V290l54-120 54 120v40h16v-26h14v26h16v-26h14v26h24v370z"/>
-    <path d="M170 700V470l28-58 28 58v230z"/><path d="M0 700V540h300v160z"/></g>
-    <g fill="#e8a24a" class="win"><rect x="170" y="330" width="7" height="14" rx="2"/><rect x="198" y="372" width="7" height="14" rx="2"/><rect x="88" y="410" width="6" height="12" rx="2"/><rect x="232" y="440" width="6" height="12" rx="2"/></g></svg>`;
-  const world = el("div", "world", `<div class="w-sky"></div><div class="w-fog f1"></div><div class="w-fog f2"></div>${tower(false)}${tower(true)}<div class="w-shade"></div>`);
+  const world = el("div", "world", `<div class="w-sky"></div><div class="w-fog f1"></div><div class="w-fog f2"></div><div class="w-shade"></div>`);
   world.setAttribute("aria-hidden", "true"); document.body.prepend(world);
   const heat = el("div", "heat"); heat.setAttribute("aria-hidden", "true"); document.body.append(heat);
 
