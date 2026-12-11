@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type { GuildMember, TextChannel } from "discord.js";
+import { Events, type Client, type GuildMember, type TextChannel } from "discord.js";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
 import { getSeasonalAiThemeInstruction } from "./seasonal-themes";
@@ -156,4 +156,12 @@ export async function sendAiMemberMessage(member: MemberMessageMember, event: Me
     "Member message posted",
   );
   return true;
+}
+
+export function registerMemberWelcomeHandler(client: Pick<Client, "on">): void {
+  client.on(Events.GuildMemberAdd, (member) => {
+    void sendAiMemberMessage(member, "welcome").catch((err) =>
+      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI welcome message could not be sent"),
+    );
+  });
 }

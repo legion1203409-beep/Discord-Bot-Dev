@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GuildMember } from "discord.js";
+import { EventEmitter } from "node:events";
+import { Events, type Client, type GuildMember } from "discord.js";
 
 const mocks = vi.hoisted(() => ({
   constructor: vi.fn(),
@@ -21,7 +22,12 @@ vi.mock("../gameplay-store", () => ({
   getGameplayConfig: mocks.getGameplayConfig,
 }));
 
-import { buildMemberMessagePrompt, resolveMemberMessageOpenAIConfig, sendAiMemberMessage } from "../member-messages";
+import {
+  buildMemberMessagePrompt,
+  registerMemberWelcomeHandler,
+  resolveMemberMessageOpenAIConfig,
+  sendAiMemberMessage,
+} from "../member-messages";
 
 const originalEnv = {
   integrationKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -135,6 +141,27 @@ describe("AI-generated member messages", () => {
       content: "<@55555555555555555> Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.",
       allowedMentions: { parse: [], users: ["55555555555555555"] },
     });
+  });
+
+  it("sends the fallback when a human join event reaches the Discord client handler", async () => {
+    const client = new EventEmitter();
+    registerMemberWelcomeHandler(client as unknown as Pick<Client, "on">);
+    const { member, send, fetch } = createMember();
+    mocks.create.mockRejectedValueOnce(new Error("AI integration unavailable"));
+
+    client.emit(Events.GuildMemberAdd, member);
+
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(configuredMemberMessages.channelId);
+    expect(send).toHaveBeenCalledWith({
+      content: "<@55555555555555555> Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.",
+      allowedMentions: { parse: [], users: ["55555555555555555"] },
+    });
+
+    const botMember = { ...member, user: { bot: true } } as GuildMember;
+    client.emit(Events.GuildMemberAdd, botMember);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the existing failure behavior for AI departure messages", async () => {
