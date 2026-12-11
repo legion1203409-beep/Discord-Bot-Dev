@@ -326,6 +326,7 @@ describe("Oracle ticket categories", () => {
       { withCounts: true },
     );
     expect(stats.expiresAt).toBeNull();
+    expect(stats.expiryChecked).toBe(true);
     expect(announcement.split("\n").slice(0, 4).join("\n")).toBe(
       "🎉 Regatul Umbrelor\n👥 2345/187\n🔗 https://discord.gg/umbrelor\n<@987654321>",
     );

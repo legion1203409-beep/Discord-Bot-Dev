@@ -3203,6 +3203,7 @@ export async function finishTicketAlliancePublication(
   publicMessageId: string,
   publicChannelId: string,
   inviteExpiresAt: Date | null,
+  inviteExpiryChecked: boolean,
 ): Promise<TicketProgressRecord | null> {
   await ensureBotStateTable();
   const key = ticketProgressKey(channelId, applicantId);
@@ -3222,13 +3223,13 @@ export async function finishTicketAlliancePublication(
           ),
           '{allianceInviteExpiresAt}', to_jsonb(COALESCE($4::text, '')), true
         ),
-        '{allianceInviteExpiryChecked}', 'true'::jsonb, true
+        '{allianceInviteExpiryChecked}', to_jsonb($5::boolean), true
       )::text,
          updated_at = now()
      WHERE key = $1
        AND value::jsonb->>'alliancePublishing' = 'true'
      RETURNING value`,
-     [key, publicMessageId, publicChannelId, inviteExpiresAt?.toISOString() ?? null],
+     [key, publicMessageId, publicChannelId, inviteExpiresAt?.toISOString() ?? null, inviteExpiryChecked],
   );
   return result.rows[0] ? parseTicketProgress(result.rows[0].value) : null;
 }

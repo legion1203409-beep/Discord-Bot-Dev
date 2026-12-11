@@ -1,4 +1,4 @@
-/** Ascunde listările cu invitații confirmate invalide de două ori consecutiv. */
+/** Ascunde listările doar când expirarea invitației este cunoscută și a trecut. */
 import { logger } from "../lib/logger";
 import type { InviteResolver } from "../promo/service";
 import { notify, removedNotice } from "./notify";

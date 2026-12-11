@@ -31,7 +31,7 @@ export function startDirectoryMaintenance(client: Client): void {
         { limit: 10, pauseMs: 400 },
       );
       if (result.removed) {
-        logger.info(result, "Directory: listings hidden after repeated invalid invite checks");
+        logger.info(result, "Directory: listings hidden after confirmed invite expiry");
       }
     } catch (error) {
       logger.warn({ error }, "Directory invite maintenance failed");

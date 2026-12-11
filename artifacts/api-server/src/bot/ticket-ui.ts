@@ -1305,6 +1305,7 @@ export interface AllianceInviteStats {
   totalMembers: number | null;
   onlineMembers: number | null;
   expiresAt: string | null;
+  expiryChecked: boolean;
 }
 
 interface AllianceInviteClient {
@@ -1319,6 +1320,7 @@ function manualAllianceStats(value: string | undefined): AllianceInviteStats {
     totalMembers: numbers[0] ?? null,
     onlineMembers: numbers[1] ?? null,
     expiresAt: null,
+    expiryChecked: false,
   };
 }
 
@@ -1327,7 +1329,7 @@ export async function fetchAllianceInviteStats(
   invite: string | undefined,
 ): Promise<AllianceInviteStats> {
   if (!invite?.trim() || typeof client.fetchInvite !== "function") {
-    return { totalMembers: null, onlineMembers: null, expiresAt: null };
+    return { totalMembers: null, onlineMembers: null, expiresAt: null, expiryChecked: false };
   }
   try {
     const fetched = await (
@@ -1348,10 +1350,11 @@ export async function fetchAllianceInviteStats(
         ? fetched.approximatePresenceCount
         : null,
       expiresAt: fetched.expiresAt?.toISOString() ?? null,
+      expiryChecked: true,
     };
   } catch (error) {
     logger.debug({ error }, "Alliance invite counts are unavailable");
-    return { totalMembers: null, onlineMembers: null, expiresAt: null };
+    return { totalMembers: null, onlineMembers: null, expiresAt: null, expiryChecked: false };
   }
 }
 
@@ -2087,6 +2090,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
         publicMessage.id,
         publicChannel.id,
         inviteStats.expiresAt ? new Date(inviteStats.expiresAt) : null,
+        inviteStats.expiryChecked,
       );
       if (!finishedState) {
         throw new Error("Alliance publication claim was lost before it could be finalized");

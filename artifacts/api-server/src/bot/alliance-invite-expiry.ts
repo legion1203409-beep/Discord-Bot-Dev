@@ -19,6 +19,12 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isConfirmedMissingInvite(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const details = error as { code?: unknown; status?: unknown; httpStatus?: unknown };
+  return details.code === 10006 || details.status === 404 || details.httpStatus === 404;
+}
+
 export function removeInviteFromText(text: string, rawInvite: string, inviteCode: string): string {
   let next = text;
   if (inviteCode) {
@@ -84,7 +90,7 @@ async function markAnnouncementInviteExpired(
     const before = message.embeds[index]!;
     return JSON.stringify(embed.toJSON()) !== JSON.stringify(before.toJSON());
   })) {
-    await message.edit({ content, embeds });
+    await message.edit({ content, embeds, allowedMentions: { parse: [] } });
   }
   await markTicketAllianceInviteRemoved(record.sourceChannelId, record.applicantId);
   logger.info(
@@ -110,14 +116,19 @@ export async function maintainAllianceInviteExpiries(client: Client): Promise<vo
       if (!record.progress.allianceInviteExpiryChecked) {
         const invite = record.progress.answers?.invite?.trim();
         let fetchedExpiry: Date | null = null;
+        let expiryResolved = !invite;
         if (invite) {
           try {
             const fetched = await client.fetchInvite(invite);
             fetchedExpiry = fetched.expiresAt ?? null;
-          } catch {
-            // Expired and revoked codes are indistinguishable after Discord invalidates them.
+            expiryResolved = true;
+          } catch (error) {
+            // Discord's "unknown invite" cannot distinguish expired links from revoked ones.
+            if (isConfirmedMissingInvite(error)) expiryResolved = true;
+            else logger.warn({ error, sourceChannelId: record.sourceChannelId }, "Could not check a partnership invite expiry yet");
           }
         }
+        if (!expiryResolved) continue;
         await saveTicketAllianceInviteExpiry(
           record.sourceChannelId,
           record.applicantId,

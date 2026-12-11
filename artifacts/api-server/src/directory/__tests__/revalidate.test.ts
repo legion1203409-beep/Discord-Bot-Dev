@@ -16,6 +16,10 @@ const valid: ResolvedInvite = {
   memberCount: 50,
   onlineCount: 9,
 };
+const validWithExpiry: ResolvedInvite = {
+  ...valid,
+  expiresAt: new Date("2027-01-01T00:00:00.000Z"),
+};
 
 function setup(
   due: Array<{ id: number; inviteCode: string; inviteExpiresAt?: Date | null }>,
@@ -65,6 +69,21 @@ describe("revalidateDirectory", () => {
     expect(store.hideExpiredInvite).not.toHaveBeenCalled();
     expect(store.setInviteStatus).toHaveBeenCalledWith(2, "unknown", undefined, null);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("înregistrează data exactă când Discord confirmă o invitație cu expirare", async () => {
+    const { store } = setup([{ id: 6, inviteCode: "temporara" }], {
+      temporara: [validWithExpiry],
+    });
+
+    await revalidateDirectory(store, {
+      resolve: async () => validWithExpiry,
+    }, { send: vi.fn() });
+
+    expect(store.setInviteStatus).toHaveBeenCalledWith(6, "valid", {
+      memberCount: 50,
+      onlineCount: 9,
+    }, validWithExpiry.expiresAt);
   });
 
   it("Discord fără răspuns păstrează listarea și o reîncearcă mai târziu", async () => {

@@ -700,7 +700,7 @@ export class PostgresDirectoryStore implements DirectoryStore {
        SET status = 'rejected',
             reject_reason = 'Invitația parteneriatului a expirat.',
            reviewed_at = now(),
-           reviewed_by = 'system:invite-revalidation',
+            reviewed_by = 'system:invite-expiry',
            featured = false,
            invite_status = 'invalid',
            invite_checked_at = now()
