@@ -15,9 +15,11 @@ import { useDailyStats } from "../../../hooks/public/use-daily-stats";
 import { useSoulStoneStats } from "../../../hooks/public/use-stats";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { CommunitySection } from "./CommunitySection";
+import { DragonIntro } from "./DragonIntro";
 import { Footer } from "./Footer";
 import { formatReportDay } from "./format";
 import { Header } from "./Header";
+import { HomeFx } from "./HomeFx";
 import { Hero } from "./Hero";
 import { InvitationSection } from "./InvitationSection";
 import { Marquee } from "./Marquee";
@@ -143,6 +145,8 @@ export function HomePage() {
         overflowX: "clip",
       }}
     >
+      <DragonIntro />
+      <HomeFx />
       <a className="skip" href="#main">
         Sari la conținut
       </a>

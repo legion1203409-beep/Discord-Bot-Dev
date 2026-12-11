@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { trackEvent } from "../../../lib/analytics";
 import crest from "./crest.webp";
+import { HeroVideo } from "./HeroVideo";
 import { Ashes, ArrowOut, Eyebrow, LiveDot, MONO, Odometer, SERIF, Sparks } from "./parts";
 import type { Ambience } from "./sparks";
 
@@ -34,6 +35,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
       aria-labelledby="h-hero"
       style={{ position: "relative", overflow: "hidden", isolation: "isolate", background: "#09090B" }}
     >
+      <HeroVideo />
       <div
         aria-hidden="true"
         style={{
