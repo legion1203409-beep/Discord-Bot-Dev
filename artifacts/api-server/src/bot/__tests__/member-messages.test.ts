@@ -125,6 +125,42 @@ describe("AI-generated member messages", () => {
     });
   });
 
+  it("sends a public welcome when AI generation fails", async () => {
+    const { member, send } = createMember();
+    mocks.create.mockRejectedValueOnce(new Error("AI integration unavailable"));
+
+    await expect(sendAiMemberMessage(member, "welcome")).resolves.toBe(true);
+
+    expect(send).toHaveBeenCalledWith({
+      content: "<@55555555555555555> Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.",
+      allowedMentions: { parse: [], users: ["55555555555555555"] },
+    });
+  });
+
+  it("keeps the existing failure behavior for AI departure messages", async () => {
+    const { member, send } = createMember();
+    mocks.create.mockRejectedValueOnce(new Error("AI integration unavailable"));
+
+    await expect(sendAiMemberMessage(member, "leave")).rejects.toThrow("AI integration unavailable");
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("sends a public welcome when no AI credentials are configured", async () => {
+    delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+    delete process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+    delete process.env.OPENAI_API_KEY;
+    const { member, send } = createMember();
+
+    await expect(sendAiMemberMessage(member, "welcome")).resolves.toBe(true);
+
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledWith({
+      content: "<@55555555555555555> Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.",
+      allowedMentions: { parse: [], users: ["55555555555555555"] },
+    });
+  });
+
   it("uses a separate farewell prompt for member departures", () => {
     expect(buildMemberMessagePrompt("leave", "normal", "")).toContain("a părăsit serverul");
     expect(buildMemberMessagePrompt("welcome", "custom", "ton de basm")).toContain("ton de basm");
