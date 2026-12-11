@@ -142,6 +142,60 @@ describe("butoanele din tichet", () => {
     }
   });
 
+  it("afișează în canalul tichetului evaluarea trimisă în privat", async () => {
+    const ratedRow = {
+      ...ticketRow, guild_id: "guild-1", channel_id: "ticket-channel", opener_id: "999999999",
+      status: "closed", rated_staff_id: "555555555", rating: 5,
+    };
+    const send = vi.fn().mockResolvedValue({});
+    const ticketChannel = { isTextBased: () => true, send };
+    const guild = { channels: { fetch: vi.fn().mockResolvedValue(ticketChannel) } };
+    const client = { guilds: { cache: new Map([["guild-1", guild]]) } };
+    const query = vi.spyOn(pool, "query").mockImplementation(async (sql) => (
+      String(sql).includes("UPDATE support_tickets SET rating =") ? { rows: [ratedRow] } : { rows: [] }
+    ) as never);
+    try {
+      const { value } = interaction("tichet_rate_7_5", { channelId: "direct-message", client });
+      await expect(handleSupportTicketInteraction(value as never)).resolves.toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      const payload = send.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { title?: string; fields?: Array<{ name: string; value: string }> } }> };
+      const embed = payload.embeds[0]!.toJSON();
+      expect(embed.title).toContain("Recenzie tichet #7");
+      expect(embed.fields?.find((field) => field.name === "Evaluare")?.value).toBe("5/5");
+    } finally {
+      query.mockRestore();
+    }
+  });
+
+  it("afișează comentariul evaluării în același canal al tichetului", async () => {
+    const ratedRow = {
+      ...ticketRow, guild_id: "guild-1", channel_id: "ticket-channel", opener_id: "999999999",
+      status: "closed", rated_staff_id: "555555555", rating: 4, rating_comment: "Răspuns rapid și clar.",
+    };
+    const send = vi.fn().mockResolvedValue({});
+    const ticketChannel = { isTextBased: () => true, send };
+    const guild = { channels: { fetch: vi.fn().mockResolvedValue(ticketChannel) } };
+    const client = { guilds: { cache: new Map([["guild-1", guild]]) } };
+    const query = vi.spyOn(pool, "query").mockImplementation(async (sql) => (
+      String(sql).includes("UPDATE support_tickets SET rating_comment") ? { rows: [ratedRow] } : { rows: [] }
+    ) as never);
+    try {
+      const { value } = interaction("tichet_commentform_7", {
+        client,
+        isModalSubmit: () => true,
+        fields: { getTextInputValue: () => "Răspuns rapid și clar." },
+      });
+      await expect(handleSupportTicketInteraction(value as never)).resolves.toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      const payload = send.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { title?: string; fields?: Array<{ name: string; value: string }> } }> };
+      const embed = payload.embeds[0]!.toJSON();
+      expect(embed.title).toContain("Comentariu · tichet #7");
+      expect(embed.fields?.find((field) => field.name === "Comentariu")?.value).toBe("Răspuns rapid și clar.");
+    } finally {
+      query.mockRestore();
+    }
+  });
+
   it("deschiderea creează un canal privat: membrul, staff-ul și botul îl văd, restul nu", async () => {
     vi.mocked(db.loadSupportTicketsSetting).mockResolvedValue(ON);
     const query = vi.spyOn(pool, "query").mockImplementation(async (sql) => {
