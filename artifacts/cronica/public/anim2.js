@@ -76,8 +76,8 @@
         p.px = p.x; p.py = p.y; p.y -= p.vy * boost; p.x += Math.sin(t / 900 + p.ph) * .5 + wind;
         if (p.y < -30 || p.x < -30 || p.x > W + 30) { Object.assign(p, ember(false)); p.px = p.x; p.py = p.y; }
         const fade = Math.min(1, p.y / (H * .4)) * (.7 + .3 * Math.sin(t / 120 + p.ph));
-        cx.strokeStyle = `hsla(${p.h},100%,62%,${p.a * fade * .55})`; cx.lineWidth = p.r * .9; cx.lineCap = "round";
-        cx.beginPath(); cx.moveTo(p.px - wind * 2, p.py + Math.min(14, p.vy * boost * 3)); cx.lineTo(p.x, p.y); cx.stroke();
+        cx.strokeStyle = `hsla(${p.h},100%,62%,${p.a * fade * .55})`; cx.lineWidth = p.r * .7; cx.lineCap = "round";
+        cx.beginPath(); cx.moveTo(p.px - wind * 2, p.py + Math.min(6, p.vy * boost * 1.5)); cx.lineTo(p.x, p.y); cx.stroke();
         const g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 7);
         g.addColorStop(0, `hsla(${p.h},100%,70%,${p.a * fade})`); g.addColorStop(.35, `hsla(${p.h},100%,55%,${p.a * fade * .35})`); g.addColorStop(1, `hsla(${p.h},100%,50%,0)`);
         cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r * 7, 0, 6.283); cx.fill();
@@ -153,4 +153,13 @@
   };
   armFlip(document.body);
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) armFlip(n); }).observe(document.body, { childList: true, subtree: true });
+
+  /* ---------- 5. Pagina Regat: videoclipul rulează o dată, când hero-ul e vizibil, și rămâne pe ultimul cadru ---------- */
+  const rv = document.getElementById("r-video");
+  if (rv) {
+    let played = false;
+    new IntersectionObserver((es) => {
+      for (const e of es) if (e.isIntersecting && !played && !root.classList.contains("introing")) { played = true; rv.preload = "auto"; rv.play().catch(() => { /* rămâne poster-ul */ }); }
+    }, { threshold: 0.35 }).observe(rv);
+  }
 })();
