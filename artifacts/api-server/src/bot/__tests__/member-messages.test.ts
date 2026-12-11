@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GuildMember } from "discord.js";
 
 const mocks = vi.hoisted(() => ({
+  constructor: vi.fn(),
   create: vi.fn(),
   getGameplayConfig: vi.fn(),
 }));
@@ -9,6 +10,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("openai", () => ({
   default: class OpenAIMock {
     chat = { completions: { create: mocks.create } };
+
+    constructor(options: unknown) {
+      mocks.constructor(options);
+    }
   },
 }));
 
@@ -16,7 +21,13 @@ vi.mock("../gameplay-store", () => ({
   getGameplayConfig: mocks.getGameplayConfig,
 }));
 
-import { buildMemberMessagePrompt, sendAiMemberMessage } from "../member-messages";
+import { buildMemberMessagePrompt, resolveMemberMessageOpenAIConfig, sendAiMemberMessage } from "../member-messages";
+
+const originalEnv = {
+  integrationKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+  integrationBaseUrl: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+  directKey: process.env.OPENAI_API_KEY,
+};
 
 const configuredMemberMessages = {
   welcomeEnabled: true,
@@ -40,7 +51,10 @@ function createMember() {
 
 describe("AI-generated member messages", () => {
   beforeEach(() => {
-    process.env.OPENAI_API_KEY = "test-key";
+    process.env.AI_INTEGRATIONS_OPENAI_API_KEY = "integration-test-key";
+    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "https://openai.integration.test/v1";
+    delete process.env.OPENAI_API_KEY;
+    mocks.constructor.mockClear();
     mocks.create.mockReset().mockResolvedValue({
       choices: [{ message: { content: "Bine ai venit, călător! @everyone" } }],
     });
@@ -49,12 +63,56 @@ describe("AI-generated member messages", () => {
     });
   });
 
+  afterEach(() => {
+    if (originalEnv.integrationKey === undefined) {
+      delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+    } else {
+      process.env.AI_INTEGRATIONS_OPENAI_API_KEY = originalEnv.integrationKey;
+    }
+    if (originalEnv.integrationBaseUrl === undefined) {
+      delete process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+    } else {
+      process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = originalEnv.integrationBaseUrl;
+    }
+    if (originalEnv.directKey === undefined) {
+      delete process.env.OPENAI_API_KEY;
+    } else {
+      process.env.OPENAI_API_KEY = originalEnv.directKey;
+    }
+  });
+
+  it("prefers the configured Replit OpenAI integration", () => {
+    expect(resolveMemberMessageOpenAIConfig({
+      AI_INTEGRATIONS_OPENAI_API_KEY: "integration-key",
+      AI_INTEGRATIONS_OPENAI_BASE_URL: "https://openai.integration.test/v1",
+      OPENAI_API_KEY: "direct-key",
+    })).toEqual({
+      apiKey: "integration-key",
+      baseURL: "https://openai.integration.test/v1",
+    });
+  });
+
+  it("keeps supporting a direct OpenAI key when the integration is unavailable", () => {
+    expect(resolveMemberMessageOpenAIConfig({
+      AI_INTEGRATIONS_OPENAI_API_KEY: "integration-key",
+      OPENAI_API_KEY: "direct-key",
+    })).toEqual({ apiKey: "direct-key" });
+  });
+
+  it("reports no usable OpenAI configuration when all credentials are missing", () => {
+    expect(resolveMemberMessageOpenAIConfig({})).toBeNull();
+  });
+
   it("generates a fresh welcome in the selected style and adds a safe Discord mention", async () => {
     const { member, send, fetch } = createMember();
 
     await expect(sendAiMemberMessage(member, "welcome")).resolves.toBe(true);
 
     expect(fetch).toHaveBeenCalledWith(configuredMemberMessages.channelId);
+    expect(mocks.constructor).toHaveBeenCalledWith({
+      apiKey: "integration-test-key",
+      baseURL: "https://openai.integration.test/v1",
+    });
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         messages: [{ role: "system", content: expect.stringContaining("ton medieval") }],

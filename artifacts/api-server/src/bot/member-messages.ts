@@ -19,10 +19,36 @@ const STYLE_INSTRUCTIONS: Record<Exclude<MemberMessageStyle, "custom">, string> 
 
 let openAiClient: OpenAI | null = null;
 
+export function resolveMemberMessageOpenAIConfig(
+  env: {
+    AI_INTEGRATIONS_OPENAI_API_KEY?: string;
+    AI_INTEGRATIONS_OPENAI_BASE_URL?: string;
+    OPENAI_API_KEY?: string;
+  } = process.env,
+): { apiKey: string; baseURL?: string } | null {
+  const integrationApiKey = env.AI_INTEGRATIONS_OPENAI_API_KEY?.trim();
+  const integrationBaseURL = env.AI_INTEGRATIONS_OPENAI_BASE_URL?.trim();
+  if (integrationApiKey && integrationBaseURL) {
+    return { apiKey: integrationApiKey, baseURL: integrationBaseURL };
+  }
+
+  const directApiKey = env.OPENAI_API_KEY?.trim();
+  return directApiKey ? { apiKey: directApiKey } : null;
+}
+
+let cachedOpenAiConfigKey: string | null = null;
+
 function getOpenAiClient(): OpenAI {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("OPENAI_API_KEY nu este configurată pentru generarea mesajelor de membri.");
-  openAiClient ??= new OpenAI({ apiKey });
+  const config = resolveMemberMessageOpenAIConfig();
+  if (!config) {
+    throw new Error("Integrarea OpenAI Replit sau OPENAI_API_KEY nu este configurată pentru mesajele membrilor.");
+  }
+
+  const configKey = `${config.baseURL ?? ""}\n${config.apiKey}`;
+  if (!openAiClient || cachedOpenAiConfigKey !== configKey) {
+    openAiClient = new OpenAI(config);
+    cachedOpenAiConfigKey = configKey;
+  }
   return openAiClient;
 }
 
