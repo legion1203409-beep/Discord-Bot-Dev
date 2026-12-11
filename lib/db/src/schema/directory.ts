@@ -89,3 +89,18 @@ export const directoryFavoritesTable = pgTable(
     index("dir_favorites_recent_idx").on(table.userId, table.createdAt.desc()),
   ],
 );
+
+export const directoryNotificationsTable = pgTable(
+  "dir_notifications",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    serverId: bigint("server_id", { mode: "number" }),
+    isRead: boolean("is_read").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("dir_notifications_user_idx").on(table.userId, table.createdAt.desc())],
+);
