@@ -164,6 +164,22 @@ describe("AI-generated member messages", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("does not call AI or send a welcome when the join handler is disabled", async () => {
+    const client = new EventEmitter();
+    registerMemberWelcomeHandler(client as unknown as Pick<Client, "on">);
+    const { member, send, fetch } = createMember();
+    mocks.getGameplayConfig.mockReturnValue({
+      memberMessages: { ...configuredMemberMessages, welcomeEnabled: false },
+    });
+
+    client.emit(Events.GuildMemberAdd, member);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("keeps the existing failure behavior for AI departure messages", async () => {
     const { member, send } = createMember();
     mocks.create.mockRejectedValueOnce(new Error("AI integration unavailable"));
