@@ -165,3 +165,11 @@ export function registerMemberWelcomeHandler(client: Pick<Client, "on">): void {
     );
   });
 }
+
+export function registerMemberLeaveHandler(client: Pick<Client, "on">): void {
+  client.on(Events.GuildMemberRemove, (member) => {
+    void sendAiMemberMessage(member, "leave").catch((err) =>
+      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI departure message could not be sent"),
+    );
+  });
+}

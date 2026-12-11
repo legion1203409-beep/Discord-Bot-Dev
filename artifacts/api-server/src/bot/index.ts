@@ -48,7 +48,7 @@ import { getChannel, getAllChannels, setChannel, initChannelConfig } from "./cha
 import { getGameplayConfig, initGameplayConfig } from "./gameplay-store";
 import { awardRareBossDailyQuest } from "./boss-daily-quest";
 import { questNotifications } from "./quest-notifications";
-import { registerMemberWelcomeHandler, sendAiMemberMessage } from "./member-messages";
+import { registerMemberLeaveHandler, registerMemberWelcomeHandler } from "./member-messages";
 import { messageWithImage } from "./message-media";
 import {
   recordMessage,
@@ -5346,6 +5346,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   registerMemberWelcomeHandler(client);
+  registerMemberLeaveHandler(client);
   client.on(Events.GuildMemberAdd, (member) => {
     void recordDailyJoin(member.guild.id).catch((err) =>
       logger.warn({ err, guildId: member.guild.id }, "Daily join statistics update failed"),
@@ -5368,9 +5369,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.GuildMemberRemove, (member) => {
     void recordDailyLeave(member.guild.id).catch((err) =>
       logger.warn({ err, guildId: member.guild.id }, "Daily leave statistics update failed"),
-    );
-    void sendAiMemberMessage(member, "leave").catch((err) =>
-      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI departure message could not be sent"),
     );
   });
 

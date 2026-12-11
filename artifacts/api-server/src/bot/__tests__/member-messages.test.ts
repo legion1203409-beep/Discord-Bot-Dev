@@ -24,6 +24,7 @@ vi.mock("../gameplay-store", () => ({
 
 import {
   buildMemberMessagePrompt,
+  registerMemberLeaveHandler,
   registerMemberWelcomeHandler,
   resolveMemberMessageOpenAIConfig,
   sendAiMemberMessage,
@@ -186,6 +187,49 @@ describe("AI-generated member messages", () => {
 
     await expect(sendAiMemberMessage(member, "leave")).rejects.toThrow("AI integration unavailable");
 
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("sends a generated farewell when a human departure event reaches the Discord client handler", async () => {
+    const client = new EventEmitter();
+    registerMemberLeaveHandler(client as unknown as Pick<Client, "on">);
+    const { member, send, fetch } = createMember();
+    mocks.create.mockResolvedValueOnce({
+      choices: [{ message: { content: "Drum bun și mult succes!" } }],
+    });
+
+    client.emit(Events.GuildMemberRemove, member);
+
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(configuredMemberMessages.channelId);
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: [{ role: "system", content: expect.stringContaining("a părăsit serverul") }],
+      }),
+      expect.objectContaining({ timeout: 15_000, maxRetries: 1 }),
+    );
+    expect(send).toHaveBeenCalledWith({
+      content: "<@55555555555555555> Drum bun și mult succes!",
+      allowedMentions: { parse: [], users: ["55555555555555555"] },
+    });
+
+    const botMember = { ...member, user: { bot: true } } as GuildMember;
+    client.emit(Events.GuildMemberRemove, botMember);
+    await Promise.resolve();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not send a farewell when departure AI generation fails", async () => {
+    const client = new EventEmitter();
+    registerMemberLeaveHandler(client as unknown as Pick<Client, "on">);
+    const { member, send } = createMember();
+    mocks.create.mockRejectedValueOnce(new Error("AI integration unavailable"));
+
+    client.emit(Events.GuildMemberRemove, member);
+
+    await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
     expect(send).not.toHaveBeenCalled();
   });
 
