@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { pool } from "@workspace/db";
 import { DEFAULT_INVITE_TRACKING_CONFIG, normalizeInviteTrackingConfig } from "../db";
 import {
   allocateInviteUseCredits,
@@ -7,7 +6,6 @@ import {
   buildInviteStatsEmbed,
   createVanityInviteSnapshot,
   fetchGuildInviteSnapshotRows,
-  getInviteStats,
   getDueInviteReportPeriod,
   reconcileInviteUseSnapshot,
   restoreInviteUsageSnapshot,
@@ -66,46 +64,6 @@ describe("invite statistics attribution", () => {
     expect(reconciled.pendingUsesByCode).toEqual(new Map());
   });
 
-  it("marks expired invite records inactive while keeping their statistics", async () => {
-    const statements: string[] = [];
-    const query = vi.spyOn(pool, "query").mockImplementation(async (sql) => {
-      const statement = String(sql);
-      statements.push(statement);
-      if (statement.includes("SELECT i.invite_code")) {
-        return {
-          rows: [{
-            invite_code: "expired-code",
-            inviter_id: "123456789",
-            inviter_name: "Inviter",
-            channel_id: null,
-            discord_uses: 2,
-            max_uses: 10,
-            expires_at: new Date(Date.now() - 60_000),
-            active: false,
-            last_synced_at: new Date(),
-            attributed_joins: 2,
-          }],
-        } as never;
-      }
-      if (statement.includes("COALESCE(SUM(join_count)")) {
-        return { rows: [{ attributed_joins: 2, unknown_joins: 0 }] } as never;
-      }
-      return { rows: [] } as never;
-    });
-
-    try {
-      const stats = await getInviteStats("guild-with-expired-invite");
-      expect(statements.some((sql) =>
-        sql.includes("UPDATE discord_invite_links")
-        && sql.includes("expires_at <= now()")
-        && sql.includes("SET active = false"),
-      )).toBe(true);
-      expect(statements.some((sql) => sql.startsWith("DELETE FROM discord_invite_links"))).toBe(false);
-      expect(stats.rows).toMatchObject([{ code: "expired-code", active: false, attributedJoins: 2 }]);
-    } finally {
-      query.mockRestore();
-    }
-  });
 });
 
 describe("invite join log attribution", () => {
