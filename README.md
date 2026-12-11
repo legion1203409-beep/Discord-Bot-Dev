@@ -1,2 +1,2 @@
-# Discord-Bot-Dev
+Discord Nexus
 
