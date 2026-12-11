@@ -230,6 +230,18 @@ export async function ensureInviteStatsTables(): Promise<void> {
   await schemaReady;
 }
 
+async function markExpiredInviteLinksInactive(guildId: string): Promise<void> {
+  await pool.query(
+    `UPDATE discord_invite_links
+        SET active = false, last_synced_at = now()
+      WHERE guild_id = $1
+        AND active = true
+        AND expires_at IS NOT NULL
+        AND expires_at <= now()`,
+    [guildId],
+  );
+}
+
 function toSnapshotRow(invite: Invite): InviteSnapshotRow | null {
   const guildId = invite.guild?.id;
   if (!guildId || !invite.code) return null;
@@ -563,6 +575,7 @@ async function getInviteStatsForDays(
   endDay: string,
 ): Promise<InviteStatsResponse> {
   await ensureInviteStatsTables();
+  await markExpiredInviteLinksInactive(guildId);
   const [rowsResult, totalsResult] = await Promise.all([
     pool.query<{
       invite_code: string;
