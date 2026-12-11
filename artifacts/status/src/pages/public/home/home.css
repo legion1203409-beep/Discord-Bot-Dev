@@ -332,3 +332,25 @@ html.oc-home-on{scroll-behavior:smooth;scroll-padding-top:84px}
 .oc-home .state button:focus-visible{outline:2px solid #F3D08E;outline-offset:3px}
 .oc-home .skel{box-sizing:border-box;border-radius:16px;border:1px solid rgba(255,255,255,.06);background:linear-gradient(100deg,rgba(255,255,255,.025) 20%,rgba(255,255,255,.075) 40%,rgba(255,255,255,.025) 60%) 0 0/220% 100%,#101215;animation:oc-skel 1.6s linear infinite}
 @keyframes oc-skel{to{background-position:-220% 0}}
+
+/* ===== Dragonul: intro, fundal hero, efecte ===== */
+.oc-home .oc-intro{position:fixed;inset:0;z-index:300;overflow:hidden;cursor:pointer;background:#050303;transition:opacity .9s cubic-bezier(.23,1,.32,1)}
+.oc-home .oc-intro.out{opacity:0;pointer-events:none}
+.oc-home .oc-intro::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 45%,rgba(0,0,0,.7) 100%)}
+.oc-home .oc-intro-vid{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;opacity:0;transition:opacity .8s ease}
+.oc-home .oc-intro.go .oc-intro-vid{opacity:1}
+.oc-home .oc-intro-flood{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 40%,#fff2cf 0,#ffb454 22%,#e87532 55%,#4a1304 100%)}
+.oc-home .oc-intro.flare .oc-intro-flood{animation:oc-flare 1.1s ease-in forwards}
+@keyframes oc-flare{to{opacity:1}}
+.oc-home .oc-intro-skip{position:absolute;right:18px;bottom:18px;z-index:4;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#E8E1D3;font-size:13px;cursor:pointer;backdrop-filter:blur(6px)}
+.oc-home .oc-intro-skip:hover{border-color:#E2B467}
+html.oc-intro-on,html.oc-intro-on body{overflow:hidden}
+.oc-home .oc-herovid{position:absolute;inset:0;z-index:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:68% 30%;opacity:.7}
+.oc-home .oc-herovid-shade{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(90deg,rgba(9,9,11,.94) 0%,rgba(9,9,11,.6) 42%,rgba(9,9,11,.12) 100%),linear-gradient(180deg,rgba(9,9,11,.25) 0%,rgba(9,9,11,0) 40%,#09090B 100%)}
+@media (max-width:760px){.oc-home .oc-herovid{opacity:.4;object-position:62% 20%}.oc-home .oc-herovid-shade{background:linear-gradient(180deg,rgba(9,9,11,.6),rgba(9,9,11,.8) 60%,#09090B 100%)}}
+.oc-home .oc-fx{position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-events:none;max-width:none}
+.oc-home .card,.oc-home .tile{position:relative;--gx:50%;--gy:50%}
+.oc-home .card.oc-tilt,.oc-home .tile.oc-tilt{transition:transform .12s linear,border-color .25s ease,box-shadow .25s ease;box-shadow:0 30px 60px -24px rgba(0,0,0,.95),0 0 44px -10px rgba(255,107,61,.35)}
+.oc-home .card::after,.oc-home .tile::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(circle at var(--gx) var(--gy),rgba(255,236,190,.2),rgba(255,236,190,0) 45%)}
+.oc-home .card.oc-tilt::after,.oc-home .tile.oc-tilt::after{opacity:1}
+@media (prefers-reduced-motion:reduce){.oc-home .oc-intro,.oc-home .oc-fx{display:none}}
