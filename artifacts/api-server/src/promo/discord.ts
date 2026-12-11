@@ -79,6 +79,7 @@ export function createInviteResolver(client: Client): InviteResolver {
             guildIcon: guild.iconURL({ size: 128 }) ?? null,
             memberCount: invite.memberCount ?? null,
             onlineCount: invite.presenceCount ?? null,
+            expiresAt: invite.expiresAt ?? null,
           };
         }
       } catch (error) {

@@ -9,7 +9,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 type Store = Pick<
   DirectoryStore,
-  "dueForRevalidation" | "setInviteStatus" | "hideDeadInvite" | "addNotification"
+  "dueForRevalidation" | "setInviteStatus" | "hideExpiredInvite" | "addNotification"
 >;
 
 export async function revalidateDirectory(
@@ -24,6 +24,15 @@ export async function revalidateDirectory(
   for (const [index, item] of due.entries()) {
     if (index > 0 && options.pauseMs) await sleep(options.pauseMs);
 
+    if (item.inviteExpiresAt && item.inviteExpiresAt.getTime() <= Date.now()) {
+      const hidden = await store.hideExpiredInvite(item.id, item.inviteCode);
+      if (hidden) {
+        removed += 1;
+        if (hidden.submittedBy) await send(store, removedNotice(hidden.submittedBy, hidden.name));
+      }
+      continue;
+    }
+
     let result;
     try {
       result = await invites.resolve(item.inviteCode, { fresh: true });
@@ -37,19 +46,23 @@ export async function revalidateDirectory(
       continue;
     }
 
-    if (result.status === "invalid") {
-      const hidden = await store.hideDeadInvite(item.id, item.inviteCode);
-      if (hidden) {
-        removed += 1;
-        if (hidden.submittedBy) await send(store, removedNotice(hidden.submittedBy, hidden.name));
-      }
-    } else if (result.status === "valid") {
-      await store.setInviteStatus(item.id, "valid", {
+    if (result.status === "valid") {
+      const counts = {
         memberCount: result.memberCount,
         onlineCount: result.onlineCount,
-      });
+      };
+      if (result.expiresAt === undefined) await store.setInviteStatus(item.id, "valid", counts);
+      else await store.setInviteStatus(item.id, "valid", counts, result.expiresAt);
+    } else if (result.status === "invalid") {
+      // Discord nu distinge expirarea de revocare; confirmarea de invaliditate nu dovedește expirarea.
+      await store.setInviteStatus(item.id, "unknown", undefined, item.inviteExpiresAt ?? null);
+    } else if (result.status === "blocked") {
+      await store.setInviteStatus(item.id, "unknown", {
+        memberCount: result.memberCount,
+        onlineCount: result.onlineCount,
+      }, result.expiresAt ?? null);
     } else {
-      // Discord nu a confirmat că invitația este invalidă; păstrăm listarea.
+      // Discord nu spune dacă un cod lipsă a expirat sau a fost revocat; fără expirare cunoscută, păstrăm listarea.
       await store.setInviteStatus(item.id, "unknown");
     }
   }

@@ -1304,6 +1304,7 @@ export function partnershipPublishRow(userId: string): ActionRowBuilder<ButtonBu
 export interface AllianceInviteStats {
   totalMembers: number | null;
   onlineMembers: number | null;
+  expiresAt: string | null;
 }
 
 interface AllianceInviteClient {
@@ -1317,6 +1318,7 @@ function manualAllianceStats(value: string | undefined): AllianceInviteStats {
   return {
     totalMembers: numbers[0] ?? null,
     onlineMembers: numbers[1] ?? null,
+    expiresAt: null,
   };
 }
 
@@ -1325,7 +1327,7 @@ export async function fetchAllianceInviteStats(
   invite: string | undefined,
 ): Promise<AllianceInviteStats> {
   if (!invite?.trim() || typeof client.fetchInvite !== "function") {
-    return { totalMembers: null, onlineMembers: null };
+    return { totalMembers: null, onlineMembers: null, expiresAt: null };
   }
   try {
     const fetched = await (
@@ -1335,6 +1337,7 @@ export async function fetchAllianceInviteStats(
       ) => Promise<{
         approximateMemberCount?: number | null;
         approximatePresenceCount?: number | null;
+        expiresAt?: Date | null;
       }>
     )(invite.trim(), { withCounts: true });
     return {
@@ -1344,10 +1347,11 @@ export async function fetchAllianceInviteStats(
       onlineMembers: typeof fetched.approximatePresenceCount === "number"
         ? fetched.approximatePresenceCount
         : null,
+      expiresAt: fetched.expiresAt?.toISOString() ?? null,
     };
   } catch (error) {
     logger.debug({ error }, "Alliance invite counts are unavailable");
-    return { totalMembers: null, onlineMembers: null };
+    return { totalMembers: null, onlineMembers: null, expiresAt: null };
   }
 }
 
@@ -2081,6 +2085,8 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
         interaction.channelId,
         applicantId,
         publicMessage.id,
+        publicChannel.id,
+        inviteStats.expiresAt ? new Date(inviteStats.expiresAt) : null,
       );
       if (!finishedState) {
         throw new Error("Alliance publication claim was lost before it could be finalized");

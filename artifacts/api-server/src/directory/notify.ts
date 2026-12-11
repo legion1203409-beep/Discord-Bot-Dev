@@ -96,5 +96,5 @@ export const removedNotice = (userId: string, name: string): Notice => ({
   kind: "removed",
   serverId: null,
   title: "Listarea ta a fost ascunsă",
-  text: `Invitația pentru „${name}” a fost invalidă la două verificări consecutive. Listarea nu mai apare public, dar recenziile și istoricul au fost păstrate. Actualizează invitația și retrimite listarea.`,
+  text: `Invitația pentru „${name}” a expirat. Listarea nu mai apare public, dar recenziile și istoricul au fost păstrate. Actualizează invitația și retrimite listarea.`,
 });

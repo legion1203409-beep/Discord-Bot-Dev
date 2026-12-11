@@ -30,6 +30,7 @@ export interface DirServer {
   rejectReason: string | null;
   featured: boolean;
   inviteStatus: DirInviteStatus;
+  inviteExpiresAt?: string | null;
   submittedAt: string;
   publishedAt: string | null;
   reviewedAt: string | null;
@@ -47,6 +48,7 @@ export interface DirServerInput {
   memberCount: number | null;
   onlineCount: number | null;
   submittedBy: string;
+  inviteExpiresAt?: Date | null;
 }
 
 export interface PublicQuery { q?: string; category?: string; tag?: string; sort: "recent" | "members" | "featured"; page: number; pageSize: number }
@@ -118,10 +120,10 @@ export interface DirectoryStore {
   getById(id: number): Promise<DirServer | null>;
   review(id: number, status: DirStatus, reviewer: string, reason: string | null): Promise<DirServer | null>;
   patch(id: number, patch: ServerPatch): Promise<DirServer | null>;
-  setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void>;
-  dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string }>>;
-  /** Ascunde o listare cu invitație confirmată invalidă; păstrează recenziile și istoricul. */
-  hideDeadInvite(id: number, inviteCode: string): Promise<{ id: number; name: string; submittedBy: string | null } | null>;
+  setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }, inviteExpiresAt?: Date | null): Promise<void>;
+  dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string; inviteExpiresAt?: Date | null }>>;
+  /** Ascunde o listare cu invitație confirmată expirată; păstrează recenziile și istoricul. */
+  hideExpiredInvite(id: number, inviteCode: string): Promise<{ id: number; name: string; submittedBy: string | null } | null>;
 }
 
 export const DEFAULT_CATEGORIES: ReadonlyArray<readonly [string, string]> = [
@@ -177,7 +179,7 @@ CREATE TABLE IF NOT EXISTS dir_promotions (
 CREATE INDEX IF NOT EXISTS dir_promotions_active_idx ON dir_promotions (server_id, ends_at) WHERE cancelled_at IS NULL;
 `;
 
-const COLUMNS = `id, submitted_by, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count,
+const COLUMNS = `id, submitted_by, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, invite_expires_at,
   status, reject_reason, featured, invite_status, submitted_at, published_at, reviewed_at`;
 
 type Row = Record<string, unknown>;
@@ -191,7 +193,7 @@ function toServer(row: Row): DirServer {
     categorySlug: (row.category_slug as string | null) ?? null, tags: (row.tags as string[]) ?? [],
     website: (row.website as string | null) ?? null, memberCount: num(row.member_count), onlineCount: num(row.online_count),
     status: row.status as DirStatus, rejectReason: (row.reject_reason as string | null) ?? null, featured: row.featured === true,
-    inviteStatus: row.invite_status as DirInviteStatus, submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
+    inviteStatus: row.invite_status as DirInviteStatus, inviteExpiresAt: iso(row.invite_expires_at), submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
   };
 }
 
@@ -232,6 +234,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     if (!this.schema) {
       this.schema = (async () => {
         await pool.query(REVIEW_SCHEMA_SQL);
+        await pool.query("ALTER TABLE dir_servers ADD COLUMN IF NOT EXISTS invite_expires_at TIMESTAMPTZ");
+        await pool.query("ALTER TABLE dir_servers ADD COLUMN IF NOT EXISTS invite_expiry_checked_at TIMESTAMPTZ");
         const values = DEFAULT_CATEGORIES.map((_, index) => `($${index * 2 + 1}, $${index * 2 + 2}, ${index})`).join(", ");
         // Categoriile de pornire se pun o singură dată, doar într-un tabel gol: ce șterge staff-ul nu revine.
         await pool.query(
@@ -579,8 +583,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     await this.ensureSchema();
     const { rows } = await pool.query(
       `WITH prev AS (SELECT status FROM dir_servers WHERE guild_id = $1)
-       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, submitted_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, submitted_by, invite_expires_at, invite_expiry_checked_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
        ON CONFLICT (guild_id) DO UPDATE SET
          -- un server respins poate fi retrimis; unul în așteptare sau aprobat rămâne cum e
          invite_code = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.invite_code ELSE dir_servers.invite_code END,
@@ -594,9 +598,11 @@ export class PostgresDirectoryStore implements DirectoryStore {
          status = CASE WHEN dir_servers.status = 'rejected' THEN 'pending' ELSE dir_servers.status END,
          reject_reason = CASE WHEN dir_servers.status = 'rejected' THEN NULL ELSE dir_servers.reject_reason END,
          submitted_by = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.submitted_by ELSE dir_servers.submitted_by END,
+          invite_expires_at = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.invite_expires_at ELSE dir_servers.invite_expires_at END,
+          invite_expiry_checked_at = CASE WHEN dir_servers.status = 'rejected' THEN now() ELSE dir_servers.invite_expiry_checked_at END,
          submitted_at = CASE WHEN dir_servers.status = 'rejected' THEN now() ELSE dir_servers.submitted_at END
        RETURNING status, (SELECT status FROM prev) AS prev_status`,
-      [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount, input.submittedBy],
+       [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount, input.submittedBy, input.inviteExpiresAt ?? null],
     );
     const row = rows[0]!;
     // Nou sau retrimis după respingere = o cerere nouă pentru staff; în așteptare sau aprobat = deja în listă.
@@ -677,20 +683,22 @@ export class PostgresDirectoryStore implements DirectoryStore {
     return rows[0] ? toServer(rows[0]) : null;
   }
 
-  async setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void> {
+  async setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }, inviteExpiresAt?: Date | null): Promise<void> {
     await this.ensureSchema();
     await pool.query(
       `UPDATE dir_servers SET invite_status = $2, invite_checked_at = now(),
-         member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count) WHERE id = $1`,
-      [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null]);
+         member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count),
+         invite_expires_at = CASE WHEN $5::boolean THEN $6::timestamptz ELSE invite_expires_at END,
+         invite_expiry_checked_at = CASE WHEN $5::boolean THEN now() ELSE invite_expiry_checked_at END WHERE id = $1`,
+      [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null, inviteExpiresAt !== undefined, inviteExpiresAt ?? null]);
   }
 
-  async hideDeadInvite(id: number, inviteCode: string) {
+  async hideExpiredInvite(id: number, inviteCode: string) {
     await this.ensureSchema();
     const { rows } = await pool.query(
       `UPDATE dir_servers
        SET status = 'rejected',
-           reject_reason = 'Invitația a fost invalidă la două verificări consecutive.',
+            reject_reason = 'Invitația parteneriatului a expirat.',
            reviewed_at = now(),
            reviewed_by = 'system:invite-revalidation',
            featured = false,
@@ -708,10 +716,13 @@ export class PostgresDirectoryStore implements DirectoryStore {
   async dueForRevalidation(limit: number, olderThanMs: number) {
     await this.ensureSchema();
     const { rows } = await pool.query(
-      `SELECT id, invite_code FROM dir_servers WHERE status = 'approved'
-         AND (invite_checked_at IS NULL OR invite_checked_at < now() - ($2 || ' milliseconds')::interval)
+      `SELECT id, invite_code, invite_expires_at FROM dir_servers WHERE status = 'approved'
+         AND (invite_expires_at <= now()
+              OR invite_expiry_checked_at IS NULL
+              OR invite_checked_at IS NULL
+              OR invite_checked_at < now() - ($2 || ' milliseconds')::interval)
        ORDER BY invite_checked_at NULLS FIRST LIMIT $1`, [limit, String(olderThanMs)]);
-    return rows.map((row) => ({ id: Number(row.id), inviteCode: String(row.invite_code) }));
+    return rows.map((row) => ({ id: Number(row.id), inviteCode: String(row.invite_code), inviteExpiresAt: row.invite_expires_at instanceof Date ? row.invite_expires_at : row.invite_expires_at ? new Date(String(row.invite_expires_at)) : null }));
   }
 }
 

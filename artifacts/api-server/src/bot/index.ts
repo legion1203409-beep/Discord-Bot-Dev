@@ -169,6 +169,7 @@ import {
   stopPromoService,
 } from "../promo/discord";
 import { startDirectoryMaintenance, stopDirectoryMaintenance } from "../directory/maintenance";
+import { startAllianceInviteExpiryMaintenance, stopAllianceInviteExpiryMaintenance } from "./alliance-invite-expiry";
 import {
   failRecruitmentInviteCreation,
   finishRecruitmentInviteCreation,
@@ -444,6 +445,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   stopActivityVoiceTicker();
   stopPromoService();
   stopDirectoryMaintenance();
+  stopAllianceInviteExpiryMaintenance();
   if (c) await c.destroy();
 }
 
@@ -5118,6 +5120,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild services");
     void startPromoService(client);
     startDirectoryMaintenance(client);
+    startAllianceInviteExpiryMaintenance(client);
 
     for (const [guildId, guild] of guilds) {
       if (yieldedLeadership) return;
@@ -5686,6 +5689,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     stopActivityVoiceTicker();
     stopPromoService();
     stopDirectoryMaintenance();
+    stopAllianceInviteExpiryMaintenance();
     stopActiveTopScheduler();
     stopDailyProphecyScheduler();
     stopDailyQuestionScheduler();

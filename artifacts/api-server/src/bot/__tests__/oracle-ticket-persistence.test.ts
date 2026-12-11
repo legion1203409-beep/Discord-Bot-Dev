@@ -78,6 +78,8 @@ vi.mock("../db", () => {
       channelId: string,
       applicantId: string,
       publicMessageId: string,
+      publicChannelId: string,
+      inviteExpiresAt: Date | null,
     ) => {
       const recordKey = key(channelId, applicantId);
       const current = persistence.records.get(recordKey);
@@ -87,6 +89,9 @@ vi.mock("../db", () => {
         alliancePosted: true,
         alliancePublishing: false,
         alliancePublicMessageId: publicMessageId,
+        alliancePublicChannelId: publicChannelId,
+        allianceInviteExpiresAt: inviteExpiresAt?.toISOString() ?? null,
+        allianceInviteExpiryChecked: true,
       };
       persistence.records.set(recordKey, finished);
       return clone(finished);

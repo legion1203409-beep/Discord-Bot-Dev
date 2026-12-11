@@ -148,7 +148,7 @@ describe("invitațiile", () => {
   it("recunoaște serverul și numără membrii, iar un server pentru adulți nu se arată", async () => {
     const resolver = createInviteResolver(fakeClient((code) => (code === "adult" ? guildInvite({ guild: { ...guildInvite().guild, nsfwLevel: 3 } }) : guildInvite())) as never);
     expect(await resolver.resolve("regat-a")).toEqual({
-      status: "valid", guildId: "400000000000000001", guildName: "Regatul Cenușii", guildIcon: "https://cdn.discordapp.com/icons/4/x.png", memberCount: 120, onlineCount: 30,
+      status: "valid", guildId: "400000000000000001", guildName: "Regatul Cenușii", guildIcon: "https://cdn.discordapp.com/icons/4/x.png", memberCount: 120, onlineCount: 30, expiresAt: null,
     });
     expect((await resolver.resolve("adult")).status).toBe("blocked");
   });

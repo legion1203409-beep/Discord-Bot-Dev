@@ -9,7 +9,7 @@ import { deriveTitle, extractImages, parsePromoMessage, type PromoMessageLike } 
 import type { InviteStatus, PromoConfig, PromoListing, PromoStore } from "./store";
 
 export type ResolvedInvite =
-  | { status: "valid" | "blocked"; guildId: string; guildName: string; guildIcon: string | null; memberCount: number | null; onlineCount: number | null }
+  | { status: "valid" | "blocked"; guildId: string; guildName: string; guildIcon: string | null; memberCount: number | null; onlineCount: number | null; expiresAt?: Date | null }
   | { status: "invalid" | "unknown" };
 
 export interface InviteResolver {

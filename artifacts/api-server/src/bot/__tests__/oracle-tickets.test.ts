@@ -302,6 +302,7 @@ describe("Oracle ticket categories", () => {
     const fetchInvite = vi.fn(async () => ({
       approximateMemberCount: 2_345,
       approximatePresenceCount: 187,
+      expiresAt: null,
     }));
     const stats = await fetchAllianceInviteStats(
       { fetchInvite },
@@ -324,6 +325,7 @@ describe("Oracle ticket categories", () => {
       "https://discord.gg/umbrelor",
       { withCounts: true },
     );
+    expect(stats.expiresAt).toBeNull();
     expect(announcement.split("\n").slice(0, 4).join("\n")).toBe(
       "🎉 Regatul Umbrelor\n👥 2345/187\n🔗 https://discord.gg/umbrelor\n<@987654321>",
     );

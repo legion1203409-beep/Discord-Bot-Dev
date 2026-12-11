@@ -3040,7 +3040,17 @@ export interface TicketProgressRecord {
   alliancePublishing?: boolean;
   alliancePublishClaimedAt?: number;
   alliancePublicMessageId?: string;
+  alliancePublicChannelId?: string;
+  allianceInviteExpiresAt?: string | null;
+  allianceInviteExpiryChecked?: boolean;
+  allianceInviteRemoved?: boolean;
   status?: "completed" | "rejected";
+}
+
+export interface TicketAllianceMaintenanceRecord {
+  sourceChannelId: string;
+  applicantId: string;
+  progress: TicketProgressRecord;
 }
 
 function ticketProgressKey(channelId: string, applicantId: string): string {
@@ -3074,6 +3084,71 @@ export async function loadTicketProgressForChannel(
     if (!progress) throw new Error(`Invalid persisted ticket progress for ${row.key}`);
     return { applicantId: row.key.slice(prefix.length), progress };
   });
+}
+
+export async function listTicketAllianceMaintenanceRecords(limit = 100): Promise<TicketAllianceMaintenanceRecord[]> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ key: string; value: string }>(
+    `SELECT key, value FROM bot_state
+      WHERE left(key, length($1)) = $1
+        AND value::jsonb->>'alliancePosted' = 'true'
+        AND NULLIF(value::jsonb->>'alliancePublicMessageId', '') IS NOT NULL
+        AND (
+          COALESCE(value::jsonb->>'allianceInviteExpiryChecked', 'false') <> 'true'
+          OR (
+            COALESCE(value::jsonb->>'allianceInviteRemoved', 'false') <> 'true'
+            AND NULLIF(value::jsonb->>'allianceInviteExpiresAt', '') IS NOT NULL
+            AND (value::jsonb->>'allianceInviteExpiresAt')::timestamptz <= now()
+          )
+        )
+      ORDER BY updated_at ASC
+      LIMIT $2`,
+    [TICKET_PROGRESS_PREFIX, Math.max(1, Math.min(500, Math.floor(limit)))],
+  );
+  return result.rows.flatMap((row) => {
+    const progress = parseTicketProgress(row.value);
+    const identity = row.key.slice(TICKET_PROGRESS_PREFIX.length).split(":");
+    if (!progress || identity.length !== 2 || !identity[0] || !identity[1]) return [];
+    return [{ sourceChannelId: identity[0], applicantId: identity[1], progress }];
+  });
+}
+
+export async function saveTicketAllianceInviteExpiry(
+  sourceChannelId: string,
+  applicantId: string,
+  expiresAt: Date | null,
+  publicChannelId?: string | null,
+): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `UPDATE bot_state
+        SET value = jsonb_set(
+          jsonb_set(
+            CASE WHEN $3::text IS NULL THEN value::jsonb
+                 ELSE jsonb_set(value::jsonb, '{alliancePublicChannelId}', to_jsonb($3::text), true)
+            END,
+            '{allianceInviteExpiresAt}', to_jsonb(COALESCE($2::text, '')), true
+          ),
+          '{allianceInviteExpiryChecked}', 'true'::jsonb, true
+        )::text,
+            updated_at = now()
+      WHERE key = $1 AND value::jsonb->>'alliancePosted' = 'true'`,
+    [ticketProgressKey(sourceChannelId, applicantId), expiresAt?.toISOString() ?? null, publicChannelId ?? null],
+  );
+}
+
+export async function markTicketAllianceInviteRemoved(
+  sourceChannelId: string,
+  applicantId: string,
+): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `UPDATE bot_state
+        SET value = jsonb_set(value::jsonb, '{allianceInviteRemoved}', 'true'::jsonb, true)::text,
+            updated_at = now()
+      WHERE key = $1 AND value::jsonb->>'alliancePosted' = 'true'`,
+    [ticketProgressKey(sourceChannelId, applicantId)],
+  );
 }
 
 export async function releaseTicketAlliancePublication(
@@ -3126,23 +3201,34 @@ export async function finishTicketAlliancePublication(
   channelId: string,
   applicantId: string,
   publicMessageId: string,
+  publicChannelId: string,
+  inviteExpiresAt: Date | null,
 ): Promise<TicketProgressRecord | null> {
   await ensureBotStateTable();
   const key = ticketProgressKey(channelId, applicantId);
   const result = await pool.query<{ value: string }>(
     `UPDATE bot_state
      SET value = jsonb_set(
-       jsonb_set(
-         jsonb_set(value::jsonb, '{alliancePosted}', 'true'::jsonb, true),
-         '{alliancePublishing}', 'false'::jsonb, true
-       ),
-       '{alliancePublicMessageId}', to_jsonb($2::text), true
-     )::text,
+        jsonb_set(
+          jsonb_set(
+            jsonb_set(
+              jsonb_set(
+                jsonb_set(value::jsonb, '{alliancePosted}', 'true'::jsonb, true),
+                '{alliancePublishing}', 'false'::jsonb, true
+              ),
+              '{alliancePublicMessageId}', to_jsonb($2::text), true
+            ),
+            '{alliancePublicChannelId}', to_jsonb($3::text), true
+          ),
+          '{allianceInviteExpiresAt}', to_jsonb(COALESCE($4::text, '')), true
+        ),
+        '{allianceInviteExpiryChecked}', 'true'::jsonb, true
+      )::text,
          updated_at = now()
      WHERE key = $1
        AND value::jsonb->>'alliancePublishing' = 'true'
      RETURNING value`,
-    [key, publicMessageId],
+     [key, publicMessageId, publicChannelId, inviteExpiresAt?.toISOString() ?? null],
   );
   return result.rows[0] ? parseTicketProgress(result.rows[0].value) : null;
 }

@@ -18,13 +18,13 @@ const valid: ResolvedInvite = {
 };
 
 function setup(
-  due: Array<{ id: number; inviteCode: string }>,
+  due: Array<{ id: number; inviteCode: string; inviteExpiresAt?: Date | null }>,
   answers: Record<string, ResolvedInvite[]>,
 ) {
   const store = {
     dueForRevalidation: vi.fn(async () => due),
     setInviteStatus: vi.fn(async () => {}),
-    hideDeadInvite: vi.fn(async (id: number, inviteCode: string) => ({
+    hideExpiredInvite: vi.fn(async (id: number, inviteCode: string) => ({
       id,
       inviteCode,
       name: `Server ${id}`,
@@ -33,39 +33,37 @@ function setup(
     addNotification: vi.fn(async () => {}),
   };
   const invites: InviteResolver = {
-    resolve: async (code) => (answers[code] ?? [{ status: "invalid" }]).shift()!,
+    resolve: vi.fn(async (code) => (answers[code] ?? [{ status: "invalid" }]).shift()!),
   };
   const send = vi.fn(async () => {});
   return { store, invites, send };
 }
 
 describe("revalidateDirectory", () => {
-  it("ascunde listarea doar după două răspunsuri consecutive invalid și anunță proprietarul", async () => {
+  it("ascunde listarea când expirarea este confirmată și anunță proprietarul", async () => {
     const { store, invites, send } = setup(
-      [{ id: 1, inviteCode: "moarta" }],
-      { moarta: [{ status: "invalid" }, { status: "invalid" }] },
+      [{ id: 1, inviteCode: "expirata", inviteExpiresAt: new Date(Date.now() - 60_000) }],
+      {},
     );
 
     expect(await revalidateDirectory(store, invites, { confirmMs: 0, send }))
       .toEqual({ checked: 1, removed: 1 });
-    expect(store.hideDeadInvite).toHaveBeenCalledWith(1, "moarta");
+    expect(store.hideExpiredInvite).toHaveBeenCalledWith(1, "expirata");
     expect(store.setInviteStatus).not.toHaveBeenCalled();
+    expect(invites.resolve).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it("o invitație care devine validă la confirmare păstrează listarea", async () => {
+  it("un cod invalid fără o expirare cunoscută rămâne în listă pentru verificare", async () => {
     const { store, invites, send } = setup(
-      [{ id: 2, inviteCode: "ok" }],
-      { ok: [{ status: "invalid" }, valid] },
+      [{ id: 2, inviteCode: "revocata" }],
+      { revocata: [{ status: "invalid" }, { status: "invalid" }] },
     );
 
     expect(await revalidateDirectory(store, invites, { confirmMs: 0, send }))
       .toEqual({ checked: 1, removed: 0 });
-    expect(store.hideDeadInvite).not.toHaveBeenCalled();
-    expect(store.setInviteStatus).toHaveBeenCalledWith(2, "valid", {
-      memberCount: 50,
-      onlineCount: 9,
-    });
+    expect(store.hideExpiredInvite).not.toHaveBeenCalled();
+    expect(store.setInviteStatus).toHaveBeenCalledWith(2, "unknown", undefined, null);
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -77,7 +75,7 @@ describe("revalidateDirectory", () => {
 
     expect(await revalidateDirectory(store, invites, { confirmMs: 0, send }))
       .toEqual({ checked: 1, removed: 0 });
-    expect(store.hideDeadInvite).not.toHaveBeenCalled();
+    expect(store.hideExpiredInvite).not.toHaveBeenCalled();
     expect(store.setInviteStatus).toHaveBeenCalledWith(3, "unknown");
     expect(send).not.toHaveBeenCalled();
   });
@@ -99,8 +97,11 @@ describe("revalidateDirectory", () => {
 
     expect(await revalidateDirectory(store, invites, { confirmMs: 0, send }))
       .toEqual({ checked: 1, removed: 0 });
-    expect(store.hideDeadInvite).not.toHaveBeenCalled();
-    expect(store.setInviteStatus).toHaveBeenCalledWith(4, "unknown");
+    expect(store.hideExpiredInvite).not.toHaveBeenCalled();
+    expect(store.setInviteStatus).toHaveBeenCalledWith(4, "unknown", {
+      memberCount: null,
+      onlineCount: null,
+    }, null);
   });
 
   it("o eroare temporară la verificare păstrează listarea", async () => {
@@ -109,7 +110,7 @@ describe("revalidateDirectory", () => {
 
     expect(await revalidateDirectory(store, invites, { confirmMs: 0, send }))
       .toEqual({ checked: 1, removed: 0 });
-    expect(store.hideDeadInvite).not.toHaveBeenCalled();
+    expect(store.hideExpiredInvite).not.toHaveBeenCalled();
     expect(store.setInviteStatus).toHaveBeenCalledWith(5, "unknown");
   });
 });
