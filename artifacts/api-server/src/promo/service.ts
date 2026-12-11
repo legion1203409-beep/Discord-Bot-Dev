@@ -312,7 +312,10 @@ const imageRetryAfter = new Map<number, number>();
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export async function revalidateInvites(deps: PromoDeps, options: { limit?: number; pauseMs?: number } = {}): Promise<number> {
+export async function revalidateInvites(
+  deps: PromoDeps,
+  options: { limit?: number; pauseMs?: number; confirmMs?: number } = {},
+): Promise<number> {
   const now = (deps.now ?? (() => new Date()))().getTime();
   const due = await deps.store.dueForRevalidation(
     options.limit ?? 10,
@@ -321,7 +324,12 @@ export async function revalidateInvites(deps: PromoDeps, options: { limit?: numb
   );
   for (const [index, listing] of due.entries()) {
     if (index > 0 && options.pauseMs) await sleep(options.pauseMs);
-    const result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+    let result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+    if (result.status === "invalid") {
+      // Confirmăm separat înainte să ascundem o postare pe baza unei erori trecătoare.
+      await sleep(options.confirmMs ?? 2_000);
+      result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+    }
     if (result.status === "valid" || result.status === "blocked") {
       await deps.store.updateInviteInfo(listing.id, {
         status: result.status,

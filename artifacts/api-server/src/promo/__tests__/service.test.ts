@@ -3,6 +3,7 @@ import {
   clearActiveConfigs,
   ingestMessage,
   isPromoChannel,
+  revalidateInvites,
   setActiveConfig,
 } from "../service";
 import type { PromoMessageLike } from "../parse";
@@ -108,5 +109,58 @@ describe("promo service", () => {
     expect(isPromoChannel("100000000000000002", "100000000000000003")).toBe(true);
     expect(isPromoChannel("100000000000000002", "100000000000000007")).toBe(false);
     expect(isPromoChannel(null, "100000000000000003")).toBe(false);
+  });
+
+  it("confirms an invalid promo invite twice before marking it invalid", async () => {
+    const row = { id: 1, inviteCode: "expired" } as PromoListing;
+    const dueForRevalidation = vi.fn(async () => [row]);
+    const updateInviteInfo = vi.fn(async () => {});
+    const resolve = vi.fn()
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "invalid" });
+
+    await revalidateInvites({
+      store: { dueForRevalidation, updateInviteInfo } as unknown as PromoStore,
+      invites: { resolve },
+      gateway: { channel: vi.fn() },
+    }, { confirmMs: 0 });
+
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(resolve).toHaveBeenNthCalledWith(1, "expired", { fresh: true });
+    expect(resolve).toHaveBeenNthCalledWith(2, "expired", { fresh: true });
+    expect(updateInviteInfo).toHaveBeenCalledWith(1, { status: "invalid" });
+  });
+
+  it("keeps a promo listing visible if the second invite check succeeds", async () => {
+    const row = { id: 2, inviteCode: "temporary-error" } as PromoListing;
+    const updateInviteInfo = vi.fn(async () => {});
+    const resolve = vi.fn()
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({
+        status: "valid",
+        guildId: "100000000000000008",
+        guildName: "Regatul",
+        guildIcon: null,
+        memberCount: 42,
+        onlineCount: 8,
+      });
+
+    await revalidateInvites({
+      store: {
+        dueForRevalidation: vi.fn(async () => [row]),
+        updateInviteInfo,
+      } as unknown as PromoStore,
+      invites: { resolve },
+      gateway: { channel: vi.fn() },
+    }, { confirmMs: 0 });
+
+    expect(updateInviteInfo).toHaveBeenCalledWith(2, {
+      status: "valid",
+      targetGuildId: "100000000000000008",
+      targetGuildName: "Regatul",
+      targetGuildIcon: null,
+      memberCount: 42,
+      onlineCount: 8,
+    });
   });
 });
