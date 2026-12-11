@@ -114,7 +114,7 @@ import { attachModeration, getConfig as getModerationConfig, handleModerationMes
 import { attachExternalTicketRating } from "./external-ticket-rating";
 import { buildBotGatewayIntents } from "./gateway-intents";
 import { errorCommands, handleErrorCommand, handleErrorManagerButton } from "./error-commands";
-import { botErrorManager, errorUserMessage } from "./error-manager";
+import { botErrorManager, errorUserMessage, isExpiredDiscordInteractionError } from "./error-manager";
 import { syncNativeAutoMod } from "./native-automod";
 import { setModerationClient } from "../moderation/auth";
 import { getVerificationWebsiteUrl } from "../moderation/oauth";
@@ -4997,10 +4997,7 @@ async function replyWithInteractionError(
       await interaction.reply({ content, flags: MessageFlags.Ephemeral });
     }
   } catch (error) {
-    const code = error && typeof error === "object" && "code" in error
-      ? String((error as { code?: unknown }).code)
-      : "";
-    if (code === "10062" || code === "10015") return;
+    if (isExpiredDiscordInteractionError(error)) return;
     logger.warn({ err: error, label, ageMs, errorId, component: "interaction-reply" }, "Could not deliver the error code to the interaction");
   }
 }

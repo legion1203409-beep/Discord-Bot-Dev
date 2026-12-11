@@ -103,6 +103,7 @@ function parseError(error: unknown): ParsedError {
       : typeof error === "string"
         ? error
         : "Unknown error";
+  const isValidationError = name.toLowerCase().includes("zoderror");
   const stack = error instanceof Error
     ? error.stack
     : typeof value?.stack === "string"
@@ -112,7 +113,7 @@ function parseError(error: unknown): ParsedError {
   const rawStatus = value?.status ?? value?.statusCode;
   return {
     name: sanitizeLogText(name).slice(0, 120),
-    message: sanitizeLogText(rawMessage).slice(0, 1_500),
+    message: sanitizeLogText(isValidationError ? "Request validation failed" : rawMessage).slice(0, 1_500),
     ...(typeof stack === "string" ? { stack: sanitizeLogText(stack).slice(0, 6_000) } : {}),
     ...(rawCode !== undefined ? { code: sanitizeLogText(String(rawCode)).slice(0, 80) } : {}),
     ...(typeof rawStatus === "number" && Number.isFinite(rawStatus) ? { status: rawStatus } : {}),
@@ -305,13 +306,25 @@ export class BotErrorManager {
     await withTransientRetry(() => saveBotErrorLedger(this.records.slice(0, MAX_LEDGER_RECORDS)));
   }
 
+  private logQueueFailure(error: unknown): void {
+    withCentralErrorCaptureSuppressed(() => logger.error(
+      { err: error, component: "error-manager" },
+      "Central bot error handling failed",
+    ));
+  }
+
   private enqueue(work: () => Promise<void>): void {
     this.queue = this.queue.then(work).catch((error: unknown) => {
-      withCentralErrorCaptureSuppressed(() => logger.error(
-        { err: error, component: "error-manager" },
-        "Central bot error handling failed",
-      ));
+      this.logQueueFailure(error);
     });
+  }
+
+  private serialize<T>(work: () => Promise<T>): Promise<T> {
+    const operation = this.queue.then(work);
+    this.queue = operation.then(() => undefined).catch((error: unknown) => {
+      this.logQueueFailure(error);
+    });
+    return operation;
   }
 
   report(error: unknown, context: BotErrorContext = {}): BotErrorRecord {
@@ -531,46 +544,64 @@ export class BotErrorManager {
   }
 
   async acknowledge(errorId: string, actorId: string, guildId?: string): Promise<BotErrorRecord | null> {
-    const record = await this.find(errorId, guildId);
-    if (!record) return null;
-    if (!record.acknowledgedAt) {
-      record.acknowledgedAt = new Date().toISOString();
-      record.acknowledgedBy = actorId;
-      await this.persistSafely(record.errorId);
-    }
-    return record;
+    return this.serialize(async () => {
+      await this.ensureLoaded();
+      const record = this.records.find((item) =>
+        item.errorId === errorId && (!guildId || item.guildId === guildId),
+      );
+      if (!record) return null;
+      if (!record.acknowledgedAt) {
+        record.acknowledgedAt = new Date().toISOString();
+        record.acknowledgedBy = actorId;
+        try {
+          await this.persist();
+        } catch (error) {
+          delete record.acknowledgedAt;
+          delete record.acknowledgedBy;
+          throw error;
+        }
+      }
+      return record;
+    });
   }
 
   async clear(guildId?: string): Promise<number> {
-    try {
+    return this.serialize(async () => {
       await this.ensureLoaded();
-    } catch {
-      // Clearing the in-memory ledger is still useful when the DB is down.
-    }
-    await this.queue;
-    const before = this.records.length;
-    this.records = guildId ? this.records.filter((record) => record.guildId !== guildId) : [];
-    await this.persistSafely("clear");
-    return before - this.records.length;
+      const previous = this.records;
+      this.records = guildId ? previous.filter((record) => record.guildId !== guildId) : [];
+      try {
+        await this.persist();
+      } catch (error) {
+        this.records = previous;
+        throw error;
+      }
+      return previous.length - this.records.length;
+    });
   }
 
   async markComponentRecovered(component: string): Promise<void> {
     const safeComponent = sanitizeLogText(component).slice(0, 120);
-    try {
-      await this.ensureLoaded();
-    } catch {
-      return;
-    }
-    for (const record of this.records) {
-      if (record.component === safeComponent && (record.recoveryState === "degraded" || record.recoveryState === "recovering")) {
-        record.recoveryState = "recovered";
+    await this.serialize(async () => {
+      try {
+        await this.ensureLoaded();
+      } catch {
+        return;
       }
-    }
-    await this.persistSafely("component-recovered");
+      const changed = this.records.filter((record) =>
+        record.component === safeComponent
+        && (record.recoveryState === "degraded" || record.recoveryState === "recovering"),
+      );
+      if (changed.length === 0) return;
+      for (const record of changed) record.recoveryState = "recovered";
+      await this.persistSafely("component-recovered");
+    });
   }
 
   private async persistSafely(context: string): Promise<void> {
     try {
+      await this.ensureLoaded();
+      if (!this.loaded) return;
       await withTransientRetry(() => saveBotErrorLedger(this.records.slice(0, MAX_LEDGER_RECORDS)));
     } catch (error) {
       withCentralErrorCaptureSuppressed(() => logger.error(
@@ -583,10 +614,23 @@ export class BotErrorManager {
 
 export const botErrorManager = new BotErrorManager();
 
-registerCentralErrorLogSink((event) => botErrorManager.captureLog(event));
+try {
+  if (typeof registerCentralErrorLogSink === "function") {
+    registerCentralErrorLogSink((event) => botErrorManager.captureLog(event));
+  }
+} catch {
+  // Some isolated unit tests intentionally mock only the logger methods they exercise.
+}
 
 export function errorUserMessage(record: Pick<BotErrorRecord, "errorId">): string {
   return `${FRIENDLY_ERROR_MESSAGE} Cod: \`${record.errorId}\`.`;
+}
+
+export function isExpiredDiscordInteractionError(error: unknown): boolean {
+  const value = objectRecord(error);
+  const code = value?.code;
+  const message = typeof value?.message === "string" ? value.message.toLowerCase() : "";
+  return code === 10062 || code === 10015 || message.includes("unknown interaction") || message.includes("unknown webhook");
 }
 
 export function getOwnerIds(): string[] {

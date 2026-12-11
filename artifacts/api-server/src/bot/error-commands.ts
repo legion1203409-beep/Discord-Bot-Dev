@@ -183,8 +183,17 @@ export async function handleErrorManagerButton(interaction: ButtonInteraction): 
     await interaction.update({ content: "Ștergerea a fost anulată.", components: [] });
     return true;
   }
-  if (action !== "confirm" || Number(expiresRaw) < Date.now()) {
+  const expiresAt = Number(expiresRaw);
+  if (action !== "confirm" || !Number.isFinite(expiresAt) || expiresAt < Date.now()) {
     await interaction.update({ content: "Confirmarea a expirat. Rulează din nou `/errors clear` dacă încă vrei să continui.", components: [] });
+    return true;
+  }
+  if (scope !== "guild" && scope !== "all") {
+    await interaction.update({ content: "Cererea de ștergere nu este validă. Rulează din nou `/errors clear`.", components: [] });
+    return true;
+  }
+  if (!guildId || interaction.guildId !== guildId) {
+    await interaction.update({ content: "Confirmarea trebuie folosită în serverul unde a fost cerută.", components: [] });
     return true;
   }
   if (!canManageErrors(interaction) || (scope === "all" && !isOwner(interaction.user.id))) {

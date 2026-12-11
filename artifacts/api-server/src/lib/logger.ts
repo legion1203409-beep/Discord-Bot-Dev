@@ -20,7 +20,7 @@ const sensitiveKeyPattern =
 
 const secretTextPatterns: Array<{ pattern: RegExp; replacement: string }> = [
   {
-    pattern: /\b((?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|discord[_-]?token|session[_-]?secret|password|passwd|secret|authorization|cookie)\s*[:=]\s*)(?:Bearer\s+[^\s,;]+|"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+    pattern: /\b((?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|discord[_-]?token|session[_-]?secret|token|password|passwd|secret|authorization|cookie)\s*[:=]\s*)(?:Bearer\s+[^\s,;]+|"[^"]*"|'[^']*'|[^\s,;]+)/gi,
     replacement: "$1[REDACTED]",
   },
   {
@@ -32,6 +32,9 @@ const secretTextPatterns: Array<{ pattern: RegExp; replacement: string }> = [
   { pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g, replacement: "[REDACTED]" },
   { pattern: /\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{20,}\b/g, replacement: "[REDACTED]" },
   { pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, replacement: "[REDACTED PRIVATE KEY]" },
+  { pattern: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, replacement: "[EMAIL REDACTED]" },
+  { pattern: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, replacement: "[IP REDACTED]" },
+  { pattern: /\+[1-9]\d{1,2}[ -]?\(?\d{2,4}\)?[ -]?\d{3,4}[ -]?\d{3,4}\b/g, replacement: "[PHONE REDACTED]" },
 ];
 
 export function sanitizeLogText(value: string): string {
@@ -128,10 +131,16 @@ export const logger = pino({
       const message = typeof messageArg === "string" ? messageArg : "";
       const error = fields.err ?? fields.error ?? fields.reason;
       const hasErrorContext = error !== undefined && error !== null;
+      const isHttpCompletionSummary =
+        fields.req !== undefined
+        && fields.res !== undefined
+        && fields.responseTime !== undefined
+        && !hasErrorContext;
 
       if (
         centralErrorLogSink
         && !errorCaptureContext.getStore()
+        && !isHttpCompletionSummary
         && (level >= 50 || (level >= 40 && hasErrorContext))
       ) {
         const event: CentralErrorLogEvent = {

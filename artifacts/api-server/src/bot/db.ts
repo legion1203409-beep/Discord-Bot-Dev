@@ -3269,9 +3269,8 @@ export async function loadBotErrorLedger(): Promise<unknown | null> {
   if (!value) return null;
   try {
     return JSON.parse(value) as unknown;
-  } catch {
-    logger.warn("Stored bot error ledger is invalid JSON; starting an empty in-memory ledger");
-    return null;
+  } catch (cause) {
+    throw new Error("Stored bot error ledger is invalid JSON", { cause });
   }
 }
 
