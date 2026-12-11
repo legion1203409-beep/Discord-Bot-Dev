@@ -36,6 +36,7 @@ import {
   ContextMenuCommandBuilder,
   ApplicationCommandType,
   type GuildMember,
+  type Interaction,
 } from "discord.js";
 import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
 import { handleBanEvasionButton } from "./moderation/ban-evasion";
@@ -112,6 +113,8 @@ import { moderationCommands, handleModerationCommand } from "./moderation/comman
 import { attachModeration, getConfig as getModerationConfig, handleModerationMessage } from "./moderation/engine";
 import { attachExternalTicketRating } from "./external-ticket-rating";
 import { buildBotGatewayIntents } from "./gateway-intents";
+import { errorCommands, handleErrorCommand, handleErrorManagerButton } from "./error-commands";
+import { botErrorManager, errorUserMessage } from "./error-manager";
 import { syncNativeAutoMod } from "./native-automod";
 import { setModerationClient } from "../moderation/auth";
 import { getVerificationWebsiteUrl } from "../moderation/oauth";
@@ -4977,6 +4980,31 @@ async function maybeRecordOracleToxicityRelationship(message: Message) {
   }
 }
 
+async function replyWithInteractionError(
+  interaction: Interaction,
+  errorId: string,
+  label: string,
+  ageMs: number,
+): Promise<void> {
+  if (!interaction.isRepliable()) return;
+  const content = errorUserMessage({ errorId });
+  try {
+    if (interaction.deferred) {
+      await interaction.editReply({ content });
+    } else if (interaction.replied) {
+      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+    } else {
+      await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+    }
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+    if (code === "10062" || code === "10015") return;
+    logger.warn({ err: error, label, ageMs, errorId, component: "interaction-reply" }, "Could not deliver the error code to the interaction");
+  }
+}
+
 export async function startBot(onReady?: () => void): Promise<void> {
   const token = process.env["DISCORD_TOKEN"];
   if (!token) {
@@ -5007,6 +5035,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     );
   }
   const client = new Client({ intents });
+  botErrorManager.setClient(client);
 
   function scheduleTicketPanel(channel: unknown): void {
     if (!channel || typeof channel !== "object") return;
@@ -5082,6 +5111,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.once(Events.ClientReady, async (c) => {
     if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
+    void botErrorManager.markComponentRecovered("discord-gateway");
     botClient = client;
     setModerationClient(client);
     attachModeration(client);
@@ -5520,21 +5550,34 @@ export async function startBot(onReady?: () => void): Promise<void> {
           }
         },
         (err) => {
-          logger.error({ err, label, ageMs, durationMs: Date.now() - startedAt }, "Interaction error");
-          if (interaction.isRepliable() && !interaction.deferred && !interaction.replied) {
-            void interaction.reply({
-              content: "❌ Acțiunea nu a putut fi procesată. Încearcă din nou.",
-              flags: MessageFlags.Ephemeral,
-            }).catch((replyErr) => {
-              logger.warn({ err: replyErr, label, ageMs }, "Interaction fallback reply failed");
-            });
-          }
+          const errorRecord = botErrorManager.report(err, {
+            component: `interaction:${label}`,
+            guildId: interaction.guildId,
+            channelId: interaction.channelId,
+            userId: interaction.user.id,
+          });
+          void replyWithInteractionError(interaction, errorRecord.errorId, label, ageMs);
         },
       );
     }
 
     if (interaction.isChatInputCommand()) {
-      if (await handleModerationCommand(interaction as ChatInputCommandInteraction)) return;
+      if (interaction.commandName === "errors") {
+        dispatch(handleErrorCommand(interaction as ChatInputCommandInteraction));
+        return;
+      }
+      try {
+        if (await handleModerationCommand(interaction as ChatInputCommandInteraction)) return;
+      } catch (error) {
+        const errorRecord = botErrorManager.report(error, {
+          component: `interaction:${label}`,
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          userId: interaction.user.id,
+        });
+        await replyWithInteractionError(interaction, errorRecord.errorId, label, ageMs);
+        return;
+      }
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
@@ -5559,6 +5602,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       }
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
+      if (customId.startsWith("errors:clear:")) {
+        dispatch(handleErrorManagerButton(interaction));
+        return;
+      }
       if (
         customId.startsWith("tichet_") ||
         customId.startsWith("verification_") ||
@@ -5661,6 +5708,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
   const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands];
+  body.push(...errorCommands);
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
 
@@ -5685,6 +5733,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     disconnectAlertTimer = null;
     disconnectStartedAt = null;
     botClient = null;
+    botErrorManager.setClient(null);
     setModerationClient(null);
     stopActivityVoiceTicker();
     stopPromoService();

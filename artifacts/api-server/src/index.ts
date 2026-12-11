@@ -13,11 +13,17 @@ void pool
   .catch((err: unknown) => logger.error({ err }, "DB pool warmup failed"));
 
 process.on("uncaughtException", (err) => {
-  logger.error({ err }, "Uncaught exception — process continues");
+  logger.error(
+    { err, component: "node-process", severity: "CRITICAL", recoveryHint: "Process marked degraded; inspect the owner alert before restart" },
+    "Uncaught exception — process continues",
+  );
 });
 
 process.on("unhandledRejection", (reason) => {
-  logger.error({ reason }, "Unhandled promise rejection — process continues");
+  logger.error(
+    { reason, component: "node-process", severity: "ERROR" },
+    "Unhandled promise rejection — process continues",
+  );
 });
 
 // Fast, clean shutdown on redeploy: disconnect the Discord gateway session
@@ -109,7 +115,15 @@ async function startBotWithRetry() {
 
       attempt++;
       const delay = Math.min(BOT_RETRY_BASE_MS * Math.pow(2, attempt - 1), BOT_RETRY_MAX_MS);
-      logger.error({ err, attempt, delayMs: delay, uptimeMs }, "Bot terminated — restarting with back-off");
+      logger.error({
+        err,
+        attempt,
+        delayMs: delay,
+        uptimeMs,
+        component: "discord-gateway",
+        severity: "CRITICAL",
+        recoveryHint: `Supervisor retry ${attempt} in ${delay}ms`,
+      }, "Bot terminated — restarting with back-off");
 
       // Record the start of this outage window on the first failure only
       // (subsequent retries within the same window leave the timer running).

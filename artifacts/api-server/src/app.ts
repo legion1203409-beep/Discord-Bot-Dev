@@ -2,7 +2,7 @@ import express, { type ErrorRequestHandler, type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
-import { logger } from "./lib/logger";
+import { botErrorManager, errorUserMessage } from "./bot/error-manager";
 
 const app: Express = express();
 
@@ -46,5 +46,24 @@ const safeBodyError: ErrorRequestHandler = (error: unknown, _req, res, next) => 
   next(error);
 };
 app.use(safeBodyError);
+
+const centralErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  const record = botErrorManager.report(error, { component: "http-api" });
+  const status = error && typeof error === "object" && "status" in error
+    && typeof (error as { status?: unknown }).status === "number"
+    && (error as { status: number }).status >= 400
+    && (error as { status: number }).status < 500
+    ? (error as { status: number }).status
+    : 500;
+  res.status(status).json({
+    error: errorUserMessage(record),
+    errorId: record.errorId,
+  });
+};
+app.use(centralErrorHandler);
 
 export default app;

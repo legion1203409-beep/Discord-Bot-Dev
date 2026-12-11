@@ -2506,6 +2506,7 @@ export async function saveProvisioningPermissions(
 }
 
 const GAMEPLAY_CONFIG_KEY = "gameplay_config";
+const BOT_ERROR_LEDGER_KEY = "system:error_ledger";
 const ALLIANCE_RECRUITMENT_TEXT_KEY = "alliance_recruitment_text";
 const DAILY_STATS_CONFIG_KEY = "daily_stats_config";
 const INVITE_TRACKING_CONFIG_KEY = "invite_tracking_config";
@@ -3256,4 +3257,31 @@ export async function loadGameplayConfig(guildId: string): Promise<unknown | nul
   } catch {
     return null;
   }
+}
+
+export async function loadBotErrorLedger(): Promise<unknown | null> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ value: string }>(
+    "SELECT value FROM bot_state WHERE key = $1",
+    [BOT_ERROR_LEDGER_KEY],
+  );
+  const value = result.rows[0]?.value;
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    logger.warn("Stored bot error ledger is invalid JSON; starting an empty in-memory ledger");
+    return null;
+  }
+}
+
+export async function saveBotErrorLedger(value: unknown): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `INSERT INTO bot_state (key, value, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE
+     SET value = EXCLUDED.value, updated_at = now()`,
+    [BOT_ERROR_LEDGER_KEY, JSON.stringify(value)],
+  );
 }
