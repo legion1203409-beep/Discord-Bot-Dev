@@ -21,6 +21,8 @@ const TITLE = "Autentificare operator | Regatul Cenușii";
 
 /** Pagina comunității oficiale („Intră în regat”) și panoul botului, pentru cine e deja conectat. */
 const REALM_PATH = "/server";
+/** Cronica Cenușii: site-ul cu serverele de Discord, pe același domeniu. */
+const CRONICA_URL = "/cronica-cenusii/";
 const PANEL_PATH = "/moderare";
 /** Pagina de start, adică această pagină. */
 const START_PATH = "/";
@@ -366,7 +368,25 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
               <div className="pw" style={{ "--ocg-b": ".28s" } as CSSProperties}>
                 <div className="gb promoG">
                   <article className="card door promo" aria-labelledby="d-promo">
-                    <span className="prFlag" aria-hidden="true">⚑</span>
+                    <span className="prSky" aria-hidden="true">
+                      {[12, 26, 41, 58, 73, 88].map((left, i) => <i key={left} style={{ left: `${left}%`, animationDelay: `${i * -0.9}s` } as CSSProperties} />)}
+                    </span>
+                    <svg className="prFlag" viewBox="0 0 120 150" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="prCloth" x1="0" x2="1" y1="0" y2="1">
+                          <stop offset="0" stopColor="#e2543a" />
+                          <stop offset=".55" stopColor="#a8301f" />
+                          <stop offset="1" stopColor="#5e160f" />
+                        </linearGradient>
+                      </defs>
+                      <rect x="14" y="6" width="5" height="140" rx="2.5" fill="#c9a062" />
+                      <circle cx="16.5" cy="6" r="6" fill="#f3d08e" />
+                      <g className="prCloth">
+                        <path d="M19 16 C50 8 70 26 108 16 L108 86 C72 96 50 78 19 86 Z" fill="url(#prCloth)" />
+                        <path d="M52 36 l9 14 l9 -14 l-3 22 h-12 z" fill="#f3d08e" opacity=".9" />
+                        <path d="M19 86 C50 78 72 96 108 86" stroke="#f3d08e" strokeWidth="2" fill="none" opacity=".6" />
+                      </g>
+                    </svg>
                     <div className="cIn">
                       <div className="dHead">
                         <span className="badge pr" aria-hidden="true">
@@ -379,14 +399,14 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                       <h2 id="d-promo" className="dTitle">
                         Tărâmuri <span className="emberText">aliate</span>
                       </h2>
-                      <p className="dDesc">Regatele prietene care și-au ridicat steagul la noi. Alege unul și intră direct pe el.</p>
+                      <p className="dDesc">Cronica Cenușii: serverele de Discord care și-au ridicat steagul alături de noi. Alege unul și intră direct pe el.</p>
                       <ul className="tags">
-                        <li>Lista completă</li>
-                        <li>Căutare</li>
+                        <li>Servere de Discord</li>
+                        <li>Pe categorii</li>
                         <li>Intrare directă</li>
                       </ul>
                       <div className="acts">
-                        <a className="btnP btnPromo" href="/promovare" data-testid="link-gate-promo">
+                        <a className="btnP btnPromo" href={CRONICA_URL} data-testid="link-gate-promo">
                           Vezi tărâmurile aliate
                           <ArrowIcon />
                         </a>

@@ -24,7 +24,6 @@ import { HomeFx } from "./HomeFx";
 import { Hero } from "./Hero";
 import { InvitationSection } from "./InvitationSection";
 import { LeaderboardSection } from "./LeaderboardSection";
-import { PromoSection } from "./PromoSection";
 import { StaffSection } from "./StaffSection";
 import { Marquee } from "./Marquee";
 import type { OracleFacts } from "./oracle/archive";
@@ -175,8 +174,6 @@ export function HomePage() {
         <LeaderboardSection />
         <Divider />
         <StaffSection />
-        <Divider />
-        <PromoSection invite={invite} />
         <Divider />
         <OracleSection facts={facts} sparks={AMBIENCE.oracle} />
         <Divider />
