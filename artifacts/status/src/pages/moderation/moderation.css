@@ -2487,3 +2487,24 @@
 @media (prefers-reduced-motion: reduce) { .mod-sidebar-scroll-area { scroll-behavior: auto; } }
 .mod-page { overflow-wrap: anywhere; }
 .mod-page table { max-width: 100%; }
+
+/* Alegerea serverului: pastilă cu inel auriu, fără numele dublat */
+.oracle-guild-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.oracle-guild-trigger {
+  position: relative; height: 46px; padding: 4px 10px 4px 5px; border: 1px solid rgba(226,180,103,.28) !important;
+  background: linear-gradient(180deg, rgba(34,26,20,.9), rgba(16,12,10,.92)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,228,180,.07), 0 10px 26px -18px #000; transition: border-color .25s, box-shadow .25s;
+}
+.oracle-guild-trigger:hover, .oracle-guild-trigger[data-state="open"] { border-color: rgba(243,208,142,.6) !important; box-shadow: inset 0 1px 0 rgba(255,228,180,.1), 0 0 22px -8px rgba(226,180,103,.55); }
+.oracle-guild-trigger .oracle-guild-avatar { position: relative; width: 36px; height: 36px; overflow: visible; background: none; }
+.oracle-guild-trigger .oracle-guild-avatar img, .oracle-guild-trigger .oracle-guild-avatar > svg { border-radius: 50%; box-shadow: 0 0 0 2px #120d0a, 0 0 0 3.5px #e2b467; }
+.oracle-guild-trigger .oracle-guild-avatar > svg { width: 36px; height: 36px; padding: 9px; background: linear-gradient(140deg, var(--oracle-accent), #8e2116); }
+.oracle-guild-trigger .oracle-guild-avatar::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 2.5px #120d0a; }
+.oracle-guild-copy b { font-family: "Cinzel", Georgia, serif; font-size: 13.5px; letter-spacing: .02em; color: #f3d08e; }
+.oracle-guild-copy small { color: #9d958c; }
+.oracle-guild-trigger > svg:last-child { width: 26px; height: 26px; padding: 6px; border-radius: 50%; background: rgba(226,180,103,.1); color: #e2b467; transition: transform .25s; }
+.oracle-guild-trigger[data-state="open"] > svg:last-child { transform: rotate(180deg); }
+.oracle-guild-menu { border: 1px solid rgba(226,180,103,.28) !important; background: #14100d !important; }
+.oracle-guild-item-row { display: inline-flex; align-items: center; gap: 10px; }
+.oracle-guild-avatar.is-small { width: 24px; height: 24px; }
+.oracle-guild-avatar.is-small svg { width: 13px; height: 13px; }
