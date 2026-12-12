@@ -6,6 +6,7 @@
 import "./panel.css";
 import "./licenses.css";
 import React, { useCallback, useEffect, useState } from "react";
+import { Redirect } from "wouter";
 import { apiFetchWithMeta, useSession } from "../../../hooks/use-moderation-api";
 import { PageHead } from "./draft";
 import { Ico, Note, Spinner, cx } from "./fields";
@@ -37,9 +38,8 @@ export function LicensesPage() {
   }, []);
   useEffect(() => { if (session?.isBotOwner) void load(); }, [load, session?.isBotOwner]);
 
-  if (!session?.isBotOwner) {
-    return <div className="pn"><Note tone="warn">Pagina asta e doar pentru proprietarul botului.</Note></div>;
-  }
+  // Pentru oricine altcineva pagina nu există: îl ducem la start, fără niciun mesaj.
+  if (!session?.isBotOwner) return <Redirect to="/" replace />;
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true); setStatus(null); setError(null);
