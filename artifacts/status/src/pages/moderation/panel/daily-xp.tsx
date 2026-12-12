@@ -18,6 +18,7 @@ export interface DailyXpConfig {
   title: string;
   description: string;
   color: string;
+  messagesRequired: number;
   announceStreaks: boolean;
   announceChannelId: string;
   messageId: string;
@@ -35,7 +36,7 @@ interface DailyXpView {
 type Draft = Omit<DailyXpConfig, "messageId">;
 type Channel = { id: string; name: string };
 
-const draftOf = ({ messageId: _m, ...rest }: DailyXpConfig): Draft => ({ ...rest, announceStreaks: rest.announceStreaks ?? true, announceChannelId: rest.announceChannelId ?? "" });
+const draftOf = ({ messageId: _m, ...rest }: DailyXpConfig): Draft => ({ ...rest, messagesRequired: rest.messagesRequired ?? 50, announceStreaks: rest.announceStreaks ?? true, announceChannelId: rest.announceChannelId ?? "" });
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 export const dailyReward = (d: Pick<Draft, "baseXp" | "streakEnabled" | "streakBonusXp" | "streakMaxDays">, streak: number) =>
   d.streakEnabled ? d.baseXp + ((d.streakMaxDays > 0 ? Math.min(Math.max(1, streak), d.streakMaxDays) : Math.max(1, streak)) - 1) * d.streakBonusXp : d.baseXp;
@@ -47,6 +48,7 @@ export function dailyXpProblem(d: Partial<Draft>): string {
   if (!n(d.cooldownHours, 1, 168)) return "Cooldown-ul trebuie să fie între 1 și 168 de ore.";
   if (!n(d.streakBonusXp, 0, 500)) return "Bonusul de streak trebuie să fie între 0 și 500 XP.";
   if (!n(d.streakMaxDays, 0, 365)) return "Limita bonusului trebuie să fie între 0 (fără limită) și 365 de zile.";
+  if (!n(d.messagesRequired, 0, 1_000)) return "Mesajele necesare trebuie să fie între 0 (fără condiție) și 1000.";
   if (!d.title?.trim()) return "Titlul panoului nu poate fi gol.";
   if (!d.description?.trim()) return "Mesajul panoului nu poate fi gol.";
   if (d.enabled && !d.channelId) return "Alege canalul panoului înainte să pornești Daily XP.";
@@ -151,7 +153,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
             >
               <Ico name="power" />{draft.enabled ? "Dezactivează Daily XP" : "Activează Daily XP"}
             </button>
-            <span className="pn-fh">Membrii apasă „Claim Reward” o dată la {draft.cooldownHours} h. XP-ul intră în nivel, roluri și clasament.</span>
+            <span className="pn-fh">{draft.messagesRequired > 0 ? `Membrii scriu ${draft.messagesRequired} mesaje în ${draft.cooldownHours} h, apoi apasă „Claim Reward”.` : `Membrii apasă „Claim Reward” o dată la ${draft.cooldownHours} h.`} XP-ul intră în nivel, roluri și clasament.</span>
           </div>
           <Fields>
             <Fld wide label="Canalul panoului" hint="Un singur panou permanent pe server. Botul nu îl pune niciodată în alt canal.">
@@ -162,6 +164,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
               </select>
             </Fld>
             <NumField label="Recompensa de bază" value={draft.baseXp} min={1} max={1000} unit="XP" onChange={(v) => set("baseXp", v ?? NaN)} testId="daily-xp-base" />
+            <NumField label="Mesaje necesare" hint="Câte mesaje scrie membrul în 24 h ca să deblocheze recompensa. La ultimul, botul îi răspunde cu butonul de claim. Fără ele, focul se stinge. 0 = fără condiție." value={draft.messagesRequired} min={0} max={1000} unit="mesaje" onChange={(v) => set("messagesRequired", v ?? NaN)} testId="daily-xp-messages" />
             <NumField label="Cooldown" value={draft.cooldownHours} min={1} max={168} unit="ore" onChange={(v) => set("cooldownHours", v ?? NaN)} testId="daily-xp-cooldown" />
             <SwitchField label="Streak zilnic" hint="Streak-ul se pierde dacă membrul nu revine într-o perioadă după ce recompensa e iar disponibilă." checked={draft.streakEnabled} onChange={(v) => set("streakEnabled", v)} testId="daily-xp-streak" />
             {draft.streakEnabled ? (
