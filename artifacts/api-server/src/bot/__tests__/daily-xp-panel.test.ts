@@ -1,0 +1,136 @@
+import { ChannelType, PermissionFlagsBits } from "discord.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_DAILY_XP_CONFIG, type DailyXpConfig } from "../daily-xp-core";
+
+const store = vi.hoisted(() => ({ configs: new Map<string, unknown>() }));
+const claimMock = vi.hoisted(() => vi.fn());
+vi.mock("../daily-xp", () => ({
+  loadDailyXpConfig: vi.fn(async (guildId: string) => ({ ...(store.configs.get(guildId) as DailyXpConfig) })),
+  saveDailyXpConfig: vi.fn(async (guildId: string, value: DailyXpConfig) => { store.configs.set(guildId, { ...value }); return { ...value }; }),
+  claimDailyXp: claimMock,
+  getDailyXpStatus: vi.fn(),
+}));
+vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+
+const { checkDailyXpChannel, handleDailyXpButton, publishDailyXpPanel } = await import("../daily-xp-panel");
+
+const GUILD = "100000000000000001";
+const CHANNEL = "200000000000000002";
+const BOT = "300000000000000003";
+
+function setup(opts: { channelType?: ChannelType; missing?: bigint[]; noChannel?: boolean } = {}) {
+  const messages = new Map<string, { id: string; author: { id: string }; edit: ReturnType<typeof vi.fn> }>();
+  let next = 900;
+  const send = vi.fn(async () => {
+    await new Promise((r) => setTimeout(r, 5));
+    const id = String(next++).padStart(18, "5");
+    const message = { id, author: { id: BOT }, edit: vi.fn(async () => message) };
+    messages.set(id, message);
+    return message;
+  });
+  const channel = {
+    id: CHANNEL, name: "daily", guildId: GUILD, type: opts.channelType ?? ChannelType.GuildText,
+    permissionsFor: () => ({ has: (flag: bigint) => !(opts.missing ?? []).includes(flag) }),
+    messages: { fetch: vi.fn(async (id: string) => { const m = messages.get(id); if (!m) throw new Error("Unknown Message"); return m; }) },
+    send,
+  };
+  const guild = {
+    members: { me: { id: BOT }, fetchMe: vi.fn() },
+    channels: { fetch: vi.fn(async (id: string) => (opts.noChannel || id !== CHANNEL ? null : channel)) },
+  };
+  const client = { isReady: () => true, user: { id: BOT }, guilds: { fetch: vi.fn(async () => guild) } };
+  return { client: client as never, channel, messages, send };
+}
+
+const enabled: DailyXpConfig = { ...DEFAULT_DAILY_XP_CONFIG, enabled: true, channelId: CHANNEL };
+
+beforeEach(() => {
+  store.configs.clear();
+  store.configs.set(GUILD, { ...enabled });
+  claimMock.mockReset();
+});
+
+describe("validarea canalului Daily XP", () => {
+  it("refuză un canal care nu există", async () => {
+    const { client } = setup({ noChannel: true });
+    expect(await checkDailyXpChannel(client, GUILD, CHANNEL)).toMatchObject({ ok: false, code: "channel_missing" });
+  });
+
+  it("refuză un canal care nu e de text", async () => {
+    const { client } = setup({ channelType: ChannelType.GuildVoice });
+    expect(await checkDailyXpChannel(client, GUILD, CHANNEL)).toMatchObject({ ok: false, code: "not_text" });
+  });
+
+  it("spune exact ce permisiuni îi lipsesc botului", async () => {
+    const { client } = setup({ missing: [PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles] });
+    const check = await checkDailyXpChannel(client, GUILD, CHANNEL);
+    expect(check).toMatchObject({ ok: false, code: "permissions" });
+    expect(!check.ok && check.error).toContain("Send Messages, Attach Files");
+  });
+
+  it("nu publică și nu alege alt canal când canalul e invalid", async () => {
+    const { client, send } = setup({ missing: [PermissionFlagsBits.ViewChannel] });
+    const result = await publishDailyXpPanel(client, GUILD);
+    expect(result.ok).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("panoul Daily XP", () => {
+  it("creează un singur panou, chiar și la publicări simultane", async () => {
+    const { client, send } = setup();
+    const results = await Promise.all([publishDailyXpPanel(client, GUILD), publishDailyXpPanel(client, GUILD), publishDailyXpPanel(client, GUILD, { onlyIfMissing: true })]);
+    expect(send).toHaveBeenCalledOnce();
+    expect(results.map((r) => r.ok && r.action)).toEqual(["created", "edited", "unchanged"]);
+  });
+
+  it("recreează panoul după ce a fost șters", async () => {
+    const { client, send, messages } = setup();
+    const first = await publishDailyXpPanel(client, GUILD);
+    const firstId = first.ok ? first.config.messageId : "";
+    messages.delete(firstId);
+    const again = await publishDailyXpPanel(client, GUILD, { onlyIfMissing: true });
+    expect(again).toMatchObject({ ok: true, action: "created" });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect((store.configs.get(GUILD) as DailyXpConfig).messageId).not.toBe(firstId);
+  });
+
+  it("oprit: actualizează panoul existent cu butonul dezactivat, fără să creeze altul", async () => {
+    const { client, send, messages } = setup();
+    await publishDailyXpPanel(client, GUILD);
+    store.configs.set(GUILD, { ...(store.configs.get(GUILD) as DailyXpConfig), enabled: false });
+    const result = await publishDailyXpPanel(client, GUILD);
+    expect(result).toMatchObject({ ok: true, action: "edited" });
+    const [message] = [...messages.values()];
+    const payload = message!.edit.mock.calls[0]![0] as { components: Array<{ toJSON(): { components: Array<{ disabled?: boolean }> } }> };
+    expect(payload.components[0]!.toJSON().components[0]!.disabled).toBe(true);
+    expect(send).toHaveBeenCalledOnce();
+  });
+});
+
+describe("butonul Claim Reward", () => {
+  const interaction = (messageId: string) => ({
+    guildId: GUILD, inGuild: () => true, user: { id: "400000000000000004" }, message: { id: messageId },
+    reply: vi.fn(), deferReply: vi.fn(), editReply: vi.fn(),
+  });
+
+  it("expiră elegant pe un panou vechi", async () => {
+    store.configs.set(GUILD, { ...enabled, messageId: "777777777777777777" });
+    const i = interaction("666666666666666666");
+    await handleDailyXpButton(i as never, { afterAward: vi.fn(), totalXp: vi.fn() });
+    expect(i.reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("vechi") }));
+    expect(claimMock).not.toHaveBeenCalled();
+  });
+
+  it("după claim rulează fluxul de nivel și arată succesul", async () => {
+    store.configs.set(GUILD, { ...enabled, messageId: "777777777777777777" });
+    const award = { totalXp: 130, previousXp: 80 };
+    claimMock.mockResolvedValue({ ok: true, reward: 50, streak: 1, bestStreak: 1, award, status: { canClaim: false, nextAt: new Date(Date.now() + 86_400_000), streak: 1, nextStreak: 2, nextReward: 60 } });
+    const afterAward = vi.fn(async () => undefined);
+    const i = interaction("777777777777777777");
+    await handleDailyXpButton(i as never, { afterAward, totalXp: vi.fn() });
+    expect(afterAward).toHaveBeenCalledWith(award);
+    const reply = i.editReply.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { title: string } }> };
+    expect(reply.embeds[0]!.toJSON().title).toContain("+50 XP");
+  });
+});

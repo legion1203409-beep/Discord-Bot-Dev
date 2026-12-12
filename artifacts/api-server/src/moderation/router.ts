@@ -1,5 +1,8 @@
 import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
+import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
+import { countRecentDailyXpClaims, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig } from "../bot/daily-xp";
+import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
@@ -3071,6 +3074,94 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
     guildId, actorId: session.userId, eventType: "recruitment.panel_published", targetType: "channel", targetId: result.config.channelId, detail: { edited: result.edited },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
+}));
+
+// ── Daily XP ─────────────────────────────────────────────────────────────────
+// Setările sunt per server. Canalul se verifică la salvare; botul nu trimite
+// niciodată panoul în alt canal decât cel ales.
+const dailyXpSchema = z.object({
+  enabled: z.boolean(),
+  channelId: snowflake.or(z.literal("")),
+  baseXp: z.number().int().min(DAILY_XP_LIMITS.baseXp.min).max(DAILY_XP_LIMITS.baseXp.max),
+  cooldownHours: z.number().int().min(DAILY_XP_LIMITS.cooldownHours.min).max(DAILY_XP_LIMITS.cooldownHours.max),
+  streakEnabled: z.boolean(),
+  streakBonusXp: z.number().int().min(DAILY_XP_LIMITS.streakBonusXp.min).max(DAILY_XP_LIMITS.streakBonusXp.max),
+  streakMaxDays: z.number().int().min(DAILY_XP_LIMITS.streakMaxDays.min).max(DAILY_XP_LIMITS.streakMaxDays.max),
+  title: z.string().trim().min(1, "Titlul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.title),
+  description: z.string().trim().min(1, "Mesajul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.description),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+}).strict().refine((value) => !value.enabled || value.channelId, { message: "Alege canalul panoului înainte să pornești Daily XP.", path: ["channelId"] });
+
+async function dailyXpView(guildId: string) {
+  const config = await loadDailyXpConfig(guildId);
+  const client = getModerationClient();
+  const check = config.channelId ? await checkDailyXpChannel(client, guildId, config.channelId) : null;
+  let panelExists: boolean | null = null;
+  if (check?.ok && config.messageId) {
+    panelExists = Boolean(await check.channel.messages.fetch(config.messageId).catch(() => null));
+  } else if (!config.messageId) {
+    panelExists = false;
+  }
+  return {
+    config,
+    channel: check ? (check.ok ? { ok: true as const, name: check.channel.name } : { ok: false as const, error: check.error }) : null,
+    panelExists,
+    claimsInPeriod: await countRecentDailyXpClaims(guildId, config).catch(() => 0),
+  };
+}
+
+router.get("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const view = await dailyXpView(guildId);
+  const userId = typeof req.query.userId === "string" && req.query.userId ? parse(snowflake, req.query.userId) : null;
+  const member = userId ? await getDailyXpStatus(guildId, userId, view.config) : null;
+  res.set("Cache-Control", "no-store").json({ ...view, member });
+}));
+
+router.put("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(dailyXpSchema, req.body);
+  if (input.channelId) {
+    const check = await checkDailyXpChannel(getModerationClient(), guildId, input.channelId);
+    if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, check.error);
+  }
+  const current = await loadDailyXpConfig(guildId);
+  // Alt canal = alt mesaj; panoul vechi rămâne, dar butonul lui nu mai dă XP.
+  const messageId = input.channelId === current.channelId ? current.messageId : "";
+  await saveDailyXpConfig(guildId, { ...input, messageId });
+  // Panoul deja publicat se actualizează pe loc (inclusiv „oprit”); unul nou se publică din buton.
+  const published = messageId ? await publishDailyXpPanel(getModerationClient(), guildId, { onlyIfMissing: false }) : null;
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "daily_xp.saved", targetType: "guild", targetId: guildId,
+    detail: { enabled: input.enabled, channelId: input.channelId, baseXp: input.baseXp, cooldownHours: input.cooldownHours },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ ...(await dailyXpView(guildId)), panelUpdate: published && !published.ok ? published.error : null });
+}));
+
+router.post("/guilds/:guildId/daily-xp/publish", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const config = await loadDailyXpConfig(guildId);
+  if (!config.enabled) throw new ModerationAuthError(400, "Pornește întâi Daily XP.");
+  const result = await publishDailyXpPanel(getModerationClient(), guildId);
+  if (!result.ok) throw new ModerationAuthError(400, result.error);
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "daily_xp.panel_published", targetType: "channel", targetId: result.config.channelId, detail: { action: result.action },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ ...(await dailyXpView(guildId)), action: result.action });
+}));
+
+router.post("/guilds/:guildId/daily-xp/reset", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { userId } = parse(z.object({ userId: snowflake.optional() }).strict(), req.body ?? {});
+  const removed = await resetDailyXpClaims(guildId, userId);
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "daily_xp.claims_reset", targetType: userId ? "user" : "guild", targetId: userId ?? guildId, detail: { removed },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ removed });
 }));
 
 router.get("/guilds/:guildId/activity-ranks", asyncRoute(async (req, res) => {
