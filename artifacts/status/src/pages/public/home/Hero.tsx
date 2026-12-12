@@ -64,6 +64,9 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
           }}
         />
       </div>
+      <div aria-hidden="true" className="shoot" style={{ position: "absolute", inset: "0", zIndex: "1", pointerEvents: "none" }}>
+        <i /><i /><i />
+      </div>
       <div aria-hidden="true" style={{ position: "absolute", inset: "0", zIndex: "1", pointerEvents: "none" }}>
         <Ashes items={ambience.ashes} />
         <Sparks items={ambience.hero} />
@@ -217,6 +220,12 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
               </svg>
             </a>
           </div>
+          <a className="heroPromo rs rs3" href="#promovare" data-testid="link-hero-promo">
+            <span className="hpDot" aria-hidden="true" />
+            <span>Servere promovate</span>
+            <b>Fă-ți serverul văzut</b>
+            <ArrowOut size={14} />
+          </a>
         </div>
 
         <div className="hCard" style={{ position: "relative", flex: "0 1 410px", minWidth: "0" }}>

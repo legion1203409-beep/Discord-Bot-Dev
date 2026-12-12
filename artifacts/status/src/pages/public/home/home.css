@@ -479,3 +479,51 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .pn-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.oc-home .st-count{justify-items:start;text-align:left}}
 @media (prefers-reduced-motion:reduce){.oc-home .st-big i.on{animation:none}}
+/* ===== Servere promovate + extra hero ===== */
+.oc-home .pr-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px 40px}
+.oc-home .pr-cta{display:flex;flex-wrap:wrap;gap:12px}
+.oc-home .pr-all,.oc-home .pr-post{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border-radius:12px;font-weight:700;font-size:15px;text-decoration:none;transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+.oc-home .pr-all{color:#fff;background:linear-gradient(135deg,#D24320,#9A2618);box-shadow:0 12px 30px -12px rgba(255,90,40,.8),inset 0 1px 0 rgba(255,255,255,.2)}
+.oc-home .pr-post{color:#F3D08E;border:1px solid rgba(226,180,103,.4);background:rgba(226,180,103,.06)}
+.oc-home .pr-all:hover,.oc-home .pr-post:hover{transform:translateY(-2px)}
+.oc-home .pr-post:hover{background:rgba(226,180,103,.14)}
+.oc-home .pr-band{position:relative;margin:clamp(28px,4vw,44px) calc(clamp(20px,5vw,56px) * -1) 0;overflow:hidden;padding:14px 0 22px;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%)}
+.oc-home .pr-band--static{display:flex;gap:16px;padding-inline:clamp(20px,5vw,56px);-webkit-mask-image:none;mask-image:none}
+.oc-home .pr-track{display:flex;gap:16px;width:max-content;animation:oc-pr 70s linear infinite;will-change:transform}
+.oc-home .pr-band:hover .pr-track,.oc-home .pr-band:focus-within .pr-track{animation-play-state:paused}
+@keyframes oc-pr{to{transform:translateX(calc(-50% - 8px))}}
+.oc-home .pr-card{position:relative;flex:none;display:flex;flex-direction:column;gap:14px;width:min(340px,82vw);padding:20px;border-radius:20px;overflow:hidden;border:1px solid rgba(226,180,103,.2);background:linear-gradient(180deg,#17191E,#0F1114);transition:transform .3s ease,border-color .3s ease,box-shadow .3s ease}
+.oc-home .pr-card:hover{transform:translateY(-6px) rotate(-.4deg);border-color:rgba(226,180,103,.6);box-shadow:0 28px 50px -24px rgba(0,0,0,.95),0 0 46px -12px rgba(255,107,61,.45)}
+.oc-home .pr-glow{position:absolute;inset:-40% -20% auto auto;width:240px;height:240px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,107,61,.28),transparent);opacity:.55;transition:opacity .3s ease,transform .6s ease;pointer-events:none}
+.oc-home .pr-card:hover .pr-glow{opacity:1;transform:translate(-30px,20px) scale(1.2)}
+.oc-home .pr-top{position:relative;display:flex;align-items:center;gap:14px;min-width:0}
+.oc-home .pr-mark{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:16px;overflow:hidden;background:#1b1612;color:#F3D08E;font:700 26px/1 'Cormorant Garamond',Georgia,serif;box-shadow:0 0 0 1px rgba(226,180,103,.5),0 0 22px -4px rgba(255,107,61,.5)}
+.oc-home .pr-mark img{width:56px;height:56px;object-fit:cover}
+.oc-home .pr-id{min-width:0}
+.oc-home .pr-id h3{margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;font-weight:700;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-home .pr-id h3 a{color:#F6F1EA;text-decoration:none}
+.oc-home .pr-id p{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:#B7B3AD}
+.oc-home .pr-on{display:inline-flex;align-items:center;gap:6px;color:#8FE0B0}
+.oc-home .pr-on i{width:7px;height:7px;border-radius:50%;background:#3DDC84;animation:oc-ping 2.2s ease-out infinite}
+.oc-home .pr-ex{position:relative;margin:0;font-size:15px;line-height:1.55;color:#B7B3AD;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:4.65em}
+.oc-home .pr-ex--empty{font-style:italic;color:#8F8B86}
+.oc-home .pr-act{position:relative;margin-top:auto;display:flex;align-items:center;gap:14px}
+.oc-home .pr-join{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border-radius:10px;background:linear-gradient(135deg,#D24320,#9A2618);color:#fff;font-weight:700;font-size:14px;text-decoration:none;transition:transform .2s ease}
+.oc-home .pr-join:hover{transform:translateY(-1px)}
+.oc-home .pr-more{color:#E2B467;font-size:14px;text-decoration:none}
+.oc-home .pr-more:hover{color:#F6F1EA}
+.oc-home .pr-empty{display:flex;align-items:center;gap:20px;margin-top:clamp(28px,4vw,44px);padding:clamp(22px,3vw,34px);border-radius:20px;border:1px dashed rgba(226,180,103,.4);background:radial-gradient(70% 140% at 0% 50%,rgba(255,107,61,.12),transparent 60%),#101215}
+.oc-home .pr-empty p{margin:0;color:#B7B3AD}
+.oc-home .pr-empty .pr-empty__t{font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;font-weight:700;color:#F6F1EA}
+.oc-home .pr-empty__ico{font-size:40px;color:#E2B467;animation:oc-bobD 3s ease-in-out infinite;filter:drop-shadow(0 0 14px rgba(255,107,61,.6))}
+.oc-home .heroPromo{margin-top:22px;display:inline-flex;align-items:center;gap:10px;padding:8px 14px 8px 12px;border-radius:999px;border:1px solid rgba(226,180,103,.3);background:rgba(226,180,103,.06);color:#B7B3AD;font-size:14px;text-decoration:none;transition:background .2s ease,border-color .2s ease,transform .2s ease}
+.oc-home .heroPromo b{color:#F3D08E;font-weight:600}
+.oc-home .heroPromo:hover{background:rgba(226,180,103,.14);border-color:rgba(226,180,103,.65);transform:translateY(-1px)}
+.oc-home .hpDot{width:8px;height:8px;border-radius:50%;background:#FF6B3D;box-shadow:0 0 0 0 rgba(255,107,61,.6);animation:oc-hpPing 2s ease-out infinite}
+@keyframes oc-hpPing{80%,100%{box-shadow:0 0 0 10px rgba(255,107,61,0)}}
+.oc-home .shoot i{position:absolute;top:var(--t,10%);left:var(--l,70%);width:150px;height:1.5px;background:linear-gradient(90deg,rgba(255,226,180,0),#FFE3B0);transform:rotate(-24deg) translateX(0);opacity:0;animation:oc-shoot 9s ease-in infinite;animation-delay:var(--d,2s)}
+.oc-home .shoot i:nth-child(1){--t:8%;--l:72%;--d:2s}
+.oc-home .shoot i:nth-child(2){--t:22%;--l:94%;--d:5.5s;animation-duration:11s}
+.oc-home .shoot i:nth-child(3){--t:4%;--l:46%;--d:8s;animation-duration:13s}
+@keyframes oc-shoot{0%{opacity:0;transform:rotate(-24deg) translateX(0)}2%{opacity:1}9%,100%{opacity:0;transform:rotate(-24deg) translateX(-620px)}}
+@media (prefers-reduced-motion:reduce){.oc-home .pr-track{animation:none}.oc-home .pr-band{overflow-x:auto}.oc-home .shoot{display:none}}
