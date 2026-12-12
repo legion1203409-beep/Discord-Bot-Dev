@@ -479,21 +479,6 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .pn-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.oc-home .st-count{justify-items:start;text-align:left}}
 @media (prefers-reduced-motion:reduce){.oc-home .st-big i.on{animation:none}}
-/* ===== Servere promovate (pătrat) + extra hero ===== */
-.oc-home .pr-tile{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:28px;width:min(100%,360px);min-height:300px;margin:0 auto;padding:30px;border-radius:24px;border:1px solid rgba(226,180,103,.4);background:radial-gradient(90% 70% at 0% 0%,rgba(255,107,61,.22),transparent 60%),linear-gradient(180deg,#17191E,#0F1114);text-decoration:none;box-sizing:border-box}
-.oc-home .pr-tile__ico{font-size:52px;line-height:1;color:#E2B467;filter:drop-shadow(0 0 16px rgba(255,107,61,.6));animation:oc-bobD 3s ease-in-out infinite}
-.oc-home .pr-tile__txt{display:flex;flex-direction:column;gap:10px}
-.oc-home .pr-tile h2{margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:38px;font-weight:700;line-height:1.05;color:#F6F1EA}
-.oc-home .pr-tile__txt span{color:#B7B3AD;font-size:16px;line-height:1.5}
-.oc-home .pr-tile__go{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 20px;border-radius:12px;background:linear-gradient(135deg,#D24320,#9A2618);color:#fff;font-weight:700;box-shadow:0 12px 30px -12px rgba(255,90,40,.8)}
-.oc-home .pr-tile:hover .pr-tile__go svg{transform:translate(3px,-3px)}
-.oc-home .pr-tile__sub{margin:18px 0 0;text-align:center;color:#8F8B86;font-size:14px}
-.oc-home .pr-tile__sub a{color:#E2B467}
-.oc-home .heroPromo{margin-top:22px;display:inline-flex;align-items:center;gap:10px;padding:8px 14px 8px 12px;border-radius:999px;border:1px solid rgba(226,180,103,.3);background:rgba(226,180,103,.06);color:#B7B3AD;font-size:14px;text-decoration:none;transition:background .2s ease,border-color .2s ease,transform .2s ease}
-.oc-home .heroPromo b{color:#F3D08E;font-weight:600}
-.oc-home .heroPromo:hover{background:rgba(226,180,103,.14);border-color:rgba(226,180,103,.65);transform:translateY(-1px)}
-.oc-home .hpDot{width:8px;height:8px;border-radius:50%;background:#FF6B3D;box-shadow:0 0 0 0 rgba(255,107,61,.6);animation:oc-hpPing 2s ease-out infinite}
-@keyframes oc-hpPing{80%,100%{box-shadow:0 0 0 10px rgba(255,107,61,0)}}
 .oc-home .shoot i{position:absolute;top:var(--t,10%);left:var(--l,70%);width:150px;height:1.5px;background:linear-gradient(90deg,rgba(255,226,180,0),#FFE3B0);transform:rotate(-24deg) translateX(0);opacity:0;animation:oc-shoot 9s ease-in infinite;animation-delay:var(--d,2s)}
 .oc-home .shoot i:nth-child(1){--t:8%;--l:72%;--d:2s}
 .oc-home .shoot i:nth-child(2){--t:22%;--l:94%;--d:5.5s;animation-duration:11s}
