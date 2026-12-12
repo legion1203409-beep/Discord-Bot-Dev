@@ -31,6 +31,8 @@ import {
   isStreakMilestone,
   streakDaysLabel,
   countWord,
+  fireTier,
+  isFireTierStart,
   streakIntensity,
   streakSlots,
   progressBar,
@@ -79,6 +81,9 @@ export async function checkDailyXpChannel(client: Client | null, guildId: string
 
 const CARD = "daily-xp.gif";
 
+/** Culoarea embed-ului după culoarea focului. */
+const TIER_COLORS: Record<string, number> = { portocaliu: 0xff6b3d, auriu: 0xffc83c, albastru: 0x3c8cff, violet: 0x9650ff, smarald: 0x28c882, legendar: 0xfff0c8 };
+
 const needLine = (config: DailyXpConfig) =>
   config.messagesRequired > 0 ? `\n\n📨 Recompensa se deblochează după **${countWord(config.messagesRequired, "mesaj", "mesaje")}** în ${config.cooldownHours} h. Fără ele, focul se stinge.` : "";
 
@@ -93,6 +98,7 @@ export async function buildDailyXpPanel(config: DailyXpConfig) {
   const card = await renderDailyXpCard({
     reward: config.baseXp,
     intensity: 1,
+    days: 0,
     badge: config.enabled ? { kind: "ready", text: "Ready to claim" } : { kind: "off", text: "Oprit" },
     level: null,
     subtitle: streakOn ? `+${fmt(config.streakBonusXp)} XP în plus pe fiecare zi la rând` : `o dată la ${config.cooldownHours} h`,
@@ -191,6 +197,7 @@ export async function buildClaimSuccess(config: DailyXpConfig, result: { reward:
     badge: { kind: "claimed", text: "Revendicat" },
     ...levelCard(result.award.totalXp),
     intensity: streakIntensity(result.streak, config.streakMaxDays),
+    days: result.streak,
     streak: result.streak,
     slots: streakSlots(config.streakMaxDays),
     streak_text: streakLabel(result.streak),
@@ -209,6 +216,7 @@ export async function buildClaimWait(config: DailyXpConfig, status: DailyXpStatu
     badge: { kind: "wait", text: `în ${wait}` },
     ...levelCard(totalXp),
     intensity: streakIntensity(status.streak, config.streakMaxDays),
+    days: status.streak,
     streak: status.streak,
     slots: streakSlots(config.streakMaxDays),
     streak_text: streakLabel(status.streak),
@@ -226,6 +234,7 @@ export async function buildNeedMessages(config: DailyXpConfig, status: DailyXpSt
   const card = await renderDailyXpCard({
     reward: status.nextReward,
     intensity: streakIntensity(status.streak, config.streakMaxDays),
+    days: status.streak,
     badge: { kind: "wait", text: `${messages} / ${config.messagesRequired} mesaje` },
     ...levelCard(totalXp),
     streak: Math.min(status.streak, streakSlots(config.streakMaxDays)),
@@ -326,6 +335,7 @@ export async function announceStreak(client: Client, guildId: string, config: Da
     headline: safeName,
     reward: 0,
     intensity: streakIntensity(streak, config.streakMaxDays),
+    days: streak,
     badge: { kind: "claimed", text: `${streak} zile` },
     level: null,
     subtitle: `următoarea zi: +${fmt(dailyXpReward(config, streak + 1))} XP`,
@@ -334,8 +344,12 @@ export async function announceStreak(client: Client, guildId: string, config: Da
     streak_text: streakDaysLabel(streak),
   });
   const embed = new EmbedBuilder()
-    .setColor(0xff6b3d)
-    .setDescription(`🔥 <@${userId}> are **${streakDaysLabel(streak)}** la Daily XP! Focul arde tot mai tare.`);
+    .setColor(TIER_COLORS[fireTier(streak).name] ?? 0xff6b3d)
+    .setDescription(
+      isFireTierStart(streak)
+        ? `🔥 <@${userId}> are **${streakDaysLabel(streak)}** la Daily XP! Focul a devenit **${fireTier(streak).name}** ${fireTier(streak).emoji}`
+        : `🔥 <@${userId}> are **${streakDaysLabel(streak)}** la Daily XP! Focul arde tot mai tare.`,
+    );
   if (card) embed.setImage(`attachment://${CARD}`);
   await check.channel.send({ embeds: [embed], files: cardAttachment(card), allowedMentions: { parse: [], users: [] } });
   return true;

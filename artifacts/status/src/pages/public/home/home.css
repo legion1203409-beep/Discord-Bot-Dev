@@ -432,3 +432,12 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .lb-rl{flex:none;font-size:13.5px;color:#8F8B86}
 .oc-home .lb-rx{flex:none;font-size:20px;font-weight:700;color:#F3D08E;font-variant-numeric:tabular-nums}
 @media (max-width:640px){.oc-home .lb-podium{gap:8px}.oc-home .lb-pod .lb-av{width:58px !important;height:58px !important}.oc-home .lb-p1 .lb-av{width:72px !important;height:72px !important}.oc-home .lb-name{font-size:17px}.oc-home .lb-pod{padding:16px 4px 0}.oc-home .lb-rl{display:none}.oc-home .lb-row{gap:10px;padding:10px 12px}.oc-home .lb-row .lb-streak{display:none}}
+
+/* Boost-uri: totalul de acum sub cifra zilei raportate */
+.oc-home .boostTotal{display:block;margin-top:8px;font:500 11.5px/1.2 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:#E2B467;white-space:nowrap}
+/* Culoarea focului din clasament, după zilele la rând */
+.oc-home .lb-f-auriu{border-color:rgba(255,200,60,.55);background:rgba(255,200,60,.14);color:#FFE08A}
+.oc-home .lb-f-albastru{border-color:rgba(60,140,255,.55);background:rgba(60,140,255,.14);color:#A9CCFF}
+.oc-home .lb-f-violet{border-color:rgba(150,80,255,.55);background:rgba(150,80,255,.15);color:#D2B4FF}
+.oc-home .lb-f-smarald{border-color:rgba(40,200,130,.55);background:rgba(40,200,130,.14);color:#9EECC6}
+.oc-home .lb-f-legendar{border-color:rgba(255,240,200,.75);background:linear-gradient(90deg,rgba(255,215,90,.2),rgba(255,255,255,.12));color:#FFF4D6;box-shadow:0 0 12px rgba(255,230,160,.35)}

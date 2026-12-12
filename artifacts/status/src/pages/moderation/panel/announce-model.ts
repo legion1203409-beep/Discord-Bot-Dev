@@ -62,7 +62,7 @@ export function updateTemplate(d: DailyXpFacts): Pick<AnnounceDraft, "title" | "
     "**Ce e nou în regat:**",
     `**🎁 Daily XP**\n${unlock} Primești **+${d.baseXp} XP**.${bonus}${panel}`,
     d.streakEnabled
-      ? `**🔥 Focul (streak-ul)**\nCu fiecare zi la rând, focul de pe card crește. ${lose}${d.announceStreaks ? " La 7, 14, 30, 50 și 100 de zile la rând te anunțăm pe server." : ""} Apasă **🏆 Top streak** pe panou ca să vezi cine are cel mai mare foc.`
+      ? `**🔥 Focul (streak-ul)**\nCu fiecare zi la rând, focul de pe card crește, iar la fiecare 7 zile își schimbă culoarea: 🟡 auriu, 🔵 albastru, 🟣 violet, 🟢 smarald, iar de la 35 de zile ⚪ legendar. ${lose}${d.announceStreaks ? " Când focul își schimbă culoarea, te anunțăm pe server." : ""} Apasă **🏆 Top streak** pe panou ca să vezi cine are cel mai mare foc.`
       : "",
     "**🃏 /card**\nComandă nouă: cardul tău animat, cu nivelul, locul în clasamentul lunii și focul.",
     "**⬆️ Nivel nou și /rank**\nMesajul de nivel nou are acum card animat, rolul primit și următorul rol. `/rank` îți arată și locul lunii și streak-ul.",

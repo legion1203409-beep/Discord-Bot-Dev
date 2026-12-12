@@ -173,6 +173,7 @@ describe("anunțurile de streak", () => {
     expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 7)).toBe(true);
     const payload = send.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string } }>; allowedMentions: unknown };
     expect(payload.embeds[0]!.toJSON().description).toContain("7 zile la rând");
+    expect(payload.embeds[0]!.toJSON().description).toContain("Focul a devenit **auriu**");
     expect(payload.allowedMentions).toEqual({ parse: [], users: [] });
   });
 

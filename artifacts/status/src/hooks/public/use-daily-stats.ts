@@ -18,6 +18,10 @@ export interface DailyStatsReport {
 
 export interface DailyStatsResponse {
   guildName: string;
+  /** Boost-urile active acum pe server (null dacă botul nu e online). */
+  boostCount?: number | null;
+  /** Nivelul serverului din boost-uri: 0–3. */
+  boostTier?: number | null;
   timezone: string;
   report: DailyStatsReport;
 }

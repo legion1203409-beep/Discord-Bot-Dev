@@ -31,6 +31,7 @@ export async function handleProfile(interaction: ChatInputCommandInteraction): P
     headline: name.replace(/[\r\n\t]+/g, " ").slice(0, 80),
     reward: 0,
     intensity: streakIntensity(days, config.streakMaxDays),
+    days,
     badge: month.place ? { kind: month.place <= 3 ? "ready" : "claimed", text: `Locul #${month.place} luna asta` } : { kind: "wait", text: "fără XP luna asta" },
     level: p.level,
     progress: max ? 1 : p.requiredXp ? p.progressXp / p.requiredXp : 0,

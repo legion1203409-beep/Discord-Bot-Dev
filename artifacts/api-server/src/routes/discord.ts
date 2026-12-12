@@ -16,9 +16,13 @@ router.get("/discord/daily-stats", async (req, res) => {
 
   try {
     const report = await getDailyStats(GUILD_ID, requestedDay);
-    const guildName = getBotClient()?.guilds.cache.get(GUILD_ID)?.name ?? "Regatul Cenușii";
+    const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
+    const guildName = guild?.name ?? "Regatul Cenușii";
     res.status(200).json({
       guildName,
+      // Totalul de acum (nu doar boost-urile din ziua raportată) și nivelul serverului.
+      boostCount: guild?.premiumSubscriptionCount ?? null,
+      boostTier: guild ? guild.premiumTier : null,
       timezone: process.env.DISCORD_STATS_TIMEZONE || "Europe/Bucharest",
       report,
     });

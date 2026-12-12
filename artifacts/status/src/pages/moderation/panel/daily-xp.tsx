@@ -169,7 +169,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
             ) : null}
             {draft.streakEnabled ? (
               <>
-                <SwitchField label="Anunț la streak-uri mari" hint="Mesaj public la 7, 14, 30, 50 și 100 de zile la rând, apoi din 100 în 100." checked={draft.announceStreaks} onChange={(v) => set("announceStreaks", v)} testId="daily-xp-announce" />
+                <SwitchField label="Anunț la streak-uri mari" hint="Mesaj public la 7, 14, 21, 28 și 35 de zile la rând (când focul își schimbă culoarea), apoi la 50, 100 și din 100 în 100." checked={draft.announceStreaks} onChange={(v) => set("announceStreaks", v)} testId="daily-xp-announce" />
                 {draft.announceStreaks ? (
                   <Fld wide label="Canalul anunțurilor de streak" hint="Implicit apar în canalul de nivel nou (setat mai sus, la „Anunțul de nivel nou”), ca un level up normal.">
                     <select className="pn-inp" aria-label="Canalul anunțurilor de streak" data-testid="daily-xp-announce-channel" value={draft.announceChannelId} onChange={(e) => set("announceChannelId", e.target.value)}>
