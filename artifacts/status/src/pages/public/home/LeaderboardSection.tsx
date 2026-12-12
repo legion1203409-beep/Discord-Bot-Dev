@@ -20,7 +20,7 @@ function Avatar({ entry, size }: { entry: LeaderboardEntry; size: number }) {
 
 /** Culoarea focului după zilele la rând (aceleași praguri ca pe cardurile din Discord). */
 const fireTierName = (days: number) =>
-  days >= 100 ? "legendar" : days >= 50 ? "smarald" : days >= 30 ? "violet" : days >= 14 ? "albastru" : days >= 7 ? "auriu" : "portocaliu";
+  days >= 35 ? "legendar" : days >= 28 ? "smarald" : days >= 21 ? "violet" : days >= 14 ? "albastru" : days >= 7 ? "auriu" : "portocaliu";
 
 function Streak({ days }: { days: number }) {
   if (!days) return null;
