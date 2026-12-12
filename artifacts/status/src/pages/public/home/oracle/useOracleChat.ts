@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { THINKING, answer, type OracleFacts } from "./archive";
 import { trimDangling } from "./text";
+import { nextTypeStep } from "./typing";
 
 export interface ChatMessage {
   role: "user" | "bot";
@@ -98,17 +99,17 @@ export function useOracleChat(facts: OracleFacts) {
       return;
     }
 
-    const words = reply.split(/(\s+)/);
+    // Litera cu literă, cu pauze la punctuație (ritmul e în `typing.ts`).
     let at = 0;
-    let written = "";
     const step = () => {
       if (!alive()) return;
-      const end = Math.min(words.length, at + 4);
-      while (at < end) written += words[at++];
-      if (at < words.length) {
+      const next = nextTypeStep(reply, at);
+      at = next.end;
+      if (at < reply.length) {
+        const written = reply.slice(0, at);
         r.partial = written;
         setStream(written);
-        r.typeTimer = window.setTimeout(step, 30);
+        r.typeTimer = window.setTimeout(step, next.delay);
       } else {
         finish(reply);
       }
