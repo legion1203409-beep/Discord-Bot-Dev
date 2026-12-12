@@ -21,8 +21,8 @@ const TITLE = "Autentificare operator | Regatul Cenușii";
 
 /** Pagina comunității oficiale („Intră în regat”) și panoul botului, pentru cine e deja conectat. */
 const REALM_PATH = "/server";
-/** Cronica Cenușii: site-ul cu serverele de Discord (GitHub Pages). */
-const CRONICA_URL = "https://legion1203409-beep.github.io/Discord-Bot-Dev/";
+/** Cronica Cenușii: site-ul cu serverele de Discord, pe același domeniu. */
+const CRONICA_URL = "/cronica-cenusii/";
 const PANEL_PATH = "/moderare";
 /** Pagina de start, adică această pagină. */
 const START_PATH = "/";
@@ -406,7 +406,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                         <li>Intrare directă</li>
                       </ul>
                       <div className="acts">
-                        <a className="btnP btnPromo" href={CRONICA_URL} target="_blank" rel="noopener noreferrer" data-testid="link-gate-promo">
+                        <a className="btnP btnPromo" href={CRONICA_URL} data-testid="link-gate-promo">
                           Vezi tărâmurile aliate
                           <ArrowIcon />
                         </a>
