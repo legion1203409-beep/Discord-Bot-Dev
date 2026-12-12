@@ -14,6 +14,7 @@ import {
   PROMO_MAX_CHANNELS,
   importSummary,
   inviteStatusLabel,
+  purgeSummary,
   promoConfigChanged,
   readsMessagesProblem,
   validSinceDate,
@@ -21,6 +22,7 @@ import {
   type PromoConfig,
   type PromoFilter,
   type PromoImportProgress,
+  type PromoPurgeProgress,
   type PromoOverview,
 } from "./promo-model";
 
@@ -193,6 +195,8 @@ export function PromoPage() {
         </div>
       </SectionCard>
 
+      <PurgeCard guildId={guildId} initial={overview.purge} canRun={!changed && overview.config.channelIds.length > 0} onFinished={() => setReload((value) => value + 1)} />
+
       <ImportCard
         guildId={guildId}
         initial={overview.import}
@@ -211,6 +215,67 @@ export function PromoPage() {
 
       <Listings guildId={guildId} refreshKey={overview.counts.total} onChanged={() => setReload((value) => value + 1)} />
     </div>
+  );
+}
+
+function PurgeCard({ guildId, initial, canRun, onFinished }: {
+  guildId: string;
+  initial?: PromoPurgeProgress;
+  canRun: boolean;
+  onFinished: () => void;
+}) {
+  const [progress, setProgress] = useState<PromoPurgeProgress | undefined>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const running = progress?.state === "running";
+  const finished = useRef(onFinished);
+  finished.current = onFinished;
+
+  useEffect(() => { setProgress(initial); }, [initial]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      void apiFetchWithMeta<{ purge: PromoPurgeProgress }>(`/guilds/${guildId}/promo/purge-dead`)
+        .then(({ data }) => {
+          setProgress(data.purge);
+          if (data.purge.state === "done") finished.current();
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [guildId, running]);
+
+  const start = async () => {
+    if (starting || running || !canRun) return;
+    setStarting(true);
+    setError(null);
+    try {
+      const { data } = await apiFetchWithMeta<{ purge: PromoPurgeProgress }>(
+        `/guilds/${guildId}/promo/purge-dead`,
+        { method: "POST", body: "{}" },
+      );
+      setProgress(data.purge);
+    } catch (failure) {
+      setError(errorText(failure, "Verificarea nu a pornit."));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <SectionCard title="Invitații expirate" small="verificare la cerere" testId="promo-purge">
+      <p className="pn-fh">
+        Verifică invitațiile din istoricul canalelor și din listă. Dacă o invitație e invalidă la două verificări, postarea se ascunde de pe site; mesajul Discord și datele listării rămân păstrate.
+      </p>
+      <div className="promo-actions">
+        <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting} data-testid="button-promo-purge">
+          {running || starting ? <Spinner /> : <Ico name="refresh" />}{running ? "Se verifică…" : "Verifică invitațiile acum"}
+        </button>
+        {progress && progress.state !== "idle" ? <span className="promo-state" role="status" data-testid="promo-purge-status">{purgeSummary(progress)}</span> : null}
+        {error ? <span className="promo-state is-bad" role="alert">{error}</span> : null}
+      </div>
+      {!canRun && !running ? <p className="pn-fh" role="status">Salvează setările și alege cel puțin un canal pentru verificare.</p> : null}
+    </SectionCard>
   );
 }
 

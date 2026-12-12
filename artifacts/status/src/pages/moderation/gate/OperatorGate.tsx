@@ -90,6 +90,7 @@ function RefreshIcon({ spin }: { spin?: boolean }) {
 export interface OperatorGateProps {
   /** Numele botului, așa cum îl știe Discord; dacă lipsește, „Oracolul Cenușii”. */
   botName?: string | null;
+  botAvatar?: string | null;
   /** Starea autentificării Discord. */
   auth: GateAuth;
   /** Mesajul pentru o autentificare eșuată (din adresa paginii), dacă există. */
@@ -98,7 +99,7 @@ export interface OperatorGateProps {
   botInviteUrl?: string | null;
 }
 
-export function OperatorGate({ botName, auth, authError, botInviteUrl }: OperatorGateProps) {
+export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl }: OperatorGateProps) {
   const root = useRef<HTMLDivElement>(null);
   usePageTitle();
   useDocumentTheme();
@@ -189,7 +190,7 @@ export function OperatorGate({ botName, auth, authError, botInviteUrl }: Operato
             <span className="rune rune2" aria-hidden="true" />
             <span className="rune" aria-hidden="true" />
             <span className="flash" aria-hidden="true" />
-            <img src={crest} alt="Emblema Oracolul Cenușii" width="124" height="124" />
+            <img src={botAvatar || crest} alt={botAvatar ? `Poza botului ${botName || "Oracolul Cenușii"}` : "Emblema Oracolul Cenușii"} width="124" height="124" className={botAvatar ? "is-bot" : undefined} onError={(event) => { if (event.currentTarget.dataset.fallback !== "true") { event.currentTarget.dataset.fallback = "true"; event.currentTarget.src = crest; } }} />
           </div>
 
           <div className="intro">

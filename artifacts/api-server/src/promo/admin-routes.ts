@@ -9,7 +9,7 @@ import { ModerationAuthError, type AuthenticatedRequest } from "../moderation/au
 import { applyPromoConfig, createPromoDeps, siteOrigin } from "./discord";
 import { toAdminListing } from "./present";
 import { promoReviewStore, type PromoReviewStore } from "./reviews";
-import { getImportProgress, startImport } from "./service";
+import { getImportProgress, getPurgeProgress, startDeadInvitePurge, startImport } from "./service";
 import {
   PROMO_MAX_CHANNELS,
   normalizePromoConfig,
@@ -66,6 +66,7 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
       readsMessages: content.ok ? { ok: true as const } : { ok: false as const, reason: content.reason },
       siteOrigin: siteOrigin(),
       import: getImportProgress(guildId),
+      purge: getPurgeProgress(guildId),
     };
   }
 
@@ -149,6 +150,33 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
       }).catch(() => undefined);
     }
     noStore(res).json({ started: result.started, import: result.progress });
+  }));
+
+  router.post("/guilds/:guildId/promo/purge-dead", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    const session = await sessionAndGuild(req, guildId, "config", true);
+    const client = deps.getClient();
+    if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
+    const config = await store.loadConfig(guildId);
+    if (!config.channelIds.length) throw new ModerationAuthError(400, "Alege și salvează întâi canalele de promovare.");
+    const result = await startDeadInvitePurge(createPromoDeps(client), guildId, { config });
+    if (result.started) {
+      await deps.audit({
+        guildId,
+        actorId: session.userId,
+        eventType: "promo.dead_invites_review",
+        targetType: "guild",
+        targetId: guildId,
+        detail: { channels: config.channelIds.length, sourceMessagesPreserved: true },
+      }).catch(() => undefined);
+    }
+    noStore(res).json({ started: result.started, purge: result.progress });
+  }));
+
+  router.get("/guilds/:guildId/promo/purge-dead", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    await sessionAndGuild(req, guildId, "config");
+    noStore(res).json({ purge: getPurgeProgress(guildId) });
   }));
 
   router.get("/guilds/:guildId/promo/listings", asyncRoute(async (req, res) => {

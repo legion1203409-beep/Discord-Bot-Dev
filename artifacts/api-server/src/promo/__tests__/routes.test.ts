@@ -261,6 +261,11 @@ describe("public promo routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ hidden: true }),
     })).status).toBe(403);
+    expect((await fetch(`${denied}/purge-dead`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    })).status).toBe(403);
     expect(reviews.listReportedReviews).not.toHaveBeenCalled();
     expect(reviews.setReviewHidden).not.toHaveBeenCalled();
     expect(deniedAudit).not.toHaveBeenCalled();

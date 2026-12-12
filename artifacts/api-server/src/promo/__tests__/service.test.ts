@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearActiveConfigs,
+  getPurgeProgress,
   ingestMessage,
   isPromoChannel,
+  isShownOnSite,
   revalidateInvites,
   setActiveConfig,
+  startDeadInvitePurge,
 } from "../service";
 import type { PromoMessageLike } from "../parse";
 import type { PromoConfig, PromoListing, PromoStore } from "../store";
@@ -90,6 +93,27 @@ describe("promo service", () => {
     }));
   });
 
+  it("confirms a dead invite twice, hides it from the site, and keeps its listing", async () => {
+    const resolve = vi.fn()
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "invalid" });
+    const upsertListing = vi.fn(async (input: Parameters<PromoStore["upsertListing"]>[0]) => ({
+      listing: listing(input),
+      created: true,
+    }));
+    const result = await ingestMessage({
+      store: { upsertListing } as unknown as PromoStore,
+      invites: { resolve },
+      gateway: { channel: vi.fn() },
+      confirmMs: 0,
+    }, message(), config);
+
+    expect(result.kind).toBe("saved");
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(upsertListing).toHaveBeenCalledWith(expect.objectContaining({ inviteStatus: "invalid" }));
+    expect(upsertListing).not.toHaveBeenCalledWith(expect.objectContaining({ hidden: true }));
+  });
+
   it("does not ingest bot messages", async () => {
     const deleteByMessage = vi.fn();
     const upsertListing = vi.fn();
@@ -162,5 +186,45 @@ describe("promo service", () => {
       memberCount: 42,
       onlineCount: 8,
     });
+  });
+
+  it("reviews dead invites without deleting Discord messages or listing data", async () => {
+    const sourceMessage = message();
+    let stored: PromoListing | null = null;
+    const updates: Array<[number, unknown]> = [];
+    const channel = {
+      id: config.channelIds[0]!,
+      fetchPage: vi.fn(async (before?: string) => before ? [] : [sourceMessage]),
+      fetchMessage: vi.fn(async () => sourceMessage),
+    };
+    const store = {
+      upsertListing: vi.fn(async (input: Parameters<PromoStore["upsertListing"]>[0]) => {
+        stored = listing(input);
+        return { listing: stored, created: true };
+      }),
+      listWithInvites: vi.fn(async () => stored ? [{ ...stored, inviteStatus: "valid" }] : []),
+      updateInviteInfo: vi.fn(async (id: number, info: unknown) => { updates.push([id, info]); }),
+    } as unknown as PromoStore;
+    const resolve = vi.fn(async () => ({ status: "invalid" as const }));
+    const result = await startDeadInvitePurge({
+      store,
+      invites: { resolve },
+      gateway: { channel: vi.fn(async () => channel) },
+      confirmMs: 0,
+    }, "100000000000000002", { config, pauseMs: 0 });
+
+    for (let attempt = 0; attempt < 100 && getPurgeProgress("100000000000000002").state === "running"; attempt += 1) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+    }
+
+    expect(result.started).toBe(true);
+    expect(getPurgeProgress("100000000000000002")).toMatchObject({
+      state: "done", scanned: 1, checked: 1, total: 1, hidden: 1,
+    });
+    expect(stored).toMatchObject({ inviteCode: "Regat123", inviteStatus: "invalid" });
+    expect(stored && isShownOnSite(stored)).toBe(false);
+    expect(updates).toEqual([[1, { status: "invalid" }]]);
+    expect(channel).not.toHaveProperty("deleteMessage");
+    expect(resolve).toHaveBeenCalledTimes(4);
   });
 });

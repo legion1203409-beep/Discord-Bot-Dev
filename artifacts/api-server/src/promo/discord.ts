@@ -227,7 +227,7 @@ export async function initializePromoGuild(guildId: string): Promise<void> {
 }
 
 const MAINTENANCE_FIRST_MS = 60_000;
-const MAINTENANCE_EVERY_MS = 10 * 60_000;
+const MAINTENANCE_EVERY_MS = 5 * 60_000;
 let maintenanceTimers: { first: ReturnType<typeof setTimeout>; every: ReturnType<typeof setInterval> } | null = null;
 let maintenanceRunning = false;
 
@@ -235,7 +235,7 @@ async function maintenanceTick(deps: PromoDeps): Promise<void> {
   if (maintenanceRunning || activeGuildIds().length === 0) return;
   maintenanceRunning = true;
   try {
-    await revalidateInvites(deps, { limit: 10, pauseMs: 400 });
+    await revalidateInvites(deps, { limit: 20, pauseMs: 400 });
     await refreshImages(deps, { limit: 25, pauseMs: 300 });
   } catch (error) {
     logger.warn({ error }, "Promo maintenance failed");

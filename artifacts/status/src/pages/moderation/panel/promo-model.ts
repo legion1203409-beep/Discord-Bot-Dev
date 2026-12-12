@@ -39,6 +39,32 @@ export interface PromoOverview {
   readsMessages: { ok: true } | { ok: false; reason: string };
   siteOrigin: string | null;
   import: PromoImportProgress;
+  purge?: PromoPurgeProgress;
+}
+
+export type PromoPurgeProgress = {
+  state: "idle" | "running" | "done";
+  phase: "history" | "listings" | "done";
+  scanned: number;
+  checked: number;
+  total: number;
+  hidden: number;
+  finishedAt: string | null;
+};
+
+export function purgeSummary(progress: PromoPurgeProgress): string {
+  if (progress.state === "running" && progress.phase === "history") {
+    return `Citesc istoricul: ${progress.scanned.toLocaleString("ro-RO")} mesaje. Postările expirate vor fi ascunse de pe site.`;
+  }
+  if (progress.state === "running") {
+    return `Verific invitațiile de pe site: ${progress.checked} din ${progress.total}…`;
+  }
+  if (progress.state !== "done") return "";
+  if (!progress.scanned && !progress.total) return "Nu am găsit postări cu invitații de verificat.";
+  const hidden = progress.hidden
+    ? `${progress.hidden} ${progress.hidden === 1 ? "postare expirată a fost ascunsă" : "postări expirate au fost ascunse"} de pe site.`
+    : "Nicio postare nouă nu a trebuit ascunsă.";
+  return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite. ${hidden} Mesajele și datele lor au fost păstrate.`;
 }
 
 export interface PromoAdminListing {
