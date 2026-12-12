@@ -64,8 +64,10 @@ export const HUB_HALLS: readonly HubHall[] = [
     id: "oracol", title: "Oracolul", text: "Vocea AI a serverului: unde vorbește, cum și ce prezice.", tint: "#B28CFF",
     cards: [
       { id: "oracle", title: "Oracolul", text: "Pornire, conversație, ton, întrebarea și profeția zilei.", href: "/oracol", icon: "orb",
-        links: [{ label: "Pornire", href: "/oracol/pornire" }, { label: "Conversație", href: "/oracol/conversatie" }, { label: "Ton", href: "/oracol/ton" }, { label: "Comunitate", href: "/oracol/comunitate" }, { label: "Profeții", href: "/oracol/profetii" }],
+        links: [{ label: "În voce", href: "/voce" }, { label: "Pornire", href: "/oracol/pornire" }, { label: "Conversație", href: "/oracol/conversatie" }, { label: "Ton", href: "/oracol/ton" }, { label: "Comunitate", href: "/oracol/comunitate" }, { label: "Profeții", href: "/oracol/profetii" }],
         keywords: "oracol ai chat profetie ton" },
+      { id: "voice-ai", title: "AI Voice Assistant", text: "Oracolul în canalele vocale: transcriere cu acord, răspunsuri pe voce, rezumat pentru staff.", href: "/voce", icon: "orb",
+        keywords: "voce vocal voice transcriere rezumat voiceai asistent microfon" },
     ],
   },
   {
