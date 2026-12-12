@@ -505,10 +505,20 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
             <Select value={guildId || ""} onValueChange={setGuildId}>
               <SelectTrigger aria-label="Serverul curent" data-testid="select-active-guild" className="oracle-guild-trigger">
                 <span className="oracle-guild-avatar">{activeGuild?.icon ? <img src={/^https?:\/\//i.test(activeGuild.icon) ? activeGuild.icon : `https://cdn.discordapp.com/icons/${activeGuild.id}/${activeGuild.icon}.png?size=64`} alt="" /> : <Server aria-hidden="true" />}</span>
-                <span className="oracle-guild-copy"><b>{activeGuild?.name || "Alege serverul"}</b><small>Setări separate pentru server</small></span>
-                <SelectValue className="sr-only" />
+                <span className="oracle-guild-copy"><b>{activeGuild?.name || "Alege serverul"}</b><small>{guilds.length > 1 ? `Schimbă serverul · ${guilds.length} servere` : "Serverul tău"}</small></span>
+                <span className="oracle-guild-value" aria-hidden="true"><SelectValue /></span>
+                <span className="oracle-guild-sparks" aria-hidden="true"><i /><i /><i /><i /></span>
               </SelectTrigger>
-              <SelectContent>{guilds.map((guild) => <SelectItem key={guild.id} value={guild.id}>{guild.name}</SelectItem>)}</SelectContent>
+              <SelectContent className="oracle-guild-menu">
+                {guilds.map((guild) => (
+                  <SelectItem key={guild.id} value={guild.id} className="oracle-guild-item">
+                    <span className="oracle-guild-item-row">
+                      <span className="oracle-guild-avatar is-small">{guild.icon ? <img src={/^https?:\/\//i.test(guild.icon) ? guild.icon : `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=64`} alt="" /> : <Server aria-hidden="true" />}</span>
+                      {guild.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
           <div className="oracle-top-actions">

@@ -2487,3 +2487,55 @@
 @media (prefers-reduced-motion: reduce) { .mod-sidebar-scroll-area { scroll-behavior: auto; } }
 .mod-page { overflow-wrap: anywhere; }
 .mod-page table { max-width: 100%; }
+
+/* Alegerea serverului: pastilă cu inel auriu, fără numele dublat */
+.oracle-guild-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.oracle-guild-trigger {
+  position: relative; height: 46px; padding: 4px 10px 4px 5px; border: 1px solid rgba(226,180,103,.28) !important;
+  background: linear-gradient(180deg, rgba(34,26,20,.9), rgba(16,12,10,.92)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,228,180,.07), 0 10px 26px -18px #000; transition: border-color .25s, box-shadow .25s;
+}
+.oracle-guild-trigger:hover, .oracle-guild-trigger[data-state="open"] { border-color: rgba(243,208,142,.6) !important; box-shadow: inset 0 1px 0 rgba(255,228,180,.1), 0 0 22px -8px rgba(226,180,103,.55); }
+.oracle-guild-trigger .oracle-guild-avatar { position: relative; width: 36px; height: 36px; overflow: visible; background: none; }
+.oracle-guild-trigger .oracle-guild-avatar img, .oracle-guild-trigger .oracle-guild-avatar > svg { border-radius: 50%; box-shadow: 0 0 0 2px #120d0a, 0 0 0 3.5px #e2b467; }
+.oracle-guild-trigger .oracle-guild-avatar > svg { width: 36px; height: 36px; padding: 9px; background: linear-gradient(140deg, var(--oracle-accent), #8e2116); }
+.oracle-guild-trigger .oracle-guild-avatar::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 2.5px #120d0a; }
+.oracle-guild-copy b { font-family: "Cinzel", Georgia, serif; font-size: 13.5px; letter-spacing: .02em; color: #f3d08e; }
+.oracle-guild-copy small { color: #9d958c; }
+.oracle-guild-trigger > svg:last-child { width: 26px; height: 26px; padding: 6px; border-radius: 50%; background: rgba(226,180,103,.1); color: #e2b467; transition: transform .25s; }
+.oracle-guild-trigger[data-state="open"] > svg:last-child { transform: rotate(180deg); }
+.oracle-guild-menu { border: 1px solid rgba(226,180,103,.28) !important; background: #14100d !important; }
+.oracle-guild-item-row { display: inline-flex; align-items: center; gap: 10px; }
+.oracle-guild-avatar.is-small { width: 24px; height: 24px; }
+.oracle-guild-avatar.is-small svg { width: 13px; height: 13px; }
+
+/* „Wow”: inel de foc care se rotește în jurul serverului, o dungă de lumină care trece peste pastilă și jar la hover */
+@property --guild-ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes guild-ring { to { --guild-ang: 360deg; } }
+@keyframes guild-sweep { 0%, 70% { transform: translateX(-120%) skewX(-20deg); } 100% { transform: translateX(260%) skewX(-20deg); } }
+@keyframes guild-ember { 0% { opacity: 0; transform: translate(0, 0) scale(1); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), -26px) scale(.3); } }
+@keyframes guild-pulse { 0%, 100% { box-shadow: 0 0 0 2.5px #120d0a, 0 0 0 0 rgba(61,220,132,.6); } 50% { box-shadow: 0 0 0 2.5px #120d0a, 0 0 0 5px rgba(61,220,132,0); } }
+.oracle-guild-trigger { overflow: hidden; isolation: isolate;
+  background: radial-gradient(120% 140% at 0% 50%, rgba(255,107,61,.22), transparent 55%), linear-gradient(180deg, rgba(38,28,20,.95), rgba(16,12,10,.95)) !important; }
+.oracle-guild-trigger::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,226,170,.22), transparent); animation: guild-sweep 6s ease-in-out infinite; }
+.oracle-guild-trigger .oracle-guild-avatar::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; z-index: -1;
+  background: conic-gradient(from var(--guild-ang), #ff6b3d, #ffe3a3, #e2b467, #ff6b3d 50%, #8a2c10, #ff6b3d);
+  filter: drop-shadow(0 0 6px rgba(255,120,50,.7)); animation: guild-ring 4s linear infinite; }
+.oracle-guild-trigger .oracle-guild-avatar img, .oracle-guild-trigger .oracle-guild-avatar > svg { box-shadow: 0 0 0 2px #120d0a; position: relative; }
+.oracle-guild-trigger .oracle-guild-avatar::after { animation: guild-pulse 2.2s ease-out infinite; z-index: 1; }
+.oracle-guild-copy b { background: linear-gradient(180deg, #fff1d2, #f3d08e 50%, #c48a3c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 8px rgba(255,150,60,.35)); }
+.oracle-guild-sparks { position: absolute; left: 22px; bottom: 6px; pointer-events: none; }
+.oracle-guild-sparks i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #ffb45e; opacity: 0; box-shadow: 0 0 6px #ff8a3c; }
+.oracle-guild-trigger:hover .oracle-guild-sparks i { animation: guild-ember 1.2s ease-out infinite; }
+.oracle-guild-sparks i:nth-child(1) { --dx: -8px; left: 0; }
+.oracle-guild-sparks i:nth-child(2) { --dx: 6px; left: 8px; animation-delay: .3s !important; }
+.oracle-guild-sparks i:nth-child(3) { --dx: 12px; left: 16px; animation-delay: .6s !important; }
+.oracle-guild-sparks i:nth-child(4) { --dx: -4px; left: 4px; animation-delay: .9s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .oracle-guild-trigger::before, .oracle-guild-trigger .oracle-guild-avatar::before, .oracle-guild-trigger .oracle-guild-avatar::after, .oracle-guild-sparks i { animation: none !important; }
+}
+:root[data-motion="reduced"] .oracle-guild-trigger::before, :root[data-motion="reduced"] .oracle-guild-trigger .oracle-guild-avatar::before, :root[data-motion="reduced"] .oracle-guild-trigger .oracle-guild-avatar::after { animation: none; }
+.oracle-guild-trigger .oracle-guild-avatar { width: 40px; height: 40px; }
+.oracle-guild-trigger .oracle-guild-avatar::before { inset: 0; }
+.oracle-guild-trigger .oracle-guild-avatar img, .oracle-guild-trigger .oracle-guild-avatar > svg { width: 31px !important; height: 31px !important; box-shadow: 0 0 0 2px #120d0a !important; }
