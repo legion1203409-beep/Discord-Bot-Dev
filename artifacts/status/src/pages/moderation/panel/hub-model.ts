@@ -55,6 +55,8 @@ export const HUB_HALLS: readonly HubHall[] = [
       { id: "tickets", title: "Tichete", text: "Aplicații, parteneriate, ajutor, contestații și reputație.", href: "/tichete", icon: "tag",
         links: [{ label: "Aplicații staff", href: "/tichete/aplicatii" }, { label: "Parteneriate", href: "/tichete/parteneriate" }, { label: "Ajutor", href: "/tichete/ajutor" }, { label: "Tichetele botului", href: "/tichete/bot" }, { label: "Reputație", href: "/tichete/reputatie" }],
         keywords: "tichete ticket aplicatii parteneriat ajutor" },
+      { id: "staff", title: "Staff Hall", text: "Panoul cu tot staff-ul și statusul lui live, într-un canal ales.", href: "/staff", icon: "users",
+        keywords: "staff echipa status online offline prezenta panou staffboard hall moderatori admini" },
       { id: "welcome", title: "Bun venit și plecare", text: "Mesajele cu care botul primește și petrece membrii.", href: "/setari/bun-venit", icon: "users", keywords: "bun venit plecare intrare" },
     ],
   },
