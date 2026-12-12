@@ -9,7 +9,7 @@
   const bar = document.createElement("div"); bar.className = "scrollbar"; document.body.prepend(bar);
 
   // Reveal la scroll (și pentru elemente adăugate ulterior)
-  const SEL = ".card,.mini,.r-cards li,.r-links a,.r-event,.r-stats>div,.pin,.royal,.form,.review,.dhead,.shelf h2,.r-sec h2";
+  const SEL = ".r-cta,.card,.mini,.r-cards li,.r-links a,.r-event,.r-stats>div,.pin,.royal,.form,.review,.dhead,.shelf h2,.r-sec h2";
   const io = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });

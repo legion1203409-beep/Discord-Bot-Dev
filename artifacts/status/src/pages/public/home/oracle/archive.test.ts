@@ -50,10 +50,16 @@ describe("answer", () => {
     expect(answer("spune-mi viitorul", facts, first)).toMatch(/Profeția ta/);
   });
 
-  it("explică jocul RPG", () => {
-    const a = answer("cum merge jocul?", facts);
-    expect(a).toMatch(/joc RPG/);
-    expect(a).toMatch(/Oboli/);
+  it("spune că jocul vechi s-a încheiat și că urmează unul medieval", () => {
+    for (const q of ["cum merge jocul?", "Vine un joc nou?", "mai e RPG-ul?"]) {
+      const a = answer(q, facts);
+      expect(a).toMatch(/joc medieval nou/);
+      expect(a).not.toMatch(/Oboli/);
+    }
+  });
+
+  it("explică nivelurile de activitate", () => {
+    expect(answer("cum cresc în nivel?", facts)).toMatch(/\/rank/);
   });
 
   it("listează comenzile de moderare ca pe niște comenzi staff", () => {
