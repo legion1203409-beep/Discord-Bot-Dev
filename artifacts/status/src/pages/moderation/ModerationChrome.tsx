@@ -17,6 +17,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { useActiveGuild, useModerationConfig, useSession } from "../../hooks/use-moderation-api";
 import { SectionJump } from "./SectionJump";
+import "./fantasy.css";
 import {
   cleanPath, isLogsRoute, isOracleRoute, isProtectionRoute, isSanctionsRoute, isSettingsRoute, isTicketsRoute, isVerificationRoute, isWidePanelRoute,
   LOGS_ROUTE, ORACLE_ROUTE, panelGroupRoute, PROTECTION_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE, VERIFICATION_ROUTE,

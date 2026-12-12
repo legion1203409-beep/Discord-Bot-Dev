@@ -7,7 +7,10 @@ import "./hub.css";
 /** Sala modulelor: toate setările botului, ca porți pe categorii, cu căutare. */
 export function ModuleHall() {
   const [query, setQuery] = useState("");
-  const halls = useMemo(() => filterHalls(query), [query]);
+  const halls = useMemo(() => {
+    let order = 0;
+    return filterHalls(query).map((hall) => ({ ...hall, cards: hall.cards.map((card) => ({ ...card, order: Math.min(order++, 14) })) }));
+  }, [query]);
   const total = hubCardCount(halls);
 
   return (
@@ -40,7 +43,7 @@ export function ModuleHall() {
           </div>
           <div className="hb-grid" data-cols={hall.cards.length === 4 ? 2 : Math.min(hall.cards.length, 3)}>
             {hall.cards.map((card) => (
-              <article key={card.id} className="hb-card">
+              <article key={card.id} className="hb-card" style={{ "--i": card.order } as React.CSSProperties}>
                 <span className="hb-corner hb-corner--a" aria-hidden="true" />
                 <span className="hb-corner hb-corner--b" aria-hidden="true" />
                 <Link href={card.href} className="hb-main" data-testid={`hub-card-${card.id}`}>

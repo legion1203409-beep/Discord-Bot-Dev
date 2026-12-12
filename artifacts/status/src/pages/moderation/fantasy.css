@@ -1,0 +1,182 @@
+/*
+ * Stratul fantasy al panoului: aceleași componente (titlu, carduri, module, meniul
+ * paginii, butoane), îmbrăcate ca în Sala modulelor. E încărcat o dată, din consolă,
+ * și are prioritate prin prefixul .oracle-main, deci nu schimbă nimic în afara panoului.
+ */
+.oracle-main {
+  --fx-gold: #e2b467;
+  --fx-gold-2: #f3d08e;
+  --fx-stone: linear-gradient(165deg, #1a1612 0%, #110e0c 55%, #0b0908 100%);
+  --fx-corner: color-mix(in oklab, var(--tc, #e2b467) 55%, #f3d08e);
+}
+
+/* colțuri de filigran desenate ca fundal, ca să nu atingă ::before/::after ale paginilor */
+.oracle-main .pn .pn-card,
+.oracle-main .pn .pn-mod-h,
+.oracle-main .mod-card {
+  --c: var(--fx-corner);
+  background:
+    linear-gradient(var(--c), var(--c)) 9px 9px / 14px 1.5px no-repeat,
+    linear-gradient(var(--c), var(--c)) 9px 9px / 1.5px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) calc(100% - 9px) calc(100% - 9px) / 14px 1.5px no-repeat,
+    linear-gradient(var(--c), var(--c)) calc(100% - 9px) calc(100% - 9px) / 1.5px 14px no-repeat,
+    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--tc, #e2b467) 11%, transparent), transparent 60%),
+    var(--fx-stone);
+  border-color: color-mix(in oklab, var(--tc, #e2b467) 22%, rgba(246, 241, 234, .07));
+  box-shadow: inset 0 1px 0 rgba(255, 228, 180, .05), 0 18px 40px -32px #000;
+}
+.oracle-main .pn .pn-card { border-radius: 16px; }
+.oracle-main .pn .pn-mod-h { border-radius: 18px; }
+.oracle-main .pn .pn-mod.is-on .pn-mod-h {
+  border-color: color-mix(in oklab, var(--tc) 50%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 228, 180, .07), 0 0 40px -18px color-mix(in oklab, var(--tc) 70%, transparent);
+}
+
+/* titlul paginii */
+.oracle-main .pn .pn-h1 {
+  font-family: "Cinzel", var(--pn-display); font-weight: 700; font-size: clamp(32px, 4.4vw, 52px); line-height: 1.08; letter-spacing: .01em;
+  background: linear-gradient(180deg, #fff1d2 0%, var(--fx-gold-2) 40%, var(--fx-gold) 70%, #9c6b28 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 16px rgba(226, 180, 103, .2));
+}
+.oracle-main .pn .pn-kick > span,
+.oracle-main .pn .pn-mod-ic,
+.oracle-main .pn .pn-nav-ic {
+  border: 0; border-radius: 0;
+  clip-path: polygon(50% 0, 100% 14%, 100% 58%, 50% 100%, 0 58%, 0 14%);
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--tc) 45%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklab, var(--tc) 30%, #241c14), #120e0b);
+}
+.oracle-main .pn .pn-kick > span { width: 28px; height: 32px; }
+.oracle-main .pn .pn-mod-ic { width: 56px; height: 62px; }
+.oracle-main .pn .pn-nav-ic { width: 34px; height: 38px; }
+.oracle-main .pn .pn-mod.is-on .pn-mod-ic { filter: drop-shadow(0 0 12px color-mix(in oklab, var(--tc) 70%, transparent)); box-shadow: none; }
+
+/* titlurile de module și carduri */
+.oracle-main .pn .pn-mod-t h2 { font-family: "Cinzel", var(--pn-display); font-size: clamp(24px, 2.6vw, 32px); letter-spacing: .01em; color: color-mix(in oklab, var(--tc) 30%, #fff4e0); }
+.oracle-main .pn .pn-card-t { justify-content: flex-start; color: color-mix(in oklab, var(--tc, #e2b467) 28%, #fff1d8); }
+.oracle-main .pn .pn-card-t > small, .oracle-main .pn .pn-card-t > a:last-child, .oracle-main .pn .pn-card-t > button:last-child { margin-left: auto; }
+.oracle-main .pn .pn-card-t::before {
+  content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 -2px 0 4px; transform: rotate(45deg);
+  background: var(--tc, #e2b467); box-shadow: 0 0 8px var(--tc, #e2b467);
+}
+.oracle-main .pn .pn-ov-group .pn-card-t::before { display: none; }
+
+/* meniul din stânga al grupurilor (Protecție, Sancțiuni, Tichete…) */
+.oracle-main .pn .pn-nav-i { border-radius: 14px; }
+.oracle-main .pn .pn-nav-i[aria-current="page"] {
+  border-color: color-mix(in oklab, var(--fx-gold) 45%, transparent);
+  background: linear-gradient(90deg, rgba(226, 180, 103, .12), rgba(226, 180, 103, .02));
+  box-shadow: inset 2px 0 0 var(--fx-gold);
+}
+
+/* butoane secundare și sumarul din dreapta titlului */
+.oracle-main .pn .pn-btn-ghost { border-color: rgba(226, 180, 103, .3); }
+.oracle-main .pn .pn-btn-ghost:hover { border-color: var(--fx-gold); background: rgba(226, 180, 103, .08); }
+.oracle-main .pn .pn-sum { border-color: rgba(226, 180, 103, .22); background: var(--fx-stone); }
+.oracle-main .pn .pn-sum b { color: var(--fx-gold-2); }
+
+/* paginile mai vechi (Pornire server, Asistent, Module) */
+.oracle-main .mod-card { border-radius: 16px; }
+.oracle-main .mod-card:hover { border-color: color-mix(in oklab, var(--fx-gold) 40%, transparent); }
+.oracle-main .mod-page h1.font-display,
+.oracle-main .mod-page .mod-title {
+  font-family: "Cinzel", var(--pn-display, serif); letter-spacing: .01em;
+  background: linear-gradient(180deg, #fff1d2, var(--fx-gold-2) 45%, var(--fx-gold) 75%, #9c6b28);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+@media (max-width: 560px) {
+  .oracle-main .pn .pn-mod-ic { width: 46px; height: 52px; }
+}
+
+/* ---------------- animații ---------------- */
+@keyframes fx-shine { 0% { background-position: 0 0, 160% 0; } 100% { background-position: 0 0, -60% 0; } }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes fx-breathe { 0%, 100% { filter: drop-shadow(0 0 4px color-mix(in oklab, var(--tc, #e2b467) 35%, transparent)); } 50% { filter: drop-shadow(0 0 14px color-mix(in oklab, var(--tc, #e2b467) 75%, transparent)); } }
+@keyframes fx-flare { 0% { transform: scale(1); } 35% { transform: scale(1.14) rotate(-4deg); } 100% { transform: scale(1); } }
+@keyframes fx-rune-spin { to { transform: rotate(405deg); } }
+@keyframes fx-ember { 0% { opacity: 0; transform: translateY(0) scale(1); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px) scale(.4); } }
+
+/* titlul: o dungă de lumină trece o dată peste aur când se deschide pagina */
+.oracle-main .pn .pn-h1,
+.oracle-main .pn .hb-title {
+  background-image:
+    linear-gradient(180deg, #fff1d2 0%, var(--fx-gold-2) 40%, var(--fx-gold) 70%, #9c6b28 100%),
+    linear-gradient(100deg, transparent 40%, rgba(255, 250, 235, .95) 50%, transparent 60%);
+  background-size: 100% 100%, 250% 100%;
+  background-repeat: no-repeat;
+  background-blend-mode: screen;
+  animation: fx-shine 1.6s .35s cubic-bezier(.3, .7, .2, 1) both;
+}
+
+/* scuturile respiră încet, în culoarea modulului */
+.oracle-main .pn .pn-kick > span,
+.oracle-main .pn .hb-sigil,
+.oracle-main .pn .pn-mod.is-on .pn-mod-ic { animation: fx-breathe 3.6s ease-in-out infinite; }
+.oracle-main .pn .hb-card:nth-child(2n) .hb-sigil { animation-delay: -1.2s; }
+.oracle-main .pn .hb-card:nth-child(3n) .hb-sigil { animation-delay: -2.4s; }
+
+/* modulul pornit: scutul se aprinde o dată */
+.oracle-main .pn .pn-mod.is-on .pn-mod-ic > * { animation: fx-flare .7s var(--pn-spring, ease-out) both; }
+
+/* cardurile intră pe rând */
+.oracle-main .pn .pn-card,
+.oracle-main .pn .hb-card { animation: fx-rise .55s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+.oracle-main .pn .pn-card:nth-child(1) { --i: 0; } .oracle-main .pn .pn-card:nth-child(2) { --i: 1; }
+.oracle-main .pn .pn-card:nth-child(3) { --i: 2; } .oracle-main .pn .pn-card:nth-child(4) { --i: 3; }
+.oracle-main .pn .pn-card:nth-child(5) { --i: 4; } .oracle-main .pn .pn-card:nth-child(n+6) { --i: 5; }
+
+/* colțurile de filigran se întind la hover */
+.oracle-main .pn .pn-card,
+.oracle-main .pn .pn-mod-h,
+.oracle-main .mod-card { transition: background-size .45s cubic-bezier(.2, .8, .2, 1), border-color .3s, box-shadow .3s; }
+.oracle-main .pn .pn-card:hover,
+.oracle-main .pn .pn-mod-h:hover,
+.oracle-main .mod-card:hover {
+  background-size: 30px 1.5px, 1.5px 30px, 30px 1.5px, 1.5px 30px, auto, auto;
+  border-color: color-mix(in oklab, var(--tc, #e2b467) 40%, transparent);
+}
+
+/* runa din titlul fiecărei săli se rotește încet */
+.oracle-main .pn .hb-rune { animation: fx-rune-spin 18s linear infinite; }
+.oracle-main .pn .hb-hall:nth-child(odd) .hb-rune { animation-duration: 24s; animation-direction: reverse; }
+
+/* scântei care urcă din poartă la hover */
+.oracle-main .pn .hb-card::after {
+  content: ""; position: absolute; z-index: -1; left: 30px; bottom: 14px; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: color-mix(in oklab, var(--ht) 60%, #ffd9a0);
+  box-shadow: 22px 6px 0 -1px color-mix(in oklab, var(--ht) 60%, #ffd9a0), 48px -2px 0 0 color-mix(in oklab, var(--ht) 70%, #fff), 90px 8px 0 -1px color-mix(in oklab, var(--ht) 60%, #ffd9a0), 150px 2px 0 0 color-mix(in oklab, var(--ht) 50%, #ffd9a0), 210px 10px 0 -1px color-mix(in oklab, var(--ht) 60%, #fff);
+  filter: blur(.3px);
+}
+.oracle-main .pn .hb-card:hover::after { animation: fx-ember 1.4s ease-out infinite; }
+
+/* mișcare redusă: fără nimic din cele de mai sus */
+@media (prefers-reduced-motion: reduce) {
+  .oracle-main .pn *, .oracle-main .mod-card { animation: none !important; }
+}
+:root[data-motion="reduced"] .oracle-main .pn *,
+:root[data-motion="reduced"] .oracle-main .mod-card { animation: none !important; }
+
+/* ---------------- fundalul ---------------- */
+/* pagina nu mai are o placă neagră cu margini tari: conținutul stă direct pe fundal */
+.oracle-main .oracle-page-view.mod-page { background: transparent; box-shadow: none; border: 0; }
+/* noapte caldă, ceață aurie sus, jar la orizont */
+.mod-shell.oracle-console {
+  background:
+    radial-gradient(70% 45% at 50% 108%, rgba(255, 107, 61, .2), transparent 70%),
+    radial-gradient(55% 40% at 88% -8%, rgba(226, 180, 103, .13), transparent 70%),
+    radial-gradient(45% 35% at 4% 6%, rgba(178, 140, 255, .06), transparent 70%),
+    linear-gradient(180deg, #0c0a0a 0%, #110d0b 55%, #160f0b 100%);
+  background-attachment: fixed;
+}
+/* silueta regatului: munți și cetatea, jos, în spatele conținutului */
+.oracle-ambient::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: clamp(160px, 30vh, 320px); opacity: .9;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 320' preserveAspectRatio='xMidYMax slice'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232a1a12'/%3E%3Cstop offset='1' stop-color='%23120c09'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 320 L0 205 L111 194 L231 126 L310 219 L392 166 L469 217 L566 124 L647 212 L770 128 L870 190 L1010 174 L1087 221 L1172 148 L1249 221 L1369 126 L1467 187 L1554 157 L1600 194 L1600 320Z' fill='%231e1410' opacity='.75'/%3E%3Cpath d='M0 320 L0 250 L159 232 L322 244 L483 236 L586 262 L749 237 L886 231 L1046 229 L1208 228 L1377 238 L1530 259 L1600 245 L1600 320Z' fill='%23140e0b'/%3E%3Cg fill='%230d0907'%3E%3Crect x='1020' y='236' width='300' height='84'/%3E%3Crect x='1020' y='229' width='20' height='8'/%3E%3Crect x='1060' y='229' width='20' height='8'/%3E%3Crect x='1100' y='229' width='20' height='8'/%3E%3Crect x='1140' y='229' width='20' height='8'/%3E%3Crect x='1180' y='229' width='20' height='8'/%3E%3Crect x='1220' y='229' width='20' height='8'/%3E%3Crect x='1260' y='229' width='20' height='8'/%3E%3Crect x='1300' y='229' width='20' height='8'/%3E%3Crect x='1000' y='200' width='34' height='120'/%3E%3Cpolygon points='997,200 1017.0,154 1037,200'/%3E%3Crect x='1070' y='176' width='40' height='144'/%3E%3Crect x='1070.0' y='169' width='8.0' height='8'/%3E%3Crect x='1086.0' y='169' width='8.0' height='8'/%3E%3Crect x='1102.0' y='169' width='8.0' height='8'/%3E%3Crect x='1140' y='140' width='56' height='180'/%3E%3Cpolygon points='1137,140 1168.0,70 1199,140'/%3E%3Crect x='1212' y='170' width='38' height='150'/%3E%3Crect x='1212.0' y='163' width='9.5' height='8'/%3E%3Crect x='1231.0' y='163' width='9.5' height='8'/%3E%3Crect x='1290' y='196' width='34' height='124'/%3E%3Cpolygon points='1287,196 1307.0,156 1327,196'/%3E%3Crect x='1335' y='214' width='26' height='106'/%3E%3Crect x='1335.0' y='207' width='8.7' height='8'/%3E%3Crect x='1352.3' y='207' width='8.7' height='8'/%3E%3C/g%3E%3Cg fill='%23ff9a4d' opacity='.85'%3E%3Crect x='1164' y='170' width='5' height='9' rx='2.5'/%3E%3Crect x='1176' y='170' width='5' height='9' rx='2.5'/%3E%3Crect x='1086' y='198' width='5' height='9' rx='2.5'/%3E%3Crect x='1225' y='192' width='5' height='9' rx='2.5'/%3E%3Crect x='1013' y='222' width='5' height='9' rx='2.5'/%3E%3Crect x='1168' y='206' width='5' height='9' rx='2.5'/%3E%3C/g%3E%3C/svg%3E") center bottom / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 35%); mask-image: linear-gradient(180deg, transparent, #000 35%);
+}
+/* o lumină de jar care pâlpâie la orizont */
+@keyframes fx-horizon { 0%, 100% { opacity: .55; } 50% { opacity: .85; } }
+.oracle-ambient .oracle-aurora--three { animation-name: oracle-drift-three, fx-horizon; animation-duration: 50s, 6s; animation-iteration-count: infinite, infinite; animation-direction: alternate, normal; animation-timing-function: ease-in-out, ease-in-out; }
