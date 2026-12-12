@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowUpRight, ExternalLink, Loader2, Search, Users } from "lucide-react";
 import { Link } from "wouter";
 import { usePromoListing, usePromoListings } from "../../hooks/public/use-promo";
@@ -41,11 +41,11 @@ function JoinButton({ item, testId }: { item: PromoServer; testId: string }) {
   );
 }
 
-function PromoRow({ item }: { item: PromoServer }) {
+function PromoRow({ item, index = 0 }: { item: PromoServer; index?: number }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = item.images[0];
   return (
-    <article className="promo-row" data-testid={`promo-row-${item.id}`}>
+    <article className="promo-row" style={{ "--i": index % 12 } as CSSProperties} data-testid={`promo-row-${item.id}`}>
       <ServerMark name={item.server.name} iconUrl={item.server.iconUrl} />
       <div className="promo-row__body">
         <h2 className="promo-name"><Link href={promoPath(item.id)} data-testid={`link-promo-${item.id}`}>{item.server.name}</Link></h2>
@@ -137,7 +137,7 @@ export function PromoPage() {
       ) : (
         <>
           <div className="promo-list" data-testid="promo-list">
-            {items.map((item) => <PromoRow key={item.id} item={item} />)}
+            {items.map((item, index) => <PromoRow key={item.id} item={item} index={index} />)}
           </div>
           {error ? <p className="promo-inline-error" role="alert">{error}</p> : null}
           {hasMorePromo(items.length, total) ? (
@@ -206,8 +206,8 @@ export function PromoDetailPage({ id }: { id: string | undefined }) {
 
       {listing.images.length > 0 ? (
         <div className="promo-gallery">
-          {listing.images.map((src) => (
-            <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+          {listing.images.map((src, index) => (
+            <a key={src} style={{ "--i": index } as CSSProperties} href={src} target="_blank" rel="noopener noreferrer">
               <img src={src} alt={`Imagine din postarea serverului ${listing.server.name}`} loading="lazy" onError={(event) => { (event.currentTarget.parentElement as HTMLElement).hidden = true; }} />
             </a>
           ))}

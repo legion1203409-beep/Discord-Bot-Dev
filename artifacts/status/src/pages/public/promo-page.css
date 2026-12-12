@@ -360,3 +360,116 @@
   .promo-skeleton { animation: none; }
   .promo-row::before, .promo-sorts button, .promo-join, .promo-secondary { transition: none; }
 }
+
+/* ===== Level up: aceeași pagină, cu mișcare și strălucire ===== */
+.promo-head h1,
+.promo-head p,
+.promo-tools,
+.promo-detail-head,
+.promo-detail-actions,
+.promo-description { animation: promo-rise .8s cubic-bezier(.16, .84, .24, 1) both; }
+.promo-head p { animation-delay: .1s; }
+.promo-tools { animation-delay: .18s; }
+.promo-detail-actions { animation-delay: .12s; }
+.promo-description { animation-delay: .22s; }
+
+/* titlul cu o sclipire de jar care trece prin el */
+.promo-head h1,
+.promo-detail-head h1 {
+  background: linear-gradient(100deg, var(--paper) 0%, var(--paper) 40%, #ffc27a 50%, var(--paper) 60%, var(--paper) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: promo-rise .8s cubic-bezier(.16, .84, .24, 1) both, promo-sheen 6s ease-in-out 1s infinite;
+}
+
+/* linia de sub căutare curge ca jarul */
+.promo-tools { position: relative; border-bottom-color: transparent; }
+.promo-tools::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ember-light) 30%, var(--gold-light) 50%, var(--ember-light) 70%, transparent);
+  background-size: 200% 100%;
+  content: "";
+  opacity: .7;
+  animation: promo-flow 7s linear infinite;
+}
+.promo-search { transition: border-color .2s ease, box-shadow .2s ease; }
+.promo-search:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold-light) 12%, transparent), 0 0 26px -10px var(--ember-light); }
+.promo-sorts button[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--gold-light); }
+
+/* rândurile intră pe rând și se aprind la hover */
+.promo-row {
+  animation: promo-rise .7s cubic-bezier(.16, .84, .24, 1) both;
+  animation-delay: calc(.2s + var(--i, 0) * 60ms);
+  transition: background .3s ease;
+}
+.promo-row::after {
+  position: absolute;
+  inset: 0 -1rem;
+  z-index: -1;
+  border-radius: 1rem;
+  background: radial-gradient(60% 120% at 0% 50%, color-mix(in srgb, var(--ember) 22%, transparent), transparent 70%);
+  content: "";
+  opacity: 0;
+  transition: opacity .3s ease;
+}
+.promo-row { isolation: isolate; }
+.promo-row:hover::after,
+.promo-row:focus-within::after { opacity: 1; }
+.promo-row::before { box-shadow: 0 0 14px 1px var(--ember-light); }
+
+.promo-mark { transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease; }
+.promo-row:hover .promo-mark,
+.promo-row:focus-within .promo-mark {
+  transform: scale(1.06) rotate(-3deg);
+  border-color: color-mix(in srgb, var(--gold-light) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold-light) 12%, transparent), 0 0 26px -4px color-mix(in srgb, var(--ember-light) 70%, transparent);
+}
+.promo-mark--large { box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-light) 50%, transparent), 0 0 34px -6px var(--ember-light); animation: promo-glow 3.6s ease-in-out infinite; }
+
+.promo-name a { transition: color .2s ease; }
+.promo-row__image img,
+.promo-gallery img { transition: transform .5s ease; }
+.promo-row:hover .promo-row__image img,
+.promo-gallery a:hover img { transform: scale(1.07); }
+.promo-gallery a { transition: border-color .3s ease, box-shadow .3s ease; animation: promo-rise .7s cubic-bezier(.16, .84, .24, 1) both; animation-delay: calc(.3s + var(--i, 0) * 80ms); }
+.promo-gallery a:hover { border-color: color-mix(in srgb, var(--gold-light) 55%, transparent); box-shadow: 0 0 30px -12px var(--ember-light); }
+
+/* punctul verde pulsează */
+.promo-stats__online i { animation: promo-ping 2.2s ease-out infinite; }
+
+/* butonul de intrare cu o lumină care trece peste el */
+.promo-join { position: relative; overflow: hidden; transition: background 160ms ease, transform .2s ease, box-shadow .2s ease; }
+.promo-join::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -70%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .28), transparent);
+  content: "";
+  transform: skewX(-20deg);
+  animation: promo-shine 5s ease-in-out infinite;
+  pointer-events: none;
+}
+.promo-join:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -12px var(--ember-light); }
+.promo-join svg { transition: transform .2s ease; }
+.promo-join:hover svg { transform: translate(2px, -2px); }
+.promo-back svg { transition: transform .2s ease; }
+.promo-back:hover svg { transform: translateX(-3px); }
+
+@keyframes promo-rise { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: 0 0; } }
+@keyframes promo-sheen { 0%, 55% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@keyframes promo-flow { to { background-position: 200% 0; } }
+@keyframes promo-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 60%, transparent); } 80%, 100% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes promo-shine { 0%, 62% { left: -70%; } 100% { left: 135%; } }
+@keyframes promo-glow { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold-light) 80%, transparent), 0 0 46px -4px var(--ember-light); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-page *, .promo-page *::before, .promo-page *::after { animation: none !important; transition: none !important; }
+}
