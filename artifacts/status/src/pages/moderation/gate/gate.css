@@ -281,3 +281,15 @@ html.oc-gate-on,html.oc-gate-on body{margin:0;background:#09090B}
 @keyframes ocg-pingOn{0%{box-shadow:0 0 0 0 rgba(61,220,132,.55)}80%,100%{box-shadow:0 0 0 8px rgba(61,220,132,0)}}
 @media (max-width:600px){.oc-gate .gateNote.ok{border-radius:18px;text-align:left}}
 .oc-gate .medal img.is-bot{object-fit:cover;background:#15171B}
+/* A treia ușă: serverele promovate, pe toată lățimea sub celelalte două. */
+.oc-gate .doors>.pw:nth-child(3){grid-column:1/-1}
+.oc-gate .gb.promoG{background:conic-gradient(from var(--ocg-ang),rgba(255,107,61,.16) 0deg,rgba(255,107,61,.16) 196deg,#FF9A6B 256deg,#E2B467 300deg,rgba(255,107,61,.16) 344deg,rgba(255,107,61,.16) 360deg);animation-duration:10s}
+.oc-gate .card.door.promo{position:relative;overflow:hidden;background:radial-gradient(70% 120% at 100% 50%,rgba(255,107,61,.2) 0%,rgba(255,107,61,0) 60%),linear-gradient(180deg,#17191E 0%,#111317 100%)}
+.oc-gate .badge.pr{border:1px solid rgba(255,154,107,.45);background:linear-gradient(135deg,rgba(255,107,61,.3),rgba(255,107,61,.06));color:#FFB38E;box-shadow:0 0 30px -8px rgba(255,107,61,.6)}
+.oc-gate .prFlag{position:absolute;right:clamp(18px,4vw,48px);top:50%;z-index:0;translate:0 -50%;font-size:clamp(90px,14vw,150px);line-height:1;color:rgba(226,180,103,.14);pointer-events:none;animation:ocg-flag 4s ease-in-out infinite}
+@keyframes ocg-flag{0%,100%{rotate:-4deg}50%{rotate:5deg}}
+.oc-gate .door.promo .cIn{position:relative;z-index:1}
+.oc-gate .door.promo .dDesc{max-width:34em}
+.oc-gate .door.promo .acts{justify-items:start}
+.oc-gate .btnPromo{flex:none;min-width:min(100%,320px)}
+@media (prefers-reduced-motion:reduce){.oc-gate .prFlag{animation:none}}
