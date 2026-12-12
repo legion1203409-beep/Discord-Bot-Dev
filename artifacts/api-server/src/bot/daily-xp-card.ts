@@ -12,6 +12,8 @@ export interface DailyXpCardInput {
   headline?: string;
   /** Mărimea focului animat, 0..1 (crește cu streak-ul). */
   intensity: number;
+  /** Zilele la rând: aleg culoarea focului (portocaliu, auriu, albastru, violet, smarald, legendar). */
+  days?: number;
   badge: { kind: "ready" | "claimed" | "wait" | "off"; text: string };
   level: number | null;
   progress?: number;

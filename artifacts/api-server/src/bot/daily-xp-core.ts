@@ -28,7 +28,7 @@ export interface DailyXpConfig {
   color: string;
   /** Câte mesaje trebuie scrise în fereastra de 24 h ca recompensa să se deblocheze (0 = fără condiție). */
   messagesRequired: number;
-  /** Anunț public când cineva atinge un prag de streak (7, 14, 30, 50, 100, apoi din 100 în 100). */
+  /** Anunț public la praguri de streak: la fiecare 7 zile până la 35 (culoarea focului se schimbă), apoi la 50, 100 și din 100 în 100. */
   announceStreaks: boolean;
   /** Unde apar anunțurile; gol = canalul anunțurilor de nivel nou (sau al panoului, dacă nu e setat). */
   announceChannelId: string;
@@ -161,9 +161,9 @@ export function streakSlots(maxDays: number): number {
   return maxDays > 0 ? Math.min(10, maxDays) : 7;
 }
 
-/** Cât de mare e focul animat (0..1): crește cu streak-ul, la maxim după 30 de zile (sau la plafon). */
+/** Cât de mare e focul animat (0..1): crește cu streak-ul, la maxim după 35 de zile (sau la plafon). */
 export function streakIntensity(streak: number, maxDays: number): number {
-  const full = maxDays > 0 ? Math.min(maxDays, 30) : 30;
+  const full = maxDays > 0 ? Math.min(maxDays, 35) : 35;
   // rădăcină: crește repede în prima săptămână, apoi mai încet
   return Math.sqrt(Math.max(0, Math.min(1, streak / full)));
 }
@@ -184,7 +184,7 @@ export function progressBar(progress: number, required: number, width = 12): str
 
 /** Pragurile la care un streak se anunță public. */
 export function isStreakMilestone(streak: number): boolean {
-  return [7, 14, 30, 50].includes(streak) || (streak >= 100 && streak % 100 === 0);
+  return [7, 14, 21, 28, 35, 50].includes(streak) || (streak >= 100 && streak % 100 === 0);
 }
 
 /** „1 zi la rând”, „23 de zile la rând” (cu „de” de la 20 în sus, ca în română). */
@@ -213,3 +213,20 @@ export function countWord(n: number, one: string, many: string): string {
   if (n === 1) return `1 ${one}`;
   return `${n} ${n % 100 >= 20 || (n >= 100 && n % 100 === 0) ? "de " : ""}${many}`;
 }
+
+/** Culoarea focului după zilele la rând; aceleași praguri ca în daily-xp/render.py. */
+export const FIRE_TIERS = [
+  { from: 35, name: "legendar", emoji: "⚪" },
+  { from: 28, name: "smarald", emoji: "🟢" },
+  { from: 21, name: "violet", emoji: "🟣" },
+  { from: 14, name: "albastru", emoji: "🔵" },
+  { from: 7, name: "auriu", emoji: "🟡" },
+  { from: 0, name: "portocaliu", emoji: "🟠" },
+] as const;
+
+export function fireTier(days: number) {
+  return FIRE_TIERS.find((tier) => days >= tier.from) ?? FIRE_TIERS[FIRE_TIERS.length - 1]!;
+}
+
+/** Ziua în care focul tocmai și-a schimbat culoarea: din 7 în 7 zile, până la 35. */
+export const isFireTierStart = (days: number) => FIRE_TIERS.some((tier) => tier.from > 0 && tier.from === days);
