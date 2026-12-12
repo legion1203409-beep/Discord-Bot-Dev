@@ -19,6 +19,7 @@ import {
   type ActivityRankLayout,
 } from "../../../lib/activity-rank-layout";
 import type { ActivityRoleReward } from "../../../lib/activity-role-rewards";
+import { DailyXpSection } from "./daily-xp";
 import { PageHead, PanelState } from "./draft";
 import { Fields, Fld, Ico, Note, Spinner, Switch, cx } from "./fields";
 import {
@@ -581,6 +582,8 @@ export function XpPage() {
           <RewardsEditor value={draft.roleRewards} onChange={(roleRewards) => set("roleRewards", roleRewards)} roles={roles} guildId={guildId} />
         </Card>
       </div>
+
+      <DailyXpSection guildId={guildId} channels={textChannels} />
 
       {problem && changed.length ? <div className="xp-problem"><Note tone="bad" role="alert" testId="xp-problem">{problem}</Note></div> : null}
       {saveState && !changed.length ? <div className="xp-problem"><Note tone={saveState.tone === "bad" ? "bad" : "plain"} role="status" testId="xp-saved">{saveState.text}</Note></div> : null}
