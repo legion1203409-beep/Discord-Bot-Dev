@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Ico } from "./fields";
-import { HUB_HALLS, filterHalls, hubCardCount } from "./hub-model";
+import { filterHalls, hallsFor, hubCardCount } from "./hub-model";
+import { useSession } from "../../../hooks/use-moderation-api";
 import "./hub.css";
 
 /** Sala modulelor: toate setările botului, ca porți pe categorii, cu căutare. */
 export function ModuleHall() {
   const [query, setQuery] = useState("");
+  const { session } = useSession();
+  const isOwner = Boolean(session?.isBotOwner);
   const halls = useMemo(() => {
     let order = 0;
-    return filterHalls(query).map((hall) => ({ ...hall, cards: hall.cards.map((card) => ({ ...card, order: Math.min(order++, 14) })) }));
-  }, [query]);
+    return filterHalls(query, hallsFor(isOwner)).map((hall) => ({ ...hall, cards: hall.cards.map((card) => ({ ...card, order: Math.min(order++, 14) })) }));
+  }, [query, isOwner]);
   const total = hubCardCount(halls);
 
   return (

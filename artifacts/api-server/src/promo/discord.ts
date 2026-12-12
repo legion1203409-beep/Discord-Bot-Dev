@@ -35,6 +35,7 @@ import {
   type ResolvedInvite,
 } from "./service";
 import { promoStore, type PromoConfig, type PromoListing } from "./store";
+import { isGuildLicensed } from "../bot/license-state";
 
 /** Codurile de eroare Discord care contează aici. */
 const UNKNOWN_CHANNEL = 10003;
@@ -269,6 +270,7 @@ export async function startPromoService(client: Client): Promise<void> {
   try {
     const deps = createPromoDeps(client);
     for (const guild of client.guilds.cache.values()) {
+      if (!isGuildLicensed(guild.id)) continue;
       setActiveConfig(guild.id, await promoStore.loadConfig(guild.id));
     }
     stopPromoService();

@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Languages, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users,
+  Trophy, Upload, BadgeCheck, Users, KeyRound,
 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -23,7 +23,7 @@ import {
   LOGS_ROUTE, ORACLE_ROUTE, panelGroupRoute, PROTECTION_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE, VERIFICATION_ROUTE,
 } from "./panel/model";
 
-type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string };
+type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean };
 
 const primaryItems: NavigationItem[] = [
   { id: "overview", label: "Sala modulelor", description: "Toate setările botului, pe categorii", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
@@ -76,6 +76,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "server-setup", label: "Pornire server", description: "Ghid de configurare", href: "/pornire-server", icon: BookOpen, tint: "gold" },
   ] },
   { heading: "Control bot", items: [
+    { id: "licenses", label: "Coduri de activare", description: "Codurile botului, serverele blocate și scoaterea botului", href: "/coduri", icon: KeyRound, tint: "gold", keywords: "cod coduri activare licenta blocat scoate bot server", ownerOnly: true },
     { id: "control", label: "Control bot", description: "Invitații, raport zilnic, canale și permisiunile botului", href: "/control", icon: Server, tint: "violet", keywords: "control bot server" },
     { id: "bot-statistics", label: "Invitații", description: "Cine a adus pe cine, jurnalul și raportul", href: "/control/invitatii", icon: Activity, tint: "violet", keywords: "invitatii statistici bot linkuri jurnal intrari raport" },
     { id: "control-recruitment", label: "Recrutare", description: "/invita, puncte și praguri cu roluri", href: "/control/recrutare", icon: Users, tint: "violet", keywords: "recrutare invita puncte praguri" },
@@ -290,7 +291,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
   const search = useSearch();
   const navLocation = `${location.split("?")[0]}${search ? `?${search.replace(/^\?/, "")}` : location.includes("?") ? `?${location.split("?")[1]}` : ""}`;
   const { guildId, setGuildId, guilds } = useActiveGuild();
-  const { logout } = useSession();
+  const { logout, session } = useSession();
   const activeGuild = guilds.find((item) => item.id === guildId);
   const pageRef = useRef<HTMLDivElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -314,10 +315,10 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
   }, [preferences.order]);
   const results = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("ro");
-    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading })));
+    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading }))).filter((item) => !item.ownerOnly || session?.isBotOwner);
     if (!needle) return items.slice(0, 10);
     return items.filter((item) => `${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`.toLocaleLowerCase("ro").includes(needle)).slice(0, 16);
-  }, [query]);
+  }, [query, session?.isBotOwner]);
 
   useEffect(() => {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); } catch { /* UI preference is optional */ }
