@@ -21,6 +21,7 @@ import { logger } from "../lib/logger";
 import { getActivityLevelProgress, ACTIVITY_MAX_LEVEL } from "./activity-ranks-core";
 import type { ActivityXpAward } from "./activity-ranks";
 import { serializeBotOperation } from "./operation-lock";
+import { getActivityRankConfig } from "./activity-ranks";
 import {
   DAILY_XP_CLAIM_BUTTON_ID,
   dailyXpReward,
@@ -310,9 +311,11 @@ export async function handleDailyXpButton(
   }
 }
 
-/** Anunțul public la un prag de streak: o singură dată pe prag, în canalul ales (sau al panoului). Nu alege alt canal. */
+/** Anunțul public la un prag de streak: în canalul ales, altfel în cel de nivel nou, altfel în al panoului. */
 export async function announceStreak(client: Client, guildId: string, config: DailyXpConfig, userId: string, name: string, streak: number): Promise<boolean> {
-  const channelId = config.announceChannelId || config.channelId;
+  // Implicit: canalul anunțurilor de nivel nou (ca un level up normal); fără el, canalul panoului.
+  const levelChannel = (await getActivityRankConfig(guildId).catch(() => null))?.notificationChannelId ?? "";
+  const channelId = config.announceChannelId || levelChannel || config.channelId;
   const check = await checkDailyXpChannel(client, guildId, channelId);
   if (!check.ok) {
     logger.warn({ guildId, channelId, error: check.error }, "Daily XP streak announcement skipped");

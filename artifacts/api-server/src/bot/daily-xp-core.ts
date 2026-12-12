@@ -30,7 +30,7 @@ export interface DailyXpConfig {
   messagesRequired: number;
   /** Anunț public când cineva atinge un prag de streak (7, 14, 30, 50, 100, apoi din 100 în 100). */
   announceStreaks: boolean;
-  /** Unde apar anunțurile; gol = canalul panoului. */
+  /** Unde apar anunțurile; gol = canalul anunțurilor de nivel nou (sau al panoului, dacă nu e setat). */
   announceChannelId: string;
   /** Mesajul permanent al panoului; îl ține botul, nu se editează din site. */
   messageId: string;
