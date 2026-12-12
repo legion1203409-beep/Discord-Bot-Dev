@@ -7,9 +7,30 @@ export interface AnnounceDraft {
   color: string;
   imageUrl: string;
   mention: string;
+  /** Design automat: banner animat, secțiuni, antet și subsol. */
+  design: boolean;
 }
 
-export const EMPTY_ANNOUNCE: AnnounceDraft = { channelId: "", title: "", body: "", color: "#e2b467", imageUrl: "", mention: "" };
+export const EMPTY_ANNOUNCE: AnnounceDraft = { channelId: "", title: "", body: "", color: "#e2b467", imageUrl: "", mention: "", design: true };
+
+/** La fel ca în bot: paragrafele care încep cu un rând **îngroșat** devin secțiuni. */
+export function splitSections(body: string): { intro: string; sections: Array<{ name: string; value: string }> } | null {
+  const blocks = body.replace(/\r/g, "").split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const intro: string[] = [];
+  const sections: Array<{ name: string; value: string }> = [];
+  for (const block of blocks) {
+    const [first = "", ...rest] = block.split("\n");
+    const heading = /^\*\*([^*]+)\*\*:?$/.exec(first.trim());
+    if (heading && rest.join("\n").trim()) sections.push({ name: heading[1]!.trim(), value: rest.join("\n").trim() });
+    else if (sections.length) sections.push({ name: "", value: block });
+    else intro.push(block);
+  }
+  if (!sections.length || sections.length > 25 || sections.some((s) => s.name.length > 256 || s.value.length > 1024)) return null;
+  return { intro: intro.join("\n\n"), sections };
+}
+
+/** Titlul de pe banner: fără emoji, ca în imaginea desenată de bot. */
+export const bannerTitle = (title: string) => title.replace(/[\u{2000}-\u{FFFF}\u{10000}-\u{10FFFF}]/gu, (ch) => ("–—„”“’…".includes(ch) ? ch : "")).replace(/\s+/g, " ").trim();
 
 export interface DailyXpFacts {
   enabled: boolean;

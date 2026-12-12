@@ -3088,6 +3088,7 @@ router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
     imageUrl: z.string().max(2_000).refine((v) => !v || /^https:\/\/\S+$/i.test(v), "Imaginea trebuie să fie un link https.").default(""),
     mention: z.union([z.literal(""), z.literal("everyone"), snowflake]).default(""),
+    design: z.boolean().default(true),
   }).strict(), req.body);
   const result = await sendAnnouncement(getModerationClient(), guildId, input);
   if (!result.ok) throw new ModerationAuthError(result.status, result.error);

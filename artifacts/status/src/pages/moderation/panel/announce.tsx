@@ -8,8 +8,8 @@ import "./announce.css";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
 import { PageHead } from "./draft";
-import { Fields, Fld, Ico, Note, Spinner, cx } from "./fields";
-import { EMPTY_ANNOUNCE, updateTemplate, type AnnounceDraft, type DailyXpFacts } from "./announce-model";
+import { Fields, Fld, Ico, Note, Spinner, SwitchField, cx } from "./fields";
+import { EMPTY_ANNOUNCE, bannerTitle, splitSections, updateTemplate, type AnnounceDraft, type DailyXpFacts } from "./announce-model";
 import { boldParts } from "./xp-model";
 
 const TEXT_TYPES: Array<number | string> = [0, 5, "GuildText", "GuildAnnouncement"];
@@ -91,6 +91,7 @@ export function AnnouncePage() {
     }
   };
 
+  const parts = draft.design ? splitSections(draft.body) : null;
   const mentionLabel = draft.mention === "everyone" ? "@everyone" : roles.find((r) => r.id === draft.mention)?.name;
 
   return (
@@ -123,6 +124,7 @@ export function AnnouncePage() {
             <Fld wide label="Imagine" hint="Opțional: un link https spre o imagine sau un GIF.">
               <input className="pn-inp" value={draft.imageUrl} placeholder="https://…" onChange={(e) => set("imageUrl", e.target.value.trim())} aria-label="Imaginea anunțului" />
             </Fld>
+            <SwitchField label="Design automat" hint="Banner animat cu titlul, secțiuni separate pentru fiecare rând **îngroșat**, antet și subsol cu numele serverului." checked={draft.design} onChange={(v) => set("design", v)} testId="announce-design" />
             <Fld label="Culoarea">
               <label className="xp-color"><input type="color" value={draft.color} onChange={(e) => set("color", e.target.value)} aria-label="Culoarea anunțului" /><code>{draft.color.toUpperCase()}</code></label>
             </Fld>
@@ -143,10 +145,31 @@ export function AnnouncePage() {
             <div className="an-main">
               <div><b className="an-name">Oracolul Cenușii</b><span className="an-tag">APP</span></div>
               {mentionLabel ? <div className="an-ping">@{mentionLabel.replace(/^@/, "")}</div> : null}
+              {draft.design && bannerTitle(draft.title) ? (
+                <div className="an-banner" aria-hidden="true">
+                  <span className="an-bk">Anunț · {guildName}</span>
+                  <span className="an-bt">{bannerTitle(draft.title)}</span>
+                  <span className="an-bo" />
+                </div>
+              ) : null}
               <div className="an-emb" style={{ borderColor: draft.color }}>
-                {draft.title ? <div className="an-t">{draft.title}</div> : null}
-                <div className="an-d">{draft.body ? <Rich text={draft.body} channels={channels} /> : <i>Textul anunțului apare aici.</i>}</div>
+                {draft.design ? <div className="an-author"><span aria-hidden="true">🔥</span>Oracolul Cenușii</div> : null}
+                {draft.title && !(draft.design && bannerTitle(draft.title)) ? <div className="an-t">{draft.title}</div> : null}
+                {parts ? (
+                  <>
+                    {parts.intro ? <div className="an-d"><Rich text={parts.intro} channels={channels} /></div> : null}
+                    {parts.sections.map((sec, i) => (
+                      <div className="an-f" key={i}>
+                        {sec.name ? <div className="an-fn"><Rich text={sec.name} channels={channels} /></div> : null}
+                        <div className="an-d"><Rich text={sec.value} channels={channels} /></div>
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <div className="an-d">{draft.body ? <Rich text={draft.body} channels={channels} /> : <i>Textul anunțului apare aici.</i>}</div>
+                )}
                 {draft.imageUrl && !problem.includes("Imaginea") ? <img className="an-img" src={draft.imageUrl} alt="" /> : null}
+                {draft.design ? <div className="an-foot">{guildName} · anunț oficial · azi</div> : null}
               </div>
             </div>
           </div>
