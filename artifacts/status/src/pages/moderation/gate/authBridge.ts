@@ -60,6 +60,8 @@ export interface GateConnectionInput {
 /** Tot ce primește pagina cu cele două uși de la autentificarea reală. */
 export interface GateConnection {
   botName: string | null;
+  /** Poza botului din Discord; fără ea rămâne emblema regatului. */
+  botAvatar: string | null;
   botInviteUrl: string | null;
   authError: string | null;
   auth: GateAuth;
@@ -69,6 +71,7 @@ export function gateConnection(input: GateConnectionInput): GateConnection {
   const { authConfig } = input;
   return {
     botName: authConfig?.bot?.name ?? null,
+    botAvatar: authConfig?.bot?.avatarUrl ? authConfig.bot.avatarUrl.replace(/size=\d+/, "size=256") : null,
     botInviteUrl: authConfig?.botInviteUrl ?? null,
     authError: authErrorMessage(input.search),
     auth: gateAuthState({

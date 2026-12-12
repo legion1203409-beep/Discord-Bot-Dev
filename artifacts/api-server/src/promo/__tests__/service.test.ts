@@ -58,6 +58,7 @@ class MemoryStore {
   async updateInviteInfo(id: number, info: InviteInfoUpdate) { this.updates.push([id, info]); }
   imageUpdates: Array<[number, string[], Date | null]> = [];
   async updateImages(id: number, images: string[], expiresAt: Date | null) { this.imageUpdates.push([id, images, expiresAt]); }
+  async listWithInvites(guildId: string) { return [...this.rows.values()].filter((row) => row.guildId === guildId && row.inviteCode); }
   get messageIds() { return [...this.rows.values()].map((row) => row.messageId).sort(); }
 }
 
@@ -101,6 +102,7 @@ function setup(messages: PromoMessageLike[] = [], invites: Record<string, Resolv
     store: store as unknown as PromoStore, invites: resolver,
     gateway: { channel: async () => channel },
     log: { warn: vi.fn(), info: vi.fn() },
+    confirmMs: 0,
   };
   return { store, resolver, deps, messages };
 }
@@ -133,7 +135,16 @@ describe("ingestMessage", () => {
     expect(store.messageIds).toEqual([]);
   });
 
-  it("o invitație moartă se păstrează, dar nu se mai arată pe site", async () => {
+  it("o invitație moartă de la început: mesajul se șterge pe loc din canal și de pe site", async () => {
+    const { deps, store, resolver } = setup([], {});
+    expect(await ingestMessage(deps, message("900000000000000001", "Vino! discord.gg/expirat"), config)).toEqual({ kind: "removed", reason: "dead-invite" });
+    expect(deletedMessages).toEqual(["900000000000000001"]);
+    expect(store.rows.size).toBe(0);
+    expect(resolver.calls).toEqual(["expirat", "expirat"]);
+  });
+
+  it("o invitație moartă pe care botul n-o poate șterge rămâne, ascunsă de pe site", async () => {
+    canDelete = false;
     const { deps, store } = setup([], {});
     await ingestMessage(deps, message("900000000000000001", "Vino! discord.gg/expirat"), config);
     const row = [...store.rows.values()][0]!;
@@ -198,7 +209,7 @@ describe("scanChannel", () => {
     const { deps, store } = setup(history(250), { regat: valid("Regat") });
     const pages: number[] = [];
     const result = await scanChannel(deps, GUILD, CHANNEL, config, { onPage: (stats) => pages.push(stats.scanned) });
-    expect(result).toEqual({ scanned: 250, saved: 250, skipped: 0, removed: 0, stoppedBy: "start" });
+    expect(result).toEqual({ scanned: 250, saved: 250, skipped: 0, removed: 0, deadRemoved: 0, stoppedBy: "start" });
     expect(pages).toEqual([100, 200, 250]);
     expect(store.rows.size).toBe(250);
   });
@@ -409,5 +420,31 @@ describe("întreținere", () => {
     expect(await refreshImages(deps)).toBe(0);
     expect(channel).toHaveBeenCalledTimes(1);
     expect(deps.log?.warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("curățenia la cerere", () => {
+  it("verifică toate invitațiile și șterge mesajele cu invitații moarte", async () => {
+    const { startDeadInvitePurge, getPurgeProgress } = await import("../service");
+    const { deps, store } = setup([], { buna: valid("Bun") });
+    const add = (id: number, code: string) => store.rows.set(`${GUILD}:9000000000000000${id}`, { ...[...store.rows.values()][0]!, id, messageId: `9000000000000000${id}`, inviteCode: code } as never);
+    await ingestMessage(deps, message("900000000000000050", "discord.gg/buna"), config);
+    add(51, "moarta1"); add(52, "moarta2");
+    const { started } = await startDeadInvitePurge(deps, GUILD, { pauseMs: 0, config: { ...config, channelIds: [] } });
+    expect(started).toBe(true);
+    for (let i = 0; i < 50 && getPurgeProgress(GUILD).state === "running"; i += 1) await new Promise((r) => setTimeout(r, 5));
+    expect(getPurgeProgress(GUILD)).toMatchObject({ state: "done", total: 3, checked: 3, removed: 2 });
+    expect(store.messageIds).toEqual(["900000000000000050"]);
+  });
+
+  it("citește și mesajele vechi care n-au ajuns niciodată pe site și le șterge pe cele cu invitații moarte", async () => {
+    const { startDeadInvitePurge, getPurgeProgress } = await import("../service");
+    const old = [message("900000000000000061", "vechi discord.gg/moarta"), message("900000000000000062", "bun discord.gg/buna"), message("900000000000000063", "fara invitatie")];
+    const { deps, store } = setup(old, { buna: valid("Bun") });
+    await startDeadInvitePurge(deps, GUILD, { pauseMs: 0, config });
+    for (let i = 0; i < 100 && getPurgeProgress(GUILD).state === "running"; i += 1) await new Promise((r) => setTimeout(r, 5));
+    expect(getPurgeProgress(GUILD)).toMatchObject({ state: "done", scanned: 3, removed: 1 });
+    expect(deletedMessages).toEqual(["900000000000000061"]);
+    expect(store.messageIds).toEqual(["900000000000000062"]);
   });
 });

@@ -41,12 +41,16 @@ export interface PromoGateway {
   channel(channelId: string): Promise<PromoChannelPort>;
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export interface PromoDeps {
   store: PromoStore;
   invites: InviteResolver;
   gateway: PromoGateway;
   now?: () => Date;
   log?: { warn(data: unknown, message: string): void; info(data: unknown, message: string): void };
+  /** Cât așteptăm înainte de a doua verificare a unei invitații moarte (implicit 1,5 s). */
+  confirmMs?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -74,7 +78,8 @@ export const activeGuildIds = (): string[] => [...activeConfigs.keys()];
 
 export type IngestResult =
   | { kind: "skipped"; reason: "bot" | "no-guild" | "no-invite" | "empty" }
-  | { kind: "saved"; listing: PromoListing; created: boolean };
+  | { kind: "saved"; listing: PromoListing; created: boolean }
+  | { kind: "removed"; reason: "dead-invite" };
 
 /** Dacă postarea se vede pe site acum (altfel nu are rost să-i răspundem cu „vezi pe site”). */
 export const isShownOnSite = (listing: PromoListing): boolean =>
@@ -129,6 +134,12 @@ export async function ingestMessage(deps: PromoDeps, message: PromoMessageLike, 
     postedAt: draft.postedAt,
     editedAt: draft.editedAt,
   });
+  // Invitație moartă de la început: o mai verificăm o dată, apoi ștergem mesajul pe loc, nu peste zile.
+  if (status === "invalid" && code) {
+    await sleep(deps.confirmMs ?? 1_500);
+    const again = await deps.invites.resolve(code, { fresh: true });
+    if (again.status === "invalid" && await removeDeadListing(deps, listing)) return { kind: "removed", reason: "dead-invite" };
+  }
   return { kind: "saved", listing, created };
 }
 
@@ -189,6 +200,8 @@ export interface ScanResult {
   saved: number;
   skipped: number;
   removed: number;
+  /** Mesaje cu invitații moarte șterse din canal în timpul citirii. */
+  deadRemoved?: number;
   stoppedBy: "start" | "since" | "limit";
 }
 
@@ -206,6 +219,7 @@ export async function scanChannel(deps: PromoDeps, guildId: string, channelId: s
   let scanned = 0;
   let saved = 0;
   let skipped = 0;
+  let deadRemoved = 0;
   let oldest: number | null = null;
   let stoppedBy: ScanResult["stoppedBy"] | null = null;
 
@@ -225,6 +239,7 @@ export async function scanChannel(deps: PromoDeps, guildId: string, channelId: s
       oldest = oldest === null ? message.createdTimestamp : Math.min(oldest, message.createdTimestamp);
       const result = await ingestMessage(deps, message, config);
       if (result.kind === "saved") saved += 1;
+      else if (result.kind === "removed") { deadRemoved += 1; skipped += 1; }
       else skipped += 1;
     }
     options.onPage?.({ scanned, saved, skipped });
@@ -242,7 +257,7 @@ export async function scanChannel(deps: PromoDeps, guildId: string, channelId: s
       if (!seen.has(id)) removed += await deps.store.deleteByMessage(guildId, id);
     }
   }
-  return { scanned, saved, skipped, removed, stoppedBy };
+  return { scanned, saved, skipped, removed, deadRemoved, stoppedBy };
 }
 
 /** Câte 100 de mesaje din fiecare canal, la pornire: prinde ce s-a postat, editat sau șters cât botul era oprit. */
@@ -321,14 +336,14 @@ export function startImport(deps: PromoDeps, guildId: string, config: PromoConfi
 /* Întreținere: invitații și poze                                      */
 /* ------------------------------------------------------------------ */
 
-export const REVALIDATE_LIVE_AFTER_MS = 6 * 3_600_000;
-export const REVALIDATE_DEAD_AFTER_MS = 48 * 3_600_000;
+/** O invitație bună se reverifică la 2 ore; una moartă pe care n-am putut-o șterge, la o oră. */
+export const REVALIDATE_LIVE_AFTER_MS = 2 * 3_600_000;
+export const REVALIDATE_DEAD_AFTER_MS = 3_600_000;
 /** Discord semnează linkurile pozelor cam pentru o zi; le împrospătăm cu mult înainte să expire. */
 export const IMAGE_REFRESH_WINDOW_MS = 8 * 3_600_000;
 const IMAGE_RETRY_MS = 3_600_000;
 const imageRetryAfter = new Map<number, number>();
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export async function revalidateInvites(deps: PromoDeps, options: { limit?: number; pauseMs?: number; confirmMs?: number } = {}): Promise<number> {
   const now = (deps.now ?? (() => new Date()))().getTime();
@@ -338,7 +353,7 @@ export async function revalidateInvites(deps: PromoDeps, options: { limit?: numb
     let result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
     if (result.status === "invalid") {
       // Un singur „invalid” poate fi o scăpare; confirmăm încă o dată înainte să ștergem ceva.
-      await sleep(options.confirmMs ?? 2_000);
+      await sleep(options.confirmMs ?? deps.confirmMs ?? 2_000);
       result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
     }
     if (result.status === "invalid") {
@@ -404,4 +419,74 @@ export async function refreshImages(deps: PromoDeps, options: { limit?: number; 
     }
   }
   return refreshed;
+}
+
+/* ------------------------------------------------------------------ */
+/* Curățenia la cerere: toate invitațiile serverului, acum               */
+/* ------------------------------------------------------------------ */
+
+export type PurgeProgress = {
+  state: "idle" | "running" | "done"; phase: "history" | "listings" | "done";
+  /** Mesaje vechi citite din canale (și cele care n-au ajuns niciodată pe site). */
+  scanned: number;
+  checked: number; total: number; removed: number; cannotDelete: number; finishedAt: string | null;
+};
+const purges = new Map<string, PurgeProgress>();
+export const getPurgeProgress = (guildId: string): PurgeProgress =>
+  purges.get(guildId) ?? { state: "idle", phase: "done", scanned: 0, checked: 0, total: 0, removed: 0, cannotDelete: 0, finishedAt: null };
+
+/** Verifică acum fiecare invitație de pe site și șterge din canal mesajele cu invitații moarte. Rulează în fundal. */
+export async function startDeadInvitePurge(deps: PromoDeps, guildId: string, options: { pauseMs?: number; config?: PromoConfig } = {}): Promise<{ started: boolean; progress: PurgeProgress }> {
+  const current = getPurgeProgress(guildId);
+  if (current.state === "running") return { started: false, progress: current };
+  const progress: PurgeProgress = { state: "running", phase: "history", scanned: 0, checked: 0, total: 0, removed: 0, cannotDelete: 0, finishedAt: null };
+  purges.set(guildId, progress);
+  const run = (async () => {
+    // 1. Tot istoricul canalelor, și mesajele vechi care n-au fost niciodată importate:
+    //    fiecare mesaj cu invitație moartă se șterge pe loc (vezi ingestMessage).
+    const config = options.config ?? getActiveConfig(guildId);
+    for (const channelId of config?.channelIds ?? []) {
+      try {
+        const before = progress.scanned;
+        const result = await scanChannel(deps, guildId, channelId, config!, {
+          onPage: (stats) => { progress.scanned = before + stats.scanned; },
+        });
+        progress.scanned = before + result.scanned;
+        progress.removed += result.deadRemoved ?? 0;
+      } catch (error) {
+        deps.log?.warn({ error, guildId, channelId }, "Dead invite purge: channel scan failed");
+      }
+    }
+    // 2. Ce a rămas pe site: fiecare invitație verificată acum.
+    progress.phase = "listings";
+    const listings = await deps.store.listWithInvites(guildId);
+    progress.total = listings.length;
+    for (const [index, listing] of listings.entries()) {
+      if (index > 0) await sleep(options.pauseMs ?? 400);
+      try {
+        let result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+        if (result.status === "invalid") {
+          await sleep(deps.confirmMs ?? 1_500);
+          result = await deps.invites.resolve(listing.inviteCode!, { fresh: true });
+        }
+        if (result.status === "invalid") {
+          if (await removeDeadListing(deps, listing)) progress.removed += 1;
+          else { progress.cannotDelete += 1; await deps.store.updateInviteInfo(listing.id, { status: "invalid" }); }
+        } else if (result.status === "valid" || result.status === "blocked") {
+          await deps.store.updateInviteInfo(listing.id, {
+            status: result.status, targetGuildId: result.guildId, targetGuildName: result.guildName,
+            targetGuildIcon: result.guildIcon, memberCount: result.memberCount, onlineCount: result.onlineCount,
+          });
+        }
+      } catch (error) {
+        deps.log?.warn({ error, listingId: listing.id }, "Dead invite purge: check failed");
+      }
+      progress.checked += 1;
+    }
+    progress.state = "done";
+    progress.phase = "done";
+    progress.finishedAt = (deps.now ?? (() => new Date()))().toISOString();
+  })();
+  void run;
+  return { started: true, progress };
 }

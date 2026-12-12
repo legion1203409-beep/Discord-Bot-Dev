@@ -118,6 +118,8 @@ export interface PromoStore {
   setHidden(guildId: string, id: number, hidden: boolean): Promise<PromoListing | null>;
   counts(guildId: string, channelIds: string[]): Promise<PromoCounts>;
   dueForRevalidation(limit: number, liveBefore: Date, deadBefore: Date): Promise<PromoListing[]>;
+  /** Toate postările unui server care au invitație (pentru curățenia la cerere). */
+  listWithInvites(guildId: string): Promise<PromoListing[]>;
   updateInviteInfo(id: number, info: InviteInfoUpdate): Promise<void>;
   dueForImageRefresh(limit: number, expiringBefore: Date): Promise<PromoListing[]>;
   updateImages(id: number, images: string[], expiresAt: Date | null): Promise<void>;
@@ -381,6 +383,15 @@ export class PostgresPromoStore implements PromoStore {
        ORDER BY invite_checked_at ASC NULLS FIRST, id ASC
        LIMIT $3`,
       [liveBefore, deadBefore, limit],
+    );
+    return result.rows.map(toListing);
+  }
+
+  async listWithInvites(guildId: string): Promise<PromoListing[]> {
+    await this.ensureSchema();
+    const result = await pool.query(
+      "SELECT * FROM promo_listings WHERE guild_id = $1 AND invite_code IS NOT NULL ORDER BY id ASC LIMIT 5000",
+      [guildId],
     );
     return result.rows.map(toListing);
   }

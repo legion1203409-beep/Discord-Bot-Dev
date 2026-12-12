@@ -10,7 +10,7 @@ import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../.
 import { PageHead, PanelState } from "./draft";
 import { Ico, IdPicker, Note, SectionCard, Spinner, SwitchField, cx, messageChannelOptions } from "./fields";
 import {
-  DEFAULT_PROMO_CONFIG, PROMO_FILTERS, PROMO_MAX_CHANNELS, importSummary, inviteStatusLabel, promoConfigChanged, readsMessagesProblem,
+  DEFAULT_PROMO_CONFIG, PROMO_FILTERS, purgeSummary, type PromoPurgeProgress, PROMO_MAX_CHANNELS, importSummary, inviteStatusLabel, promoConfigChanged, readsMessagesProblem,
   validSinceDate, type PromoAdminListing, type PromoConfig, type PromoFilter, type PromoImportProgress, type PromoOverview,
 } from "./promo-model";
 
@@ -106,6 +106,12 @@ export function PromoPage() {
         </Note>
       ) : null}
 
+      {overview.cannotDeleteIn?.length ? (
+        <Note tone="warn" role="alert" testId="promo-no-delete">
+          <b>Botul nu poate șterge mesajele cu invitații moarte în {overview.cannotDeleteIn.map((id) => `#${metadata?.channels?.find((c) => c.id === id)?.name ?? id}`).join(", ")}.</b> Îi lipsește permisiunea „Manage Messages” în canal. Le ascunde de pe site, dar rămân în Discord până i-o dai.
+        </Note>
+      ) : null}
+
       <SectionCard title="Canalele de promovare" small={draft.enabled ? "pornit" : "oprit"} testId="promo-settings">
         <div className="pn-fields">
           <SwitchField label="Promovarea pe site" hint="Oprită, lista de pe site rămâne goală și botul nu mai urmărește canalele." checked={draft.enabled} onChange={(next) => set("enabled", next)} testId="switch-promo-enabled" />
@@ -126,6 +132,8 @@ export function PromoPage() {
           {saveState ? <span className={cx("promo-state", saveState.tone === "bad" && "is-bad")} role={saveState.tone === "bad" ? "alert" : "status"}>{saveState.text}</span> : null}
         </div>
       </SectionCard>
+
+      <PurgeCard guildId={guildId} initial={overview.purge} canRun={overview.config.channelIds.length > 0} onFinished={() => setReload((value) => value + 1)} />
 
       <ImportCard
         guildId={guildId} initial={overview.import} canRun={!changed && overview.config.channelIds.length > 0 && overview.readsMessages.ok}
@@ -292,6 +300,52 @@ function Listings({ guildId, refreshKey, onChanged }: { guildId: string; refresh
           <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setPage((value) => Math.min(pages, value + 1))} disabled={page >= pages}>Înainte</button>
         </div>
       ) : null}
+    </SectionCard>
+  );
+}
+
+/** Curățenia la cerere: verifică acum toate invitațiile și șterge din canal mesajele cu invitații moarte. */
+function PurgeCard({ guildId, initial, canRun, onFinished }: { guildId: string; initial?: PromoPurgeProgress; canRun: boolean; onFinished: () => void }) {
+  const [progress, setProgress] = useState<PromoPurgeProgress | undefined>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const running = progress?.state === "running";
+  const finished = useRef(onFinished);
+  finished.current = onFinished;
+
+  useEffect(() => { setProgress(initial); }, [initial]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      void apiFetchWithMeta<{ purge: PromoPurgeProgress }>(`/guilds/${guildId}/promo/purge-dead`)
+        .then(({ data }) => { setProgress(data.purge); if (data.purge.state === "done") finished.current(); })
+        .catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [guildId, running]);
+
+  const start = async () => {
+    setStarting(true); setError(null);
+    try {
+      const { data } = await apiFetchWithMeta<{ purge: PromoPurgeProgress }>(`/guilds/${guildId}/promo/purge-dead`, { method: "POST", body: "{}" });
+      setProgress(data.purge);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Nu a mers. Încearcă din nou.");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <SectionCard title="Invitații moarte" small="se verifică singure la 2 ore" testId="promo-purge">
+      <p className="pn-fh">Botul verifică singur invitațiile noi. Butonul citește <b>tot istoricul</b> canalelor de promovare, inclusiv mesajele vechi de dinainte de bot, și șterge fiecare mesaj cu invitație expirată. La canale mari durează câteva minute.</p>
+      <div className="promo-actions">
+        <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting} data-testid="button-promo-purge">
+          {running || starting ? <Spinner /> : <Ico name="trash" />}Șterge acum invitațiile moarte
+        </button>
+        {progress && progress.state !== "idle" ? <span className="promo-state" role="status">{purgeSummary(progress)}</span> : null}
+        {error ? <span className="promo-state is-bad" role="alert">{error}</span> : null}
+      </div>
     </SectionCard>
   );
 }
