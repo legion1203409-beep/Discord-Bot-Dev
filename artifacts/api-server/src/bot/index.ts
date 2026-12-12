@@ -139,6 +139,21 @@ import {
   getActivityRankConfig,
   syncActivityMilestoneRole,
 } from "./activity-ranks";
+import { activityRoleAt, extrasLines, loadActivityExtras, renderLevelUpCard, roleText } from "./activity-flair";
+import {
+  DAILY_XP_CLAIM_BUTTON_ID,
+  DAILY_XP_ME_PREFIX,
+  DAILY_XP_TOP_BUTTON_ID,
+} from "./daily-xp-core";
+import {
+  handleDailyXpButton,
+  handleDailyXpTopButton,
+  sendDailyXpPrompt,
+  startDailyXpMaintenance,
+  stopDailyXpMaintenance,
+} from "./daily-xp-panel";
+import { getDailyXpConfigCached, getDailyXpStatus, recordDailyXpMessage } from "./daily-xp";
+import { handleProfile } from "./profile-card";
 import {
   ACTIVITY_MAX_LEVEL,
   ACTIVITY_MAX_LEVEL_ROLE,
@@ -449,6 +464,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   stopPromoService();
   stopDirectoryMaintenance();
   stopAllianceInviteExpiryMaintenance();
+  stopDailyXpMaintenance();
   if (c) await c.destroy();
 }
 
@@ -592,6 +608,12 @@ const slashCommands = [
     .setDescription("✨ Vezi rangul tău permanent de activitate pe server.")
     .addUserOption((opt) =>
       opt.setName("utilizator").setDescription("Vezi rangul de activitate al unui membru.").setRequired(false),
+    ),
+  new SlashCommandBuilder()
+    .setName("card")
+    .setDescription("🔥 Cardul tău animat: nivel, locul lunii și streak-ul Daily XP.")
+    .addUserOption((opt) =>
+      opt.setName("utilizator").setDescription("Vezi profilul unui membru.").setRequired(false),
     ),
   new SlashCommandBuilder()
     .setName("toplvl")
@@ -982,6 +1004,28 @@ async function awardActivityToMember(
   if (!config.enabled) return;
   const award = await awardActivityXp(guildId, userId, source);
   if (!award) return;
+  await afterActivityAward(client, guildId, userId, award, member, config);
+}
+
+async function countDailyXpMessage(message: Message): Promise<void> {
+  const guildId = message.guildId;
+  if (!guildId) return;
+  const config = await getDailyXpConfigCached(guildId);
+  const counted = await recordDailyXpMessage(guildId, message.author.id, config);
+  if (!counted?.reached) return;
+  const status = await getDailyXpStatus(guildId, message.author.id, config);
+  if (status.canClaim) await sendDailyXpPrompt(message as Message<true>, config, status.nextReward);
+}
+
+/** Folosește aceeași logică pentru XP din chat, voce și revendicarea Daily XP. */
+async function afterActivityAward(
+  client: Client,
+  guildId: string,
+  userId: string,
+  award: { totalXp: number; previousXp: number },
+  member: GuildMember | null,
+  config: Awaited<ReturnType<typeof getActivityRankConfig>>,
+): Promise<void> {
   const previousLevel = activityLevelForXp(award.previousXp);
   const level = activityLevelForXp(award.totalXp);
   if (level <= previousLevel) {
@@ -1028,18 +1072,27 @@ async function awardActivityToMember(
     member?.user.username ||
     "Membru";
   const content = formatActivityRankUpMessage(config.rankUpMessage, username, level, guildName);
-  const embed = addActivityRankBanner(
-    new EmbedBuilder()
-      .setColor(Number.parseInt(config.color.slice(1), 16))
-      .setTitle(`✨ Rang de activitate nou: ${level}`)
-      .setDescription(`**${username}** a atins nivelul ${level} de activitate.`)
-      .setFooter({ text: "Rangurile urmăresc activitatea comunității" })
-      .setTimestamp(),
-    config.bannerImageUrl,
-  );
+  const extras = await loadActivityExtras(guildId, userId).catch(() => null);
+  const earned = activityRoleAt(config, level);
+  const description = [
+    `**${username}** a urcat la **nivelul ${level}**! ⚔️`,
+    earned ? `🎖️ Rol nou: ${roleText(earned)}` : null,
+    `✨ ${award.totalXp.toLocaleString("ro-RO")} XP în total`,
+    ...(extras ? extrasLines(config, level, extras) : []),
+  ].filter(Boolean).join("\n");
+  const card = extras ? await renderLevelUpCard(username, level, award.totalXp, extras) : null;
+  const embed = new EmbedBuilder()
+    .setColor(Number.parseInt(config.color.slice(1), 16))
+    .setTitle(`🔥 Nivel nou: ${level}`)
+    .setDescription(description)
+    .setFooter({ text: "Rang de activitate · progres permanent pe acest server" })
+    .setTimestamp();
+  if (card) embed.setImage("attachment://nivel-nou.gif");
+  else addActivityRankBanner(embed, config.bannerImageUrl);
   await channel.send({
     content,
     embeds: [embed],
+    files: card ? [new AttachmentBuilder(card, { name: "nivel-nou.gif" })] : [],
     allowedMentions: { parse: [], users: [userId], roles: [], repliedUser: false },
   });
 }
@@ -4678,6 +4731,25 @@ async function handleTributeModal(interaction: ModalSubmitInteraction) {
 async function handleButton(interaction: ButtonInteraction) {
   const id = interaction.customId;
 
+  if (id === DAILY_XP_TOP_BUTTON_ID) {
+    return handleDailyXpTopButton(interaction);
+  }
+
+  if (id === DAILY_XP_CLAIM_BUTTON_ID || id.startsWith(DAILY_XP_ME_PREFIX)) {
+    return handleDailyXpButton(interaction, {
+      totalXp: async (guildId, userId) => (await getActivityRank(guildId, userId)).totalXp,
+      afterAward: async (award) => {
+        const guildId = interaction.guildId!;
+        const config = await getActivityRankConfig(guildId);
+        if (!config.enabled) return;
+        const member = interaction.member && "displayName" in interaction.member
+          ? interaction.member as GuildMember
+          : null;
+        await afterActivityAward(interaction.client, guildId, interaction.user.id, award, member, config);
+      },
+    });
+  }
+
   if (id === "verification_start") {
     return handleVerificationButton(interaction, getVerificationWebsiteUrl(interaction.guildId!));
   }
@@ -5148,6 +5220,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void startPromoService(client);
     startDirectoryMaintenance(client);
     startAllianceInviteExpiryMaintenance(client);
+    startDailyXpMaintenance(client);
 
     for (const [guildId, guild] of guilds) {
       if (yieldedLeadership) return;
@@ -5222,6 +5295,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           botClient = null;
           setModerationClient(null);
           stopActivityVoiceTicker();
+          stopDailyXpMaintenance();
           for (const [guildId] of client.guilds.cache) {
             stopDailyStatsScheduler(guildId);
             stopOracleCouncilScheduler(guildId);
@@ -5300,6 +5374,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void countDailyXpMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Daily XP message count failed"),
+    );
     if (
       !message.webhookId &&
       isEligibleActivityMessage(message.content ?? "")
@@ -5572,6 +5649,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         return;
       }
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
+      if (interaction.commandName === "card") dispatch(handleProfile(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
       if (interaction.commandName === "tradu") dispatch(handleTranslateCommand(interaction));
@@ -5606,7 +5684,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("evasion_") ||
         customId.startsWith("help_") ||
         customId.startsWith("council_") ||
-        customId === RECRUITMENT_PANEL_BUTTON_ID
+        customId === RECRUITMENT_PANEL_BUTTON_ID ||
+        customId === DAILY_XP_CLAIM_BUTTON_ID ||
+        customId === DAILY_XP_TOP_BUTTON_ID ||
+        customId.startsWith(DAILY_XP_ME_PREFIX)
       ) {
         dispatch(handleButton(interaction as ButtonInteraction));
       } else {
@@ -5731,6 +5812,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     stopActivityVoiceTicker();
     stopPromoService();
     stopDirectoryMaintenance();
+    stopDailyXpMaintenance();
     stopAllianceInviteExpiryMaintenance();
     stopActiveTopScheduler();
     stopDailyProphecyScheduler();
@@ -6173,6 +6255,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "stopai",
           "startai",
           "ajutor",
+          "card",
            "profetie",
           "invita",
           "topstaff",

@@ -15,11 +15,15 @@ import { useDailyStats } from "../../../hooks/public/use-daily-stats";
 import { useSoulStoneStats } from "../../../hooks/public/use-stats";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { CommunitySection } from "./CommunitySection";
+import { ComingSoonSection } from "./ComingSoonSection";
+import { DragonIntro } from "./DragonIntro";
 import { Footer } from "./Footer";
 import { formatReportDay } from "./format";
 import { Header } from "./Header";
+import { HomeFx } from "./HomeFx";
 import { Hero } from "./Hero";
 import { InvitationSection } from "./InvitationSection";
+import { LeaderboardSection } from "./LeaderboardSection";
 import { Marquee } from "./Marquee";
 import type { OracleFacts } from "./oracle/archive";
 import { OracleSection } from "./oracle/OracleSection";
@@ -27,6 +31,7 @@ import { Divider } from "./parts";
 import { RecruitmentSection } from "./RecruitmentSection";
 import { recruitmentFact, recruitmentView } from "./recruitment";
 import { ReportSection } from "./ReportSection";
+import { ScrollFx } from "./ScrollFx";
 import { buildAmbience } from "./sparks";
 import "./home.css";
 
@@ -143,6 +148,9 @@ export function HomePage() {
         overflowX: "clip",
       }}
     >
+      <DragonIntro />
+      <HomeFx />
+      <ScrollFx />
       <a className="skip" href="#main">
         Sari la conținut
       </a>
@@ -162,7 +170,11 @@ export function HomePage() {
         <Divider />
         <ReportSection daily={daily} />
         <Divider />
+        <LeaderboardSection />
+        <Divider />
         <OracleSection facts={facts} sparks={AMBIENCE.oracle} />
+        <Divider />
+        <ComingSoonSection />
         <Divider />
         <RecruitmentSection view={view} />
         <InvitationSection invite={invite} sparks={AMBIENCE.invitation} />

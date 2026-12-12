@@ -50,10 +50,17 @@ describe("answer", () => {
     expect(answer("spune-mi viitorul", facts, first)).toMatch(/Profeția ta/);
   });
 
-  it("nu mai descrie jocul RPG ca funcție activă", () => {
-    const a = answer("cum merge jocul?", facts);
-    expect(a).toMatch(/nu mai este disponibil/);
-    expect(a).not.toMatch(/Oboli/);
+  it("spune că jocul vechi s-a încheiat și anunță jocul medieval care urmează", () => {
+    for (const question of ["cum merge jocul?", "Vine un joc nou?", "mai e RPG-ul?"]) {
+      const answerText = answer(question, facts);
+      expect(answerText).toMatch(/joc medieval nou/);
+      expect(answerText).not.toMatch(/Oboli/);
+    }
+  });
+
+  it("explică nivelurile și comenzile de progres", () => {
+    expect(answer("cum cresc în nivel?", facts)).toMatch(/`\/rank`/);
+    expect(answer("ce comenzi există?", facts)).toMatch(/`\/warn`/);
   });
 
   it("listează comenzile de moderare ca pe niște comenzi staff", () => {

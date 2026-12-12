@@ -18,6 +18,10 @@ import { getSavedSetupDraft, saveSetupDraft, SetupDraftRevisionConflictError } f
 import { getActivityRankConfig, saveActivityRankConfig, isSafeActivityRewardRole } from "../bot/activity-ranks";
 import { normalizeActivityRankConfig } from "../bot/activity-ranks-core";
 import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-source";
+import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
+import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
+import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
+import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
   ModerationSetActivityRankChannelBotAccessBody,
@@ -3090,6 +3094,104 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
     guildId, actorId: session.userId, eventType: "recruitment.panel_published", targetType: "channel", targetId: result.config.channelId, detail: { edited: result.edited },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
+}));
+
+router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(z.object({
+    channelId: snowflake,
+    title: z.string().max(ANNOUNCEMENT_LIMITS.title),
+    body: z.string().trim().min(1).max(ANNOUNCEMENT_LIMITS.body),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    imageUrl: z.string().max(2_000).refine((value) => !value || /^https:\/\/\S+$/i.test(value), "Imaginea trebuie să fie un link HTTPS."),
+    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]),
+    design: z.boolean().optional(),
+  }).strict(), req.body);
+  const result = await sendAnnouncement(getModerationClient(), guildId, input);
+  if (!result.ok) throw new ModerationAuthError(result.status, result.error);
+  await moderationStore.writeAudit({
+    guildId,
+    actorId: session.userId,
+    eventType: "announcement.published",
+    targetType: "channel",
+    targetId: input.channelId,
+    detail: { messageId: result.messageId },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
+async function dailyXpView(guildId: string, providedConfig?: Awaited<ReturnType<typeof loadDailyXpConfig>>) {
+  const config = providedConfig ?? await loadDailyXpConfig(guildId);
+  const client = getModerationClient();
+  const check = config.channelId ? await checkDailyXpChannel(client, guildId, config.channelId) : null;
+  const channel = !check
+    ? null
+    : check.ok
+      ? { ok: true as const, name: check.channel.name }
+      : { ok: false as const, error: check.error };
+  const panelExists = check?.ok
+    ? Boolean(config.messageId && await check.channel.messages.fetch(config.messageId).catch(() => null))
+    : check ? false : null;
+  return {
+    config,
+    channel,
+    panelExists,
+    claimsInPeriod: await countRecentDailyXpClaims(guildId, config),
+  };
+}
+
+router.get("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json(await dailyXpView(guildId));
+}));
+
+router.put("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(z.object({
+    enabled: z.boolean(),
+    channelId: snowflake.or(z.literal("")),
+    baseXp: z.number().int().min(DAILY_XP_LIMITS.baseXp.min).max(DAILY_XP_LIMITS.baseXp.max),
+    cooldownHours: z.number().int().min(DAILY_XP_LIMITS.cooldownHours.min).max(DAILY_XP_LIMITS.cooldownHours.max),
+    streakEnabled: z.boolean(),
+    streakBonusXp: z.number().int().min(DAILY_XP_LIMITS.streakBonusXp.min).max(DAILY_XP_LIMITS.streakBonusXp.max),
+    streakMaxDays: z.number().int().min(DAILY_XP_LIMITS.streakMaxDays.min).max(DAILY_XP_LIMITS.streakMaxDays.max),
+    title: z.string().trim().min(1).max(DAILY_XP_LIMITS.title),
+    description: z.string().trim().min(1).max(DAILY_XP_LIMITS.description),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    messagesRequired: z.number().int().min(DAILY_XP_LIMITS.messagesRequired.min).max(DAILY_XP_LIMITS.messagesRequired.max),
+    announceStreaks: z.boolean(),
+    announceChannelId: snowflake.or(z.literal("")),
+  }).strict(), req.body);
+  const current = await loadDailyXpConfig(guildId);
+  const config = await saveDailyXpConfig(guildId, {
+    ...input,
+    messageId: input.channelId === current.channelId ? current.messageId : "",
+  });
+  let panelUpdate: string | null = null;
+  if (config.channelId) {
+    const published = await publishDailyXpPanel(getModerationClient(), guildId);
+    if (!published.ok) panelUpdate = published.error;
+  }
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "daily_xp.config_saved", targetType: "guild", targetId: guildId,
+    detail: { enabled: config.enabled, channelId: config.channelId },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ ...await dailyXpView(guildId, config), panelUpdate });
+}));
+
+router.post("/guilds/:guildId/daily-xp/publish", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const result = await publishDailyXpPanel(getModerationClient(), guildId);
+  if (!result.ok) throw new ModerationAuthError(400, result.error);
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "daily_xp.panel_published", targetType: "channel",
+    targetId: result.config.channelId, detail: { action: result.action },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ ...await dailyXpView(guildId, result.config), action: result.action });
 }));
 
 router.get("/guilds/:guildId/activity-ranks", asyncRoute(async (req, res) => {

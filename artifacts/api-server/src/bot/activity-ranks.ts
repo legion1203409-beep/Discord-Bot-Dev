@@ -121,17 +121,26 @@ export async function saveActivityRankConfig(guildId: string, value: unknown): P
   return { ...config };
 }
 
+/** Ce poate rula o interogare: pool-ul sau un client dintr-o tranzacție. */
+export interface ActivityQueryable {
+  query: <R = Record<string, unknown>>(sql: string, values?: unknown[]) => Promise<{ rows: R[] }>;
+}
+
 export async function awardActivityXp(
   guildId: string,
   discordId: string,
-  source: "chat" | "voice" | "event",
+  source: "chat" | "voice" | "event" | "daily",
   now = new Date(),
+  /** `daily`: XP-ul calculat de Daily XP și, opțional, clientul tranzacției în care se revendică. */
+  options: { amount?: number; db?: ActivityQueryable } = {},
 ): Promise<ActivityXpAward | null> {
   await ensureActivityRanksTable();
   const { dayKey, monthKey } = getUtcActivityPeriods(now);
   const xp = source === "chat"
     ? ACTIVITY_CHAT_XP
-    : source === "voice" ? ACTIVITY_VOICE_XP : ACTIVITY_EVENT_XP;
+    : source === "voice" ? ACTIVITY_VOICE_XP
+    : source === "daily" ? Math.max(0, Math.floor(options.amount ?? 0)) : ACTIVITY_EVENT_XP;
+  const db: ActivityQueryable = options.db ?? (pool as unknown as ActivityQueryable);
   const lastAwardColumn = source === "chat"
     ? "last_chat_award_at"
     : source === "voice" ? "last_voice_award_at" : null;
@@ -141,7 +150,7 @@ export async function awardActivityXp(
         OR activity_ranks.${lastAwardColumn} <= $7::timestamptz - interval '${cooldown}'`
     : "TRUE";
 
-  const result = await pool.query<{ total_xp: number }>(
+  const result = await db.query<{ total_xp: number }>(
     `INSERT INTO activity_ranks (
        guild_id, discord_id, total_xp, daily_key, daily_xp,
        daily_chat_xp, daily_voice_xp, month_key, monthly_xp,
@@ -360,4 +369,26 @@ async function syncActivityMilestoneRoleLocked(member: GuildMember, level: numbe
   if (removableRoleIds.length) {
     await member.roles.remove(removableRoleIds, "Rol de rang de activitate înlocuit de un prag superior");
   }
+}
+
+/** XP-ul lunii și locul în clasamentul lunar (null dacă membrul n-are XP luna asta). */
+export async function getActivityMonthlyPlace(
+  guildId: string,
+  discordId: string,
+  monthKey: string,
+): Promise<{ monthlyXp: number; place: number | null }> {
+  await ensureActivityRanksTable();
+  const result = await pool.query<{ monthly_xp: number; place: string | null }>(
+    `SELECT me.monthly_xp,
+            CASE WHEN me.monthly_xp > 0 THEN (
+              SELECT count(*) + 1 FROM activity_ranks o
+              WHERE o.guild_id = me.guild_id AND o.month_key = me.month_key
+                AND (o.monthly_xp > me.monthly_xp OR (o.monthly_xp = me.monthly_xp AND o.total_xp > me.total_xp))
+            )::text END AS place
+     FROM activity_ranks me
+     WHERE me.guild_id = $1 AND me.discord_id = $2 AND me.month_key = $3`,
+    [guildId, discordId, monthKey],
+  );
+  const row = result.rows[0];
+  return { monthlyXp: row?.monthly_xp ?? 0, place: row?.place ? Number(row.place) : null };
 }

@@ -26,6 +26,7 @@ const ServerSetupPage = lazy(() => import("./pages/moderation/ServerSetup").then
 const XpPage = lazy(() => import("./pages/moderation/panel/xp").then((module) => ({ default: module.XpPage })));
 const PromoPanelPage = lazy(() => import("./pages/moderation/panel/promo").then((module) => ({ default: module.PromoPage })));
 const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director").then((module) => ({ default: module.DirectorPage })));
+const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
 const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant").then((module) => ({ default: module.OfflineAssistant })));
 const TranslatorPage = lazy(() => import("./pages/moderation/TranslatorPage").then((module) => ({ default: module.TranslatorPage })));
 const HomePage = lazy(() => import("./pages/public/home/HomePage").then((module) => ({ default: module.HomePage })));
@@ -171,6 +172,7 @@ function ModerationApp() {
           <Route path="/control/bot" component={ControlGroupPage} />
           <Route path="/pornire-server" component={ServerSetupPage} />
           <Route path="/ranguri-activitate" component={XpPage} />
+          <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/promovare" component={PromoPanelPage} />
           <Route path="/director" component={DirectorPanelPage} />
           <Route path="/asistent" component={OfflineAssistant} />

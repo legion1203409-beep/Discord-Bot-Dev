@@ -40,6 +40,25 @@ export function toBlocks(input: string): Block[] {
 }
 
 /**
+ * La fel ca `trimDangling`, dar pentru scrisul litera cu literă: un `**bold**`
+ * sau un `cod` deschis și încă neînchis se închide singur, așa că textul din
+ * interior apare pe măsură ce e scris, nu dintr-odată la final. Un semn deschis
+ * fără niciun text după el (sau o jumătate de `**`) se taie.
+ */
+export function closeDangling(text: string): string {
+  let out = text.replace(/(^|[^*])\*$/, "$1").replace(/(^|\n)[-•]$/, "$1");
+  if ((out.match(/\*\*/g) || []).length % 2 === 1) {
+    const at = out.lastIndexOf("**");
+    out = out.slice(at + 2).trim() ? out + "**" : out.slice(0, at);
+  }
+  if ((out.match(/`/g) || []).length % 2 === 1) {
+    const at = out.lastIndexOf("`");
+    out = out.slice(at + 1).trim() ? out + "`" : out.slice(0, at);
+  }
+  return out;
+}
+
+/**
  * Cât timp răspunsul se scrie cuvânt cu cuvânt, `**bold**` sau `cod` poate fi
  * deschis și încă neînchis. Tăiem capătul neterminat, ca pe ecran să nu apară
  * asteriscuri sau ghilimele inverse rătăcite.

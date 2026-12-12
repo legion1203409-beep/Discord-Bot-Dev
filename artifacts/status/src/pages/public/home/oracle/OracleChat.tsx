@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent,
 import { SERIF } from "../parts";
 import { GREETING, SUGGESTIONS } from "./archive";
 import { Avatar } from "./MiniEye";
-import { toBlocks, trimDangling, type Block } from "./text";
+import { closeDangling, toBlocks, type Block } from "./text";
 import type { OracleChatState } from "./useOracleChat";
+import { useTypedOnView } from "./useTypedOnView";
 
 function Bubble({ blocks }: { blocks: Block[] }) {
   return (
@@ -24,6 +25,21 @@ function Bubble({ blocks }: { blocks: Block[] }) {
         </p>
       ))}
     </>
+  );
+}
+
+/** Salutul Oracolului: se scrie singur când chatul ajunge pe ecran. Cititoarele de ecran primesc textul întreg de la început. */
+function Greeting() {
+  const box = useRef<HTMLDivElement>(null);
+  const typed = useTypedOnView(GREETING, box);
+  const typing = typed.length < GREETING.length;
+  return (
+    <div className={typing ? "oBub oTyping" : "oBub"} ref={box}>
+      {typing ? <span className="sr">{GREETING.replace(/\*\*/g, "")}</span> : null}
+      <div aria-hidden={typing ? "true" : undefined}>
+        <Bubble blocks={toBlocks(closeDangling(typed))} />
+      </div>
+    </div>
   );
 }
 
@@ -145,9 +161,7 @@ export function OracleChat({ chat }: { chat: OracleChatState }) {
 
       <div className="orcLog" ref={log} onScroll={onScroll} role="log" aria-live="polite" aria-label="Conversația cu Oracolul">
         <OracleSays>
-          <div className="oBub">
-            <Bubble blocks={toBlocks(GREETING)} />
-          </div>
+          <Greeting />
         </OracleSays>
 
         {messages.map((m, i) =>
@@ -185,7 +199,7 @@ export function OracleChat({ chat }: { chat: OracleChatState }) {
         {streaming ? (
           <OracleSays className="oMsg o oStream">
             <div className="oBub">
-              <Bubble blocks={toBlocks(trimDangling(stream))} />
+              <Bubble blocks={toBlocks(closeDangling(stream))} />
             </div>
           </OracleSays>
         ) : null}
