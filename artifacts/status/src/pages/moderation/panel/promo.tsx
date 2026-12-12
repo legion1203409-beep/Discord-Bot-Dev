@@ -338,7 +338,7 @@ function PurgeCard({ guildId, initial, canRun, onFinished }: { guildId: string; 
 
   return (
     <SectionCard title="Invitații moarte" small="se verifică singure la 2 ore" testId="promo-purge">
-      <p className="pn-fh">Botul verifică singur invitațiile și șterge din canal mesajele cu invitații expirate. Apasă aici ca să le verifice pe toate acum.</p>
+      <p className="pn-fh">Botul verifică singur invitațiile noi. Butonul citește <b>tot istoricul</b> canalelor de promovare, inclusiv mesajele vechi de dinainte de bot, și șterge fiecare mesaj cu invitație expirată. La canale mari durează câteva minute.</p>
       <div className="promo-actions">
         <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting} data-testid="button-promo-purge">
           {running || starting ? <Spinner /> : <Ico name="trash" />}Șterge acum invitațiile moarte

@@ -209,7 +209,7 @@ describe("scanChannel", () => {
     const { deps, store } = setup(history(250), { regat: valid("Regat") });
     const pages: number[] = [];
     const result = await scanChannel(deps, GUILD, CHANNEL, config, { onPage: (stats) => pages.push(stats.scanned) });
-    expect(result).toEqual({ scanned: 250, saved: 250, skipped: 0, removed: 0, stoppedBy: "start" });
+    expect(result).toEqual({ scanned: 250, saved: 250, skipped: 0, removed: 0, deadRemoved: 0, stoppedBy: "start" });
     expect(pages).toEqual([100, 200, 250]);
     expect(store.rows.size).toBe(250);
   });
@@ -430,10 +430,21 @@ describe("curățenia la cerere", () => {
     const add = (id: number, code: string) => store.rows.set(`${GUILD}:9000000000000000${id}`, { ...[...store.rows.values()][0]!, id, messageId: `9000000000000000${id}`, inviteCode: code } as never);
     await ingestMessage(deps, message("900000000000000050", "discord.gg/buna"), config);
     add(51, "moarta1"); add(52, "moarta2");
-    const { started } = await startDeadInvitePurge(deps, GUILD, { pauseMs: 0 });
+    const { started } = await startDeadInvitePurge(deps, GUILD, { pauseMs: 0, config: { ...config, channelIds: [] } });
     expect(started).toBe(true);
     for (let i = 0; i < 50 && getPurgeProgress(GUILD).state === "running"; i += 1) await new Promise((r) => setTimeout(r, 5));
     expect(getPurgeProgress(GUILD)).toMatchObject({ state: "done", total: 3, checked: 3, removed: 2 });
     expect(store.messageIds).toEqual(["900000000000000050"]);
+  });
+
+  it("citește și mesajele vechi care n-au ajuns niciodată pe site și le șterge pe cele cu invitații moarte", async () => {
+    const { startDeadInvitePurge, getPurgeProgress } = await import("../service");
+    const old = [message("900000000000000061", "vechi discord.gg/moarta"), message("900000000000000062", "bun discord.gg/buna"), message("900000000000000063", "fara invitatie")];
+    const { deps, store } = setup(old, { buna: valid("Bun") });
+    await startDeadInvitePurge(deps, GUILD, { pauseMs: 0, config });
+    for (let i = 0; i < 100 && getPurgeProgress(GUILD).state === "running"; i += 1) await new Promise((r) => setTimeout(r, 5));
+    expect(getPurgeProgress(GUILD)).toMatchObject({ state: "done", scanned: 3, removed: 1 });
+    expect(deletedMessages).toEqual(["900000000000000061"]);
+    expect(store.messageIds).toEqual(["900000000000000062"]);
   });
 });

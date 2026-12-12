@@ -55,5 +55,6 @@ describe("curățenia invitațiilor moarte", () => {
     expect(purgeSummary({ state: "done", checked: 10, total: 10, removed: 2, cannotDelete: 1, finishedAt: "x" })).toContain("2 mesaje");
     expect(purgeSummary({ state: "done", checked: 10, total: 10, removed: 2, cannotDelete: 1, finishedAt: "x" })).toContain("Manage Messages");
     expect(purgeSummary({ state: "done", checked: 4, total: 4, removed: 0, cannotDelete: 0, finishedAt: "x" })).toContain("nicio invitație moartă");
+    expect(purgeSummary({ state: "running", phase: "history", scanned: 120, checked: 0, total: 0, removed: 4, cannotDelete: 0, finishedAt: null })).toContain("120 citite, 4 șterse");
   });
 });

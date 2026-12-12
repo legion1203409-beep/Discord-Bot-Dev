@@ -141,7 +141,9 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
     const session = await sessionAndGuild(req, guildId, "config", true);
     const client = deps.getClient();
     if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
-    const result = await startDeadInvitePurge(createPromoDeps(client), guildId);
+    const config = await store.loadConfig(guildId);
+    if (!config.channelIds.length) throw new ModerationAuthError(400, "Alege și salvează întâi canalele de promovare.");
+    const result = await startDeadInvitePurge(createPromoDeps(client), guildId, { config });
     if (result.started) {
       await deps.audit({ guildId, actorId: session.userId, eventType: "promo.dead_invites_purge", targetType: "guild", targetId: guildId, detail: { total: result.progress.total } }).catch(() => undefined);
     }
