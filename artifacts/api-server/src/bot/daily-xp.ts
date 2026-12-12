@@ -150,3 +150,35 @@ export async function countRecentDailyXpClaims(guildId: string, config: DailyXpC
   );
   return Number(result.rows[0]?.n ?? 0);
 }
+
+export interface DailyStreakEntry {
+  discordId: string;
+  streak: number;
+  bestStreak: number;
+}
+
+/** Streak-urile care încă țin (revendicate la timp), cele mai lungi primele. */
+export async function topDailyStreaks(guildId: string, config: DailyXpConfig, now = new Date(), limit = 10): Promise<DailyStreakEntry[]> {
+  await ensureDailyXpTable();
+  const result = await pool.query<{ discord_id: string; streak: number; best_streak: number }>(
+    `SELECT discord_id, streak, best_streak FROM daily_xp_claims
+     WHERE guild_id = $1 AND last_claim_at > $2::timestamptz - make_interval(hours => $3 * 2)
+     ORDER BY streak DESC, last_claim_at ASC LIMIT $4`,
+    [guildId, now, config.cooldownHours, Math.min(50, Math.max(1, limit))],
+  );
+  return result.rows.map((row) => ({ discordId: row.discord_id, streak: row.streak, bestStreak: row.best_streak }));
+}
+
+/** Streak-ul activ și recordul pentru mai mulți membri deodată (pentru clasamentul public). */
+export async function dailyStreaksFor(guildId: string, discordIds: string[], config: DailyXpConfig, now = new Date()): Promise<Map<string, DailyStreakEntry>> {
+  const out = new Map<string, DailyStreakEntry>();
+  if (!discordIds.length) return out;
+  await ensureDailyXpTable();
+  const result = await pool.query<{ discord_id: string; streak: number; best_streak: number; alive: boolean }>(
+    `SELECT discord_id, streak, best_streak, last_claim_at > $3::timestamptz - make_interval(hours => $4 * 2) AS alive
+     FROM daily_xp_claims WHERE guild_id = $1 AND discord_id = ANY($2::text[])`,
+    [guildId, discordIds, now, config.cooldownHours],
+  );
+  for (const row of result.rows) out.set(row.discord_id, { discordId: row.discord_id, streak: row.alive ? row.streak : 0, bestStreak: row.best_streak });
+  return out;
+}

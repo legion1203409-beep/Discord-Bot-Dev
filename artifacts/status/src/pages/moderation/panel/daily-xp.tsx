@@ -18,6 +18,8 @@ export interface DailyXpConfig {
   title: string;
   description: string;
   color: string;
+  announceStreaks: boolean;
+  announceChannelId: string;
   messageId: string;
 }
 
@@ -33,7 +35,7 @@ interface DailyXpView {
 type Draft = Omit<DailyXpConfig, "messageId">;
 type Channel = { id: string; name: string };
 
-const draftOf = ({ messageId: _m, ...rest }: DailyXpConfig): Draft => rest;
+const draftOf = ({ messageId: _m, ...rest }: DailyXpConfig): Draft => ({ ...rest, announceStreaks: rest.announceStreaks ?? true, announceChannelId: rest.announceChannelId ?? "" });
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 export const dailyReward = (d: Pick<Draft, "baseXp" | "streakEnabled" | "streakBonusXp" | "streakMaxDays">, streak: number) =>
   d.streakEnabled ? d.baseXp + ((d.streakMaxDays > 0 ? Math.min(Math.max(1, streak), d.streakMaxDays) : Math.max(1, streak)) - 1) * d.streakBonusXp : d.baseXp;
@@ -166,6 +168,20 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
               <>
                 <NumField label="Bonus pe zi de streak" value={draft.streakBonusXp} min={0} max={500} unit="XP" onChange={(v) => set("streakBonusXp", v ?? NaN)} testId="daily-xp-bonus" />
                 <NumField label="Limita bonusului" hint="0 = fără limită: bonusul crește cu fiecare zi la rând." value={draft.streakMaxDays} min={0} max={365} unit="zile" onChange={(v) => set("streakMaxDays", v ?? NaN)} testId="daily-xp-maxdays" />
+              </>
+            ) : null}
+            {draft.streakEnabled ? (
+              <>
+                <SwitchField label="Anunț la streak-uri mari" hint="Mesaj public la 7, 14, 30, 50 și 100 de zile la rând, apoi din 100 în 100." checked={draft.announceStreaks} onChange={(v) => set("announceStreaks", v)} testId="daily-xp-announce" />
+                {draft.announceStreaks ? (
+                  <Fld wide label="Canalul anunțurilor" hint="Gol = același canal cu panoul.">
+                    <select className="pn-inp" aria-label="Canalul anunțurilor de streak" data-testid="daily-xp-announce-channel" value={draft.announceChannelId} onChange={(e) => set("announceChannelId", e.target.value)}>
+                      <option value="">Canalul panoului</option>
+                      {draft.announceChannelId && !channels.some((c) => c.id === draft.announceChannelId) ? <option value={draft.announceChannelId}>Canal indisponibil · {draft.announceChannelId}</option> : null}
+                      {channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
+                    </select>
+                  </Fld>
+                ) : null}
               </>
             ) : null}
             <Fld wide label="Titlul panoului">

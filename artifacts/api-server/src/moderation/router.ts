@@ -3090,6 +3090,8 @@ const dailyXpSchema = z.object({
   title: z.string().trim().min(1, "Titlul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.title),
   description: z.string().trim().min(1, "Mesajul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.description),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  announceStreaks: z.boolean().optional(),
+  announceChannelId: snowflake.or(z.literal("")).optional(),
 }).strict().refine((value) => !value.enabled || value.channelId, { message: "Alege canalul panoului înainte să pornești Daily XP.", path: ["channelId"] });
 
 async function dailyXpView(guildId: string) {
@@ -3127,10 +3129,20 @@ router.put("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
     const check = await checkDailyXpChannel(getModerationClient(), guildId, input.channelId);
     if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, check.error);
   }
+  if (input.announceChannelId) {
+    const check = await checkDailyXpChannel(getModerationClient(), guildId, input.announceChannelId);
+    if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, `Canalul anunțurilor de streak: ${check.error}`);
+  }
   const current = await loadDailyXpConfig(guildId);
   // Alt canal = alt mesaj; panoul vechi rămâne, dar butonul lui nu mai dă XP.
   const messageId = input.channelId === current.channelId ? current.messageId : "";
-  await saveDailyXpConfig(guildId, { ...input, messageId });
+  // Clienții mai vechi nu trimit setările anunțurilor: rămân cele salvate.
+  await saveDailyXpConfig(guildId, {
+    ...input,
+    announceStreaks: input.announceStreaks ?? current.announceStreaks,
+    announceChannelId: input.announceChannelId ?? current.announceChannelId,
+    messageId,
+  });
   // Panoul deja publicat se actualizează pe loc (inclusiv „oprit”); unul nou se publică din buton.
   const published = messageId ? await publishDailyXpPanel(getModerationClient(), guildId, { onlyIfMissing: false }) : null;
   await moderationStore.writeAudit({

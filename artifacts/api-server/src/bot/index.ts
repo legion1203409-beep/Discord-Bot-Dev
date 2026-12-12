@@ -27,8 +27,9 @@ import {
 import { TRANSLATE_COMMAND_NAME, attachAutoTranslate, handleTranslateContextMenu, translateMessageCommand } from "./auto-translate";
 import { attachExternalTicketRating } from "./external-ticket-rating";
 import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
-import { DAILY_XP_CLAIM_BUTTON_ID } from "./daily-xp-core";
-import { handleDailyXpButton, startDailyXpMaintenance, stopDailyXpMaintenance } from "./daily-xp-panel";
+import { DAILY_XP_CLAIM_BUTTON_ID, DAILY_XP_TOP_BUTTON_ID } from "./daily-xp-core";
+import { handleProfile } from "./profile-card";
+import { handleDailyXpButton, handleDailyXpTopButton, startDailyXpMaintenance, stopDailyXpMaintenance } from "./daily-xp-panel";
 import { handleBanEvasionButton } from "./moderation/ban-evasion";
 import { randomUUID } from "node:crypto";
 import { logger } from "../lib/logger";
@@ -565,6 +566,12 @@ const slashCommands = [
     .setDescription("✨ Vezi rangul tău permanent de activitate pe server.")
     .addUserOption((opt) =>
       opt.setName("utilizator").setDescription("Vezi rangul de activitate al unui membru.").setRequired(false),
+    ),
+  new SlashCommandBuilder()
+    .setName("card")
+    .setDescription("🔥 Cardul tău animat: nivel, locul lunii și streak-ul Daily XP.")
+    .addUserOption((opt) =>
+      opt.setName("utilizator").setDescription("Vezi profilul unui membru.").setRequired(false),
     ),
   new SlashCommandBuilder()
     .setName("toplvl")
@@ -4688,6 +4695,10 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleRecruitmentInvite(interaction);
   }
 
+  if (id === DAILY_XP_TOP_BUTTON_ID) {
+    return handleDailyXpTopButton(interaction);
+  }
+
   if (id === DAILY_XP_CLAIM_BUTTON_ID) {
     return handleDailyXpButton(interaction, {
       totalXp: async (guildId, userId) => (await getActivityRank(guildId, userId)).totalXp,
@@ -5560,6 +5571,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.isChatInputCommand()) {
         allowedWhileStopped = [
           "rank",
+          "card",
           "toplvl",
           "server",
           "invita",
@@ -5596,7 +5608,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID ||
-          interaction.customId === DAILY_XP_CLAIM_BUTTON_ID;
+          interaction.customId === DAILY_XP_CLAIM_BUTTON_ID ||
+          interaction.customId === DAILY_XP_TOP_BUTTON_ID;
       } else if (interaction.isStringSelectMenu()) {
         allowedWhileStopped = interaction.customId.startsWith("ticket_questions_") || interaction.customId === "tichet_open";
       } else if (interaction.isModalSubmit()) {
@@ -5628,6 +5641,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "profil") dispatch(handleProfil(interaction));
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
+      if (interaction.commandName === "card") dispatch(handleProfile(interaction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
       if (interaction.commandName === "invita") dispatch(handleRecruitmentInvite(interaction));
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));

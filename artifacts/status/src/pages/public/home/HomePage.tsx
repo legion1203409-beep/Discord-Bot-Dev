@@ -23,6 +23,7 @@ import { Header } from "./Header";
 import { HomeFx } from "./HomeFx";
 import { Hero } from "./Hero";
 import { InvitationSection } from "./InvitationSection";
+import { LeaderboardSection } from "./LeaderboardSection";
 import { Marquee } from "./Marquee";
 import type { OracleFacts } from "./oracle/archive";
 import { OracleSection } from "./oracle/OracleSection";
@@ -168,6 +169,8 @@ export function HomePage() {
         <CommunitySection online={online} members={members} live={live} />
         <Divider />
         <ReportSection daily={daily} />
+        <Divider />
+        <LeaderboardSection />
         <Divider />
         <OracleSection facts={facts} sparks={AMBIENCE.oracle} />
         <Divider />

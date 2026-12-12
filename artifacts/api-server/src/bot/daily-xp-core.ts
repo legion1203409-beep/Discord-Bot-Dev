@@ -9,6 +9,7 @@ export const DAILY_XP_ORIGINAL_GUILD_ID = "1382035307607883816";
 export const DAILY_XP_ORIGINAL_CHANNEL_ID = "1382042144717410385";
 
 export const DAILY_XP_CLAIM_BUTTON_ID = "daily_xp_claim";
+export const DAILY_XP_TOP_BUTTON_ID = "daily_xp_top";
 
 export interface DailyXpConfig {
   enabled: boolean;
@@ -23,6 +24,10 @@ export interface DailyXpConfig {
   title: string;
   description: string;
   color: string;
+  /** Anunț public când cineva atinge un prag de streak (7, 14, 30, 50, 100, apoi din 100 în 100). */
+  announceStreaks: boolean;
+  /** Unde apar anunțurile; gol = canalul panoului. */
+  announceChannelId: string;
   /** Mesajul permanent al panoului; îl ține botul, nu se editează din site. */
   messageId: string;
 }
@@ -47,6 +52,8 @@ export const DEFAULT_DAILY_XP_CONFIG: DailyXpConfig = {
   title: "Daily XP Reward",
   description: "Revendică-ți recompensa zilnică. Revino în fiecare zi ca să-ți crească streak-ul 🔥 și bonusul.",
   color: "#e2b467",
+  announceStreaks: true,
+  announceChannelId: "",
   messageId: "",
 };
 
@@ -75,6 +82,8 @@ export function normalizeDailyXpConfig(value: unknown, guildId?: string): DailyX
     title: text(input.title, d.title, DAILY_XP_LIMITS.title),
     description: text(input.description, d.description, DAILY_XP_LIMITS.description),
     color: typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : d.color,
+    announceStreaks: typeof input.announceStreaks === "boolean" ? input.announceStreaks : d.announceStreaks,
+    announceChannelId: snowflake(input.announceChannelId),
     messageId: snowflake(input.messageId),
   };
 }
@@ -161,4 +170,17 @@ export function progressBar(progress: number, required: number, width = 12): str
   const ratio = required > 0 ? Math.min(1, Math.max(0, progress / required)) : 1;
   const filled = Math.round(ratio * width);
   return "▰".repeat(filled) + "▱".repeat(width - filled);
+}
+
+/** Pragurile la care un streak se anunță public. */
+export function isStreakMilestone(streak: number): boolean {
+  return [7, 14, 30, 50].includes(streak) || (streak >= 100 && streak % 100 === 0);
+}
+
+/** „1 zi la rând”, „23 de zile la rând” (cu „de” de la 20 în sus, ca în română). */
+export function streakDaysLabel(streak: number): string {
+  if (streak <= 0) return "streak pierdut";
+  if (streak === 1) return "1 zi la rând";
+  const de = streak % 100 >= 20 || streak % 100 === 0 ? "de " : "";
+  return `${streak} ${de}zile la rând`;
 }

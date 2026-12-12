@@ -3,6 +3,7 @@ import express from "express";
 import path from "node:path";
 import healthRouter from "./health";
 import discordRouter from "./discord";
+import leaderboardRouter from "./leaderboard";
 import moderationRouter from "../moderation/router";
 import storageRouter from "./storage";
 import promoRouter from "./promo";
@@ -20,6 +21,7 @@ router.use("/assets", express.static(assetsDir, { maxAge: "7d" }));
 
 router.use(healthRouter);
 router.use(discordRouter);
+router.use(leaderboardRouter);
 router.use("/moderation", moderationRouter);
 router.use(storageRouter);
 router.use("/promo", promoRouter);

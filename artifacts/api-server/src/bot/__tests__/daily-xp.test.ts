@@ -8,6 +8,8 @@ import {
   dailyXpReward,
   dailyXpStatus,
   normalizeDailyXpConfig,
+  isStreakMilestone,
+  streakDaysLabel,
   streakIntensity,
   streakRow,
   type DailyXpConfig,
@@ -19,8 +21,8 @@ vi.mock("@workspace/db", () => ({ pool: { query: queryMock, connect: connectMock
 vi.mock("../db", () => ({ ensureBotStateTable: vi.fn() }));
 vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { claimDailyXp, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig, ensureDailyXpTable } = await import("../daily-xp");
-const { awardActivityXp, getActivityRank } = await import("../activity-ranks");
+const { claimDailyXp, dailyStreaksFor, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig, ensureDailyXpTable, topDailyStreaks } = await import("../daily-xp");
+const { awardActivityXp, getActivityMonthlyPlace, getActivityRank } = await import("../activity-ranks");
 
 // Postgres real, izolat într-o schemă aleatoare (ca în activity-ranks-awards.test.ts).
 const schema = `test_daily_xp_${randomUUID().replaceAll("-", "")}`;
@@ -107,6 +109,14 @@ describe("reguli Daily XP", () => {
     expect(dailyXpStatus(config, { lastClaimAt: t0, streak: 4 }, hours(10))).toMatchObject({ canClaim: false, streak: 4, nextReward: 90 });
   });
 
+  it("anunță doar pragurile mari de streak", () => {
+    expect([1, 6, 7, 14, 30, 50, 99, 100, 150, 200].map(isStreakMilestone)).toEqual([false, false, true, true, true, true, false, true, false, true]);
+  });
+
+  it("scrie zilele corect în română", () => {
+    expect([0, 1, 7, 23, 100, 101].map(streakDaysLabel)).toEqual(["streak pierdut", "1 zi la rând", "7 zile la rând", "23 de zile la rând", "100 de zile la rând", "101 zile la rând"]);
+  });
+
   it("focul crește cu streak-ul", () => {
     expect(streakIntensity(0, 0)).toBe(0);
     expect(streakIntensity(7, 0)).toBeGreaterThan(0.45);
@@ -186,5 +196,27 @@ describe("revendicarea Daily XP în PostgreSQL", () => {
     expect((await claimDailyXp("guild-a", "member-a", config, hours(1))).ok).toBe(true);
     expect((await claimDailyXp("guild-a", "member-b", config, hours(1))).ok).toBe(false);
     expect((await getDailyXpStatus("guild-a", "member-b", config, hours(1))).canClaim).toBe(false);
+  });
+
+  it("topul streak-urilor arată doar streak-urile active, cele mai lungi primele", async () => {
+    await claimDailyXp("guild-a", "a", config, t0);
+    await claimDailyXp("guild-a", "a", config, hours(25));
+    await claimDailyXp("guild-a", "b", config, hours(25));
+    await claimDailyXp("guild-a", "old", config, hours(-100));
+    const top = await topDailyStreaks("guild-a", config, hours(26));
+    expect(top.map((r) => [r.discordId, r.streak])).toEqual([["a", 2], ["b", 1]]);
+    const map = await dailyStreaksFor("guild-a", ["a", "old", "nobody"], config, hours(26));
+    expect(map.get("a")?.streak).toBe(2);
+    expect(map.get("old")?.streak).toBe(0);
+    expect(map.has("nobody")).toBe(false);
+  });
+
+  it("locul lunar în clasamentul de activitate", async () => {
+    await claimDailyXp("guild-a", "a", config, t0);
+    await claimDailyXp("guild-a", "b", { ...config, baseXp: 90 }, t0);
+    const month = "2026-12";
+    expect(await getActivityMonthlyPlace("guild-a", "b", month)).toEqual({ monthlyXp: 90, place: 1 });
+    expect(await getActivityMonthlyPlace("guild-a", "a", month)).toEqual({ monthlyXp: 50, place: 2 });
+    expect(await getActivityMonthlyPlace("guild-a", "nobody", month)).toEqual({ monthlyXp: 0, place: null });
   });
 });

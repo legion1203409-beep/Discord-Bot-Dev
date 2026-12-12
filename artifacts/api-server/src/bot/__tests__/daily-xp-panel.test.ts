@@ -9,10 +9,11 @@ vi.mock("../daily-xp", () => ({
   saveDailyXpConfig: vi.fn(async (guildId: string, value: DailyXpConfig) => { store.configs.set(guildId, { ...value }); return { ...value }; }),
   claimDailyXp: claimMock,
   getDailyXpStatus: vi.fn(),
+  topDailyStreaks: vi.fn(async () => []),
 }));
 vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { checkDailyXpChannel, handleDailyXpButton, publishDailyXpPanel } = await import("../daily-xp-panel");
+const { announceStreak, checkDailyXpChannel, handleDailyXpButton, publishDailyXpPanel } = await import("../daily-xp-panel");
 
 const GUILD = "100000000000000001";
 const CHANNEL = "200000000000000002";
@@ -137,5 +138,21 @@ describe("butonul Claim Reward", () => {
     expect(reply.files).toHaveLength(1);
     expect(reply.files[0]!.attachment.subarray(0, 3).toString()).toBe("GIF");
     expect(embed.image?.url).toBe("attachment://daily-xp.gif");
+  });
+});
+
+describe("anunțurile de streak", () => {
+  it("anunță în canalul panoului, fără ping", async () => {
+    const { client, send } = setup();
+    expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 7)).toBe(true);
+    const payload = send.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string } }>; allowedMentions: unknown };
+    expect(payload.embeds[0]!.toJSON().description).toContain("7 zile la rând");
+    expect(payload.allowedMentions).toEqual({ parse: [], users: [] });
+  });
+
+  it("nu trimite nimic dacă botul nu poate scrie în canal", async () => {
+    const { client, send } = setup({ missing: [PermissionFlagsBits.SendMessages] });
+    expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 7)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
   });
 });
