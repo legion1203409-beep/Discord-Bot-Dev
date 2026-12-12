@@ -66,3 +66,12 @@ export const promoPath = (id: number) => `/promovare/${id}`;
 
 /** Numărul de pagini de rezultate rămase de adus, după ce s-au adus `loaded` din `total`. */
 export const hasMorePromo = (loaded: number, total: number) => loaded < total;
+
+/** O nuanță stabilă pentru fiecare server (0–359), ca bannerul fără poză să aibă culoarea lui. */
+export function serverHue(name: string): number {
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  // Ținem culorile în zona caldă a regatului: roșu, portocaliu, auriu, violet.
+  const warm = [8, 18, 28, 38, 345, 330, 280, 265];
+  return warm[hash % warm.length];
+}

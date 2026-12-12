@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasMorePromo, memberLabel, onlineLabel, postedLabel, promoPath, serverInitial } from "./promo-model";
+import { hasMorePromo, memberLabel, onlineLabel, postedLabel, promoPath, serverHue, serverInitial } from "./promo-model";
 
 describe("promo-model", () => {
   it("scrie numărul de membri sau nimic", () => {
@@ -34,5 +34,14 @@ describe("promo-model", () => {
     expect(promoPath(42)).toBe("/promovare/42");
     expect(hasMorePromo(12, 30)).toBe(true);
     expect(hasMorePromo(30, 30)).toBe(false);
+  });
+});
+
+describe("serverHue", () => {
+  it("dă aceeași nuanță pentru același nume și rămâne în paleta caldă", () => {
+    expect(serverHue("Taverna")).toBe(serverHue("Taverna"));
+    for (const name of ["a", "Cetatea Codului", "Grădina Anime", ""]) {
+      expect([8, 18, 28, 38, 345, 330, 280, 265]).toContain(serverHue(name));
+    }
   });
 });

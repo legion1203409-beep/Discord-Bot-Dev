@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowUpRight, ExternalLink, Loader2, Search, Users } from "lucide-react";
 import { Link } from "wouter";
 import { usePromoListing, usePromoListings } from "../../hooks/public/use-promo";
 import { DISCORD_INVITE } from "../../lib/public-constants";
 import {
-  PROMO_SORTS, hasMorePromo, memberLabel, onlineLabel, postedLabel, promoPath, serverInitial,
+  PROMO_SORTS, hasMorePromo, memberLabel, onlineLabel, postedLabel, promoPath, serverHue, serverInitial,
   type PromoServer, type PromoSort,
 } from "./promo-model";
 import "./promo-page.css";
@@ -14,7 +14,10 @@ function ServerMark({ name, iconUrl, large = false }: { name: string; iconUrl: s
   const [failed, setFailed] = useState(false);
   return (
     <span className={`promo-mark${large ? " promo-mark--large" : ""}`} aria-hidden="true">
-      {iconUrl && !failed ? <img src={iconUrl} alt="" loading="lazy" onError={() => setFailed(true)} /> : serverInitial(name)}
+      <span className="promo-mark__ring" />
+      <span className="promo-mark__face">
+        {iconUrl && !failed ? <img src={iconUrl} alt="" loading="lazy" onError={() => setFailed(true)} /> : serverInitial(name)}
+      </span>
     </span>
   );
 }
@@ -41,27 +44,50 @@ function JoinButton({ item, testId }: { item: PromoServer; testId: string }) {
   );
 }
 
-function PromoRow({ item }: { item: PromoServer }) {
+function PromoRow({ item, index, rank }: { item: PromoServer; index: number; rank: number | null }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = item.images[0];
+  const style = { "--i": index % 12, "--h": serverHue(item.server.name) } as CSSProperties;
   return (
-    <article className="promo-row" data-testid={`promo-row-${item.id}`}>
+    <article className="promo-row" style={style} data-testid={`promo-row-${item.id}`}>
+      <Link className="promo-row__banner" href={promoPath(item.id)} tabIndex={-1} aria-hidden="true">
+        {image && !imageFailed ? <img src={image} alt="" loading="lazy" onError={() => setImageFailed(true)} /> : <span className="promo-row__sky" />}
+        <span className="promo-row__shine" />
+      </Link>
+      {rank ? <span className={`promo-rank promo-rank--${rank}`} aria-label={`Locul ${rank}`}>{rank === 1 ? "👑" : `#${rank}`}</span> : null}
       <ServerMark name={item.server.name} iconUrl={item.server.iconUrl} />
       <div className="promo-row__body">
         <h2 className="promo-name"><Link href={promoPath(item.id)} data-testid={`link-promo-${item.id}`}>{item.server.name}</Link></h2>
         <Stats item={item} />
         {item.excerpt ? <p className="promo-excerpt">{item.excerpt}</p> : null}
       </div>
-      {image && !imageFailed ? (
-        <Link className="promo-row__image" href={promoPath(item.id)} tabIndex={-1} aria-hidden="true">
-          <img src={image} alt="" loading="lazy" onError={() => setImageFailed(true)} />
-        </Link>
-      ) : null}
       <div className="promo-row__actions">
         <JoinButton item={item} testId={`link-promo-join-${item.id}`} />
         <Link className="promo-secondary" href={promoPath(item.id)}>Vezi postarea</Link>
       </div>
     </article>
+  );
+}
+
+/** Steagul care flutură din capul paginii. */
+function Banner() {
+  return (
+    <svg className="promo-flag" viewBox="0 0 120 150" aria-hidden="true">
+      <defs>
+        <linearGradient id="pfCloth" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor="#e2543a" />
+          <stop offset=".55" stopColor="#a8301f" />
+          <stop offset="1" stopColor="#5e160f" />
+        </linearGradient>
+      </defs>
+      <rect x="14" y="6" width="5" height="140" rx="2.5" fill="#c9a062" />
+      <circle cx="16.5" cy="6" r="6" fill="#f3d08e" />
+      <g className="promo-flag__cloth">
+        <path d="M19 16 C50 8 70 26 108 16 L108 86 C72 96 50 78 19 86 Z" fill="url(#pfCloth)" />
+        <path d="M52 36 l9 14 l9 -14 l-3 22 h-12 z" fill="#f3d08e" opacity=".9" />
+        <path d="M19 86 C50 78 72 96 108 86" stroke="#f3d08e" strokeWidth="2" fill="none" opacity=".6" />
+      </g>
+    </svg>
   );
 }
 
@@ -81,11 +107,15 @@ export function PromoPage() {
   return (
     <div className="promo-page" data-testid="promo-page">
       <header className="promo-head">
-        <h1>Servere promovate</h1>
-        <p>
-          Comunități care s-au făcut cunoscute în Regatul Cenușii. Alege un server și intră direct pe el;
-          cine vrea să apară aici postează în canalul de promovare de pe Discord.
-        </p>
+        <div className="promo-head__text">
+          <p className="promo-kicker">Servere promovate</p>
+          <h1>Tărâmuri <span>aliate</span></h1>
+          <p>
+            Regatele prietene care și-au ridicat steagul în Regatul Cenușii. Alege un server și intră direct pe el;
+            cine vrea să apară aici postează în canalul de promovare de pe Discord.
+          </p>
+        </div>
+        <Banner />
       </header>
 
       <div className="promo-tools">
@@ -137,7 +167,7 @@ export function PromoPage() {
       ) : (
         <>
           <div className="promo-list" data-testid="promo-list">
-            {items.map((item) => <PromoRow key={item.id} item={item} />)}
+            {items.map((item, index) => <PromoRow key={item.id} item={item} index={index} rank={sort === "members" && !searching && index < 3 ? index + 1 : null} />)}
           </div>
           {error ? <p className="promo-inline-error" role="alert">{error}</p> : null}
           {hasMorePromo(items.length, total) ? (
@@ -151,6 +181,7 @@ export function PromoPage() {
       )}
 
       <aside className="promo-cta">
+        <span className="promo-cta__flag" aria-hidden="true">⚑</span>
         <p>Vrei să apară și serverul tău? Intră pe Discord și postează invitația în canalul de promovare.</p>
         <a className="promo-secondary" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe Discord</a>
       </aside>
@@ -185,8 +216,11 @@ export function PromoDetailPage({ id }: { id: string | undefined }) {
 
   const { listing } = state;
   return (
-    <div className="promo-page promo-page--detail" data-testid="promo-detail">
+    <div className="promo-page promo-page--detail" data-testid="promo-detail" style={{ "--h": serverHue(listing.server.name) } as CSSProperties}>
       {back}
+      <div className="promo-detail-hero" aria-hidden="true">
+        {listing.images[0] ? <img src={listing.images[0]} alt="" /> : null}
+      </div>
       <header className="promo-detail-head">
         <ServerMark name={listing.server.name} iconUrl={listing.server.iconUrl} large />
         <div>
@@ -206,8 +240,8 @@ export function PromoDetailPage({ id }: { id: string | undefined }) {
 
       {listing.images.length > 0 ? (
         <div className="promo-gallery">
-          {listing.images.map((src) => (
-            <a key={src} href={src} target="_blank" rel="noopener noreferrer">
+          {listing.images.map((src, index) => (
+            <a key={src} style={{ "--i": index } as CSSProperties} href={src} target="_blank" rel="noopener noreferrer">
               <img src={src} alt={`Imagine din postarea serverului ${listing.server.name}`} loading="lazy" onError={(event) => { (event.currentTarget.parentElement as HTMLElement).hidden = true; }} />
             </a>
           ))}
