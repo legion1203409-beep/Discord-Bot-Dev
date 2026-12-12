@@ -507,6 +507,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
                 <span className="oracle-guild-avatar">{activeGuild?.icon ? <img src={/^https?:\/\//i.test(activeGuild.icon) ? activeGuild.icon : `https://cdn.discordapp.com/icons/${activeGuild.id}/${activeGuild.icon}.png?size=64`} alt="" /> : <Server aria-hidden="true" />}</span>
                 <span className="oracle-guild-copy"><b>{activeGuild?.name || "Alege serverul"}</b><small>{guilds.length > 1 ? `Schimbă serverul · ${guilds.length} servere` : "Serverul tău"}</small></span>
                 <span className="oracle-guild-value" aria-hidden="true"><SelectValue /></span>
+                <span className="oracle-guild-sparks" aria-hidden="true"><i /><i /><i /><i /></span>
               </SelectTrigger>
               <SelectContent className="oracle-guild-menu">
                 {guilds.map((guild) => (
