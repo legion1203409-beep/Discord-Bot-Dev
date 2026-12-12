@@ -121,17 +121,26 @@ export async function saveActivityRankConfig(guildId: string, value: unknown): P
   return { ...config };
 }
 
+/** Ce poate rula o interogare: pool-ul sau un client dintr-o tranzacție. */
+export interface ActivityQueryable {
+  query: <R = Record<string, unknown>>(sql: string, values?: unknown[]) => Promise<{ rows: R[] }>;
+}
+
 export async function awardActivityXp(
   guildId: string,
   discordId: string,
-  source: "chat" | "voice" | "event",
+  source: "chat" | "voice" | "event" | "daily",
   now = new Date(),
+  /** `daily`: XP-ul calculat de Daily XP și, opțional, clientul tranzacției în care se revendică. */
+  options: { amount?: number; db?: ActivityQueryable } = {},
 ): Promise<ActivityXpAward | null> {
   await ensureActivityRanksTable();
   const { dayKey, monthKey } = getUtcActivityPeriods(now);
   const xp = source === "chat"
     ? ACTIVITY_CHAT_XP
-    : source === "voice" ? ACTIVITY_VOICE_XP : ACTIVITY_EVENT_XP;
+    : source === "voice" ? ACTIVITY_VOICE_XP
+    : source === "daily" ? Math.max(0, Math.floor(options.amount ?? 0)) : ACTIVITY_EVENT_XP;
+  const db: ActivityQueryable = options.db ?? (pool as unknown as ActivityQueryable);
   const lastAwardColumn = source === "chat"
     ? "last_chat_award_at"
     : source === "voice" ? "last_voice_award_at" : null;
@@ -141,7 +150,7 @@ export async function awardActivityXp(
         OR activity_ranks.${lastAwardColumn} <= $7::timestamptz - interval '${cooldown}'`
     : "TRUE";
 
-  const result = await pool.query<{ total_xp: number }>(
+  const result = await db.query<{ total_xp: number }>(
     `INSERT INTO activity_ranks (
        guild_id, discord_id, total_xp, daily_key, daily_xp,
        daily_chat_xp, daily_voice_xp, month_key, monthly_xp,
