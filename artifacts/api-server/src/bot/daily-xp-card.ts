@@ -8,6 +8,8 @@ import { logger } from "../lib/logger";
 
 export interface DailyXpCardInput {
   reward: number;
+  /** În loc de „+XP”: un nume (pentru /profil și anunțurile de streak). */
+  headline?: string;
   /** Mărimea focului animat, 0..1 (crește cu streak-ul). */
   intensity: number;
   badge: { kind: "ready" | "claimed" | "wait" | "off"; text: string };

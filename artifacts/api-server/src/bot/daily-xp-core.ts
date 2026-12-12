@@ -9,6 +9,9 @@ export const DAILY_XP_ORIGINAL_GUILD_ID = "1382035307607883816";
 export const DAILY_XP_ORIGINAL_CHANNEL_ID = "1382042144717410385";
 
 export const DAILY_XP_CLAIM_BUTTON_ID = "daily_xp_claim";
+export const DAILY_XP_TOP_BUTTON_ID = "daily_xp_top";
+/** Butonul personal din răspunsul de la al N-lea mesaj: `daily_xp_me:<userId>`. */
+export const DAILY_XP_ME_PREFIX = "daily_xp_me:";
 
 export interface DailyXpConfig {
   enabled: boolean;
@@ -23,6 +26,12 @@ export interface DailyXpConfig {
   title: string;
   description: string;
   color: string;
+  /** Câte mesaje trebuie scrise în fereastra de 24 h ca recompensa să se deblocheze (0 = fără condiție). */
+  messagesRequired: number;
+  /** Anunț public când cineva atinge un prag de streak (7, 14, 30, 50, 100, apoi din 100 în 100). */
+  announceStreaks: boolean;
+  /** Unde apar anunțurile; gol = canalul panoului. */
+  announceChannelId: string;
   /** Mesajul permanent al panoului; îl ține botul, nu se editează din site. */
   messageId: string;
 }
@@ -32,6 +41,7 @@ export const DAILY_XP_LIMITS = {
   cooldownHours: { min: 1, max: 168 },
   streakBonusXp: { min: 0, max: 500 },
   streakMaxDays: { min: 0, max: 365 },
+  messagesRequired: { min: 0, max: 1_000 },
   title: 256,
   description: 1_500,
 } as const;
@@ -47,6 +57,9 @@ export const DEFAULT_DAILY_XP_CONFIG: DailyXpConfig = {
   title: "Daily XP Reward",
   description: "Revendică-ți recompensa zilnică. Revino în fiecare zi ca să-ți crească streak-ul 🔥 și bonusul.",
   color: "#e2b467",
+  messagesRequired: 50,
+  announceStreaks: true,
+  announceChannelId: "",
   messageId: "",
 };
 
@@ -75,6 +88,9 @@ export function normalizeDailyXpConfig(value: unknown, guildId?: string): DailyX
     title: text(input.title, d.title, DAILY_XP_LIMITS.title),
     description: text(input.description, d.description, DAILY_XP_LIMITS.description),
     color: typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : d.color,
+    messagesRequired: int(input.messagesRequired, d.messagesRequired, DAILY_XP_LIMITS.messagesRequired),
+    announceStreaks: typeof input.announceStreaks === "boolean" ? input.announceStreaks : d.announceStreaks,
+    announceChannelId: snowflake(input.announceChannelId),
     messageId: snowflake(input.messageId),
   };
 }
@@ -109,6 +125,8 @@ export interface DailyXpStatus {
   /** Streak-ul și XP-ul de la următoarea revendicare. */
   nextStreak: number;
   nextReward: number;
+  /** Până când trebuie revendicat ca streak-ul să nu se piardă (null fără streak activ). */
+  streakEndsAt: Date | null;
 }
 
 export function dailyXpStatus(config: DailyXpConfig, state: DailyXpState | null, now: Date): DailyXpStatus {
@@ -124,6 +142,7 @@ export function dailyXpStatus(config: DailyXpConfig, state: DailyXpState | null,
     streak,
     nextStreak,
     nextReward: dailyXpReward(config, nextStreak),
+    streakEndsAt: alive ? new Date(last!.getTime() + 2 * config.cooldownHours * HOUR) : null,
   };
 }
 
@@ -161,4 +180,36 @@ export function progressBar(progress: number, required: number, width = 12): str
   const ratio = required > 0 ? Math.min(1, Math.max(0, progress / required)) : 1;
   const filled = Math.round(ratio * width);
   return "▰".repeat(filled) + "▱".repeat(width - filled);
+}
+
+/** Pragurile la care un streak se anunță public. */
+export function isStreakMilestone(streak: number): boolean {
+  return [7, 14, 30, 50].includes(streak) || (streak >= 100 && streak % 100 === 0);
+}
+
+/** „1 zi la rând”, „23 de zile la rând” (cu „de” de la 20 în sus, ca în română). */
+export function streakDaysLabel(streak: number): string {
+  if (streak <= 0) return "streak pierdut";
+  if (streak === 1) return "1 zi la rând";
+  const de = streak % 100 >= 20 || streak % 100 === 0 ? "de " : "";
+  return `${streak} ${de}zile la rând`;
+}
+
+/**
+ * Fereastra de 24 h (cooldown-ul) în care se numără mesajele pentru recompensă.
+ * Începe când recompensa se redeschide (ultimul claim + cooldown) și se mută din
+ * 24 în 24 de ore. null = încă în cooldown, mesajele nu se numără.
+ * Fără niciun claim, ferestrele sunt zilele UTC.
+ */
+export function dailyXpWindowStart(lastClaimAt: Date | null, cooldownHours: number, now: Date): Date | null {
+  const length = cooldownHours * HOUR;
+  const anchor = lastClaimAt ? lastClaimAt.getTime() + length : 0;
+  if (now.getTime() < anchor) return null;
+  return new Date(anchor + Math.floor((now.getTime() - anchor) / length) * length);
+}
+
+/** „7 mesaje”, „50 de mesaje” (cu „de” de la 20 în sus). */
+export function countWord(n: number, one: string, many: string): string {
+  if (n === 1) return `1 ${one}`;
+  return `${n} ${n % 100 >= 20 || (n >= 100 && n % 100 === 0) ? "de " : ""}${many}`;
 }

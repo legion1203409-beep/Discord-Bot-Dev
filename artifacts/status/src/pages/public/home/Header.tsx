@@ -5,6 +5,7 @@ import crest from "./crest.webp";
 const NAV = [
   { href: "#acum", label: "Comunitatea", mobile: "Comunitatea, acum" },
   { href: "#raport", label: "Activitate", mobile: "O zi din comunitate" },
+  { href: "#clasament", label: "Top", mobile: "Clasamentul lunii" },
   { href: "#oracol", label: "Oracolul", mobile: "Întreabă Oracolul" },
   { href: "#recrutare", label: "Recrutare", mobile: "Recrutare" },
 ] as const;

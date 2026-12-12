@@ -1,6 +1,7 @@
 import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
+import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
 import { countRecentDailyXpClaims, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { missingReasonText } from "../bot/moderation/commands";
@@ -3076,6 +3077,28 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
 }));
 
+// ── Anunțuri din site ─────────────────────────────────────────────────────────
+router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(z.object({
+    channelId: snowflake,
+    title: z.string().max(ANNOUNCEMENT_LIMITS.title),
+    body: z.string().trim().min(1, "Scrie textul anunțului.").max(ANNOUNCEMENT_LIMITS.body),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    imageUrl: z.string().max(2_000).refine((v) => !v || /^https:\/\/\S+$/i.test(v), "Imaginea trebuie să fie un link https.").default(""),
+    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]).default(""),
+    design: z.boolean().default(true),
+  }).strict(), req.body);
+  const result = await sendAnnouncement(getModerationClient(), guildId, input);
+  if (!result.ok) throw new ModerationAuthError(result.status, result.error);
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "announcement.sent", targetType: "channel", targetId: input.channelId,
+    detail: { messageId: result.messageId, title: input.title.slice(0, 120), mention: input.mention || null },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
 // ── Daily XP ─────────────────────────────────────────────────────────────────
 // Setările sunt per server. Canalul se verifică la salvare; botul nu trimite
 // niciodată panoul în alt canal decât cel ales.
@@ -3090,6 +3113,9 @@ const dailyXpSchema = z.object({
   title: z.string().trim().min(1, "Titlul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.title),
   description: z.string().trim().min(1, "Mesajul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.description),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  messagesRequired: z.number().int().min(DAILY_XP_LIMITS.messagesRequired.min).max(DAILY_XP_LIMITS.messagesRequired.max).optional(),
+  announceStreaks: z.boolean().optional(),
+  announceChannelId: snowflake.or(z.literal("")).optional(),
 }).strict().refine((value) => !value.enabled || value.channelId, { message: "Alege canalul panoului înainte să pornești Daily XP.", path: ["channelId"] });
 
 async function dailyXpView(guildId: string) {
@@ -3127,10 +3153,21 @@ router.put("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
     const check = await checkDailyXpChannel(getModerationClient(), guildId, input.channelId);
     if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, check.error);
   }
+  if (input.announceChannelId) {
+    const check = await checkDailyXpChannel(getModerationClient(), guildId, input.announceChannelId);
+    if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, `Canalul anunțurilor de streak: ${check.error}`);
+  }
   const current = await loadDailyXpConfig(guildId);
   // Alt canal = alt mesaj; panoul vechi rămâne, dar butonul lui nu mai dă XP.
   const messageId = input.channelId === current.channelId ? current.messageId : "";
-  await saveDailyXpConfig(guildId, { ...input, messageId });
+  // Clienții mai vechi nu trimit setările anunțurilor: rămân cele salvate.
+  await saveDailyXpConfig(guildId, {
+    ...input,
+    messagesRequired: input.messagesRequired ?? current.messagesRequired,
+    announceStreaks: input.announceStreaks ?? current.announceStreaks,
+    announceChannelId: input.announceChannelId ?? current.announceChannelId,
+    messageId,
+  });
   // Panoul deja publicat se actualizează pe loc (inclusiv „oprit”); unul nou se publică din buton.
   const published = messageId ? await publishDailyXpPanel(getModerationClient(), guildId, { onlyIfMissing: false }) : null;
   await moderationStore.writeAudit({

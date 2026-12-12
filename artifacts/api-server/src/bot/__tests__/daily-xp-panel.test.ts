@@ -9,10 +9,11 @@ vi.mock("../daily-xp", () => ({
   saveDailyXpConfig: vi.fn(async (guildId: string, value: DailyXpConfig) => { store.configs.set(guildId, { ...value }); return { ...value }; }),
   claimDailyXp: claimMock,
   getDailyXpStatus: vi.fn(),
+  topDailyStreaks: vi.fn(async () => []),
 }));
 vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { checkDailyXpChannel, handleDailyXpButton, publishDailyXpPanel } = await import("../daily-xp-panel");
+const { announceStreak, checkDailyXpChannel, handleDailyXpButton, publishDailyXpPanel } = await import("../daily-xp-panel");
 
 const GUILD = "100000000000000001";
 const CHANNEL = "200000000000000002";
@@ -109,8 +110,8 @@ describe("panoul Daily XP", () => {
 });
 
 describe("butonul Claim Reward", () => {
-  const interaction = (messageId: string) => ({
-    guildId: GUILD, inGuild: () => true, user: { id: "400000000000000004" }, message: { id: messageId },
+  const interaction = (messageId: string, customId = "daily_xp_claim") => ({
+    customId, guildId: GUILD, inGuild: () => true, user: { id: "400000000000000004" }, message: { id: messageId, delete: vi.fn(async () => undefined) },
     reply: vi.fn(), deferReply: vi.fn(), editReply: vi.fn(),
   });
 
@@ -120,6 +121,28 @@ describe("butonul Claim Reward", () => {
     await handleDailyXpButton(i as never, { afterAward: vi.fn(), totalXp: vi.fn() });
     expect(i.reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("vechi") }));
     expect(claimMock).not.toHaveBeenCalled();
+  });
+
+  it("butonul personal merge doar pentru membrul lui și dispare după claim", async () => {
+    store.configs.set(GUILD, { ...enabled, messageId: "777777777777777777" });
+    const other = interaction("555555555555555555", "daily_xp_me:999999999999999999");
+    await handleDailyXpButton(other as never, { afterAward: vi.fn(), totalXp: vi.fn() });
+    expect(other.reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("altcuiva") }));
+    claimMock.mockResolvedValue({ ok: true, reward: 50, streak: 1, bestStreak: 1, award: { totalXp: 50, previousXp: 0 }, status: { canClaim: false, nextAt: new Date(Date.now() + 86_400_000), streak: 1, nextStreak: 2, nextReward: 60, streakEndsAt: null } });
+    const mine = interaction("555555555555555555", "daily_xp_me:400000000000000004");
+    await handleDailyXpButton(mine as never, { afterAward: vi.fn(async () => undefined), totalXp: vi.fn() });
+    expect(claimMock).toHaveBeenCalledOnce();
+    expect(mine.message.delete).toHaveBeenCalledOnce();
+  });
+
+  it("fără mesajele necesare spune câte mai trebuie", async () => {
+    store.configs.set(GUILD, { ...enabled, messageId: "777777777777777777" });
+    claimMock.mockResolvedValue({ ok: false, reason: "messages", messages: 12, status: { canClaim: true, nextAt: null, streak: 3, nextStreak: 4, nextReward: 80, streakEndsAt: new Date(Date.now() + 3_600_000) } });
+    const i = interaction("777777777777777777");
+    await handleDailyXpButton(i as never, { afterAward: vi.fn(), totalXp: vi.fn(async () => 300) });
+    const reply = i.editReply.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string } }> };
+    expect(reply.embeds[0]!.toJSON().description).toContain("38 de mesaje");
+    expect(reply.embeds[0]!.toJSON().description).toContain("se stinge");
   });
 
   it("după claim rulează fluxul de nivel și arată succesul", async () => {
@@ -137,5 +160,21 @@ describe("butonul Claim Reward", () => {
     expect(reply.files).toHaveLength(1);
     expect(reply.files[0]!.attachment.subarray(0, 3).toString()).toBe("GIF");
     expect(embed.image?.url).toBe("attachment://daily-xp.gif");
+  });
+});
+
+describe("anunțurile de streak", () => {
+  it("anunță în canalul panoului, fără ping", async () => {
+    const { client, send } = setup();
+    expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 7)).toBe(true);
+    const payload = send.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string } }>; allowedMentions: unknown };
+    expect(payload.embeds[0]!.toJSON().description).toContain("7 zile la rând");
+    expect(payload.allowedMentions).toEqual({ parse: [], users: [] });
+  });
+
+  it("nu trimite nimic dacă botul nu poate scrie în canal", async () => {
+    const { client, send } = setup({ missing: [PermissionFlagsBits.SendMessages] });
+    expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 7)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
   });
 });

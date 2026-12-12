@@ -25,6 +25,11 @@ import {
   DAILY_XP_CLAIM_BUTTON_ID,
   dailyXpReward,
   formatDailyXpWait,
+  DAILY_XP_TOP_BUTTON_ID,
+  DAILY_XP_ME_PREFIX,
+  isStreakMilestone,
+  streakDaysLabel,
+  countWord,
   streakIntensity,
   streakSlots,
   progressBar,
@@ -32,7 +37,7 @@ import {
   type DailyXpStatus,
 } from "./daily-xp-core";
 import { renderDailyXpCard } from "./daily-xp-card";
-import { claimDailyXp, getDailyXpStatus, loadDailyXpConfig, saveDailyXpConfig } from "./daily-xp";
+import { claimDailyXp, getDailyXpStatus, loadDailyXpConfig, saveDailyXpConfig, topDailyStreaks } from "./daily-xp";
 
 const SUCCESS = 0x3ba55d;
 const fmt = (n: number) => n.toLocaleString("ro-RO");
@@ -73,6 +78,9 @@ export async function checkDailyXpChannel(client: Client | null, guildId: string
 
 const CARD = "daily-xp.gif";
 
+const needLine = (config: DailyXpConfig) =>
+  config.messagesRequired > 0 ? `\n\n📨 Recompensa se deblochează după **${countWord(config.messagesRequired, "mesaj", "mesaje")}** în ${config.cooldownHours} h. Fără ele, focul se stinge.` : "";
+
 function cardAttachment(card: Buffer | null) {
   return card ? [new AttachmentBuilder(card, { name: CARD })] : [];
 }
@@ -94,7 +102,7 @@ export async function buildDailyXpPanel(config: DailyXpConfig) {
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
     .setTitle(config.title)
-    .setDescription(card ? config.description : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · +${fmt(config.streakBonusXp)} XP pe fiecare zi la rând 🔥 (${limit})` : ""}`);
+    .setDescription(card ? config.description + needLine(config) : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · +${fmt(config.streakBonusXp)} XP pe fiecare zi la rând 🔥 (${limit})` : ""}`);
   if (card) embed.setImage(`attachment://${CARD}`);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -103,6 +111,12 @@ export async function buildDailyXpPanel(config: DailyXpConfig) {
       .setEmoji("🎁")
       .setLabel(config.enabled ? "Claim Reward" : "Daily XP oprit")
       .setDisabled(!config.enabled),
+    new ButtonBuilder()
+      .setCustomId(DAILY_XP_TOP_BUTTON_ID)
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji("🏆")
+      .setLabel("Top streak")
+      .setDisabled(!config.enabled || !config.streakEnabled),
   );
   return { embeds: [embed], components: [row], files: cardAttachment(card), allowedMentions: { parse: [] as never[] } };
 }
@@ -168,7 +182,7 @@ function nextLine(status: DailyXpStatus): string {
   return `Următoarea: <t:${unix}:R> · **+${fmt(status.nextReward)} XP** dacă revii la timp.`;
 }
 
-const streakLabel = (n: number) => (n ? `${n} ${n === 1 ? "zi" : "zile"} la rând` : "streak pierdut");
+const streakLabel = streakDaysLabel;
 
 export async function buildClaimSuccess(config: DailyXpConfig, result: { reward: number; streak: number; award: ActivityXpAward; status: DailyXpStatus }) {
   const card = await renderDailyXpCard({
@@ -205,6 +219,46 @@ export async function buildClaimWait(config: DailyXpConfig, status: DailyXpStatu
   return { embeds: [embed], components: [claimedButton("Deja revendicat")], files: cardAttachment(card) };
 }
 
+/** Încă n-a strâns mesajele: cât mai are și până când (altfel pierde focul). */
+export async function buildNeedMessages(config: DailyXpConfig, status: DailyXpStatus, messages: number, totalXp: number, now: Date) {
+  const left = Math.max(0, config.messagesRequired - messages);
+  const card = await renderDailyXpCard({
+    reward: status.nextReward,
+    intensity: streakIntensity(status.streak, config.streakMaxDays),
+    badge: { kind: "wait", text: `${messages} / ${config.messagesRequired} mesaje` },
+    ...levelCard(totalXp),
+    streak: Math.min(status.streak, streakSlots(config.streakMaxDays)),
+    slots: streakSlots(config.streakMaxDays),
+    streak_text: streakLabel(status.streak),
+  });
+  const warn = status.streakEndsAt
+    ? ` Dacă nu le strângi <t:${Math.floor(status.streakEndsAt.getTime() / 1000)}:R>, focul de **${streakLabel(status.streak)}** se stinge.`
+    : "";
+  const embed = new EmbedBuilder()
+    .setColor(Number.parseInt(config.color.slice(1), 16))
+    .setDescription(`📨 Mai scrie **${countWord(left, "mesaj", "mesaje")}** pe server ca să deblochezi **+${fmt(status.nextReward)} XP**.${warn}`);
+  if (card) embed.setImage(`attachment://${CARD}`);
+  return { embeds: [embed], components: [claimedButton("Încă blocat")], files: cardAttachment(card) };
+}
+
+const PROMPT_TTL_MS = 15 * 60_000;
+
+/** La mesajul care atinge pragul: un răspuns scurt cu butonul personal, care dispare singur după 15 minute. */
+export async function sendDailyXpPrompt(
+  message: { id: string; author: { id: string }; reply: (options: Parameters<GuildTextBasedChannel["send"]>[0]) => Promise<{ delete: () => Promise<unknown> }> },
+  config: DailyXpConfig,
+  nextReward: number,
+): Promise<void> {
+  const embed = new EmbedBuilder()
+    .setColor(0x3ba55d)
+    .setDescription(`🔥 Ai scris **${countWord(config.messagesRequired, "mesaj", "mesaje")}**! Recompensa ta **Daily XP** e gata: **+${fmt(nextReward)} XP**.`);
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`${DAILY_XP_ME_PREFIX}${message.author.id}`).setStyle(ButtonStyle.Success).setEmoji("🎁").setLabel("Claim Reward"),
+  );
+  const sent = await message.reply({ embeds: [embed], components: [row], allowedMentions: { parse: [], repliedUser: true } });
+  setTimeout(() => void sent.delete().catch(() => undefined), PROMPT_TTL_MS).unref?.();
+}
+
 /** Ce se întâmplă după ce XP-ul a intrat (nivel nou, roluri, anunț): îl dă bot/index.ts, ca să fie același flux ca la mesaje și voce. */
 export type DailyXpAfterAward = (award: ActivityXpAward) => Promise<void>;
 
@@ -222,7 +276,12 @@ export async function handleDailyXpButton(
     await interaction.reply({ content: "Daily XP este oprit pe acest server.", flags: MessageFlags.Ephemeral });
     return;
   }
-  if (interaction.message.id !== config.messageId) {
+  const personal = interaction.customId.startsWith(DAILY_XP_ME_PREFIX);
+  if (personal && interaction.customId.slice(DAILY_XP_ME_PREFIX.length) !== interaction.user.id) {
+    await interaction.reply({ content: "Butonul ăsta e al altcuiva. Strânge-ți mesajele și primești și tu unul! 🔥", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (!personal && interaction.message.id !== config.messageId) {
     const where = config.channelId ? ` Folosește panoul din <#${config.channelId}>.` : "";
     await interaction.reply({ content: `Acest panou Daily XP este vechi și nu mai dă recompense.${where}`, flags: MessageFlags.Ephemeral });
     return;
@@ -231,13 +290,68 @@ export async function handleDailyXpButton(
   const now = new Date();
   const result = await claimDailyXp(guildId, interaction.user.id, config, now);
   if (!result.ok) {
-    await interaction.editReply(await buildClaimWait(config, result.status, await deps.totalXp(guildId, interaction.user.id), now));
+    const total = await deps.totalXp(guildId, interaction.user.id);
+    await interaction.editReply(result.reason === "messages"
+      ? await buildNeedMessages(config, result.status, result.messages, total, now)
+      : await buildClaimWait(config, result.status, total, now));
     return;
   }
+  // Butonul personal și-a făcut treaba: mesajul lui dispare.
+  if (personal) await interaction.message.delete().catch(() => undefined);
   await deps.afterAward(result.award).catch((err) =>
     logger.warn({ err, guildId, userId: interaction.user.id }, "Daily XP level-up follow-up failed"),
   );
   await interaction.editReply(await buildClaimSuccess(config, result));
+  if (config.streakEnabled && config.announceStreaks && isStreakMilestone(result.streak)) {
+    const name = interaction.member && "displayName" in interaction.member ? String(interaction.member.displayName) : interaction.user.globalName ?? interaction.user.username;
+    await announceStreak(interaction.client, guildId, config, interaction.user.id, name, result.streak).catch((err) =>
+      logger.warn({ err, guildId, userId: interaction.user.id }, "Daily XP streak announcement failed"),
+    );
+  }
+}
+
+/** Anunțul public la un prag de streak: o singură dată pe prag, în canalul ales (sau al panoului). Nu alege alt canal. */
+export async function announceStreak(client: Client, guildId: string, config: DailyXpConfig, userId: string, name: string, streak: number): Promise<boolean> {
+  const channelId = config.announceChannelId || config.channelId;
+  const check = await checkDailyXpChannel(client, guildId, channelId);
+  if (!check.ok) {
+    logger.warn({ guildId, channelId, error: check.error }, "Daily XP streak announcement skipped");
+    return false;
+  }
+  const safeName = name.replace(/[\r\n\t]+/g, " ").replace(/@/g, "@\u200b").slice(0, 80) || "Un membru";
+  const card = await renderDailyXpCard({
+    headline: safeName,
+    reward: 0,
+    intensity: streakIntensity(streak, config.streakMaxDays),
+    badge: { kind: "claimed", text: `${streak} zile` },
+    level: null,
+    subtitle: `următoarea zi: +${fmt(dailyXpReward(config, streak + 1))} XP`,
+    streak: streakSlots(config.streakMaxDays),
+    slots: streakSlots(config.streakMaxDays),
+    streak_text: streakDaysLabel(streak),
+  });
+  const embed = new EmbedBuilder()
+    .setColor(0xff6b3d)
+    .setDescription(`🔥 <@${userId}> are **${streakDaysLabel(streak)}** la Daily XP! Focul arde tot mai tare.`);
+  if (card) embed.setImage(`attachment://${CARD}`);
+  await check.channel.send({ embeds: [embed], files: cardAttachment(card), allowedMentions: { parse: [], users: [] } });
+  return true;
+}
+
+/** Butonul „Top streak”: cele mai lungi streak-uri active, văzute doar de cel care a apăsat. */
+export async function handleDailyXpTopButton(interaction: ButtonInteraction): Promise<void> {
+  const guildId = interaction.guildId;
+  if (!guildId) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const config = await loadDailyXpConfig(guildId);
+  const rows = await topDailyStreaks(guildId, config, new Date(), 10);
+  const medals = ["🥇", "🥈", "🥉"];
+  const lines = rows.map((row, i) => `${medals[i] ?? `**${i + 1}.**`} <@${row.discordId}> · 🔥 ${streakDaysLabel(row.streak)}${row.bestStreak > row.streak ? ` · record ${row.bestStreak}` : ""}`);
+  const embed = new EmbedBuilder()
+    .setColor(0xff6b3d)
+    .setTitle("🏆 Cele mai lungi streak-uri")
+    .setDescription(lines.join("\n") || "Încă nimeni nu are un streak activ. Fii primul care apasă **Claim Reward**!");
+  await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
 }
 
 /** Statusul unui membru, pentru /api (fără Discord). */

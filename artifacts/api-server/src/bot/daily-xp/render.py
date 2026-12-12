@@ -2,7 +2,7 @@
 
 Focul e animat (GIF) și crește cu streak-ul: `intensity` 0..1.
 Primește JSON pe stdin și scrie un GIF pe stdout:
-  reward (int), badge {"kind": "ready"|"claimed"|"wait"|"off", "text": str},
+  reward (int) sau headline (str), badge {"kind": "ready"|"claimed"|"wait"|"off", "text": str},
   level (int|null), progress (0..1), xp_text (str), subtitle (str, dacă nu e nivel),
   streak (int), slots (int), streak_text (str)
 """
@@ -82,8 +82,17 @@ def render(data):
     right = W - 18
 
     # +XP
-    big = font(30)
-    d.text((left * S, 20 * S), f"+{data['reward']:,} XP".replace(",", "."), font=big, fill=GOLD, stroke_width=S, stroke_fill=GOLD)
+    # titlul: „+50 XP” sau, pentru /profil și anunțuri, un nume (micșorat ca să încapă lângă insignă)
+    headline = data.get("headline") or f"+{data.get('reward', 0):,} XP".replace(",", ".")
+    room = (right - left - 170) * S
+    size = 30
+    big = font(size)
+    while size > 16 and d.textlength(headline, font=big) > room:
+        size -= 2
+        big = font(size)
+    while len(headline) > 1 and d.textlength(headline, font=big) > room:
+        headline = headline[:-2] + "…"
+    d.text((left * S, (20 + (30 - size) / 2) * S), headline, font=big, fill=GOLD, stroke_width=S, stroke_fill=GOLD)
 
     # insigna de status
     badge = data.get("badge") or {}

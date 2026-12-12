@@ -8,6 +8,10 @@ import {
   dailyXpReward,
   dailyXpStatus,
   normalizeDailyXpConfig,
+  isStreakMilestone,
+  streakDaysLabel,
+  countWord,
+  dailyXpWindowStart,
   streakIntensity,
   streakRow,
   type DailyXpConfig,
@@ -19,8 +23,8 @@ vi.mock("@workspace/db", () => ({ pool: { query: queryMock, connect: connectMock
 vi.mock("../db", () => ({ ensureBotStateTable: vi.fn() }));
 vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { claimDailyXp, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig, ensureDailyXpTable } = await import("../daily-xp");
-const { awardActivityXp, getActivityRank } = await import("../activity-ranks");
+const { claimDailyXp, dailyStreaksFor, getDailyXpMessages, recordDailyXpMessage, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig, ensureDailyXpTable, topDailyStreaks } = await import("../daily-xp");
+const { awardActivityXp, getActivityMonthlyPlace, getActivityRank } = await import("../activity-ranks");
 
 // Postgres real, izolat într-o schemă aleatoare (ca în activity-ranks-awards.test.ts).
 const schema = `test_daily_xp_${randomUUID().replaceAll("-", "")}`;
@@ -28,7 +32,8 @@ let realPool: typeof import("@workspace/db").pool;
 let schemaCreated = false;
 const t0 = new Date("2026-12-01T10:00:00.000Z");
 const hours = (h: number) => new Date(t0.getTime() + h * 3_600_000);
-const config: DailyXpConfig = { ...DEFAULT_DAILY_XP_CONFIG, enabled: true, channelId: "111111111111111111", messageId: "222222222222222222" };
+const config: DailyXpConfig = { ...DEFAULT_DAILY_XP_CONFIG, enabled: true, channelId: "111111111111111111", messageId: "222222222222222222", messagesRequired: 0 };
+const withMessages: DailyXpConfig = { ...config, messagesRequired: 3 };
 
 beforeAll(async () => {
   realPool = (await vi.importActual<typeof import("@workspace/db")>("@workspace/db")).pool;
@@ -63,6 +68,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await queryMock("TRUNCATE daily_xp_claims");
+  await queryMock("TRUNCATE daily_xp_progress");
   await queryMock("DELETE FROM bot_state");
   await queryMock("TRUNCATE activity_ranks").catch(() => undefined);
 });
@@ -105,6 +111,14 @@ describe("reguli Daily XP", () => {
   it("statusul arată streak-ul pierdut ca 0", () => {
     expect(dailyXpStatus(config, { lastClaimAt: t0, streak: 4 }, hours(49))).toMatchObject({ canClaim: true, streak: 0, nextStreak: 1, nextReward: 50 });
     expect(dailyXpStatus(config, { lastClaimAt: t0, streak: 4 }, hours(10))).toMatchObject({ canClaim: false, streak: 4, nextReward: 90 });
+  });
+
+  it("anunță doar pragurile mari de streak", () => {
+    expect([1, 6, 7, 14, 30, 50, 99, 100, 150, 200].map(isStreakMilestone)).toEqual([false, false, true, true, true, true, false, true, false, true]);
+  });
+
+  it("scrie zilele corect în română", () => {
+    expect([0, 1, 7, 23, 100, 101].map(streakDaysLabel)).toEqual(["streak pierdut", "1 zi la rând", "7 zile la rând", "23 de zile la rând", "100 de zile la rând", "101 zile la rând"]);
   });
 
   it("focul crește cu streak-ul", () => {
@@ -186,5 +200,71 @@ describe("revendicarea Daily XP în PostgreSQL", () => {
     expect((await claimDailyXp("guild-a", "member-a", config, hours(1))).ok).toBe(true);
     expect((await claimDailyXp("guild-a", "member-b", config, hours(1))).ok).toBe(false);
     expect((await getDailyXpStatus("guild-a", "member-b", config, hours(1))).canClaim).toBe(false);
+  });
+
+  it("topul streak-urilor arată doar streak-urile active, cele mai lungi primele", async () => {
+    await claimDailyXp("guild-a", "a", config, t0);
+    await claimDailyXp("guild-a", "a", config, hours(25));
+    await claimDailyXp("guild-a", "b", config, hours(25));
+    await claimDailyXp("guild-a", "old", config, hours(-100));
+    const top = await topDailyStreaks("guild-a", config, hours(26));
+    expect(top.map((r) => [r.discordId, r.streak])).toEqual([["a", 2], ["b", 1]]);
+    const map = await dailyStreaksFor("guild-a", ["a", "old", "nobody"], config, hours(26));
+    expect(map.get("a")?.streak).toBe(2);
+    expect(map.get("old")?.streak).toBe(0);
+    expect(map.has("nobody")).toBe(false);
+  });
+
+  it("locul lunar în clasamentul de activitate", async () => {
+    await claimDailyXp("guild-a", "a", config, t0);
+    await claimDailyXp("guild-a", "b", { ...config, baseXp: 90 }, t0);
+    const month = "2026-12";
+    expect(await getActivityMonthlyPlace("guild-a", "b", month)).toEqual({ monthlyXp: 90, place: 1 });
+    expect(await getActivityMonthlyPlace("guild-a", "a", month)).toEqual({ monthlyXp: 50, place: 2 });
+    expect(await getActivityMonthlyPlace("guild-a", "nobody", month)).toEqual({ monthlyXp: 0, place: null });
+  });
+
+  it("cu condiția de mesaje: blocat până la al N-lea mesaj, iar butonul apare o singură dată", async () => {
+    const at = (s: number) => new Date(t0.getTime() + s * 1000);
+    expect(await claimDailyXp("guild-a", "m", withMessages, at(0))).toMatchObject({ ok: false, reason: "messages", messages: 0 });
+    expect(await recordDailyXpMessage("guild-a", "m", withMessages, at(1))).toEqual({ messages: 1, reached: false });
+    // spam rapid: un mesaj la sub 3 secunde nu se numără
+    expect(await recordDailyXpMessage("guild-a", "m", withMessages, at(2))).toEqual({ messages: 1, reached: false });
+    await recordDailyXpMessage("guild-a", "m", withMessages, at(5));
+    expect(await recordDailyXpMessage("guild-a", "m", withMessages, at(9))).toEqual({ messages: 3, reached: true });
+    expect(await recordDailyXpMessage("guild-a", "m", withMessages, at(13))).toEqual({ messages: 4, reached: false });
+    expect(await claimDailyXp("guild-a", "m", withMessages, at(20))).toMatchObject({ ok: true, reward: 50 });
+  });
+
+  it("după claim, mesajele nu se numără până se redeschide recompensa, apoi fereastra nouă pornește de la 0", async () => {
+    for (let i = 0; i < 3; i++) await recordDailyXpMessage("guild-a", "m", withMessages, hours(-1 + i * 0.01));
+    await claimDailyXp("guild-a", "m", withMessages, t0);
+    expect(await recordDailyXpMessage("guild-a", "m", withMessages, hours(2))).toBeNull();
+    expect(await getDailyXpMessages("guild-a", "m", withMessages, hours(2))).toBeNull();
+    expect(await recordDailyXpMessage("guild-a", "m", withMessages, hours(25))).toEqual({ messages: 1, reached: false });
+  });
+
+  it("fără 50 de mesaje în cele 24 h, focul se stinge", async () => {
+    for (let i = 0; i < 3; i++) await recordDailyXpMessage("guild-a", "m", withMessages, hours(-1 + i * 0.01));
+    await claimDailyXp("guild-a", "m", withMessages, t0);
+    // în fereastra următoare (24–48 h) scrie doar 2 mesaje: nu poate revendica
+    await recordDailyXpMessage("guild-a", "m", withMessages, hours(30));
+    await recordDailyXpMessage("guild-a", "m", withMessages, hours(31));
+    expect((await claimDailyXp("guild-a", "m", withMessages, hours(40))).ok).toBe(false);
+    // după 48 h: fereastră nouă, mesajele de dinainte nu mai contează, streak-ul s-a pierdut
+    for (let i = 0; i < 3; i++) await recordDailyXpMessage("guild-a", "m", withMessages, hours(50 + i * 0.01));
+    expect(await claimDailyXp("guild-a", "m", withMessages, hours(51))).toMatchObject({ ok: true, streak: 1, reward: 50 });
+  });
+});
+
+describe("fereastra de mesaje", () => {
+  it("pornește când recompensa se redeschide și se mută din 24 în 24 h", () => {
+    expect(dailyXpWindowStart(t0, 24, hours(10))).toBeNull();
+    expect(dailyXpWindowStart(t0, 24, hours(30))?.toISOString()).toBe(hours(24).toISOString());
+    expect(dailyXpWindowStart(t0, 24, hours(50))?.toISOString()).toBe(hours(48).toISOString());
+  });
+
+  it("scrie numărul de mesaje corect", () => {
+    expect([1, 7, 19, 20, 50, 100, 101].map((n) => countWord(n, "mesaj", "mesaje"))).toEqual(["1 mesaj", "7 mesaje", "19 mesaje", "20 de mesaje", "50 de mesaje", "100 de mesaje", "101 mesaje"]);
   });
 });

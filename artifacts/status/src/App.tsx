@@ -18,6 +18,7 @@ import { ControlGroupPage } from "./pages/moderation/panel/ControlGroup";
 import { MessagesGroupPage } from "./pages/moderation/panel/MessagesGroup";
 import { ServerSetupPage } from "./pages/moderation/ServerSetup";
 import { XpPage } from "./pages/moderation/panel/xp";
+import { AnnouncePage } from "./pages/moderation/panel/announce";
 import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
 import { DirectorPage as DirectorPanelPage } from "./pages/moderation/panel/director";
 import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
@@ -169,6 +170,7 @@ function ModerationApp() {
           <Route path="/control/bot" component={ControlGroupPage} />
           <Route path="/pornire-server" component={ServerSetupPage} />
           <Route path="/ranguri-activitate" component={XpPage} />
+          <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/promovare" component={PromoPanelPage} />
           <Route path="/director" component={DirectorPanelPage} />
           <Route path="/asistent" component={OfflineAssistant} />

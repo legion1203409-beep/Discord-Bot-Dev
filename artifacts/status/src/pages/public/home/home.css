@@ -406,3 +406,29 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .oBub.oTyping p:last-child::after{content:"";display:inline-block;width:.5em;height:1em;margin-left:3px;vertical-align:-.13em;border-radius:2px;background:#FFB45E;animation:oc-oCaret 1s steps(2) infinite}
 .oc-home .oStream .oBub p:last-child::after,.oc-home .oBub.oTyping p:last-child::after{box-shadow:0 0 9px 2px rgba(255,140,60,.8)}
 @media (prefers-reduced-motion:reduce){.oc-home .oc-spb,.oc-home .oc-bgx,.oc-home .oc-fire{display:none}}
+
+/* ===== Clasamentul lunii ===== */
+.oc-home .lb-podium{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:end}
+.oc-home .lb-pod{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:24px 14px 0;text-align:center;min-width:0}
+.oc-home .lb-ring{position:relative;display:inline-flex;border-radius:50%;padding:4px;background:conic-gradient(from var(--oc-ang),#8A5A22,#F3D08E,#8A5A22,#F3D08E,#8A5A22);animation:oc-spin 7s linear infinite}
+.oc-home .lb-p1 .lb-ring{background:conic-gradient(from var(--oc-ang),#FF6B3D,#FFE3A3,#FF6B3D,#FFB45E,#FF6B3D);animation-duration:3.5s;box-shadow:0 0 34px 4px rgba(255,107,61,.55)}
+.oc-home .lb-p1 .lb-ring::before{content:"";position:absolute;inset:-18px -10px auto;height:60px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,150,60,.6),rgba(255,107,61,0));filter:blur(6px);animation:oc-flick 2.6s linear infinite;z-index:-1}
+.oc-home .lb-av{display:block;border-radius:50%;object-fit:cover;background:#1b1612;border:2px solid #0D0E11}
+.oc-home .lb-av-x{display:grid;place-items:center;color:#F3D08E;font-family:'Cormorant Garamond',Georgia,serif;font-weight:700}
+.oc-home .lb-medal{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font:700 14px/1 'JetBrains Mono',monospace;color:#140B07;background:linear-gradient(135deg,#FFE3A3,#E2B467);box-shadow:0 0 0 3px #0D0E11}
+.oc-home .lb-p1 .lb-medal{width:34px;height:34px;font-size:16px;background:linear-gradient(135deg,#FFF1C9,#FFB45E 60%,#FF6B3D)}
+.oc-home .lb-name{max-width:100%;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(20px,2.4vw,26px);font-weight:700;color:#F6F1EA}
+.oc-home .lb-meta{font-size:13.5px;color:#B7B3AD}
+.oc-home .lb-xp{font:600 15px/1.2 'JetBrains Mono',monospace;color:#F3D08E;font-variant-numeric:tabular-nums}
+.oc-home .lb-streak{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,107,61,.45);background:rgba(255,107,61,.12);color:#FFB9A3;font:600 13px/1.2 'JetBrains Mono',monospace;white-space:nowrap}
+.oc-home .lb-base{display:block;width:100%;margin-top:12px;border-radius:14px 14px 0 0;border:1px solid rgba(226,180,103,.25);border-bottom:0;background:linear-gradient(180deg,rgba(226,180,103,.14),rgba(226,180,103,0))}
+.oc-home .lb-p1 .lb-base{height:96px;border-color:rgba(255,107,61,.5);background:linear-gradient(180deg,rgba(255,107,61,.25),rgba(255,107,61,0))}
+.oc-home .lb-p2 .lb-base{height:64px}
+.oc-home .lb-p3 .lb-base{height:44px}
+.oc-home .lb-list{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.oc-home .lb-row{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,#16181C,#101215)}
+.oc-home .lb-pl{flex:none;width:26px;font-size:13px;color:#FF8A5B}
+.oc-home .lb-rn{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:#F6F1EA}
+.oc-home .lb-rl{flex:none;font-size:13.5px;color:#8F8B86}
+.oc-home .lb-rx{flex:none;font-size:20px;font-weight:700;color:#F3D08E;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.oc-home .lb-podium{gap:8px}.oc-home .lb-pod .lb-av{width:58px !important;height:58px !important}.oc-home .lb-p1 .lb-av{width:72px !important;height:72px !important}.oc-home .lb-name{font-size:17px}.oc-home .lb-pod{padding:16px 4px 0}.oc-home .lb-rl{display:none}.oc-home .lb-row{gap:10px;padding:10px 12px}.oc-home .lb-row .lb-streak{display:none}}

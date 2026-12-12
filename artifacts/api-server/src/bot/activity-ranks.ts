@@ -370,3 +370,25 @@ async function syncActivityMilestoneRoleLocked(member: GuildMember, level: numbe
     await member.roles.remove(removableRoleIds, "Rol de rang de activitate înlocuit de un prag superior");
   }
 }
+
+/** XP-ul lunii și locul în clasamentul lunar (null dacă membrul n-are XP luna asta). */
+export async function getActivityMonthlyPlace(
+  guildId: string,
+  discordId: string,
+  monthKey: string,
+): Promise<{ monthlyXp: number; place: number | null }> {
+  await ensureActivityRanksTable();
+  const result = await pool.query<{ monthly_xp: number; place: string | null }>(
+    `SELECT me.monthly_xp,
+            CASE WHEN me.monthly_xp > 0 THEN (
+              SELECT count(*) + 1 FROM activity_ranks o
+              WHERE o.guild_id = me.guild_id AND o.month_key = me.month_key
+                AND (o.monthly_xp > me.monthly_xp OR (o.monthly_xp = me.monthly_xp AND o.total_xp > me.total_xp))
+            )::text END AS place
+     FROM activity_ranks me
+     WHERE me.guild_id = $1 AND me.discord_id = $2 AND me.month_key = $3`,
+    [guildId, discordId, monthKey],
+  );
+  const row = result.rows[0];
+  return { monthlyXp: row?.monthly_xp ?? 0, place: row?.place ? Number(row.place) : null };
+}
