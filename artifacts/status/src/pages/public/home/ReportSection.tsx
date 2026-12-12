@@ -186,6 +186,11 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                   </span>
                 ) : null}
               </div>
+              {t.key === "boosts" && typeof data.boostCount === "number" ? (
+                <span className="boostTotal" data-testid="data-boost-total">
+                  {data.boostCount} {data.boostCount === 1 ? "activ" : "active"} acum{data.boostTier ? ` · nivel ${data.boostTier}` : ""}
+                </span>
+              ) : null}
             </div>
           ))}
         </div>

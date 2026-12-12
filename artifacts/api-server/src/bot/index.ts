@@ -110,6 +110,7 @@ import { handleVerificationButton } from "./verification";
 import { getRewardMultipliers, getCombatModifiers, formatActiveEffects, formatCombatEffects, rollChestEffectKind, grantRandomBlessing, grantRandomCurse, buildChestEffectMessage } from "./status-effects";
 import {
   recordDailyBoost,
+  newBoostsFrom,
   recordDailyJoin,
   recordDailyLeave,
   recordDailyMessage,
@@ -5432,12 +5433,17 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
-    if (!oldMember.premiumSince && newMember.premiumSince) {
-      void recordDailyBoost(newMember.guild.id).catch((err) =>
-        logger.warn({ err, guildId: newMember.guild.id }, "Daily boost statistics update failed"),
-      );
-    }
     void enforceOracleTimeout(oldMember, newMember);
+  });
+
+  // Boost-urile se numără după totalul serverului: prinde fiecare boost, inclusiv
+  // al doilea de la același membru (pe care GuildMemberUpdate nu îl arată).
+  client.on(Events.GuildUpdate, (oldGuild, newGuild) => {
+    const added = newBoostsFrom(oldGuild.premiumSubscriptionCount, newGuild.premiumSubscriptionCount);
+    if (!added) return;
+    void recordDailyBoost(newGuild.id, Date.now(), added).catch((err) =>
+      logger.warn({ err, guildId: newGuild.id }, "Daily boost statistics update failed"),
+    );
   });
 
   function scheduleDisconnectAlert(closeCode: number) {
