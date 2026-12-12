@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { LiveDelta } from "./LiveNumbers";
 import { Eyebrow, Lede, LiveDot, MONO, Odometer, SERIF, SectionTitle, sectionBox } from "./parts";
 
 const monoLabel: CSSProperties = {
@@ -122,6 +123,7 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
           <p style={{ margin: "24px 0 0", ...monoLabel }}>Online acum · Prezență Discord</p>
           <p style={{ ...bigNumber, color: "#FFF6EE", "--oc-glow": "rgba(255,107,61,.55)" } as CSSProperties}>
             <Odometer value={online} kind="s g" />
+            <LiveDelta value={online} />
           </p>
           <p style={{ margin: "6px 0 0", fontSize: "15px", lineHeight: "1.5", color: "#B7B3AD" }}>Membri prezenți în acest moment</p>
           <div style={{ marginTop: "auto", paddingTop: "26px" }}>
