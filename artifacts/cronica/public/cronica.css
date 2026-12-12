@@ -429,3 +429,13 @@ body{background:none}
 .r-cta p{margin:0 auto 24px;max-width:56ch;color:#e9dfca}
 @media(max-width:640px){.r-hero{min-height:560px}.r-cta-in{padding:40px 18px}}
 @media(prefers-reduced-motion:reduce){.r-cta::after{animation:none}}
+
+/* ===== Va urma: jocul medieval ===== */
+.r-soon{display:flex;gap:22px;align-items:center;border-radius:18px;padding:26px 30px;position:relative;overflow:hidden;border:1px solid rgba(212,175,98,.45);background:radial-gradient(70% 120% at 0% 50%,rgba(232,117,50,.18),transparent 60%),rgba(12,10,9,.7)}
+.r-soon-ic{flex:none;color:var(--gold);filter:drop-shadow(0 0 14px rgba(232,117,50,.55));animation:soonGlow 3.2s ease-in-out infinite}
+@keyframes soonGlow{50%{filter:drop-shadow(0 0 22px rgba(232,117,50,.9))}}
+.r-soon-tag{display:inline-block;margin-bottom:6px;padding:3px 12px;border-radius:999px;border:1px solid rgba(212,175,98,.6);color:var(--gold2);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.r-soon h2{margin:0 0 6px}
+.r-soon .r-lead{margin:0}
+@media(max-width:560px){.r-soon{flex-direction:column;text-align:center}}
+@media(prefers-reduced-motion:reduce){.r-soon-ic{animation:none}}
