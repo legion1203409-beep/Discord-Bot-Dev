@@ -479,3 +479,9 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .pn-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.oc-home .st-count{justify-items:start;text-align:left}}
 @media (prefers-reduced-motion:reduce){.oc-home .st-big i.on{animation:none}}
+.oc-home .shoot i{position:absolute;top:var(--t,10%);left:var(--l,70%);width:150px;height:1.5px;background:linear-gradient(90deg,rgba(255,226,180,0),#FFE3B0);transform:rotate(-24deg) translateX(0);opacity:0;animation:oc-shoot 9s ease-in infinite;animation-delay:var(--d,2s)}
+.oc-home .shoot i:nth-child(1){--t:8%;--l:72%;--d:2s}
+.oc-home .shoot i:nth-child(2){--t:22%;--l:94%;--d:5.5s;animation-duration:11s}
+.oc-home .shoot i:nth-child(3){--t:4%;--l:46%;--d:8s;animation-duration:13s}
+@keyframes oc-shoot{0%{opacity:0;transform:rotate(-24deg) translateX(0)}2%{opacity:1}9%,100%{opacity:0;transform:rotate(-24deg) translateX(-620px)}}
+@media (prefers-reduced-motion:reduce){.oc-home .shoot{display:none}}

@@ -64,6 +64,9 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
           }}
         />
       </div>
+      <div aria-hidden="true" className="shoot" style={{ position: "absolute", inset: "0", zIndex: "1", pointerEvents: "none" }}>
+        <i /><i /><i />
+      </div>
       <div aria-hidden="true" style={{ position: "absolute", inset: "0", zIndex: "1", pointerEvents: "none" }}>
         <Ashes items={ambience.ashes} />
         <Sparks items={ambience.hero} />
