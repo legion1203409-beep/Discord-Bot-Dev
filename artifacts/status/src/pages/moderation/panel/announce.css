@@ -1,0 +1,17 @@
+.an .an-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.an .an-grid{grid-template-columns:1fr}}
+.an .an-tpl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.an .an-body{min-height:220px;font-family:inherit}
+.an .an-side{display:flex;flex-direction:column;gap:10px;position:sticky;top:90px}
+.an .an-msg{display:flex;gap:14px;padding:16px;border-radius:14px;background:#313338;color:#dbdee1;font:15px/1.45 'gg sans','Noto Sans',system-ui,sans-serif}
+.an .an-av{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,#ffb45e,#7a2a12);font-size:20px}
+.an .an-main{min-width:0;flex:1}
+.an .an-name{color:#f2b36b}
+.an .an-tag{margin-left:5px;padding:1px 4px;border-radius:3px;background:#5865f2;color:#fff;font-size:10px;font-weight:700}
+.an .an-ping{display:inline-block;margin-top:2px;padding:0 3px;border-radius:3px;background:rgba(88,101,242,.3);color:#c9cdfb}
+.an .an-emb{margin-top:6px;padding:12px 16px;border-left:4px solid;border-radius:4px;background:#2b2d31;overflow-wrap:anywhere}
+.an .an-t{margin-bottom:6px;color:#f2f3f5;font-weight:700;font-size:16px}
+.an .an-d b{color:#f2f3f5}
+.an .an-img{display:block;max-width:100%;margin-top:12px;border-radius:6px}
+.an .an-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;margin-top:18px}
+.an .an-confirm{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}

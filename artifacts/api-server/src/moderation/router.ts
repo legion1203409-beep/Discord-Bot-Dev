@@ -1,6 +1,7 @@
 import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
+import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
 import { countRecentDailyXpClaims, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { missingReasonText } from "../bot/moderation/commands";
@@ -3074,6 +3075,27 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
     guildId, actorId: session.userId, eventType: "recruitment.panel_published", targetType: "channel", targetId: result.config.channelId, detail: { edited: result.edited },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
+}));
+
+// ── Anunțuri din site ─────────────────────────────────────────────────────────
+router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(z.object({
+    channelId: snowflake,
+    title: z.string().max(ANNOUNCEMENT_LIMITS.title),
+    body: z.string().trim().min(1, "Scrie textul anunțului.").max(ANNOUNCEMENT_LIMITS.body),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    imageUrl: z.string().max(2_000).refine((v) => !v || /^https:\/\/\S+$/i.test(v), "Imaginea trebuie să fie un link https.").default(""),
+    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]).default(""),
+  }).strict(), req.body);
+  const result = await sendAnnouncement(getModerationClient(), guildId, input);
+  if (!result.ok) throw new ModerationAuthError(result.status, result.error);
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "announcement.sent", targetType: "channel", targetId: input.channelId,
+    detail: { messageId: result.messageId, title: input.title.slice(0, 120), mention: input.mention || null },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
 }));
 
 // ── Daily XP ─────────────────────────────────────────────────────────────────
