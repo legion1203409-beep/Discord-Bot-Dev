@@ -125,6 +125,22 @@ export function createVoiceAi(partial: Partial<VoiceAiDeps> = {}) {
       if (!status?.isTextBased()) return { ok: false, error: "Canalul de status nu există. Alege-l din nou în site." };
       const statusMissing = missingPerms(guild, status as never, [[PermissionFlagsBits.ViewChannel, "View Channel"], [PermissionFlagsBits.SendMessages, "Send Messages"], [PermissionFlagsBits.EmbedLinks, "Embed Links"]]);
       if (statusMissing.length) return { ok: false, error: `Botului îi lipsesc în <#${statusChannelId}>: ${statusMissing.join(", ")}.` };
+      const summaryChannel = await textChannel(guild, settings.summaryChannelId);
+      if (!summaryChannel) return { ok: false, error: "Canalul de rezumate nu există sau nu este text." };
+      if (summaryChannel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel)) {
+        return { ok: false, error: "Canalul de rezumate este vizibil pentru toată lumea. Alege un canal privat pentru staff." };
+      }
+      const summaryMissing = missingPerms(guild, summaryChannel, [[PermissionFlagsBits.ViewChannel, "View Channel"], [PermissionFlagsBits.SendMessages, "Send Messages"], [PermissionFlagsBits.EmbedLinks, "Embed Links"]]);
+      if (summaryMissing.length) return { ok: false, error: `Botului îi lipsesc în canalul de rezumate: ${summaryMissing.join(", ")}.` };
+      if (settings.liveTranscript) {
+        const transcriptChannel = await textChannel(guild, settings.transcriptChannelId);
+        if (!transcriptChannel) return { ok: false, error: "Canalul de transcrieri nu există sau nu este text." };
+        if (transcriptChannel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel)) {
+          return { ok: false, error: "Canalul de transcrieri este vizibil pentru toată lumea. Alege un canal privat pentru staff." };
+        }
+        const transcriptMissing = missingPerms(guild, transcriptChannel, [[PermissionFlagsBits.ViewChannel, "View Channel"], [PermissionFlagsBits.SendMessages, "Send Messages"]]);
+        if (transcriptMissing.length) return { ok: false, error: `Botului îi lipsesc în canalul de transcrieri: ${transcriptMissing.join(", ")}.` };
+      }
       const id = await deps.store.createSession({ guildId: guild.id, voiceChannelId, textChannelId: statusChannelId, startedBy: actorId });
       let link: VoiceLink;
       try {
@@ -331,7 +347,7 @@ export function createVoiceAi(partial: Partial<VoiceAiDeps> = {}) {
     }
     await deps.store.addConsent(live.id, guildId, userId, displayName, yes).catch(() => undefined);
     await refreshInfo(live);
-    return { ok: true, message: yes ? "Mulțumesc. Te transcriu doar cât e pornită sesiunea; poți retrage acordul oricând." : "Nu te mai ascult. Replicile tale au fost scoase din memoria sesiunii și din transcrierile salvate." };
+    return { ok: true, message: yes ? "Mulțumesc. Te transcriu doar cât e pornită sesiunea; poți retrage acordul oricând." : "Nu te mai ascult. Replicile tale au fost scoase din sesiune și din transcrierile salvate; mesajele deja trimise în Discord rămân până le șterge staff-ul." };
   }
   async function note(guildId: string, author: { id: string; name: string }, channelId: string, text: string): Promise<VoiceResult> {
     const live = sessions.get(guildId);
@@ -365,6 +381,7 @@ export function createVoiceAi(partial: Partial<VoiceAiDeps> = {}) {
     if (live) {
       live.consent.delete(userId); live.lines = live.lines.filter((line) => line.userId !== userId);
       live.livePending = live.livePending.filter((line) => line.userId !== userId);
+      await refreshInfo(live);
     }
     const removed = await deps.store.forgetUser(guildId, userId);
     return { ok: true, message: `Am șters ${removed} replici și rezumatele asociate din baza de date. Mesajele deja trimise în Discord nu pot fi șterse automat; cere staff-ului să le elimine din canalele de transcrieri și rezumate.` };

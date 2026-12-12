@@ -68,8 +68,8 @@ export function createOpenAiVoice(): VoiceAi {
         modalities: ["text", "audio"],
         audio: { voice, format },
         messages: [
-          ...messages,
           { role: "system", content: "Return one concise spoken answer in Romanian. Keep the generated text and audio consistent. Do not add markdown, lists, emoji, or links." },
+          ...messages,
         ],
         max_completion_tokens: 600,
       } as never), 45_000, "Răspuns vocal");

@@ -127,7 +127,7 @@ export function VoiceAiPage() {
               <NumField label="Păstrare" hint="Rezumatele, notițele și (dacă e pornit) transcrierile se șterg singure după atâtea zile." value={draft.retentionDays} onChange={(v) => set("retentionDays", v ?? 14)} min={VOICE_LIMITS.retentionMin} max={VOICE_LIMITS.retentionMax} unit="zile" />
               <IdPicker label="Roluri autorizate" hint="Pe lângă owner și administratori, pot folosi /voiceai." kind="role" options={roles} selected={draft.authorizedRoleIds} max={15} onChange={(v) => set("authorizedRoleIds", v)} testId="voice-ai-roles" />
             </Fields>
-            <p className="pn-fh va-privacy">Audio nu se salvează niciodată. Tokenurile, parolele, emailurile și numerele de telefon sau card sunt ascunse din text. Membrii își retrag acordul cu un buton și își șterg datele cu <code>/voiceai sterge-datele-mele</code>.</p>
+            <p className="pn-fh va-privacy">Audio nu se salvează niciodată. Tokenurile, parolele, emailurile și numerele de telefon sau card sunt ascunse din text. Membrii își retrag acordul cu un buton și își șterg datele din baza de date cu <code>/voiceai sterge-datele-mele</code>. Mesajele deja trimise în Discord trebuie șterse de staff.</p>
           </SectionCard>
         </div>
 

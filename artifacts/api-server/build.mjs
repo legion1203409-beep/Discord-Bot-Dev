@@ -29,6 +29,12 @@ async function buildAll() {
     // - use path traversal to read files (e.g. @google-cloud/secret-manager loads sibling .proto files)
     external: [
       "*.node",
+      // Voice dependencies load optional/native codecs at runtime.
+      "@discordjs/voice",
+      "@snazzah/davey",
+      "prism-media",
+      "opusscript",
+      "@discordjs/opus",
       "sharp",
       "better-sqlite3",
       "sqlite3",

@@ -173,7 +173,7 @@ export const voiceAiStore: VoiceAiStore = {
     } finally { client.release(); }
   },
   async purgeExpired(guildId, before) {
-    return (await q("DELETE FROM voice_ai_sessions WHERE guild_id = $1 AND state = 'ended' AND started_at < $2 RETURNING id", [guildId, before])).length;
+    return (await q("DELETE FROM voice_ai_sessions WHERE guild_id = $1 AND state = 'ended' AND ended_at < $2 RETURNING id", [guildId, before])).length;
   },
   async guildsWithSettings() { return (await q<{ guild_id: string }>("SELECT guild_id FROM voice_ai_settings")).map((r) => r.guild_id); },
 };

@@ -407,6 +407,8 @@ import {
 } from "./survival";
 import { IMG } from "./assets";
 import { staffBoard } from "./staff-board";
+import { voiceAi, CONSENT_NO, CONSENT_YES, STOP_BUTTON } from "./voice-ai";
+import { handleVoiceAiCommand, isVoiceManager, voiceAiCommand } from "./voice-ai-command";
 import { handleStaffBoardCommand, staffBoardCommand } from "./staff-board-command";
 import { activateCommand, installLicenseGate, isGuildLicensed, loadLicenses } from "./license";
 import {
@@ -5243,6 +5245,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     startAllianceInviteExpiryMaintenance(client);
     startDailyXpMaintenance(client);
     void staffBoard.start(client).catch((err) => logger.warn({ err }, "Staff board start failed"));
+    void voiceAi.startup(client).catch((err) => logger.warn({ err }, "Voice AI startup failed"));
 
     for (const [guildId, guild] of guilds) {
       if (yieldedLeadership) return;
@@ -5680,6 +5683,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "card") dispatch(handleProfile(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "staffboard") dispatch(handleStaffBoardCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "voiceai") dispatch(handleVoiceAiCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
       if (interaction.commandName === "tradu") dispatch(handleTranslateCommand(interaction));
       if (interaction.commandName === "traducere") dispatch(handleTranslationConfigCommand(interaction));
@@ -5702,6 +5706,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       }
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
+      if ([CONSENT_YES, CONSENT_NO, STOP_BUTTON].includes(customId)) {
+        dispatch(voiceAi.handleButton(interaction as ButtonInteraction, () => isVoiceManager(interaction as ButtonInteraction)));
+        return;
+      }
       if (customId.startsWith("errors:clear:")) {
         dispatch(handleErrorManagerButton(interaction));
         return;
@@ -5810,7 +5818,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
-  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, activateCommand.toJSON(), staffBoardCommand.toJSON()];
+  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, activateCommand.toJSON(), staffBoardCommand.toJSON(), voiceAiCommand.toJSON()];
   body.push(...errorCommands);
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
