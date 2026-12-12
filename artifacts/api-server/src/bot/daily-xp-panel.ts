@@ -4,7 +4,6 @@
  * doar celui care a apăsat (nivel, XP, streak, confetti), deci canalul nu se
  * umple de mesaje.
  */
-import path from "node:path";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -27,15 +26,12 @@ import {
   dailyXpReward,
   formatDailyXpWait,
   progressBar,
-  streakRow,
   type DailyXpConfig,
   type DailyXpStatus,
 } from "./daily-xp-core";
+import { renderDailyXpCard } from "./daily-xp-card";
 import { claimDailyXp, getDailyXpStatus, loadDailyXpConfig, saveDailyXpConfig } from "./daily-xp";
 
-const ASSETS = path.join(import.meta.dirname, "..", "assets");
-const PANEL_IMAGE = "daily-xp-panel.png";
-const CLAIM_IMAGE = "daily-xp-claim.gif";
 const SUCCESS = 0x3ba55d;
 const fmt = (n: number) => n.toLocaleString("ro-RO");
 
@@ -73,23 +69,30 @@ export async function checkDailyXpChannel(client: Client | null, guildId: string
   return { ok: true, channel };
 }
 
-export function buildDailyXpPanel(config: DailyXpConfig) {
+const CARD = "daily-xp.png";
+
+function cardAttachment(card: Buffer | null) {
+  return card ? [new AttachmentBuilder(card, { name: CARD })] : [];
+}
+
+/** Panoul comun: titlu, mesaj scurt și cardul (recompensa, status, bonusul de streak), apoi butonul. */
+export async function buildDailyXpPanel(config: DailyXpConfig) {
   const maxReward = dailyXpReward(config, config.streakMaxDays);
-  const streakText = config.streakEnabled && config.streakBonusXp > 0
-    ? `+${fmt(config.streakBonusXp)} XP pentru fiecare zi la rând, până la **+${fmt(maxReward)} XP** din ziua ${config.streakMaxDays}.\n${streakRow(config.streakMaxDays, config.streakMaxDays)}`
-    : "Fără bonus de streak.";
+  const streakOn = config.streakEnabled && config.streakBonusXp > 0;
+  const card = await renderDailyXpCard({
+    reward: config.baseXp,
+    badge: config.enabled ? { kind: "ready", text: "Ready to claim" } : { kind: "off", text: "Oprit" },
+    level: null,
+    subtitle: streakOn ? `+${fmt(config.streakBonusXp)} XP pe zi de streak · până la +${fmt(maxReward)} XP` : `o dată la ${config.cooldownHours} h`,
+    streak: streakOn ? Math.min(10, config.streakMaxDays) : 0,
+    slots: Math.min(10, config.streakMaxDays),
+    streak_text: streakOn ? `bonus maxim din ziua ${config.streakMaxDays}` : "fără streak",
+  });
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
-    .setTitle(`🎁 ${config.title}`)
-    .setDescription(config.description)
-    .addFields(
-      { name: "Recompensă", value: `**+${fmt(config.baseXp)} XP**`, inline: true },
-      { name: "Se reîncarcă", value: `la ${config.cooldownHours} h`, inline: true },
-      { name: "Status", value: config.enabled ? "🟢 Ready to claim" : "⚫ Oprit momentan", inline: true },
-      { name: "🔥 Streak", value: streakText },
-    )
-    .setThumbnail(`attachment://${PANEL_IMAGE}`)
-    .setFooter({ text: "XP-ul intră în rangul de activitate (/rank) · răspunsul îl vezi doar tu" });
+    .setTitle(config.title)
+    .setDescription(card ? config.description : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · până la **+${fmt(maxReward)} XP** cu streak 🔥` : ""}`);
+  if (card) embed.setImage(`attachment://${CARD}`);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(DAILY_XP_CLAIM_BUTTON_ID)
@@ -98,12 +101,7 @@ export function buildDailyXpPanel(config: DailyXpConfig) {
       .setLabel(config.enabled ? "Claim Reward" : "Daily XP oprit")
       .setDisabled(!config.enabled),
   );
-  return {
-    embeds: [embed],
-    components: [row],
-    files: [new AttachmentBuilder(path.join(ASSETS, PANEL_IMAGE), { name: PANEL_IMAGE })],
-    allowedMentions: { parse: [] as never[] },
-  };
+  return { embeds: [embed], components: [row], files: cardAttachment(card), allowedMentions: { parse: [] as never[] } };
 }
 
 export type DailyXpPublishResult =
@@ -129,11 +127,11 @@ export function publishDailyXpPanel(
     const ours = existing && existing.author.id === client!.user?.id ? existing : null;
     if (ours) {
       if (options.onlyIfMissing) return { ok: true, config, action: "unchanged" };
-      await ours.edit({ ...buildDailyXpPanel(config), attachments: [] });
+      await ours.edit({ ...(await buildDailyXpPanel(config)), attachments: [] });
       return { ok: true, config, action: "edited" };
     }
     if (!config.enabled) return { ok: true, config, action: "unchanged" };
-    const sent = await channel.send(buildDailyXpPanel(config));
+    const sent = await channel.send(await buildDailyXpPanel(config));
     const saved = await saveDailyXpConfig(guildId, { ...config, messageId: sent.id });
     return { ok: true, config: saved, action: "created" };
   });
@@ -145,42 +143,61 @@ function claimedButton(label: string) {
   );
 }
 
-function levelLines(totalXp: number): string {
+function levelCard(totalXp: number) {
   const p = getActivityLevelProgress(totalXp);
-  if (p.level === ACTIVITY_MAX_LEVEL) return `**Nivel ${p.level}** · rang maxim\n${progressBar(1, 1)} ${fmt(totalXp)} XP`;
-  return `**Nivel ${p.level}** · ${fmt(p.progressXp)} / ${fmt(p.requiredXp)} XP\n${progressBar(p.progressXp, p.requiredXp)} → nivel ${p.level + 1}`;
-}
-
-function waitLine(status: DailyXpStatus, now: Date): string {
-  if (!status.nextAt) return "🟢 Ready to claim";
-  const unix = Math.floor(status.nextAt.getTime() / 1000);
-  return `⏳ Următoarea recompensă în **${formatDailyXpWait(status.nextAt.getTime() - now.getTime())}** (<t:${unix}:t>, <t:${unix}:R>)`;
-}
-
-export function buildClaimSuccess(config: DailyXpConfig, result: { reward: number; streak: number; award: ActivityXpAward; status: DailyXpStatus }, now: Date) {
-  const embed = new EmbedBuilder()
-    .setColor(SUCCESS)
-    .setTitle(`🎉 +${fmt(result.reward)} XP revendicat!`)
-    .setDescription(levelLines(result.award.totalXp))
-    .addFields(
-      { name: `🔥 ${result.streak} ${result.streak === 1 ? "zi" : "zile"} la rând`, value: streakRow(result.streak, config.streakMaxDays) },
-      { name: "Următoarea", value: `${waitLine(result.status, now)}\nVei primi **+${fmt(result.status.nextReward)} XP** dacă revii la timp.` },
-    )
-    .setImage(`attachment://${CLAIM_IMAGE}`);
+  const max = p.level === ACTIVITY_MAX_LEVEL;
   return {
-    embeds: [embed],
-    components: [claimedButton("Revendicat")],
-    files: [new AttachmentBuilder(path.join(ASSETS, CLAIM_IMAGE), { name: CLAIM_IMAGE })],
+    level: p.level,
+    progress: max ? 1 : p.requiredXp > 0 ? p.progressXp / p.requiredXp : 0,
+    xp_text: max ? `${fmt(totalXp)} XP` : `${fmt(p.progressXp)} / ${fmt(p.requiredXp)} XP`,
   };
 }
 
-export function buildClaimWait(config: DailyXpConfig, status: DailyXpStatus, totalXp: number, now: Date) {
+function levelLines(totalXp: number): string {
+  const p = getActivityLevelProgress(totalXp);
+  if (p.level === ACTIVITY_MAX_LEVEL) return `**Nivel ${p.level}** · rang maxim`;
+  return `**Nivel ${p.level}** · ${fmt(p.progressXp)} / ${fmt(p.requiredXp)} XP\n${progressBar(p.progressXp, p.requiredXp)}`;
+}
+
+function nextLine(status: DailyXpStatus): string {
+  if (!status.nextAt) return "Poți revendica acum.";
+  const unix = Math.floor(status.nextAt.getTime() / 1000);
+  return `Următoarea: <t:${unix}:R> · **+${fmt(status.nextReward)} XP** dacă revii la timp.`;
+}
+
+const streakLabel = (n: number) => (n ? `${n} ${n === 1 ? "zi" : "zile"} la rând` : "streak pierdut");
+
+export async function buildClaimSuccess(config: DailyXpConfig, result: { reward: number; streak: number; award: ActivityXpAward; status: DailyXpStatus }) {
+  const card = await renderDailyXpCard({
+    reward: result.reward,
+    badge: { kind: "claimed", text: "Revendicat" },
+    ...levelCard(result.award.totalXp),
+    streak: result.streak,
+    slots: Math.min(10, config.streakMaxDays),
+    streak_text: streakLabel(result.streak),
+  });
+  const embed = new EmbedBuilder()
+    .setColor(SUCCESS)
+    .setDescription(card ? nextLine(result.status) : `🎉 **+${fmt(result.reward)} XP** · 🔥 ${streakLabel(result.streak)}\n${levelLines(result.award.totalXp)}\n${nextLine(result.status)}`);
+  if (card) embed.setImage(`attachment://${CARD}`);
+  return { embeds: [embed], components: [claimedButton("Revendicat")], files: cardAttachment(card) };
+}
+
+export async function buildClaimWait(config: DailyXpConfig, status: DailyXpStatus, totalXp: number, now: Date) {
+  const wait = status.nextAt ? formatDailyXpWait(status.nextAt.getTime() - now.getTime()) : "";
+  const card = await renderDailyXpCard({
+    reward: status.nextReward,
+    badge: { kind: "wait", text: `în ${wait}` },
+    ...levelCard(totalXp),
+    streak: status.streak,
+    slots: Math.min(10, config.streakMaxDays),
+    streak_text: streakLabel(status.streak),
+  });
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
-    .setTitle("Ai revendicat deja recompensa")
-    .setDescription(`${waitLine(status, now)}\n\n${levelLines(totalXp)}`)
-    .addFields({ name: `🔥 Streak: ${status.streak}`, value: streakRow(status.streak, config.streakMaxDays) });
-  return { embeds: [embed], components: [claimedButton("Deja revendicat")] };
+    .setDescription(card ? `Ai revendicat deja. ${nextLine(status)}` : `Ai revendicat deja. ${nextLine(status)}\n${levelLines(totalXp)}`);
+  if (card) embed.setImage(`attachment://${CARD}`);
+  return { embeds: [embed], components: [claimedButton("Deja revendicat")], files: cardAttachment(card) };
 }
 
 /** Ce se întâmplă după ce XP-ul a intrat (nivel nou, roluri, anunț): îl dă bot/index.ts, ca să fie același flux ca la mesaje și voce. */
@@ -209,13 +226,13 @@ export async function handleDailyXpButton(
   const now = new Date();
   const result = await claimDailyXp(guildId, interaction.user.id, config, now);
   if (!result.ok) {
-    await interaction.editReply(buildClaimWait(config, result.status, await deps.totalXp(guildId, interaction.user.id), now));
+    await interaction.editReply(await buildClaimWait(config, result.status, await deps.totalXp(guildId, interaction.user.id), now));
     return;
   }
   await deps.afterAward(result.award).catch((err) =>
     logger.warn({ err, guildId, userId: interaction.user.id }, "Daily XP level-up follow-up failed"),
   );
-  await interaction.editReply(buildClaimSuccess(config, result, now));
+  await interaction.editReply(await buildClaimSuccess(config, result));
 }
 
 /** Statusul unui membru, pentru /api (fără Discord). */

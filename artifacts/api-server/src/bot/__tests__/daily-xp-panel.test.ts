@@ -130,7 +130,12 @@ describe("butonul Claim Reward", () => {
     const i = interaction("777777777777777777");
     await handleDailyXpButton(i as never, { afterAward, totalXp: vi.fn() });
     expect(afterAward).toHaveBeenCalledWith(award);
-    const reply = i.editReply.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { title: string } }> };
-    expect(reply.embeds[0]!.toJSON().title).toContain("+50 XP");
+    const reply = i.editReply.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string; image?: { url: string } } }>; files: Array<{ name: string; attachment: Buffer }> };
+    const embed = reply.embeds[0]!.toJSON();
+    expect(embed.description).toContain("+60 XP");
+    // Cardul desenat: un PNG atașat și arătat ca imagine.
+    expect(reply.files).toHaveLength(1);
+    expect(reply.files[0]!.attachment.subarray(1, 4).toString()).toBe("PNG");
+    expect(embed.image?.url).toBe("attachment://daily-xp.png");
   });
 });

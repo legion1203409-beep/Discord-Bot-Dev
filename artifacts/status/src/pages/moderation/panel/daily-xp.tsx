@@ -51,24 +51,25 @@ export function dailyXpProblem(d: Partial<Draft>): string {
   return "";
 }
 
-function Preview({ draft, streak = 1 }: { draft: Draft; streak?: number }) {
+function Preview({ draft }: { draft: Draft }) {
   const slots = Math.min(10, draft.streakMaxDays);
+  const lit = draft.streakEnabled ? slots : 0;
   return (
     <div className="dxp-card" aria-label="Previzualizarea panoului Daily XP" data-testid="daily-xp-preview">
       <div className="dxp-head">
         <b>{draft.title || "Daily XP Reward"}</b>
       </div>
       <div className="dxp-body">
-        <span className="dxp-gift" aria-hidden="true">🎁</span>
+        <span className="dxp-gift" aria-hidden="true">🔥</span>
         <div className="dxp-main">
           <div className="dxp-top">
-            <span className="dxp-xp">+{dailyReward(draft, streak)} XP</span>
+            <span className="dxp-xp">+{draft.baseXp} XP</span>
             <span className={cx("dxp-state", !draft.enabled && "is-off")}>{draft.enabled ? "✓ Ready to claim" : "Oprit"}</span>
           </div>
-          <div className="dxp-lvl"><span>Nivel 4</span><i><em style={{ width: "62%" }} /></i><span>870 XP</span></div>
+          {draft.streakEnabled ? <div className="dxp-lvl"><span>+{draft.streakBonusXp} XP pe zi de streak · până la +{dailyReward(draft, draft.streakMaxDays)} XP</span></div> : null}
           <div className="dxp-streak">
-            {Array.from({ length: slots }, (_, i) => <span key={i} className={cx("dxp-day", i < streak && "is-lit")}>{i < streak ? "🔥" : ""}</span>)}
-            <b>{streak}-day streak</b>
+            {Array.from({ length: slots }, (_, i) => <span key={i} className={cx("dxp-day", i < lit && "is-lit")}>{i < lit ? "🔥" : ""}</span>)}
+            <b>{draft.streakEnabled ? `bonus maxim din ziua ${draft.streakMaxDays}` : "fără streak"}</b>
           </div>
         </div>
       </div>
