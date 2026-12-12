@@ -11,6 +11,8 @@ vi.mock("../daily-xp", () => ({
   getDailyXpStatus: vi.fn(),
   topDailyStreaks: vi.fn(async () => []),
 }));
+const rankConfig = vi.hoisted(() => ({ notificationChannelId: "" }));
+vi.mock("../activity-ranks", () => ({ getActivityRankConfig: vi.fn(async () => ({ ...rankConfig })) }));
 vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const { announceStreak, checkDailyXpChannel, handleDailyXpButton, publishDailyXpPanel } = await import("../daily-xp-panel");
@@ -18,6 +20,7 @@ const { announceStreak, checkDailyXpChannel, handleDailyXpButton, publishDailyXp
 const GUILD = "100000000000000001";
 const CHANNEL = "200000000000000002";
 const BOT = "300000000000000003";
+const LEVEL = "500000000000000005";
 
 function setup(opts: { channelType?: ChannelType; missing?: bigint[]; noChannel?: boolean } = {}) {
   const messages = new Map<string, { id: string; author: { id: string }; edit: ReturnType<typeof vi.fn> }>();
@@ -37,7 +40,7 @@ function setup(opts: { channelType?: ChannelType; missing?: bigint[]; noChannel?
   };
   const guild = {
     members: { me: { id: BOT }, fetchMe: vi.fn() },
-    channels: { fetch: vi.fn(async (id: string) => (opts.noChannel || id !== CHANNEL ? null : channel)) },
+    channels: { fetch: vi.fn(async (id: string) => (opts.noChannel ? null : id === CHANNEL ? channel : id === LEVEL ? { ...channel, id: LEVEL, name: "nivel-nou" } : null)) },
   };
   const client = { isReady: () => true, user: { id: BOT }, guilds: { fetch: vi.fn(async () => guild) } };
   return { client: client as never, channel, messages, send };
@@ -49,6 +52,7 @@ beforeEach(() => {
   store.configs.clear();
   store.configs.set(GUILD, { ...enabled });
   claimMock.mockReset();
+  rankConfig.notificationChannelId = "";
 });
 
 describe("validarea canalului Daily XP", () => {
@@ -176,5 +180,14 @@ describe("anunțurile de streak", () => {
     const { client, send } = setup({ missing: [PermissionFlagsBits.SendMessages] });
     expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 7)).toBe(false);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("implicit anunță în canalul de nivel nou, ca un level up normal", async () => {
+    rankConfig.notificationChannelId = LEVEL;
+    const { client } = setup();
+    const fetch = (client as unknown as { guilds: { fetch: () => Promise<{ channels: { fetch: ReturnType<typeof vi.fn> } }> } }).guilds.fetch;
+    expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 14)).toBe(true);
+    const guild = await fetch();
+    expect(guild.channels.fetch).toHaveBeenCalledWith(LEVEL);
   });
 });

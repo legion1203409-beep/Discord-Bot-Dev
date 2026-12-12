@@ -171,9 +171,9 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
               <>
                 <SwitchField label="Anunț la streak-uri mari" hint="Mesaj public la 7, 14, 30, 50 și 100 de zile la rând, apoi din 100 în 100." checked={draft.announceStreaks} onChange={(v) => set("announceStreaks", v)} testId="daily-xp-announce" />
                 {draft.announceStreaks ? (
-                  <Fld wide label="Canalul anunțurilor" hint="Gol = același canal cu panoul.">
+                  <Fld wide label="Canalul anunțurilor de streak" hint="Implicit apar în canalul de nivel nou (setat mai sus, la „Anunțul de nivel nou”), ca un level up normal.">
                     <select className="pn-inp" aria-label="Canalul anunțurilor de streak" data-testid="daily-xp-announce-channel" value={draft.announceChannelId} onChange={(e) => set("announceChannelId", e.target.value)}>
-                      <option value="">Canalul panoului</option>
+                      <option value="">Canalul de nivel nou (implicit)</option>
                       {draft.announceChannelId && !channels.some((c) => c.id === draft.announceChannelId) ? <option value={draft.announceChannelId}>Canal indisponibil · {draft.announceChannelId}</option> : null}
                       {channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
                     </select>
