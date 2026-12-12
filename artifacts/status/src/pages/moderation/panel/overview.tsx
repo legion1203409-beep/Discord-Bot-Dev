@@ -7,11 +7,12 @@
  * Comutatoarele se salvează pe loc, fiecare separat (protection-toggle);
  * schimbarea se vede imediat și revine dacă serverul o refuză.
  */
+import { ModuleHall } from "./hub";
 import "./panel.css";
 import React, { useEffect, useState } from "react";
 import { Link } from "wouter";
 import {
-  useActiveGuild, useBotControl, useGameplayState, useModerationConfig, useModerationMetadata,
+  useActiveGuild, useBotControl, useModerationConfig, useModerationMetadata,
 } from "../../../hooks/use-moderation-api";
 import { presentAuditActor, presentAuditLog } from "../../../lib/moderation-audit";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
@@ -19,7 +20,7 @@ import { CountSummary, PageHead } from "./draft";
 import { Ico, Note, Spinner, Switch, cx } from "./fields";
 import { countLabel, isDiscordId } from "./model";
 import {
-  PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, pageMap, protectionOn, withToggle, type ToggleKey,
+  PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, protectionOn, withToggle, type ToggleKey,
 } from "./overview-model";
 import { AUDIT_CATEGORY_ICONS, auditCategory, clockTime, fullTime, relativeTime } from "./records-model";
 import { errorText, useAuditPage, useCaseCountsState, useLedger, usePeople } from "./records-data";
@@ -75,11 +76,14 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
   return (
     <div className="pn" data-testid="overview-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
       <PageHead
-        icon={<Ico name="eye" />} guildName="Privire generală" title={guildName}
-        lede="Ce face botul acum pe server, ce trebuie verificat și drumul scurt spre fiecare setare."
+        icon={<Ico name="eye" />} guildName="Panoul botului" title={guildName}
+        lede="Toate setările botului, pe categorii. Mai jos vezi ce face acum pe server și ce trebuie verificat."
         summary={shown ? <CountSummary on={activeCards(shown)} total={PROTECTION_CARDS.length} label={<>module de<br />protecție active</>} testId="overview-summary" /> : null}
       />
 
+      <ModuleHall />
+
+      <h2 className="pn-ov-state-t">Starea serverului</h2>
       <div className="pn-ov-top pn-rv" style={{ "--i": 3 } as React.CSSProperties}>
         <section className="pn-card pn-ov-att" aria-labelledby="ov-att" data-testid="overview-attention">
           <h2 className="pn-card-t" id="ov-att">De verificat acum<small>{config.data ? (attention.length ? countLabel(attention.length, "lucru", "lucruri") : "nimic") : ""}</small></h2>
@@ -145,7 +149,6 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
           <p className="pn-ov-tile-v">{ledger.data ? ledger.data.length : "–"}</p>
           <span className="pn-ov-tile-a">{ledger.data ? (ledger.data.length ? "Acțiuni neconfirmate de Discord" : "Nicio acțiune neconfirmată") : ledger.error && !ledger.loading ? "Nu s-a putut citi" : "Se încarcă…"}<Ico name="arrow" /></span>
         </Link>
-        <GameTile guildId={guildId} />
       </div>
 
       <div className="pn-ov-cols" data-testid="dashboard-columns">
@@ -215,94 +218,6 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
         </section>
       </div>
 
-      <section className="pn-ov-map" aria-labelledby="ov-map" data-testid="dashboard-capability-directory">
-        <div className="pn-ov-sh"><h2 id="ov-map">Toate paginile</h2></div>
-        <div className="pn-ov-groups">
-          {pageMap(config.data, bot.data).map((group) => (
-            <section key={group.key} className="pn-card pn-ov-group" aria-label={group.title} data-testid={`directory-group-${group.key}`}>
-              <h3 className="pn-card-t"><span className="pn-ov-gi" aria-hidden="true"><Ico name={group.icon} /></span>{group.title}</h3>
-              <ul>
-                {group.links.map((link) => (
-                  <li key={link.href}>
-                    <Link href={link.href} className="pn-ov-link">
-                      <span>{link.title}</span>
-                      <em className={`is-${link.tone}`}>{link.state}</em>
-                      <Ico name="arrow" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </section>
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Jocul                                                               */
-/* ------------------------------------------------------------------ */
-
-function GameTile({ guildId }: { guildId: string }) {
-  const game = useGameplayState(guildId);
-  const [confirming, setConfirming] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setConfirming(false); }, [game.paused]);
-  const paused = game.paused;
-  const set = async (next: boolean) => {
-    setSaving(true);
-    setError(null);
-    try {
-      await game.update(next);
-      setConfirming(false);
-    } catch (failure) {
-      setError(errorText(failure, "Starea jocului nu a putut fi schimbată."));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const title = paused === null ? "Starea jocului nu este confirmată" : paused ? "Activitățile sunt oprite" : "Regatul rulează normal";
-  return (
-    <section className={cx("pn-ov-tile", paused === null ? "is-warn" : paused ? "is-bad" : "is-on")} aria-labelledby="ov-game" data-testid="overview-game">
-      <div className="pn-ov-tile-h">
-        <span className="pn-ov-tile-ic" aria-hidden="true"><Ico name="power" /></span>
-        {paused !== null && !confirming ? (
-          <button
-            type="button" className={paused ? "pn-btn pn-btn-sm" : "pn-btn-ghost pn-btn-sm"} disabled={saving || game.loading}
-            onClick={() => (paused ? void set(false) : setConfirming(true))} data-testid="button-gameplay-state-toggle"
-          >
-            {saving ? <Spinner /> : null}{paused ? "Pornește jocul" : "Oprește jocul"}
-          </button>
-        ) : paused === null ? (
-          <button type="button" className="pn-btn-ghost pn-btn-sm" disabled data-testid="button-gameplay-state-toggle">{game.loading ? "Se încarcă…" : "Stare necunoscută"}</button>
-        ) : null}
-      </div>
-      <h3 id="ov-game">{title}</h3>
-      <p className="pn-ov-tile-v pn-ov-tile-s">{paused === null ? "Jocul" : paused ? "Jocul e oprit" : "Jocul merge"}</p>
-      {confirming ? (
-        <div className="pn-ov-confirm" data-testid="game-confirm">
-          <p>Evenimentele, luptele, cuferele și recompensele se opresc până pornești jocul. Moderarea și Oracolul merg mai departe.</p>
-          <div>
-            <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirming(false)} disabled={saving}>Renunță</button>
-            <button type="button" className="pn-btn pn-btn-sm pn-ctl-danger-fill" onClick={() => void set(true)} disabled={saving} data-testid="button-gameplay-state-confirm">
-              {saving ? <Spinner /> : null}Da, oprește jocul
-            </button>
-          </div>
-        </div>
-      ) : (
-        <span className="pn-ov-tile-a">{paused ? "Moderarea și Oracolul merg mai departe" : "Îl poți opri fără să oprești moderarea"}</span>
-      )}
-      {game.error ? (
-        <div className="pn-ov-err" role="alert">
-          <span>Nu am putut confirma starea jocului.</span>
-          <button type="button" className="pn-lnk" onClick={() => void game.refetch()} disabled={game.loading} data-testid="button-gameplay-state-retry">
-            {game.loading ? "Se reîncarcă…" : "Reîncearcă"}
-          </button>
-        </div>
-      ) : null}
-      {error ? <p className="pn-err" role="alert">{error}</p> : null}
-    </section>
   );
 }

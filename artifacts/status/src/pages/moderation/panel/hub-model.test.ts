@@ -1,0 +1,30 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { HUB_HALLS, filterHalls, hubCardCount } from "./hub-model";
+
+const app = readFileSync(new URL("../../../App.tsx", import.meta.url), "utf8");
+const routes = new Set([...app.matchAll(/<Route path="([^"]+)"/g)].map((m) => m[1]));
+
+describe("sala modulelor", () => {
+  it("fiecare poartă și scurtătură duce la o pagină care există", () => {
+    const hrefs = HUB_HALLS.flatMap((hall) => hall.cards.flatMap((card) => [card.href, ...(card.links ?? []).map((link) => link.href)]));
+    expect(hrefs.length).toBeGreaterThan(30);
+    for (const href of hrefs) expect(routes.has(href.split("?")[0]!), href).toBe(true);
+  });
+  it("nu mai are nimic din jocul vechi", () => {
+    const text = JSON.stringify(HUB_HALLS).toLowerCase();
+    expect(text).not.toMatch(/joc|rpg|cufer/);
+  });
+  it("id-urile sunt unice", () => {
+    const ids = HUB_HALLS.flatMap((hall) => hall.cards.map((card) => card.id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it("caută fără diacritice și după scurtături", () => {
+    expect(filterHalls("tichete").flatMap((h) => h.cards.map((c) => c.id))).toContain("tickets");
+    expect(filterHalls("profetii").flatMap((h) => h.cards.map((c) => c.id))).toEqual(["oracle"]);
+    expect(filterHalls("daily streak").flatMap((h) => h.cards.map((c) => c.id))).toEqual(["xp"]);
+    expect(filterHalls("anti-raid").flatMap((h) => h.cards.map((c) => c.id))).toContain("protection");
+    expect(hubCardCount(filterHalls("zzzz"))).toBe(0);
+    expect(hubCardCount(filterHalls(""))).toBe(hubCardCount(HUB_HALLS));
+  });
+});
