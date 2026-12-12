@@ -29,6 +29,7 @@ import { attachExternalTicketRating } from "./external-ticket-rating";
 import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
 import { DAILY_XP_CLAIM_BUTTON_ID, DAILY_XP_TOP_BUTTON_ID } from "./daily-xp-core";
 import { handleProfile } from "./profile-card";
+import { activityRoleAt, extrasLines, loadActivityExtras, renderLevelUpCard, roleText } from "./activity-flair";
 import { handleDailyXpButton, handleDailyXpTopButton, startDailyXpMaintenance, stopDailyXpMaintenance } from "./daily-xp-panel";
 import { handleBanEvasionButton } from "./moderation/ban-evasion";
 import { randomUUID } from "node:crypto";
@@ -902,6 +903,8 @@ export async function handleActivityRank(interaction: ChatInputCommandInteractio
       "Activity rank banner animation could not be rendered",
     );
   }
+  const extras = await loadActivityExtras(guildId, target.id).catch(() => null);
+  const extraText = extras ? extrasLines(config, progress.level, extras).join("\n") : "";
   const embed = addActivityRankBanner(
     new EmbedBuilder()
       .setColor(Number.parseInt(config.color.slice(1), 16))
@@ -913,9 +916,10 @@ export async function handleActivityRank(interaction: ChatInputCommandInteractio
           ? `**Progres:** Rangul maxim ${ACTIVITY_MAX_LEVEL} a fost atins. XP-ul continuă să se acumuleze, fără să crească nivelul.\n`
           : `**Progres:** ${progress.progressXp} / ${progress.requiredXp} XP până la rangul ${progress.level + 1}\n`) +
         (cardImage ? "" : `${bar} ${percentage}%`) +
+        (extraText ? `\n${extraText}` : "") +
         (cardImage ? "" : "\n\n*Animația barei nu a putut fi generată. Progresul numeric este disponibil mai sus.*"),
       )
-      .setFooter({ text: "Rang separat de nivelul RPG · Progres permanent pe acest server" })
+      .setFooter({ text: "Rang de activitate · progres permanent pe acest server · /card pentru cardul cu foc" })
       .setTimestamp(),
     cardImage ? "" : config.bannerImageUrl,
   );
@@ -1025,18 +1029,28 @@ async function afterActivityAward(
     member?.user.username ||
     "Membru";
   const content = formatActivityRankUpMessage(config.rankUpMessage, username, level, guildName);
-  const embed = addActivityRankBanner(
-    new EmbedBuilder()
-      .setColor(Number.parseInt(config.color.slice(1), 16))
-      .setTitle(`✨ Rang de activitate nou: ${level}`)
-      .setDescription(`**${username}** a atins nivelul ${level} de activitate.`)
-      .setFooter({ text: "Progres separat de nivelurile și recompensele RPG" })
-      .setTimestamp(),
-    config.bannerImageUrl,
-  );
+  // Upgrade: cardul animat cu foc, rolul câștigat acum, următorul rol, locul lunii și streak-ul.
+  const extras = await loadActivityExtras(guildId, userId).catch(() => null);
+  const earned = activityRoleAt(config, level);
+  const lines = [
+    `**${username}** a urcat la **nivelul ${level}**! ⚔️`,
+    earned ? `🎖️ Rol nou: ${roleText(earned)}` : null,
+    `✨ ${award.totalXp.toLocaleString("ro-RO")} XP în total`,
+    ...(extras ? extrasLines(config, level, extras) : []),
+  ].filter(Boolean).join("\n");
+  const card = extras ? await renderLevelUpCard(username, level, award.totalXp, extras) : null;
+  const embed = new EmbedBuilder()
+    .setColor(Number.parseInt(config.color.slice(1), 16))
+    .setTitle(`🔥 Nivel nou: ${level}`)
+    .setDescription(lines)
+    .setFooter({ text: "Rang de activitate · progres permanent pe acest server" })
+    .setTimestamp();
+  if (card) embed.setImage("attachment://nivel-nou.gif");
+  else addActivityRankBanner(embed, config.bannerImageUrl);
   await channel.send({
     content,
     embeds: [embed],
+    files: card ? [new AttachmentBuilder(card, { name: "nivel-nou.gif" })] : [],
     allowedMentions: { parse: [], users: [userId], roles: [], repliedUser: false },
   });
 }
