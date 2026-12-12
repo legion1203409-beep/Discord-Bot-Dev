@@ -365,6 +365,7 @@ import {
   type BossRarity,
 } from "./survival";
 import { IMG } from "./assets";
+import { activateCommand, installLicenseGate, isGuildLicensed, loadLicenses } from "./license";
 import {
   buildPersonalChestEmbed,
   claimPersonalChest,
@@ -1083,6 +1084,7 @@ function startActivityVoiceTicker(client: Client): void {
     const currentlyEligible = new Set<string>();
 
     for (const guild of client.guilds.cache.values()) {
+      if (!isGuildLicensed(guild.id)) continue;
       // Minutes in voice for the top of the most active members: same rule as the XP (not AFK, not alone).
       const inVoice: string[] = [];
       for (const channel of guild.channels.cache.values()) {
@@ -5067,6 +5069,22 @@ export async function startBot(onReady?: () => void): Promise<void> {
     );
   }
   const client = new Client({ intents });
+  // Codurile de activare: pe serverele fără cod botul rămâne, dar e blocat (bot/license.ts).
+  installLicenseGate(client, {
+    onLock: (guildId) => {
+      stopGuildScheduler(guildId, { stopOracle: true });
+      stopInviteTracking(guildId);
+    },
+  });
+  const retryLicenses = async (): Promise<void> => {
+    try {
+      await loadLicenses();
+    } catch (err) {
+      logger.error({ err }, "Could not load license codes — retrying in 60s (all servers stay unlocked until then)");
+      setTimeout(() => void retryLicenses(), 60_000).unref?.();
+    }
+  };
+  await retryLicenses();
 
   function scheduleTicketPanel(channel: unknown): void {
     if (!channel || typeof channel !== "object") return;
@@ -5176,6 +5194,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
     startDailyXpMaintenance(client);
 
     for (const [guildId, guild] of guilds) {
+      // Server blocat (fără cod): nu pornim nimic acolo până se activează.
+      if (!isGuildLicensed(guildId)) continue;
       await initChannelConfig(guildId).catch((err) =>
         logger.error({ err, guildId }, "Failed to load channel config for guild"),
       );
@@ -5540,6 +5560,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     applyServerPresence(client);
     // Re-setup trader for all known guilds on reconnect
     for (const [guildId] of client.guilds.cache) {
+      if (!isGuildLicensed(guildId)) continue;
       void setupTrader(client, guildId);
     }
     logger.info({ shardId }, "Discord shard ready (fresh identify)");
@@ -5787,7 +5808,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
-  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, translateMessageCommand];
+  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, translateMessageCommand, activateCommand.toJSON()];
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
 

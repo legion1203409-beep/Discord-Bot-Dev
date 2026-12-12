@@ -8,6 +8,7 @@ import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
+import { registerLicenseRoutes } from "./license-routes";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
@@ -5133,6 +5134,17 @@ const moderationErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, 
 ;
 
 
+registerLicenseRoutes(router, {
+  asyncRoute, parse, snowflake,
+  ownerSession: async (req, mutation) => {
+    const session = await requireSession(req);
+    if (session.userId !== SUPER_ADMIN_ID) throw new ModerationAuthError(403, "Doar proprietarul botului vede codurile de activare.");
+    if (mutation) { assertCsrf(req, session); assertMutationRateLimit(session); }
+    return session;
+  },
+  getClient: getModerationClient,
+  fail: (status, message) => new ModerationAuthError(status, message),
+});
 registerDirectoryAdminRoutes(router, {
   asyncRoute, parse, snowflake, sessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),

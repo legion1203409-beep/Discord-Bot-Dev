@@ -118,3 +118,14 @@ export function filterHalls(query: string, halls: readonly HubHall[] = HUB_HALLS
 }
 
 export const hubCardCount = (halls: readonly HubHall[]) => halls.reduce((sum, hall) => sum + hall.cards.length, 0);
+
+/** Doar pentru proprietarul botului: apare primul în sala „Botul și setările”. */
+export const OWNER_CARD: HubCard = {
+  id: "licenses", title: "Coduri de activare", text: "Faci coduri, vezi pe ce server e fiecare și scoți botul de unde vrei.",
+  href: "/coduri", icon: "key", keywords: "cod coduri activare licenta blocat blocare scoate bot server iesire",
+};
+
+export function hallsFor(isOwner: boolean, halls: readonly HubHall[] = HUB_HALLS): HubHall[] {
+  if (!isOwner) return [...halls];
+  return halls.map((hall) => (hall.id === "turn" ? { ...hall, cards: [OWNER_CARD, ...hall.cards] } : hall));
+}

@@ -13,6 +13,7 @@ import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import { ensureDailyStatsTables, formatStatsPeriod, isReportEndDay, previousDay, shiftStatsDay, statsDay } from "./daily-stats";
 import { loadActiveTopSettings, saveActiveTopSettings } from "./db";
+import { isGuildLicensed } from "./license-state";
 
 export type ActiveTopConfig = {
   enabled: boolean;
@@ -248,6 +249,7 @@ export function startActiveTopScheduler(client: Client): void {
     if (!client.isReady()) return;
     const endDay = previousDay(statsDay());
     for (const guildId of client.guilds.cache.keys()) {
+      if (!isGuildLicensed(guildId)) continue;
       void publishActiveTopReport(client, guildId, endDay).catch((error) => logger.warn({ error, guildId }, "Active top check failed"));
     }
   }, 60_000);

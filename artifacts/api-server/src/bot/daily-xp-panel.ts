@@ -41,6 +41,7 @@ import {
 } from "./daily-xp-core";
 import { renderDailyXpCard } from "./daily-xp-card";
 import { claimDailyXp, getDailyXpStatus, loadDailyXpConfig, saveDailyXpConfig, topDailyStreaks } from "./daily-xp";
+import { isGuildLicensed } from "./license-state";
 
 const SUCCESS = 0x3ba55d;
 const fmt = (n: number) => n.toLocaleString("ro-RO");
@@ -393,6 +394,7 @@ export function startDailyXpMaintenance(client: Client): void {
     running = true;
     try {
       for (const guildId of client.guilds.cache.keys()) {
+        if (!isGuildLicensed(guildId)) continue;
         const config = await loadDailyXpConfig(guildId).catch(() => null);
         if (!config?.enabled || !config.channelId) continue;
         const result = await publishDailyXpPanel(client, guildId, { onlyIfMissing: true }).catch((err: unknown) => ({ ok: false as const, error: String(err) }));

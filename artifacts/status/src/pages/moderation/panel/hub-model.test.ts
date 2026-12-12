@@ -28,3 +28,13 @@ describe("sala modulelor", () => {
     expect(hubCardCount(filterHalls(""))).toBe(hubCardCount(HUB_HALLS));
   });
 });
+
+describe("cardul codurilor de activare", () => {
+  it("apare doar pentru proprietar și duce la o pagină care există", async () => {
+    const { hallsFor, OWNER_CARD } = await import("./hub-model");
+    const ids = (owner: boolean) => hallsFor(owner).flatMap((hall) => hall.cards.map((card) => card.id));
+    expect(ids(false)).not.toContain("licenses");
+    expect(ids(true)).toContain("licenses");
+    expect(routes.has(OWNER_CARD.href)).toBe(true);
+  });
+});
