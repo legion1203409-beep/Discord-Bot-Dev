@@ -216,7 +216,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                 </span>
               </span>
             </h1>
-            <p className="lead rs e5">Alege unde intri: Regatul Cenușii, panoul botului sau serverele promovate.</p>
+            <p className="lead rs e5">Alege unde intri: Regatul Cenușii, panoul botului sau tărâmurile aliate.</p>
             {authError ? (
               <div className="gateNote err rs e6" role="alert">
                 {authError}
@@ -374,12 +374,12 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                             <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
                           </svg>
                         </span>
-                        <span className="kick" style={{ color: "#ff9a6b" }}>Reclamă · Servere</span>
+                        <span className="kick" style={{ color: "#ff9a6b" }}>Aliați · Servere</span>
                       </div>
                       <h2 id="d-promo" className="dTitle">
-                        Servere <span className="emberText">promovate</span>
+                        Tărâmuri <span className="emberText">aliate</span>
                       </h2>
-                      <p className="dDesc">Comunitățile care s-au promovat în Regatul Cenușii. Alege una și intră direct pe ea.</p>
+                      <p className="dDesc">Regatele prietene care și-au ridicat steagul la noi. Alege unul și intră direct pe el.</p>
                       <ul className="tags">
                         <li>Lista completă</li>
                         <li>Căutare</li>
@@ -387,7 +387,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                       </ul>
                       <div className="acts">
                         <a className="btnP btnPromo" href="/promovare" data-testid="link-gate-promo">
-                          Vezi serverele promovate
+                          Vezi tărâmurile aliate
                           <ArrowIcon />
                         </a>
                       </div>
