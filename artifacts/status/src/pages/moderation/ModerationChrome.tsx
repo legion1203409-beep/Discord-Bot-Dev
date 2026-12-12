@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound,
 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -16,18 +16,20 @@ import {
 } from "../../components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { useActiveGuild, useModerationConfig, useSession } from "../../hooks/use-moderation-api";
+import { SectionJump } from "./SectionJump";
+import "./fantasy.css";
 import {
   cleanPath, isLogsRoute, isOracleRoute, isProtectionRoute, isSanctionsRoute, isSettingsRoute, isTicketsRoute, isVerificationRoute, isWidePanelRoute,
   LOGS_ROUTE, ORACLE_ROUTE, panelGroupRoute, PROTECTION_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE, VERIFICATION_ROUTE,
 } from "./panel/model";
 
-type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string };
+type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean };
 
 const normalizeSearchText = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("ro");
 
 const primaryItems: NavigationItem[] = [
-  { id: "overview", label: "Privire generală", description: "Centrul de comandă al serverului", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
+  { id: "overview", label: "Sala modulelor", description: "Toate setările botului, pe categorii", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
   { id: "translator", label: "Traducător", description: "Tradu mesaje manual sau automat în canal", href: "/traducator", icon: Languages, tint: "blue", keywords: "traducere translator limba translate" },
   { id: "protection", label: "Protecție", description: "AutoMod, spam, raid și comportament", href: "/protectie", icon: Shield, tint: "blue", keywords: "automod anti spam flood raid" },
   { id: "judge", label: "Judecător AI", description: "Moderare AI și criteriile de analiză", href: "/ai", icon: Sparkles, tint: "violet", keywords: "ai judecator" },
@@ -35,7 +37,7 @@ const primaryItems: NavigationItem[] = [
   { id: "cases", label: "Cazuri și jurnale", description: "Cazuri, audit și jurnale de activitate", href: "/jurnale", icon: History, tint: "blue", keywords: "cazuri dosare logs audit jurnale activitate" },
   { id: "verification", label: "Verificare", description: "Rolurile primite, panoul și verificarea manuală", href: "/verificare", icon: BadgeCheck, tint: "green", keywords: "verification verificare membri roluri manual" },
   { id: "tickets", label: "Tichete", description: "Aplicații, parteneriate, ajutor și contestații", href: "/tichete", icon: Ticket, tint: "violet", keywords: "tichete tickets aplicatii parteneriate ajutor raportari contestatii" },
-  { id: "rpg", label: "Ranguri de activitate", description: "Rangurile și clasamentul lunar al comunității", href: "/ranguri-activitate", icon: Trophy, tint: "gold", keywords: "ranguri activitate clasament" },
+  { id: "rpg", label: "XP", description: "Niveluri, ranguri și Daily XP", href: "/ranguri-activitate", icon: Trophy, tint: "gold", keywords: "ranguri activitate xp niveluri nivel rank daily foc streak" },
   { id: "oracle", label: "Oracol", description: "Conversația AI, tonul și profețiile", href: "/oracol", icon: MessageCircle, tint: "violet", keywords: "oracol oracle ai chat conversatie ton profetie startai stopai" },
   { id: "settings", label: "Setări bot", description: "Acces staff, notificări și mesajele către membri", href: "/setari", icon: Settings2, tint: "ember", keywords: "setari config settings acces staff notificari embed privat dm bun venit plecare" },
   { id: "assistant", label: "Asistent", description: "Ajutor offline și navigare în panou", href: "/asistent", icon: Bot, tint: "gold", keywords: "assistant help cauta" },
@@ -78,6 +80,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "server-setup", label: "Pornire server", description: "Ghid de configurare", href: "/pornire-server", icon: BookOpen, tint: "gold" },
   ] },
   { heading: "Control bot", items: [
+    { id: "licenses", label: "Coduri de activare", description: "Codurile botului, serverele blocate și scoaterea botului", href: "/coduri", icon: KeyRound, tint: "gold", keywords: "cod coduri activare licenta blocat scoate bot server", ownerOnly: true },
     { id: "control", label: "Control bot", description: "Invitații, raport zilnic, canale și permisiunile botului", href: "/control", icon: Server, tint: "violet", keywords: "control bot server" },
     { id: "bot-statistics", label: "Invitații", description: "Cine a adus pe cine, jurnalul și raportul", href: "/control/invitatii", icon: Activity, tint: "violet", keywords: "invitatii statistici bot linkuri jurnal intrari raport" },
     { id: "control-recruitment", label: "Recrutare", description: "/invita, puncte și praguri cu roluri", href: "/control/recrutare", icon: Users, tint: "violet", keywords: "recrutare invita puncte praguri" },
@@ -85,6 +88,8 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "control-daily", label: "Raport zilnic", description: "Statisticile zilei, postate după miezul nopții", href: "/control/raport", icon: Activity, tint: "violet", keywords: "raport zilnic statistici mesaje" },
     { id: "provisioning", label: "Canale și acces", description: "Botul creează canalele și le dă acces rolurilor", href: "/control/canale", icon: SlidersHorizontal, tint: "violet", keywords: "provisioning canale permisiuni roluri acces creare" },
     { id: "control-server", label: "Botul pe server", description: "Conexiunea și permisiunile botului", href: "/control/bot", icon: Bot, tint: "violet", keywords: "permisiuni intents conectat offline iesire" },
+    { id: "channels", label: "Canalele jocului", description: "Unde postează jocul, Consiliul și Frăția", href: "/control/canale", icon: Server, tint: "violet", keywords: "canale destinatii cufere joc" },
+    { id: "bot-messages", label: "Mesajele jocului", description: "Textele și mesajele botului", href: "/config/mesaje", icon: MessageCircle, tint: "violet", keywords: "joc mesaje texte personalizare" },
     { id: "announcements", label: "Anunțuri", description: "Scrie și publică un anunț Discord", href: "/anunturi", icon: MessageCircle, tint: "violet", keywords: "anunturi mesaj publicare discord" },
     { id: "promo", label: "Promovare", description: "Alege canalele și gestionează serverele afișate public", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "cronica promovare servere canale site invitații" },
     { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri" },
@@ -111,6 +116,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     primary("verification"),
     { id: "verification-messages", label: "Mesajele verificării", description: "Textul panoului, butonul și imaginile", href: "/verificare/mesaje", icon: MessageCircle, tint: "green", keywords: "panou buton text emoji imagine" },
     { id: "verification-members", label: "Membri verificați", description: "Cine e verificat, verificare manuală și roluri lipsă", href: "/verificare/membri", icon: Users, tint: "green", keywords: "verificare manuala membri roluri lipsa categorie" },
+    { id: "staff-board", label: "Staff Hall", description: "Statusul live al staff-ului, într-un singur mesaj", href: "/staff", icon: Users, tint: "green", keywords: "staff echipa status online offline prezenta panou staffboard" },
     { id: "rank-settings", label: "Niveluri și XP", description: "Cardul /rank, anunțuri și roluri", href: "/ranguri-activitate", icon: Trophy, tint: "green" },
   ] },
   { heading: "Ajutor", items: [primary("assistant")] },
@@ -291,8 +297,9 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
   const search = useSearch();
   const navLocation = `${location.split("?")[0]}${search ? `?${search.replace(/^\?/, "")}` : location.includes("?") ? `?${location.split("?")[1]}` : ""}`;
   const { guildId, setGuildId, guilds } = useActiveGuild();
-  const { logout } = useSession();
+  const { logout, session } = useSession();
   const activeGuild = guilds.find((item) => item.id === guildId);
+  const pageRef = useRef<HTMLDivElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -314,10 +321,10 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
   }, [preferences.order]);
   const results = useMemo(() => {
     const needle = normalizeSearchText(query.trim());
-    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading })));
+    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading }))).filter((item) => !item.ownerOnly || session?.isBotOwner);
     if (!needle) return items.slice(0, 10);
     return items.filter((item) => normalizeSearchText(`${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`).includes(needle)).slice(0, 16);
-  }, [query]);
+  }, [query, session?.isBotOwner]);
 
   useEffect(() => {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); } catch { /* UI preference is optional */ }
@@ -525,7 +532,10 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
       <main className="oracle-main" id="main">
         {/* Moving between protection modules keeps the same page (and its unsaved changes). */}
         <div className="oracle-page-view mod-page" key={`${guildId}:${panelGroupRoute(navLocation) ?? navLocation}`}>
-          <div className={`${isWidePanelRoute(navLocation) ? "max-w-none" : "max-w-5xl"} mx-auto w-full`}>{children}</div>
+          <div ref={pageRef} className={`${isWidePanelRoute(navLocation) ? "max-w-none" : "max-w-5xl"} mx-auto w-full`}>
+            <SectionJump key={navLocation.split("?")[0]} root={pageRef} disabled={navLocation.split("?")[0] === "/"} />
+            {children}
+          </div>
         </div>
         <footer className="oracle-footer"><span>CONSOLĂ DE MODERARE</span><span>{activePrimary.label} · {activeGuild?.name || "Server neselectat"}</span></footer>
       </main>

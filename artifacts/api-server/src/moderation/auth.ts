@@ -3,6 +3,8 @@ import type { Request, Response } from "express";
 import { PermissionFlagsBits, type Client, type Guild, type GuildMember } from "discord.js";
 import { moderationStore, type ModerationSession } from "./store";
 import { fetchBotGuildSnapshot, type DiscordOAuthGuild } from "./oauth";
+import { isGuildLicensed } from "../bot/license-state";
+import { SUPER_ADMIN_ID } from "../bot/constants";
 
 const COOKIE_NAME = "moderation_session";
 const SESSION_TTL_MS = 8 * 60 * 60_000;
@@ -130,6 +132,10 @@ async function getRestGuildAccess(guildId: string, userId: string): Promise<Guil
 }
 
 export async function assertGuildAccess(guildId: string, userId: string, purpose: GuildAccessPurpose): Promise<GuildAccess> {
+  // Pe un server blocat (fără cod de activare) panoul e închis; doar proprietarul botului intră.
+  if (!isGuildLicensed(guildId) && userId !== SUPER_ADMIN_ID) {
+    throw new ModerationAuthError(403, "Botul e blocat pe acest server. Activează-l cu /activare și codul primit de la proprietarul botului.");
+  }
   const access = await getGuildAccess(guildId, userId);
   if (!access) throw new ModerationAuthError(403, "You no longer have moderation access in this guild");
   if (purpose === "operations") return access;
@@ -262,6 +268,7 @@ export async function listAccessibleGuilds(userId: string, userGuilds?: DiscordO
   for (const guildId of candidates) {
     const guild = botGuilds.get(guildId);
     if (!guild) continue;
+    if (!isGuildLicensed(guildId) && userId !== SUPER_ADMIN_ID) continue;
     const access = await getGuildAccess(guild.id, userId);
     if (access) result.push({ id: guild.id, name: guild.name, access });
   }

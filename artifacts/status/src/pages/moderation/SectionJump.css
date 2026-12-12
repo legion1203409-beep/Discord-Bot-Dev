@@ -1,0 +1,14 @@
+/* bara „Sari la” pe paginile lungi */
+.mod-jump {
+  position: sticky; top: 8px; z-index: 40; display: flex; align-items: center; gap: 6px; max-width: 100%; margin: 0 0 18px; padding: 7px 8px 7px 14px;
+  overflow-x: auto; scrollbar-width: none; border-radius: 14px; border: 1px solid rgba(226, 180, 103, .2);
+  background: rgba(14, 11, 9, .82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 12px 30px -20px #000;
+}
+.mod-jump::-webkit-scrollbar { display: none; }
+.mod-jump > span { flex: none; color: #e2b467; font: 600 12.5px/1 "DM Sans", system-ui, sans-serif; margin-right: 4px; }
+.mod-jump button {
+  flex: none; padding: 6px 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; cursor: pointer;
+  color: #b9b4ad; font: 500 12.5px/1.2 "DM Sans", system-ui, sans-serif; white-space: nowrap; transition: color .2s, background .2s, border-color .2s;
+}
+.mod-jump button:hover, .mod-jump button:focus-visible { color: #fff6e6; background: rgba(226, 180, 103, .1); outline: none; }
+.mod-jump button[aria-current="true"] { color: #170904; background: linear-gradient(180deg, #f3d08e, #e2b467); border-color: #e2b467; }

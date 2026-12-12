@@ -8,6 +8,7 @@
  * schimbarea se vede imediat și revine dacă serverul o refuză.
  */
 import "./panel.css";
+import { ModuleHall } from "./hub";
 import React, { useState } from "react";
 import { Link } from "wouter";
 import {
@@ -78,6 +79,9 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
         lede="Ce face botul acum pe server, ce trebuie verificat și drumul scurt spre fiecare setare."
         summary={shown ? <CountSummary on={activeCards(shown)} total={PROTECTION_CARDS.length} label={<>module de<br />protecție active</>} testId="overview-summary" /> : null}
       />
+
+      <ModuleHall />
+      <h2 className="pn-ov-state-t">Starea serverului</h2>
 
       <div className="pn-ov-top pn-rv" style={{ "--i": 3 } as React.CSSProperties}>
         <section className="pn-card pn-ov-att" aria-labelledby="ov-att" data-testid="overview-attention">
