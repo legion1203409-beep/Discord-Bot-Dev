@@ -25,6 +25,8 @@ import {
   DAILY_XP_CLAIM_BUTTON_ID,
   dailyXpReward,
   formatDailyXpWait,
+  streakIntensity,
+  streakSlots,
   progressBar,
   type DailyXpConfig,
   type DailyXpStatus,
@@ -69,7 +71,7 @@ export async function checkDailyXpChannel(client: Client | null, guildId: string
   return { ok: true, channel };
 }
 
-const CARD = "daily-xp.png";
+const CARD = "daily-xp.gif";
 
 function cardAttachment(card: Buffer | null) {
   return card ? [new AttachmentBuilder(card, { name: CARD })] : [];
@@ -77,21 +79,22 @@ function cardAttachment(card: Buffer | null) {
 
 /** Panoul comun: titlu, mesaj scurt și cardul (recompensa, status, bonusul de streak), apoi butonul. */
 export async function buildDailyXpPanel(config: DailyXpConfig) {
-  const maxReward = dailyXpReward(config, config.streakMaxDays);
   const streakOn = config.streakEnabled && config.streakBonusXp > 0;
+  const limit = config.streakMaxDays > 0 ? `până la +${fmt(dailyXpReward(config, config.streakMaxDays))} XP` : "fără limită";
   const card = await renderDailyXpCard({
     reward: config.baseXp,
+    intensity: 1,
     badge: config.enabled ? { kind: "ready", text: "Ready to claim" } : { kind: "off", text: "Oprit" },
     level: null,
-    subtitle: streakOn ? `+${fmt(config.streakBonusXp)} XP pe zi de streak · până la +${fmt(maxReward)} XP` : `o dată la ${config.cooldownHours} h`,
-    streak: streakOn ? Math.min(10, config.streakMaxDays) : 0,
-    slots: Math.min(10, config.streakMaxDays),
-    streak_text: streakOn ? `bonus maxim din ziua ${config.streakMaxDays}` : "fără streak",
+    subtitle: streakOn ? `+${fmt(config.streakBonusXp)} XP în plus pe fiecare zi la rând` : `o dată la ${config.cooldownHours} h`,
+    streak: streakOn ? streakSlots(config.streakMaxDays) : 0,
+    slots: streakSlots(config.streakMaxDays),
+    streak_text: streakOn ? `streak ${limit}` : "fără streak",
   });
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
     .setTitle(config.title)
-    .setDescription(card ? config.description : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · până la **+${fmt(maxReward)} XP** cu streak 🔥` : ""}`);
+    .setDescription(card ? config.description : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · +${fmt(config.streakBonusXp)} XP pe fiecare zi la rând 🔥 (${limit})` : ""}`);
   if (card) embed.setImage(`attachment://${CARD}`);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -172,8 +175,9 @@ export async function buildClaimSuccess(config: DailyXpConfig, result: { reward:
     reward: result.reward,
     badge: { kind: "claimed", text: "Revendicat" },
     ...levelCard(result.award.totalXp),
+    intensity: streakIntensity(result.streak, config.streakMaxDays),
     streak: result.streak,
-    slots: Math.min(10, config.streakMaxDays),
+    slots: streakSlots(config.streakMaxDays),
     streak_text: streakLabel(result.streak),
   });
   const embed = new EmbedBuilder()
@@ -189,8 +193,9 @@ export async function buildClaimWait(config: DailyXpConfig, status: DailyXpStatu
     reward: status.nextReward,
     badge: { kind: "wait", text: `în ${wait}` },
     ...levelCard(totalXp),
+    intensity: streakIntensity(status.streak, config.streakMaxDays),
     streak: status.streak,
-    slots: Math.min(10, config.streakMaxDays),
+    slots: streakSlots(config.streakMaxDays),
     streak_text: streakLabel(status.streak),
   });
   const embed = new EmbedBuilder()

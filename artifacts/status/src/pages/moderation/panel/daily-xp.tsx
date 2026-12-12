@@ -36,7 +36,7 @@ type Channel = { id: string; name: string };
 const draftOf = ({ messageId: _m, ...rest }: DailyXpConfig): Draft => rest;
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 export const dailyReward = (d: Pick<Draft, "baseXp" | "streakEnabled" | "streakBonusXp" | "streakMaxDays">, streak: number) =>
-  d.streakEnabled ? d.baseXp + (Math.min(Math.max(1, streak), d.streakMaxDays) - 1) * d.streakBonusXp : d.baseXp;
+  d.streakEnabled ? d.baseXp + ((d.streakMaxDays > 0 ? Math.min(Math.max(1, streak), d.streakMaxDays) : Math.max(1, streak)) - 1) * d.streakBonusXp : d.baseXp;
 
 /** Ce nu e bine în setări, ca text pentru om (gol = totul e în regulă). */
 export function dailyXpProblem(d: Partial<Draft>): string {
@@ -44,7 +44,7 @@ export function dailyXpProblem(d: Partial<Draft>): string {
   if (!n(d.baseXp, 1, 1_000)) return "Recompensa de bază trebuie să fie între 1 și 1000 XP.";
   if (!n(d.cooldownHours, 1, 168)) return "Cooldown-ul trebuie să fie între 1 și 168 de ore.";
   if (!n(d.streakBonusXp, 0, 500)) return "Bonusul de streak trebuie să fie între 0 și 500 XP.";
-  if (!n(d.streakMaxDays, 1, 30)) return "Plafonul streak-ului trebuie să fie între 1 și 30 de zile.";
+  if (!n(d.streakMaxDays, 0, 365)) return "Limita bonusului trebuie să fie între 0 (fără limită) și 365 de zile.";
   if (!d.title?.trim()) return "Titlul panoului nu poate fi gol.";
   if (!d.description?.trim()) return "Mesajul panoului nu poate fi gol.";
   if (d.enabled && !d.channelId) return "Alege canalul panoului înainte să pornești Daily XP.";
@@ -52,7 +52,7 @@ export function dailyXpProblem(d: Partial<Draft>): string {
 }
 
 function Preview({ draft }: { draft: Draft }) {
-  const slots = Math.min(10, draft.streakMaxDays);
+  const slots = draft.streakMaxDays > 0 ? Math.min(10, draft.streakMaxDays) : 7;
   const lit = draft.streakEnabled ? slots : 0;
   return (
     <div className="dxp-card" aria-label="Previzualizarea panoului Daily XP" data-testid="daily-xp-preview">
@@ -66,10 +66,10 @@ function Preview({ draft }: { draft: Draft }) {
             <span className="dxp-xp">+{draft.baseXp} XP</span>
             <span className={cx("dxp-state", !draft.enabled && "is-off")}>{draft.enabled ? "✓ Ready to claim" : "Oprit"}</span>
           </div>
-          {draft.streakEnabled ? <div className="dxp-lvl"><span>+{draft.streakBonusXp} XP pe zi de streak · până la +{dailyReward(draft, draft.streakMaxDays)} XP</span></div> : null}
+          {draft.streakEnabled ? <div className="dxp-lvl"><span>+{draft.streakBonusXp} XP în plus pe fiecare zi la rând</span></div> : null}
           <div className="dxp-streak">
             {Array.from({ length: slots }, (_, i) => <span key={i} className={cx("dxp-day", i < lit && "is-lit")}>{i < lit ? "🔥" : ""}</span>)}
-            <b>{draft.streakEnabled ? `bonus maxim din ziua ${draft.streakMaxDays}` : "fără streak"}</b>
+            <b>{!draft.streakEnabled ? "fără streak" : draft.streakMaxDays > 0 ? `streak până la +${dailyReward(draft, draft.streakMaxDays)} XP` : "streak fără limită"}</b>
           </div>
         </div>
       </div>
@@ -165,7 +165,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
             {draft.streakEnabled ? (
               <>
                 <NumField label="Bonus pe zi de streak" value={draft.streakBonusXp} min={0} max={500} unit="XP" onChange={(v) => set("streakBonusXp", v ?? NaN)} testId="daily-xp-bonus" />
-                <NumField label="Bonusul crește până la" value={draft.streakMaxDays} min={1} max={30} unit="zile" onChange={(v) => set("streakMaxDays", v ?? NaN)} testId="daily-xp-maxdays" />
+                <NumField label="Limita bonusului" hint="0 = fără limită: bonusul crește cu fiecare zi la rând." value={draft.streakMaxDays} min={0} max={365} unit="zile" onChange={(v) => set("streakMaxDays", v ?? NaN)} testId="daily-xp-maxdays" />
               </>
             ) : null}
             <Fld wide label="Titlul panoului">
@@ -182,7 +182,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
         <div className="dxp-side">
           <span className="xp-hero-k">Așa arată panoul</span>
           <Preview draft={draft} />
-          {draft.streakEnabled ? <p className="pn-fh">Ziua 1: +{dailyReward(draft, 1)} XP · ziua 2: +{dailyReward(draft, 2)} XP · din ziua {draft.streakMaxDays}: +{dailyReward(draft, draft.streakMaxDays)} XP</p> : null}
+          {draft.streakEnabled ? <p className="pn-fh">Ziua 1: +{dailyReward(draft, 1)} XP · ziua 2: +{dailyReward(draft, 2)} XP · ziua 7: +{dailyReward(draft, 7)} XP · ziua 30: +{dailyReward(draft, 30)} XP{draft.streakMaxDays > 0 ? ` · nu mai crește după ziua ${draft.streakMaxDays}` : " · și tot așa, fără limită"}</p> : null}
           {channelState}
         </div>
       </div>

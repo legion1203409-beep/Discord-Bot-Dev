@@ -1,5 +1,5 @@
 /**
- * Cardul Daily XP (imagine PNG), desenat de `daily-xp/render.py`. Dacă Python
+ * Cardul Daily XP (GIF animat), desenat de `daily-xp/render.py`. Dacă Python
  * nu merge, întoarce null și panoul/răspunsul rămân doar text.
  */
 import { spawn } from "node:child_process";
@@ -8,6 +8,8 @@ import { logger } from "../lib/logger";
 
 export interface DailyXpCardInput {
   reward: number;
+  /** Mărimea focului animat, 0..1 (crește cu streak-ul). */
+  intensity: number;
   badge: { kind: "ready" | "claimed" | "wait" | "off"; text: string };
   level: number | null;
   progress?: number;

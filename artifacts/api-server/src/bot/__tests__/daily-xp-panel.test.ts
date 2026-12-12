@@ -133,9 +133,9 @@ describe("butonul Claim Reward", () => {
     const reply = i.editReply.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string; image?: { url: string } } }>; files: Array<{ name: string; attachment: Buffer }> };
     const embed = reply.embeds[0]!.toJSON();
     expect(embed.description).toContain("+60 XP");
-    // Cardul desenat: un PNG atașat și arătat ca imagine.
+    // Cardul desenat: un GIF animat atașat și arătat ca imagine.
     expect(reply.files).toHaveLength(1);
-    expect(reply.files[0]!.attachment.subarray(1, 4).toString()).toBe("PNG");
-    expect(embed.image?.url).toBe("attachment://daily-xp.png");
+    expect(reply.files[0]!.attachment.subarray(0, 3).toString()).toBe("GIF");
+    expect(embed.image?.url).toBe("attachment://daily-xp.gif");
   });
 });

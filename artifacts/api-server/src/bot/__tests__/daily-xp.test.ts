@@ -8,6 +8,7 @@ import {
   dailyXpReward,
   dailyXpStatus,
   normalizeDailyXpConfig,
+  streakIntensity,
   streakRow,
   type DailyXpConfig,
 } from "../daily-xp-core";
@@ -72,11 +73,16 @@ afterAll(async () => {
 });
 
 describe("reguli Daily XP", () => {
-  it("dă 50 XP de bază și un bonus care crește cu streak-ul, până la plafon", () => {
+  it("dă 50 XP de bază și un bonus care crește cu fiecare zi, fără limită", () => {
     expect(dailyXpReward(config, 1)).toBe(50);
     expect(dailyXpReward(config, 2)).toBe(60);
     expect(dailyXpReward(config, 7)).toBe(110);
-    expect(dailyXpReward(config, 30)).toBe(110);
+    expect(dailyXpReward(config, 30)).toBe(340);
+    expect(dailyXpReward(config, 365)).toBe(3_690);
+  });
+
+  it("poate avea și un plafon, dacă adminul îl setează", () => {
+    expect(dailyXpReward({ ...config, streakMaxDays: 7 }, 30)).toBe(110);
     expect(dailyXpReward({ ...config, streakEnabled: false }, 5)).toBe(50);
   });
 
@@ -93,11 +99,19 @@ describe("reguli Daily XP", () => {
 
   it("desenează rândul de streak", () => {
     expect(streakRow(3, 7)).toBe("🔥🔥🔥⬛⬛⬛⬛");
+    expect(streakRow(40, 0)).toBe("🔥🔥🔥🔥🔥🔥🔥");
   });
 
   it("statusul arată streak-ul pierdut ca 0", () => {
     expect(dailyXpStatus(config, { lastClaimAt: t0, streak: 4 }, hours(49))).toMatchObject({ canClaim: true, streak: 0, nextStreak: 1, nextReward: 50 });
     expect(dailyXpStatus(config, { lastClaimAt: t0, streak: 4 }, hours(10))).toMatchObject({ canClaim: false, streak: 4, nextReward: 90 });
+  });
+
+  it("focul crește cu streak-ul", () => {
+    expect(streakIntensity(0, 0)).toBe(0);
+    expect(streakIntensity(7, 0)).toBeGreaterThan(0.45);
+    expect(streakIntensity(1, 0)).toBeLessThan(streakIntensity(7, 0));
+    expect(streakIntensity(100, 0)).toBe(1);
   });
 });
 

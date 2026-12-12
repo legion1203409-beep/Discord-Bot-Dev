@@ -18,7 +18,7 @@ export interface DailyXpConfig {
   streakEnabled: boolean;
   /** XP în plus pentru fiecare zi de streak după prima. */
   streakBonusXp: number;
-  /** După câte zile bonusul nu mai crește. */
+  /** După câte zile bonusul nu mai crește; 0 = crește la nesfârșit. */
   streakMaxDays: number;
   title: string;
   description: string;
@@ -31,7 +31,7 @@ export const DAILY_XP_LIMITS = {
   baseXp: { min: 1, max: 1_000 },
   cooldownHours: { min: 1, max: 168 },
   streakBonusXp: { min: 0, max: 500 },
-  streakMaxDays: { min: 1, max: 30 },
+  streakMaxDays: { min: 0, max: 365 },
   title: 256,
   description: 1_500,
 } as const;
@@ -43,7 +43,7 @@ export const DEFAULT_DAILY_XP_CONFIG: DailyXpConfig = {
   cooldownHours: 24,
   streakEnabled: true,
   streakBonusXp: 10,
-  streakMaxDays: 7,
+  streakMaxDays: 0,
   title: "Daily XP Reward",
   description: "Revendică-ți recompensa zilnică. Revino în fiecare zi ca să-ți crească streak-ul 🔥 și bonusul.",
   color: "#e2b467",
@@ -82,8 +82,10 @@ export function normalizeDailyXpConfig(value: unknown, guildId?: string): DailyX
 /** XP-ul pentru o revendicare cu streak-ul dat (1 = prima zi). */
 export function dailyXpReward(config: Pick<DailyXpConfig, "baseXp" | "streakEnabled" | "streakBonusXp" | "streakMaxDays">, streak: number): number {
   if (!config.streakEnabled) return config.baseXp;
-  const days = Math.min(Math.max(1, Math.floor(streak)), config.streakMaxDays) - 1;
-  return config.baseXp + days * config.streakBonusXp;
+  const days = Math.max(1, Math.floor(streak));
+  const counted = (config.streakMaxDays > 0 ? Math.min(days, config.streakMaxDays) : days) - 1;
+  // Fără limită de zile; plafonul doar ține numărul în coloana int a bazei de date.
+  return Math.min(1_000_000, config.baseXp + counted * config.streakBonusXp);
 }
 
 const HOUR = 3_600_000;
@@ -135,9 +137,21 @@ export function formatDailyXpWait(ms: number): string {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
-/** Rândul de streak: 🔥 pentru zilele strânse, ⬛ pentru cele rămase până la bonusul maxim (cel mult 10 pătrate). */
+/** Câte pătrățele de foc are cardul: zilele până la plafon, sau o săptămână când bonusul n-are limită. */
+export function streakSlots(maxDays: number): number {
+  return maxDays > 0 ? Math.min(10, maxDays) : 7;
+}
+
+/** Cât de mare e focul animat (0..1): crește cu streak-ul, la maxim după 30 de zile (sau la plafon). */
+export function streakIntensity(streak: number, maxDays: number): number {
+  const full = maxDays > 0 ? Math.min(maxDays, 30) : 30;
+  // rădăcină: crește repede în prima săptămână, apoi mai încet
+  return Math.sqrt(Math.max(0, Math.min(1, streak / full)));
+}
+
+/** Rândul de streak: 🔥 pentru zilele strânse, ⬛ pentru cele rămase. */
 export function streakRow(streak: number, maxDays: number): string {
-  const slots = Math.min(10, Math.max(1, maxDays));
+  const slots = streakSlots(maxDays);
   const lit = Math.min(slots, Math.max(0, streak));
   return "🔥".repeat(lit) + "⬛".repeat(slots - lit);
 }
