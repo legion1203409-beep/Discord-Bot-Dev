@@ -238,6 +238,41 @@ export const moderationMemberJoinStateTable = pgTable(
   ],
 );
 
+export const botLicenseCodesTable = pgTable(
+  "bot_license_codes",
+  {
+    code: text("code").primaryKey(),
+    note: text("note").notNull().default(""),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    guildId: text("guild_id"),
+    guildName: text("guild_name"),
+    usedBy: text("used_by"),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (table) => [unique("bot_license_codes_guild_id_key").on(table.guildId)],
+);
+
+export const staffBoardMembersTable = pgTable(
+  "staff_board_members",
+  {
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id").notNull(),
+    displayName: text("display_name").notNull().default(""),
+    roleId: text("role_id").notNull().default(""),
+    roleCategory: text("role_category").notNull().default(""),
+    status: text("status").notNull().default("unknown"),
+    lastOnlineAt: timestamp("last_online_at", { withTimezone: true }),
+    lastOfflineAt: timestamp("last_offline_at", { withTimezone: true }),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    lastActivity: text("last_activity").notNull().default(""),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "staff_board_members_pkey", columns: [table.guildId, table.userId] }),
+  ],
+);
+
 export const dailyXpClaimsTable = pgTable(
   "daily_xp_claims",
   {

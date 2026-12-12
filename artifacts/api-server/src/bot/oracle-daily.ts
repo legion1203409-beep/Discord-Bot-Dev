@@ -10,6 +10,7 @@ import { getCurrentMood, isOracleEnabled } from "./oracle";
 import { generateDailyProphecy } from "./oracle-chat";
 import { PROPHECY_FLAVOR } from "./oracle-content";
 import { getOracleSettings, localDayAndHour } from "./oracle-settings";
+import { isGuildLicensed } from "./license-state";
 
 const CHECK_EVERY_MS = 60_000;
 const postedDay = new Map<string, string>();
@@ -53,6 +54,7 @@ async function postDailyProphecy(client: Client, guildId: string, channelId: str
 
 export async function checkDailyProphecies(client: Client, now = new Date()): Promise<void> {
   for (const guildId of client.guilds.cache.keys()) {
+    if (!isGuildLicensed(guildId)) continue;
     if (posting.has(guildId) || !isOracleEnabled(guildId)) continue;
     const settings = getOracleSettings(guildId);
     if (!isDailyProphecyDue(settings, postedDay.get(guildId), now).due) continue;

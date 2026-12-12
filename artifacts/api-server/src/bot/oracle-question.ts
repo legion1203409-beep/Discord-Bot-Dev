@@ -8,6 +8,7 @@ import { logger } from "../lib/logger";
 import { loadDailyQuestionDate, saveDailyQuestionDate } from "./db";
 import { isOracleEnabled } from "./oracle";
 import { getOracleSettings, localDayAndHour, type OracleSettings } from "./oracle-settings";
+import { isGuildLicensed } from "./license-state";
 
 const CHECK_EVERY_MS = 60_000;
 const postedDay = new Map<string, string>();
@@ -69,6 +70,7 @@ async function postDailyQuestion(client: Client, guildId: string, settings: Orac
 
 export async function checkDailyQuestions(client: Client, now = new Date()): Promise<void> {
   for (const guildId of client.guilds.cache.keys()) {
+    if (!isGuildLicensed(guildId)) continue;
     if (posting.has(guildId) || !isOracleEnabled(guildId)) continue;
     const settings = getOracleSettings(guildId);
     if (!isDailyQuestionDue(settings, postedDay.get(guildId), now).due) continue;

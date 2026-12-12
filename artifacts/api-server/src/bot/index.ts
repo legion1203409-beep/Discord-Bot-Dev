@@ -406,6 +406,9 @@ import {
   type BossRarity,
 } from "./survival";
 import { IMG } from "./assets";
+import { staffBoard } from "./staff-board";
+import { handleStaffBoardCommand, staffBoardCommand } from "./staff-board-command";
+import { activateCommand, installLicenseGate, isGuildLicensed, loadLicenses } from "./license";
 import {
   buildPersonalChestEmbed,
   claimPersonalChest,
@@ -466,6 +469,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   stopDirectoryMaintenance();
   stopAllianceInviteExpiryMaintenance();
   stopDailyXpMaintenance();
+  staffBoard.stop();
   if (c) await c.destroy();
 }
 
@@ -1115,6 +1119,7 @@ function startActivityVoiceTicker(client: Client): void {
     const currentlyEligible = new Set<string>();
 
     for (const guild of client.guilds.cache.values()) {
+      if (!isGuildLicensed(guild.id)) continue;
       // Minutes in voice for the top of the most active members: same rule as the XP (not AFK, not alone).
       const inVoice: string[] = [];
       for (const channel of guild.channels.cache.values()) {
@@ -5105,6 +5110,21 @@ export async function startBot(onReady?: () => void): Promise<void> {
     );
   }
   const client = new Client({ intents });
+  installLicenseGate(client, {
+    onLock: (guildId) => {
+      stopGuildScheduler(guildId, { stopOracle: true });
+      stopInviteTracking(guildId);
+    },
+  });
+  const retryLicenses = async (): Promise<void> => {
+    try {
+      await loadLicenses();
+    } catch (err) {
+      logger.error({ err }, "Could not load license codes — retrying in 60s (all servers stay unlocked until then)");
+      setTimeout(() => void retryLicenses(), 60_000).unref?.();
+    }
+  };
+  await retryLicenses();
   botErrorManager.setClient(client);
 
   function scheduleTicketPanel(channel: unknown): void {
@@ -5222,9 +5242,11 @@ export async function startBot(onReady?: () => void): Promise<void> {
     startDirectoryMaintenance(client);
     startAllianceInviteExpiryMaintenance(client);
     startDailyXpMaintenance(client);
+    void staffBoard.start(client).catch((err) => logger.warn({ err }, "Staff board start failed"));
 
     for (const [guildId, guild] of guilds) {
       if (yieldedLeadership) return;
+      if (!isGuildLicensed(guildId)) continue;
       await initChannelConfig(guildId).catch((err) =>
         logger.error({ err, guildId }, "Failed to load channel config for guild"),
       );
@@ -5657,6 +5679,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
       if (interaction.commandName === "card") dispatch(handleProfile(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
+      if (interaction.commandName === "staffboard") dispatch(handleStaffBoardCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
       if (interaction.commandName === "tradu") dispatch(handleTranslateCommand(interaction));
       if (interaction.commandName === "traducere") dispatch(handleTranslationConfigCommand(interaction));
@@ -5787,7 +5810,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
-  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands];
+  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, activateCommand.toJSON(), staffBoardCommand.toJSON()];
   body.push(...errorCommands);
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
@@ -5816,6 +5839,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     botErrorManager.setClient(null);
     setModerationClient(null);
     stopActivityVoiceTicker();
+    staffBoard.stop();
     stopPromoService();
     stopDirectoryMaintenance();
     stopDailyXpMaintenance();
@@ -6198,6 +6222,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     botReadyAt = new Date();
     // Re-setup trader for all known guilds on reconnect
     for (const [guildId] of client.guilds.cache) {
+      if (!isGuildLicensed(guildId)) continue;
       void setupTrader(client, guildId);
     }
     logger.info({ shardId }, "Discord shard ready (fresh identify)");
