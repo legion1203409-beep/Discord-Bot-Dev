@@ -216,7 +216,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                 </span>
               </span>
             </h1>
-            <p className="lead rs e5">Alege unde intri: Regatul Cenușii sau panoul botului.</p>
+            <p className="lead rs e5">Alege unde intri: Regatul Cenușii, panoul botului sau tărâmurile aliate.</p>
             {authError ? (
               <div className="gateNote err rs e6" role="alert">
                 {authError}
@@ -357,6 +357,39 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                             Invită botul pe server
                           </a>
                         ) : null}
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </div>
+
+              <div className="pw" style={{ "--ocg-b": ".28s" } as CSSProperties}>
+                <div className="gb promoG">
+                  <article className="card door promo" aria-labelledby="d-promo">
+                    <span className="prFlag" aria-hidden="true">⚑</span>
+                    <div className="cIn">
+                      <div className="dHead">
+                        <span className="badge pr" aria-hidden="true">
+                          <svg className="ico" viewBox="0 0 24 24" width="24" height="24">
+                            <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+                          </svg>
+                        </span>
+                        <span className="kick" style={{ color: "#ff9a6b" }}>Aliați · Servere</span>
+                      </div>
+                      <h2 id="d-promo" className="dTitle">
+                        Tărâmuri <span className="emberText">aliate</span>
+                      </h2>
+                      <p className="dDesc">Regatele prietene care și-au ridicat steagul la noi. Alege unul și intră direct pe el.</p>
+                      <ul className="tags">
+                        <li>Lista completă</li>
+                        <li>Căutare</li>
+                        <li>Intrare directă</li>
+                      </ul>
+                      <div className="acts">
+                        <a className="btnP btnPromo" href="/promovare" data-testid="link-gate-promo">
+                          Vezi tărâmurile aliate
+                          <ArrowIcon />
+                        </a>
                       </div>
                     </div>
                   </article>

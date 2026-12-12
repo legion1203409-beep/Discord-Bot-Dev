@@ -7,6 +7,7 @@ import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
 import { registerStaffBoardRoutes } from "./staff-board-routes";
+import { registerVoiceAiRoutes } from "./voice-ai-routes";
 import { allowedReturnUrl, createCronicaToken } from "../directory/auth";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
@@ -5136,6 +5137,17 @@ const moderationErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, 
 ;
 
 
+registerVoiceAiRoutes(router, {
+  asyncRoute, parse, snowflake, sessionAndGuild,
+  audit: (entry) => moderationStore.writeAudit(entry),
+  fail: (status, message) => new ModerationAuthError(status, message),
+  aiAvailable: () => {
+    const integrationConfigured = Boolean(process.env.AI_INTEGRATIONS_OPENAI_API_KEY && process.env.AI_INTEGRATIONS_OPENAI_BASE_URL);
+    return integrationConfigured || Boolean(process.env.OPENAI_API_KEY);
+  },
+  service: async () => (await import("../bot/voice-ai")).voiceAi,
+  store: async () => (await import("../bot/voice-ai-store")).voiceAiStore,
+});
 registerStaffBoardRoutes(router, {
   asyncRoute, parse, snowflake, sessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),

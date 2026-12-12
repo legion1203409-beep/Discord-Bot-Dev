@@ -29,6 +29,7 @@ const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director")
 const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
 const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then((module) => ({ default: module.LicensesPage })));
 const StaffBoardPage = lazy(() => import("./pages/moderation/panel/staff-board").then((module) => ({ default: module.StaffBoardPage })));
+const VoiceAiPage = lazy(() => import("./pages/moderation/panel/voice-ai").then((module) => ({ default: module.VoiceAiPage })));
 const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant").then((module) => ({ default: module.OfflineAssistant })));
 const TranslatorPage = lazy(() => import("./pages/moderation/TranslatorPage").then((module) => ({ default: module.TranslatorPage })));
 const HomePage = lazy(() => import("./pages/public/home/HomePage").then((module) => ({ default: module.HomePage })));
@@ -177,6 +178,7 @@ function ModerationApp() {
           <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/coduri" component={LicensesPage} />
           <Route path="/staff" component={StaffBoardPage} />
+          <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />
           <Route path="/director" component={DirectorPanelPage} />
           <Route path="/asistent" component={OfflineAssistant} />
