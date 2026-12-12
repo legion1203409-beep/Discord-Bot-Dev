@@ -6,8 +6,8 @@
  * ajung la module, iar orice comandă primește doar mesajul că botul e blocat.
  * Excepție: /activare, cu care un administrator pune codul primit.
  *
- * Codurile le face doar proprietarul botului (SUPER_ADMIN_ID): pe site sau cu /cod-nou,
- * comandă care există doar pe serverul principal. Un cod merge pe un singur server;
+ * Codurile le face doar proprietarul botului (SUPER_ADMIN_ID), de pe site, la
+ * /moderare/coduri. Nu există nicio comandă pentru asta. Un cod merge pe un singur server;
  * dacă proprietarul șterge codul, serverul se blochează din nou.
  */
 import { pool } from "@workspace/db";
@@ -163,14 +163,6 @@ export const activateCommand = new SlashCommandBuilder()
   .setDMPermission(false)
   .addStringOption((option) => option.setName("cod").setDescription("Codul de activare, de forma RC-XXXX-XXXX-XXXX").setRequired(true).setMaxLength(40));
 
-/** Există doar pe serverul principal și o vede doar cine are Administrator acolo; o folosește doar proprietarul. */
-export const newCodeCommand = new SlashCommandBuilder()
-  .setName("cod-nou")
-  .setDescription("Generează un cod de activare pentru bot (doar proprietarul botului).")
-  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-  .setDMPermission(false)
-  .addStringOption((option) => option.setName("nota").setDescription("Pentru cine e codul (apare doar pe site)").setMaxLength(120));
-
 const ACTIVATION_ERRORS: Record<Exclude<ActivationResult, { ok: true }>["reason"], string> = {
   invalid: "Codul nu arată bine. Are forma **RC-XXXX-XXXX-XXXX**.",
   unknown: "Codul nu există. Verifică dacă l-ai copiat întreg.",
@@ -197,18 +189,6 @@ async function handleActivate(interaction: ChatInputCommandInteraction): Promise
   if (channel && "send" in channel) {
     await channel.send({ embeds: [new EmbedBuilder().setColor(LOCK_COLOR).setTitle("🔓 Botul a fost activat").setDescription(`Activat de <@${interaction.user.id}>. Toate comenzile și modulele merg de acum.`)] }).catch(() => undefined);
   }
-}
-
-async function handleNewCode(interaction: ChatInputCommandInteraction): Promise<void> {
-  if (interaction.user.id !== SUPER_ADMIN_ID) {
-    await interaction.reply({ content: "🔒 Doar proprietarul botului poate genera coduri.", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  const license = await createLicenseCode(interaction.user.id, interaction.options.getString("nota") ?? "");
-  await interaction.reply({
-    content: `🔑 Cod nou: \`${license.code}\`\nÎl dai cui vrei; pe serverul lui, un administrator scrie \`/activare cod:${license.code}\`. Merge pe un singur server. Îl vezi și îl poți șterge pe site, la **Coduri de activare**.`,
-    flags: MessageFlags.Ephemeral,
-  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -251,7 +231,7 @@ async function handleLockedInteraction(interaction: Interaction): Promise<void> 
 
 /**
  * Pune poarta pe client: evenimentele de pe serverele blocate nu mai ajung la
- * niciun modul. /activare și /cod-nou sunt tratate aici, pe orice server.
+ * niciun modul. /activare e tratată aici, pe orice server.
  */
 export function installLicenseGate(client: Client, nextHooks: Hooks): void {
   hooks = nextHooks;
@@ -262,9 +242,8 @@ export function installLicenseGate(client: Client, nextHooks: Hooks): void {
     if (typeof event !== "string" || ALWAYS_PASS_EVENTS.has(event)) return original(event, ...args);
     if (event === "interactionCreate") {
       const interaction = args[0] as Interaction;
-      if (interaction.isChatInputCommand() && (interaction.commandName === "activare" || interaction.commandName === "cod-nou")) {
-        const run = interaction.commandName === "activare" ? handleActivate : handleNewCode;
-        void run(interaction).catch(async (error) => {
+      if (interaction.isChatInputCommand() && interaction.commandName === "activare") {
+        void handleActivate(interaction).catch(async (error) => {
           logger.error({ error }, "License command failed");
           const content = "Nu am putut termina comanda. Încearcă din nou.";
           await (interaction.deferred || interaction.replied ? interaction.editReply({ content }) : interaction.reply({ content, flags: MessageFlags.Ephemeral })).catch(() => undefined);

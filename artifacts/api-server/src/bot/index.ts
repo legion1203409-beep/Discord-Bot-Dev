@@ -365,7 +365,7 @@ import {
   type BossRarity,
 } from "./survival";
 import { IMG } from "./assets";
-import { MAIN_GUILD_ID, activateCommand, installLicenseGate, isGuildLicensed, loadLicenses, newCodeCommand } from "./license";
+import { activateCommand, installLicenseGate, isGuildLicensed, loadLicenses } from "./license";
 import {
   buildPersonalChestEmbed,
   claimPersonalChest,
@@ -5815,8 +5815,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
   // Remove any leftover guild-specific commands (can cause duplicates in Discord)
   const clearGuildCommands = async (guildId: string) => {
     try {
-      // The main server keeps one guild command: /cod-nou, which only the bot owner can use.
-      await rest.put(Routes.applicationGuildCommands(APPLICATION_ID, guildId), { body: guildId === MAIN_GUILD_ID ? [newCodeCommand.toJSON()] : [] });
+      await rest.put(Routes.applicationGuildCommands(APPLICATION_ID, guildId), { body: [] });
     } catch (err) {
       logger.warn({ err, guildId }, "Could not clear guild commands (non-fatal)");
     }

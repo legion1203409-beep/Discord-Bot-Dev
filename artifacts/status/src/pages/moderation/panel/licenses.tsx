@@ -88,7 +88,7 @@ export function LicensesPage() {
           <div className="lc-fresh" role="status" data-testid="license-fresh">
             <code>{fresh}</code>
             <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => void copy(fresh)}>{copied === fresh ? <><Ico name="check" />Copiat</> : "Copiază"}</button>
-            <p>Pe serverul lui, un administrator scrie <b>/activare cod:{fresh}</b>. Poți face coduri și din Discord, cu <b>/cod-nou</b> pe serverul principal.</p>
+            <p>Pe serverul lui, un administrator scrie <b>/activare cod:{fresh}</b>.</p>
           </div>
         ) : null}
       </section>
