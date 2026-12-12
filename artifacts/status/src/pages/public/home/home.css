@@ -432,3 +432,6 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .lb-rl{flex:none;font-size:13.5px;color:#8F8B86}
 .oc-home .lb-rx{flex:none;font-size:20px;font-weight:700;color:#F3D08E;font-variant-numeric:tabular-nums}
 @media (max-width:640px){.oc-home .lb-podium{gap:8px}.oc-home .lb-pod .lb-av{width:58px !important;height:58px !important}.oc-home .lb-p1 .lb-av{width:72px !important;height:72px !important}.oc-home .lb-name{font-size:17px}.oc-home .lb-pod{padding:16px 4px 0}.oc-home .lb-rl{display:none}.oc-home .lb-row{gap:10px;padding:10px 12px}.oc-home .lb-row .lb-streak{display:none}}
+
+/* Boost-uri: totalul de acum sub cifra zilei raportate */
+.oc-home .boostTotal{display:block;margin-top:8px;font:500 11.5px/1.2 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:#E2B467;white-space:nowrap}

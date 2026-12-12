@@ -214,14 +214,15 @@ async function incrementMetric(
   guildId: string,
   day: string,
   metric: "joins" | "leaves" | "boosts",
+  amount = 1,
 ): Promise<void> {
   await ensureDailyStatsTables();
   await pool.query(
     `INSERT INTO discord_daily_stats (guild_id, day, ${metric}, updated_at)
-     VALUES ($1, $2, 1, now())
+     VALUES ($1, $2, $3, now())
      ON CONFLICT (guild_id, day) DO UPDATE
-     SET ${metric} = discord_daily_stats.${metric} + 1, updated_at = now()`,
-    [guildId, day],
+     SET ${metric} = discord_daily_stats.${metric} + $3, updated_at = now()`,
+    [guildId, day, amount],
   );
 }
 
@@ -291,8 +292,21 @@ export async function recordDailyLeave(guildId: string, timestamp = Date.now()):
   return incrementMetric(guildId, statsDay(timestamp), "leaves");
 }
 
-export async function recordDailyBoost(guildId: string, timestamp = Date.now()): Promise<void> {
-  return incrementMetric(guildId, statsDay(timestamp), "boosts");
+/** Boost-uri noi: `count` = cu cât a crescut numărul total de boost-uri al serverului. */
+export async function recordDailyBoost(guildId: string, timestamp = Date.now(), count = 1): Promise<void> {
+  const amount = Math.floor(count);
+  if (amount < 1) return;
+  return incrementMetric(guildId, statsDay(timestamp), "boosts", amount);
+}
+
+/**
+ * Câte boost-uri noi au venit, din schimbarea totalului serverului. Totalul
+ * prinde și al doilea boost al aceluiași membru, pe care actualizarea
+ * membrului nu îl arată. O scădere (boost retras) nu se numără.
+ */
+export function newBoostsFrom(before: number | null | undefined, after: number | null | undefined): number {
+  if (typeof before !== "number" || typeof after !== "number") return 0;
+  return Math.max(0, after - before);
 }
 
 export async function recordDailyVoicePeak(
