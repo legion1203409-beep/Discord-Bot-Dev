@@ -29,6 +29,7 @@ import { Divider } from "./parts";
 import { RecruitmentSection } from "./RecruitmentSection";
 import { recruitmentFact, recruitmentView } from "./recruitment";
 import { ReportSection } from "./ReportSection";
+import { ScrollFx } from "./ScrollFx";
 import { buildAmbience } from "./sparks";
 import "./home.css";
 
@@ -147,6 +148,7 @@ export function HomePage() {
     >
       <DragonIntro />
       <HomeFx />
+      <ScrollFx />
       <a className="skip" href="#main">
         Sari la conținut
       </a>

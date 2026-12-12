@@ -1,6 +1,7 @@
 import { Eyebrow, Lede, SectionTitle, Sparks, sectionBox } from "../parts";
 import type { Spark } from "../sparks";
 import type { OracleFacts } from "./archive";
+import { OracleAura } from "./OracleAura";
 import { OracleChat } from "./OracleChat";
 import { OracleEye } from "./OracleEye";
 import { useOracleChat } from "./useOracleChat";
@@ -41,6 +42,7 @@ export function OracleSection({ facts, sparks }: { facts: OracleFacts; sparks: S
           <div aria-hidden="true" style={{ position: "absolute", inset: "0", zIndex: "0", pointerEvents: "none" }}>
             <Sparks items={sparks} />
           </div>
+          <OracleAura busy={chat.busy} spoke={chat.spoke} typed={chat.stream.length} />
           <OracleEye busy={chat.busy} spoke={chat.spoke} />
         </div>
         <OracleChat chat={chat} />
