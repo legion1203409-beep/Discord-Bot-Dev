@@ -237,3 +237,35 @@ export const moderationMemberJoinStateTable = pgTable(
     primaryKey({ name: "moderation_member_join_state_pkey", columns: [table.guildId, table.userId] }),
   ],
 );
+
+export const dailyXpClaimsTable = pgTable(
+  "daily_xp_claims",
+  {
+    guildId: text("guild_id").notNull(),
+    discordId: text("discord_id").notNull(),
+    lastClaimAt: timestamp("last_claim_at", { withTimezone: true }).notNull(),
+    streak: integer("streak").notNull().default(1),
+    bestStreak: integer("best_streak").notNull().default(1),
+    totalClaims: integer("total_claims").notNull().default(1),
+    totalXp: integer("total_xp").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ name: "daily_xp_claims_pkey", columns: [table.guildId, table.discordId] }),
+    check("daily_xp_claims_streak_check", sql`${table.streak} >= 1`),
+  ],
+);
+
+export const dailyXpProgressTable = pgTable(
+  "daily_xp_progress",
+  {
+    guildId: text("guild_id").notNull(),
+    discordId: text("discord_id").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    messages: integer("messages").notNull().default(0),
+    lastCountedAt: timestamp("last_counted_at", { withTimezone: true }).notNull(),
+    notified: boolean("notified").notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ name: "daily_xp_progress_pkey", columns: [table.guildId, table.discordId] }),
+  ],
+);

@@ -4,12 +4,15 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -39,6 +42,8 @@ export const directoryServersTable = pgTable(
     featured: boolean("featured").notNull().default(false),
     inviteStatus: text("invite_status").notNull().default("valid"),
     inviteCheckedAt: timestamp("invite_checked_at", { withTimezone: true }),
+    inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }),
+    inviteExpiryCheckedAt: timestamp("invite_expiry_checked_at", { withTimezone: true }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
@@ -103,4 +108,73 @@ export const directoryNotificationsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("dir_notifications_user_idx").on(table.userId, table.createdAt.desc())],
+);
+
+export const directoryReviewsTable = pgTable(
+  "dir_reviews",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    serverId: bigint("server_id", { mode: "number" }).notNull(),
+    userId: text("user_id").notNull(),
+    userName: text("user_name").notNull(),
+    userAvatar: text("user_avatar"),
+    stars: smallint("stars").notNull(),
+    body: text("body"),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "dir_reviews_server_id_fkey",
+      columns: [table.serverId],
+      foreignColumns: [directoryServersTable.id],
+    }).onDelete("cascade"),
+    check("dir_reviews_stars_check", sql`${table.stars} BETWEEN 1 AND 5`),
+    unique("dir_reviews_server_id_user_id_key").on(table.serverId, table.userId),
+  ],
+);
+
+export const directoryReviewReportsTable = pgTable(
+  "dir_review_reports",
+  {
+    reviewId: bigint("review_id", { mode: "number" }).notNull(),
+    userId: text("user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "dir_review_reports_pkey", columns: [table.reviewId, table.userId] }),
+    foreignKey({
+      name: "dir_review_reports_review_id_fkey",
+      columns: [table.reviewId],
+      foreignColumns: [directoryReviewsTable.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const directoryPromotionsTable = pgTable(
+  "dir_promotions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    serverId: bigint("server_id", { mode: "number" }).notNull(),
+    plan: text("plan").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    grantedBy: text("granted_by").notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    expiryNotified: boolean("expiry_notified").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "dir_promotions_server_id_fkey",
+      columns: [table.serverId],
+      foreignColumns: [directoryServersTable.id],
+    }).onDelete("cascade"),
+    check("dir_promotions_plan_check", sql`${table.plan} IN ('premium', 'featured')`),
+    index("dir_promotions_active_idx")
+      .on(table.serverId, table.endsAt)
+      .where(sql`${table.cancelledAt} IS NULL`),
+  ],
 );
