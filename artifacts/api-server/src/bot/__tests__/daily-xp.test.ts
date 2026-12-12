@@ -11,6 +11,8 @@ import {
   isStreakMilestone,
   streakDaysLabel,
   countWord,
+  fireTier,
+  isFireTierStart,
   dailyXpWindowStart,
   streakIntensity,
   streakRow,
@@ -254,6 +256,16 @@ describe("revendicarea Daily XP în PostgreSQL", () => {
     // după 48 h: fereastră nouă, mesajele de dinainte nu mai contează, streak-ul s-a pierdut
     for (let i = 0; i < 3; i++) await recordDailyXpMessage("guild-a", "m", withMessages, hours(50 + i * 0.01));
     expect(await claimDailyXp("guild-a", "m", withMessages, hours(51))).toMatchObject({ ok: true, streak: 1, reward: 50 });
+  });
+});
+
+describe("culoarea focului", () => {
+  it("se schimbă la 7, 14, 30, 50 și 100 de zile", () => {
+    expect([1, 6, 7, 13, 14, 29, 30, 49, 50, 99, 100, 365].map((d) => fireTier(d).name)).toEqual([
+      "portocaliu", "portocaliu", "auriu", "auriu", "albastru", "albastru", "violet", "violet", "smarald", "smarald", "legendar", "legendar",
+    ]);
+    expect([7, 14, 30, 50, 100].every(isFireTierStart)).toBe(true);
+    expect(isFireTierStart(8)).toBe(false);
   });
 });
 

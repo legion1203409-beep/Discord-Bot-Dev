@@ -18,9 +18,13 @@ function Avatar({ entry, size }: { entry: LeaderboardEntry; size: number }) {
   );
 }
 
+/** Culoarea focului după zilele la rând (aceleași praguri ca pe cardurile din Discord). */
+const fireTierName = (days: number) =>
+  days >= 100 ? "legendar" : days >= 50 ? "smarald" : days >= 30 ? "violet" : days >= 14 ? "albastru" : days >= 7 ? "auriu" : "portocaliu";
+
 function Streak({ days }: { days: number }) {
   if (!days) return null;
-  return <span className="lb-streak" title={`${days} zile la rând la Daily XP`}>🔥 {days}</span>;
+  return <span className={`lb-streak lb-f-${fireTierName(days)}`} title={`${days} zile la rând la Daily XP · foc ${fireTierName(days)}`}>🔥 {days}</span>;
 }
 
 function Podium({ entry }: { entry: LeaderboardEntry }) {

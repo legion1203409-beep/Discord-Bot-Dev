@@ -213,3 +213,20 @@ export function countWord(n: number, one: string, many: string): string {
   if (n === 1) return `1 ${one}`;
   return `${n} ${n % 100 >= 20 || (n >= 100 && n % 100 === 0) ? "de " : ""}${many}`;
 }
+
+/** Culoarea focului după zilele la rând; aceleași praguri ca în daily-xp/render.py. */
+export const FIRE_TIERS = [
+  { from: 100, name: "legendar", emoji: "⚪" },
+  { from: 50, name: "smarald", emoji: "🟢" },
+  { from: 30, name: "violet", emoji: "🟣" },
+  { from: 14, name: "albastru", emoji: "🔵" },
+  { from: 7, name: "auriu", emoji: "🟡" },
+  { from: 0, name: "portocaliu", emoji: "🟠" },
+] as const;
+
+export function fireTier(days: number) {
+  return FIRE_TIERS.find((tier) => days >= tier.from) ?? FIRE_TIERS[FIRE_TIERS.length - 1]!;
+}
+
+/** Ziua în care focul tocmai și-a schimbat culoarea (7, 14, 30, 50, 100). */
+export const isFireTierStart = (days: number) => FIRE_TIERS.some((tier) => tier.from > 0 && tier.from === days);
