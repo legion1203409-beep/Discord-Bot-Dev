@@ -11,6 +11,8 @@ import {
   isStreakMilestone,
   streakDaysLabel,
   countWord,
+  fireTier,
+  isFireTierStart,
   dailyXpWindowStart,
   streakIntensity,
   streakRow,
@@ -114,7 +116,7 @@ describe("reguli Daily XP", () => {
   });
 
   it("anunță doar pragurile mari de streak", () => {
-    expect([1, 6, 7, 14, 30, 50, 99, 100, 150, 200].map(isStreakMilestone)).toEqual([false, false, true, true, true, true, false, true, false, true]);
+    expect([1, 6, 7, 14, 21, 28, 35, 36, 50, 99, 100, 150, 200].map(isStreakMilestone)).toEqual([false, false, true, true, true, true, true, false, true, false, true, false, true]);
   });
 
   it("scrie zilele corect în română", () => {
@@ -123,7 +125,8 @@ describe("reguli Daily XP", () => {
 
   it("focul crește cu streak-ul", () => {
     expect(streakIntensity(0, 0)).toBe(0);
-    expect(streakIntensity(7, 0)).toBeGreaterThan(0.45);
+    expect(streakIntensity(7, 0)).toBeGreaterThan(0.4);
+    expect(streakIntensity(35, 0)).toBe(1);
     expect(streakIntensity(1, 0)).toBeLessThan(streakIntensity(7, 0));
     expect(streakIntensity(100, 0)).toBe(1);
   });
@@ -254,6 +257,17 @@ describe("revendicarea Daily XP în PostgreSQL", () => {
     // după 48 h: fereastră nouă, mesajele de dinainte nu mai contează, streak-ul s-a pierdut
     for (let i = 0; i < 3; i++) await recordDailyXpMessage("guild-a", "m", withMessages, hours(50 + i * 0.01));
     expect(await claimDailyXp("guild-a", "m", withMessages, hours(51))).toMatchObject({ ok: true, streak: 1, reward: 50 });
+  });
+});
+
+describe("culoarea focului", () => {
+  it("se schimbă la fiecare 7 zile, iar de la 35 rămâne legendar", () => {
+    expect([1, 6, 7, 13, 14, 20, 21, 27, 28, 34, 35, 365].map((d) => fireTier(d).name)).toEqual([
+      "portocaliu", "portocaliu", "auriu", "auriu", "albastru", "albastru", "violet", "violet", "smarald", "smarald", "legendar", "legendar",
+    ]);
+    expect([7, 14, 21, 28, 35].every(isFireTierStart)).toBe(true);
+    expect(isFireTierStart(42)).toBe(false);
+    expect(isFireTierStart(8)).toBe(false);
   });
 });
 
