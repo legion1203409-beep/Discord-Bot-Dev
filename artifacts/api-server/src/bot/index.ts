@@ -365,6 +365,8 @@ import {
   type BossRarity,
 } from "./survival";
 import { IMG } from "./assets";
+import { staffBoard } from "./staff-board";
+import { handleStaffBoardCommand, staffBoardCommand } from "./staff-board-command";
 import { activateCommand, installLicenseGate, isGuildLicensed, loadLicenses } from "./license";
 import {
   buildPersonalChestEmbed,
@@ -425,6 +427,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   stopPromoService();
   stopDirectoryMaintenance();
   stopDailyXpMaintenance();
+  staffBoard.stop();
   if (c) await c.destroy();
 }
 
@@ -5192,6 +5195,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void startDirectoryMaintenance(client);
     // Daily XP: recreează panoul dacă a fost șters (fără duplicate).
     startDailyXpMaintenance(client);
+    // Staff Hall: panoul cu statusul live al staff-ului (bot/staff-board.ts).
+    void staffBoard.start(client).catch((err) => logger.warn({ err }, "Staff board start failed"));
 
     for (const [guildId, guild] of guilds) {
       // Server blocat (fără cod): nu pornim nimic acolo până se activează.
@@ -5698,6 +5703,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "card") dispatch(handleProfile(interaction));
+      if (interaction.commandName === "staffboard") dispatch(handleStaffBoardCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
       if (interaction.commandName === "invita") dispatch(handleRecruitmentInvite(interaction));
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));
@@ -5808,7 +5814,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
-  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, translateMessageCommand, activateCommand.toJSON()];
+  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, translateMessageCommand, activateCommand.toJSON(), staffBoardCommand.toJSON()];
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
 

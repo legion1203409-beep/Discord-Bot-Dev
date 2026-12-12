@@ -9,6 +9,7 @@ import { SUPER_ADMIN_ID } from "../bot/constants";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
+import { registerStaffBoardRoutes } from "./staff-board-routes";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
@@ -5134,6 +5135,11 @@ const moderationErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, 
 ;
 
 
+registerStaffBoardRoutes(router, {
+  asyncRoute, parse, snowflake, sessionAndGuild,
+  audit: (entry) => moderationStore.writeAudit(entry),
+  fail: (status, message) => new ModerationAuthError(status, message),
+});
 registerLicenseRoutes(router, {
   asyncRoute, parse, snowflake,
   ownerSession: async (req, mutation) => {
