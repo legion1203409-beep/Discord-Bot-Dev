@@ -216,7 +216,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                 </span>
               </span>
             </h1>
-            <p className="lead rs e5">Alege unde intri: Regatul Cenușii sau panoul botului.</p>
+            <p className="lead rs e5">Alege unde intri: Regatul Cenușii, panoul botului sau serverele promovate.</p>
             {authError ? (
               <div className="gateNote err rs e6" role="alert">
                 {authError}
@@ -357,6 +357,39 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                             Invită botul pe server
                           </a>
                         ) : null}
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </div>
+
+              <div className="pw" style={{ "--ocg-b": ".28s" } as CSSProperties}>
+                <div className="gb promoG">
+                  <article className="card door promo" aria-labelledby="d-promo">
+                    <span className="prFlag" aria-hidden="true">⚑</span>
+                    <div className="cIn">
+                      <div className="dHead">
+                        <span className="badge pr" aria-hidden="true">
+                          <svg className="ico" viewBox="0 0 24 24" width="24" height="24">
+                            <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+                          </svg>
+                        </span>
+                        <span className="kick" style={{ color: "#ff9a6b" }}>Reclamă · Servere</span>
+                      </div>
+                      <h2 id="d-promo" className="dTitle">
+                        Servere <span className="emberText">promovate</span>
+                      </h2>
+                      <p className="dDesc">Comunitățile care s-au promovat în Regatul Cenușii. Alege una și intră direct pe ea.</p>
+                      <ul className="tags">
+                        <li>Lista completă</li>
+                        <li>Căutare</li>
+                        <li>Intrare directă</li>
+                      </ul>
+                      <div className="acts">
+                        <a className="btnP btnPromo" href="/promovare" data-testid="link-gate-promo">
+                          Vezi serverele promovate
+                          <ArrowIcon />
+                        </a>
                       </div>
                     </div>
                   </article>
