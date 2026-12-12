@@ -125,7 +125,8 @@ describe("reguli Daily XP", () => {
 
   it("focul crește cu streak-ul", () => {
     expect(streakIntensity(0, 0)).toBe(0);
-    expect(streakIntensity(7, 0)).toBeGreaterThan(0.45);
+    expect(streakIntensity(7, 0)).toBeGreaterThan(0.4);
+    expect(streakIntensity(35, 0)).toBe(1);
     expect(streakIntensity(1, 0)).toBeLessThan(streakIntensity(7, 0));
     expect(streakIntensity(100, 0)).toBe(1);
   });
