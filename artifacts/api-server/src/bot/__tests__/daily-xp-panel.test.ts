@@ -110,8 +110,8 @@ describe("panoul Daily XP", () => {
 });
 
 describe("butonul Claim Reward", () => {
-  const interaction = (messageId: string) => ({
-    guildId: GUILD, inGuild: () => true, user: { id: "400000000000000004" }, message: { id: messageId },
+  const interaction = (messageId: string, customId = "daily_xp_claim") => ({
+    customId, guildId: GUILD, inGuild: () => true, user: { id: "400000000000000004" }, message: { id: messageId, delete: vi.fn(async () => undefined) },
     reply: vi.fn(), deferReply: vi.fn(), editReply: vi.fn(),
   });
 
@@ -121,6 +121,28 @@ describe("butonul Claim Reward", () => {
     await handleDailyXpButton(i as never, { afterAward: vi.fn(), totalXp: vi.fn() });
     expect(i.reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("vechi") }));
     expect(claimMock).not.toHaveBeenCalled();
+  });
+
+  it("butonul personal merge doar pentru membrul lui și dispare după claim", async () => {
+    store.configs.set(GUILD, { ...enabled, messageId: "777777777777777777" });
+    const other = interaction("555555555555555555", "daily_xp_me:999999999999999999");
+    await handleDailyXpButton(other as never, { afterAward: vi.fn(), totalXp: vi.fn() });
+    expect(other.reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("altcuiva") }));
+    claimMock.mockResolvedValue({ ok: true, reward: 50, streak: 1, bestStreak: 1, award: { totalXp: 50, previousXp: 0 }, status: { canClaim: false, nextAt: new Date(Date.now() + 86_400_000), streak: 1, nextStreak: 2, nextReward: 60, streakEndsAt: null } });
+    const mine = interaction("555555555555555555", "daily_xp_me:400000000000000004");
+    await handleDailyXpButton(mine as never, { afterAward: vi.fn(async () => undefined), totalXp: vi.fn() });
+    expect(claimMock).toHaveBeenCalledOnce();
+    expect(mine.message.delete).toHaveBeenCalledOnce();
+  });
+
+  it("fără mesajele necesare spune câte mai trebuie", async () => {
+    store.configs.set(GUILD, { ...enabled, messageId: "777777777777777777" });
+    claimMock.mockResolvedValue({ ok: false, reason: "messages", messages: 12, status: { canClaim: true, nextAt: null, streak: 3, nextStreak: 4, nextReward: 80, streakEndsAt: new Date(Date.now() + 3_600_000) } });
+    const i = interaction("777777777777777777");
+    await handleDailyXpButton(i as never, { afterAward: vi.fn(), totalXp: vi.fn(async () => 300) });
+    const reply = i.editReply.mock.calls[0]![0] as { embeds: Array<{ toJSON(): { description: string } }> };
+    expect(reply.embeds[0]!.toJSON().description).toContain("38 de mesaje");
+    expect(reply.embeds[0]!.toJSON().description).toContain("se stinge");
   });
 
   it("după claim rulează fluxul de nivel și arată succesul", async () => {

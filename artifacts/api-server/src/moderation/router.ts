@@ -3090,6 +3090,7 @@ const dailyXpSchema = z.object({
   title: z.string().trim().min(1, "Titlul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.title),
   description: z.string().trim().min(1, "Mesajul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.description),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  messagesRequired: z.number().int().min(DAILY_XP_LIMITS.messagesRequired.min).max(DAILY_XP_LIMITS.messagesRequired.max).optional(),
   announceStreaks: z.boolean().optional(),
   announceChannelId: snowflake.or(z.literal("")).optional(),
 }).strict().refine((value) => !value.enabled || value.channelId, { message: "Alege canalul panoului înainte să pornești Daily XP.", path: ["channelId"] });
@@ -3139,6 +3140,7 @@ router.put("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
   // Clienții mai vechi nu trimit setările anunțurilor: rămân cele salvate.
   await saveDailyXpConfig(guildId, {
     ...input,
+    messagesRequired: input.messagesRequired ?? current.messagesRequired,
     announceStreaks: input.announceStreaks ?? current.announceStreaks,
     announceChannelId: input.announceChannelId ?? current.announceChannelId,
     messageId,

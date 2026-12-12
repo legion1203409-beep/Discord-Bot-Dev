@@ -12,6 +12,7 @@ import { awardActivityXp, ensureActivityRanksTable, type ActivityQueryable, type
 import {
   dailyXpReward,
   dailyXpStatus,
+  dailyXpWindowStart,
   normalizeDailyXpConfig,
   type DailyXpConfig,
   type DailyXpStatus,
@@ -32,6 +33,17 @@ export async function loadDailyXpConfig(guildId: string): Promise<DailyXpConfig>
   }
 }
 
+const configCache = new Map<string, { config: DailyXpConfig; at: number }>();
+
+/** Pentru fiecare mesaj: setările din memorie (15 s), ca să nu citim baza de date la fiecare mesaj. */
+export async function getDailyXpConfigCached(guildId: string): Promise<DailyXpConfig> {
+  const hit = configCache.get(guildId);
+  if (hit && Date.now() - hit.at < 15_000) return hit.config;
+  const config = await loadDailyXpConfig(guildId);
+  configCache.set(guildId, { config, at: Date.now() });
+  return config;
+}
+
 export async function saveDailyXpConfig(guildId: string, value: unknown): Promise<DailyXpConfig> {
   const config = normalizeDailyXpConfig(value ?? {}, guildId);
   await ensureBotStateTable();
@@ -40,6 +52,7 @@ export async function saveDailyXpConfig(guildId: string, value: unknown): Promis
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
     [configKey(guildId), JSON.stringify(config)],
   );
+  configCache.set(guildId, { config, at: Date.now() });
   return config;
 }
 
@@ -58,7 +71,17 @@ export function ensureDailyXpTable(): Promise<void> {
         total_xp integer NOT NULL DEFAULT 0,
         PRIMARY KEY (guild_id, discord_id)
       )
-    `).then(() => undefined).catch((error: unknown) => {
+    `).then(() => pool.query(`
+      CREATE TABLE IF NOT EXISTS daily_xp_progress (
+        guild_id text NOT NULL,
+        discord_id text NOT NULL,
+        window_start timestamptz NOT NULL,
+        messages integer NOT NULL DEFAULT 0,
+        last_counted_at timestamptz NOT NULL,
+        notified boolean NOT NULL DEFAULT false,
+        PRIMARY KEY (guild_id, discord_id)
+      )
+    `)).then(() => undefined).catch((error: unknown) => {
       tableReady = null;
       throw error;
     });
@@ -85,7 +108,8 @@ export async function getDailyXpStatus(guildId: string, discordId: string, confi
 
 export type DailyXpClaimResult =
   | { ok: true; reward: number; streak: number; bestStreak: number; award: ActivityXpAward; status: DailyXpStatus }
-  | { ok: false; reason: "cooldown"; status: DailyXpStatus };
+  | { ok: false; reason: "cooldown"; status: DailyXpStatus }
+  | { ok: false; reason: "messages"; messages: number; status: DailyXpStatus };
 
 /** Revendică Daily XP o singură dată pe perioadă; sigur la click-uri simultane. */
 export async function claimDailyXp(guildId: string, discordId: string, config: DailyXpConfig, now = new Date()): Promise<DailyXpClaimResult> {
@@ -94,6 +118,26 @@ export async function claimDailyXp(guildId: string, discordId: string, config: D
   try {
     await client.query("BEGIN");
     const db = client as unknown as ActivityQueryable;
+    if (config.messagesRequired > 0) {
+      // Blochează rândul (dacă există), ca două click-uri să vadă aceeași stare.
+      const last = (await db.query<{ last_claim_at: Date }>(
+        "SELECT last_claim_at FROM daily_xp_claims WHERE guild_id = $1 AND discord_id = $2 FOR UPDATE",
+        [guildId, discordId],
+      )).rows[0]?.last_claim_at ?? null;
+      const windowStart = dailyXpWindowStart(last ? new Date(last) : null, config.cooldownHours, now);
+      if (windowStart) {
+        const have = await messagesInWindow(db, guildId, discordId, windowStart);
+        if (have < config.messagesRequired) {
+          await client.query("ROLLBACK");
+          return {
+            ok: false,
+            reason: "messages",
+            messages: have,
+            status: await getDailyXpStatus(guildId, discordId, config, now),
+          };
+        }
+      }
+    }
     const claimed = await db.query<ClaimRow>(
       `INSERT INTO daily_xp_claims AS c (guild_id, discord_id, last_claim_at, streak, best_streak, total_claims)
        VALUES ($1, $2, $3, 1, 1, 1)
@@ -138,6 +182,8 @@ export async function resetDailyXpClaims(guildId: string, discordId?: string): P
   const result = discordId
     ? await pool.query("DELETE FROM daily_xp_claims WHERE guild_id = $1 AND discord_id = $2", [guildId, discordId])
     : await pool.query("DELETE FROM daily_xp_claims WHERE guild_id = $1", [guildId]);
+  if (discordId) await pool.query("DELETE FROM daily_xp_progress WHERE guild_id = $1 AND discord_id = $2", [guildId, discordId]);
+  else await pool.query("DELETE FROM daily_xp_progress WHERE guild_id = $1", [guildId]);
   return result.rowCount ?? 0;
 }
 
@@ -181,4 +227,72 @@ export async function dailyStreaksFor(guildId: string, discordIds: string[], con
   );
   for (const row of result.rows) out.set(row.discord_id, { discordId: row.discord_id, streak: row.alive ? row.streak : 0, bestStreak: row.best_streak });
   return out;
+}
+
+async function messagesInWindow(db: ActivityQueryable, guildId: string, discordId: string, windowStart: Date): Promise<number> {
+  const row = (await db.query<{ messages: number }>(
+    "SELECT messages FROM daily_xp_progress WHERE guild_id = $1 AND discord_id = $2 AND window_start = $3",
+    [guildId, discordId, windowStart],
+  )).rows[0];
+  return row?.messages ?? 0;
+}
+
+/** Câte mesaje are membrul în fereastra de acum (null = e în cooldown, nu se numără). */
+export async function getDailyXpMessages(guildId: string, discordId: string, config: DailyXpConfig, now = new Date()): Promise<{ messages: number; windowStart: Date } | null> {
+  await ensureDailyXpTable();
+  const last = (await pool.query<{ last_claim_at: Date }>(
+    "SELECT last_claim_at FROM daily_xp_claims WHERE guild_id = $1 AND discord_id = $2",
+    [guildId, discordId],
+  )).rows[0]?.last_claim_at ?? null;
+  const windowStart = dailyXpWindowStart(last ? new Date(last) : null, config.cooldownHours, now);
+  if (!windowStart) return null;
+  return { messages: await messagesInWindow(pool as unknown as ActivityQueryable, guildId, discordId, windowStart), windowStart };
+}
+
+/** Pauza minimă între două mesaje numărate, ca spam-ul rapid să nu umple contorul. */
+const MESSAGE_GAP_SECONDS = 3;
+
+/**
+ * Numără un mesaj pentru Daily XP. Întoarce `reached: true` o singură dată pe
+ * fereastră, la mesajul care atinge pragul (atunci botul îi arată butonul).
+ */
+export async function recordDailyXpMessage(
+  guildId: string,
+  discordId: string,
+  config: DailyXpConfig,
+  now = new Date(),
+): Promise<{ messages: number; reached: boolean } | null> {
+  if (!config.enabled || config.messagesRequired <= 0) return null;
+  await ensureDailyXpTable();
+  const last = (await pool.query<{ last_claim_at: Date }>(
+    "SELECT last_claim_at FROM daily_xp_claims WHERE guild_id = $1 AND discord_id = $2",
+    [guildId, discordId],
+  )).rows[0]?.last_claim_at ?? null;
+  const windowStart = dailyXpWindowStart(last ? new Date(last) : null, config.cooldownHours, now);
+  if (!windowStart) return null;
+  const counted = await pool.query<{ messages: number; notified: boolean }>(
+    `INSERT INTO daily_xp_progress AS p (guild_id, discord_id, window_start, messages, last_counted_at, notified)
+     VALUES ($1, $2, $3, 1, $4, false)
+     ON CONFLICT (guild_id, discord_id) DO UPDATE SET
+       messages = CASE
+         WHEN p.window_start <> EXCLUDED.window_start THEN 1
+         WHEN p.last_counted_at <= $4::timestamptz - make_interval(secs => $5) THEN p.messages + 1
+         ELSE p.messages END,
+       notified = CASE WHEN p.window_start <> EXCLUDED.window_start THEN false ELSE p.notified END,
+       last_counted_at = CASE
+         WHEN p.window_start <> EXCLUDED.window_start OR p.last_counted_at <= $4::timestamptz - make_interval(secs => $5) THEN $4
+         ELSE p.last_counted_at END,
+       window_start = EXCLUDED.window_start
+     RETURNING messages, notified`,
+    [guildId, discordId, windowStart, now, MESSAGE_GAP_SECONDS],
+  );
+  const row = counted.rows[0];
+  if (!row) return null;
+  if (row.messages < config.messagesRequired || row.notified) return { messages: row.messages, reached: false };
+  // Doar primul mesaj care atinge pragul primește butonul.
+  const flagged = await pool.query(
+    "UPDATE daily_xp_progress SET notified = true WHERE guild_id = $1 AND discord_id = $2 AND window_start = $3 AND notified = false",
+    [guildId, discordId, windowStart],
+  );
+  return { messages: row.messages, reached: (flagged.rowCount ?? 0) > 0 };
 }

@@ -27,10 +27,11 @@ import {
 import { TRANSLATE_COMMAND_NAME, attachAutoTranslate, handleTranslateContextMenu, translateMessageCommand } from "./auto-translate";
 import { attachExternalTicketRating } from "./external-ticket-rating";
 import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
-import { DAILY_XP_CLAIM_BUTTON_ID, DAILY_XP_TOP_BUTTON_ID } from "./daily-xp-core";
+import { DAILY_XP_CLAIM_BUTTON_ID, DAILY_XP_ME_PREFIX, DAILY_XP_TOP_BUTTON_ID } from "./daily-xp-core";
 import { handleProfile } from "./profile-card";
 import { activityRoleAt, extrasLines, loadActivityExtras, renderLevelUpCard, roleText } from "./activity-flair";
-import { handleDailyXpButton, handleDailyXpTopButton, startDailyXpMaintenance, stopDailyXpMaintenance } from "./daily-xp-panel";
+import { handleDailyXpButton, handleDailyXpTopButton, sendDailyXpPrompt, startDailyXpMaintenance, stopDailyXpMaintenance } from "./daily-xp-panel";
+import { getDailyXpConfigCached, getDailyXpStatus, recordDailyXpMessage } from "./daily-xp";
 import { handleBanEvasionButton } from "./moderation/ban-evasion";
 import { randomUUID } from "node:crypto";
 import { logger } from "../lib/logger";
@@ -972,6 +973,15 @@ async function awardActivityToMember(
   const award = await awardActivityXp(guildId, userId, source);
   if (!award) return;
   await afterActivityAward(client, guildId, userId, award, member, config);
+}
+
+async function countDailyXpMessage(message: Message<true>): Promise<void> {
+  const config = await getDailyXpConfigCached(message.guildId);
+  const counted = await recordDailyXpMessage(message.guildId, message.author.id, config);
+  if (!counted?.reached) return;
+  const status = await getDailyXpStatus(message.guildId, message.author.id, config);
+  if (!status.canClaim) return;
+  await sendDailyXpPrompt(message, config, status.nextReward);
 }
 
 /** După ce XP-ul a intrat (mesaj, voce sau Daily XP): rol pe nivel și anunțul de nivel nou. */
@@ -4713,7 +4723,7 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleDailyXpTopButton(interaction);
   }
 
-  if (id === DAILY_XP_CLAIM_BUTTON_ID) {
+  if (id === DAILY_XP_CLAIM_BUTTON_ID || id.startsWith(DAILY_XP_ME_PREFIX)) {
     return handleDailyXpButton(interaction, {
       totalXp: async (guildId, userId) => (await getActivityRank(guildId, userId)).totalXp,
       afterAward: async (award) => {
@@ -5314,6 +5324,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
         .catch((err) =>
           logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Chat activity XP update failed"),
         );
+      // Daily XP: la al N-lea mesaj din fereastră, botul îi arată butonul de claim.
+      if (message.inGuild()) void countDailyXpMessage(message).catch((err) =>
+        logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Daily XP message count failed"),
+      );
     }
     const channelName = "name" in message.channel && typeof message.channel.name === "string"
       ? message.channel.name
@@ -5623,7 +5637,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID ||
           interaction.customId === DAILY_XP_CLAIM_BUTTON_ID ||
-          interaction.customId === DAILY_XP_TOP_BUTTON_ID;
+          interaction.customId === DAILY_XP_TOP_BUTTON_ID ||
+          interaction.customId.startsWith(DAILY_XP_ME_PREFIX);
       } else if (interaction.isStringSelectMenu()) {
         allowedWhileStopped = interaction.customId.startsWith("ticket_questions_") || interaction.customId === "tichet_open";
       } else if (interaction.isModalSubmit()) {

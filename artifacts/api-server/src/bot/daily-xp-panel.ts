@@ -26,8 +26,10 @@ import {
   dailyXpReward,
   formatDailyXpWait,
   DAILY_XP_TOP_BUTTON_ID,
+  DAILY_XP_ME_PREFIX,
   isStreakMilestone,
   streakDaysLabel,
+  countWord,
   streakIntensity,
   streakSlots,
   progressBar,
@@ -76,6 +78,9 @@ export async function checkDailyXpChannel(client: Client | null, guildId: string
 
 const CARD = "daily-xp.gif";
 
+const needLine = (config: DailyXpConfig) =>
+  config.messagesRequired > 0 ? `\n\n📨 Recompensa se deblochează după **${countWord(config.messagesRequired, "mesaj", "mesaje")}** în ${config.cooldownHours} h. Fără ele, focul se stinge.` : "";
+
 function cardAttachment(card: Buffer | null) {
   return card ? [new AttachmentBuilder(card, { name: CARD })] : [];
 }
@@ -97,7 +102,7 @@ export async function buildDailyXpPanel(config: DailyXpConfig) {
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
     .setTitle(config.title)
-    .setDescription(card ? config.description : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · +${fmt(config.streakBonusXp)} XP pe fiecare zi la rând 🔥 (${limit})` : ""}`);
+    .setDescription(card ? config.description + needLine(config) : `${config.description}\n\n**+${fmt(config.baseXp)} XP** o dată la ${config.cooldownHours} h${streakOn ? ` · +${fmt(config.streakBonusXp)} XP pe fiecare zi la rând 🔥 (${limit})` : ""}`);
   if (card) embed.setImage(`attachment://${CARD}`);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -214,6 +219,46 @@ export async function buildClaimWait(config: DailyXpConfig, status: DailyXpStatu
   return { embeds: [embed], components: [claimedButton("Deja revendicat")], files: cardAttachment(card) };
 }
 
+/** Încă n-a strâns mesajele: cât mai are și până când (altfel pierde focul). */
+export async function buildNeedMessages(config: DailyXpConfig, status: DailyXpStatus, messages: number, totalXp: number, now: Date) {
+  const left = Math.max(0, config.messagesRequired - messages);
+  const card = await renderDailyXpCard({
+    reward: status.nextReward,
+    intensity: streakIntensity(status.streak, config.streakMaxDays),
+    badge: { kind: "wait", text: `${messages} / ${config.messagesRequired} mesaje` },
+    ...levelCard(totalXp),
+    streak: Math.min(status.streak, streakSlots(config.streakMaxDays)),
+    slots: streakSlots(config.streakMaxDays),
+    streak_text: streakLabel(status.streak),
+  });
+  const warn = status.streakEndsAt
+    ? ` Dacă nu le strângi <t:${Math.floor(status.streakEndsAt.getTime() / 1000)}:R>, focul de **${streakLabel(status.streak)}** se stinge.`
+    : "";
+  const embed = new EmbedBuilder()
+    .setColor(Number.parseInt(config.color.slice(1), 16))
+    .setDescription(`📨 Mai scrie **${countWord(left, "mesaj", "mesaje")}** pe server ca să deblochezi **+${fmt(status.nextReward)} XP**.${warn}`);
+  if (card) embed.setImage(`attachment://${CARD}`);
+  return { embeds: [embed], components: [claimedButton("Încă blocat")], files: cardAttachment(card) };
+}
+
+const PROMPT_TTL_MS = 15 * 60_000;
+
+/** La mesajul care atinge pragul: un răspuns scurt cu butonul personal, care dispare singur după 15 minute. */
+export async function sendDailyXpPrompt(
+  message: { id: string; author: { id: string }; reply: (options: Parameters<GuildTextBasedChannel["send"]>[0]) => Promise<{ delete: () => Promise<unknown> }> },
+  config: DailyXpConfig,
+  nextReward: number,
+): Promise<void> {
+  const embed = new EmbedBuilder()
+    .setColor(0x3ba55d)
+    .setDescription(`🔥 Ai scris **${countWord(config.messagesRequired, "mesaj", "mesaje")}**! Recompensa ta **Daily XP** e gata: **+${fmt(nextReward)} XP**.`);
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`${DAILY_XP_ME_PREFIX}${message.author.id}`).setStyle(ButtonStyle.Success).setEmoji("🎁").setLabel("Claim Reward"),
+  );
+  const sent = await message.reply({ embeds: [embed], components: [row], allowedMentions: { parse: [], repliedUser: true } });
+  setTimeout(() => void sent.delete().catch(() => undefined), PROMPT_TTL_MS).unref?.();
+}
+
 /** Ce se întâmplă după ce XP-ul a intrat (nivel nou, roluri, anunț): îl dă bot/index.ts, ca să fie același flux ca la mesaje și voce. */
 export type DailyXpAfterAward = (award: ActivityXpAward) => Promise<void>;
 
@@ -231,7 +276,12 @@ export async function handleDailyXpButton(
     await interaction.reply({ content: "Daily XP este oprit pe acest server.", flags: MessageFlags.Ephemeral });
     return;
   }
-  if (interaction.message.id !== config.messageId) {
+  const personal = interaction.customId.startsWith(DAILY_XP_ME_PREFIX);
+  if (personal && interaction.customId.slice(DAILY_XP_ME_PREFIX.length) !== interaction.user.id) {
+    await interaction.reply({ content: "Butonul ăsta e al altcuiva. Strânge-ți mesajele și primești și tu unul! 🔥", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (!personal && interaction.message.id !== config.messageId) {
     const where = config.channelId ? ` Folosește panoul din <#${config.channelId}>.` : "";
     await interaction.reply({ content: `Acest panou Daily XP este vechi și nu mai dă recompense.${where}`, flags: MessageFlags.Ephemeral });
     return;
@@ -240,9 +290,14 @@ export async function handleDailyXpButton(
   const now = new Date();
   const result = await claimDailyXp(guildId, interaction.user.id, config, now);
   if (!result.ok) {
-    await interaction.editReply(await buildClaimWait(config, result.status, await deps.totalXp(guildId, interaction.user.id), now));
+    const total = await deps.totalXp(guildId, interaction.user.id);
+    await interaction.editReply(result.reason === "messages"
+      ? await buildNeedMessages(config, result.status, result.messages, total, now)
+      : await buildClaimWait(config, result.status, total, now));
     return;
   }
+  // Butonul personal și-a făcut treaba: mesajul lui dispare.
+  if (personal) await interaction.message.delete().catch(() => undefined);
   await deps.afterAward(result.award).catch((err) =>
     logger.warn({ err, guildId, userId: interaction.user.id }, "Daily XP level-up follow-up failed"),
   );
