@@ -111,6 +111,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     primary("verification"),
     { id: "verification-messages", label: "Mesajele verificării", description: "Textul panoului, butonul și imaginile", href: "/verificare/mesaje", icon: MessageCircle, tint: "green", keywords: "panou buton text emoji imagine" },
     { id: "verification-members", label: "Membri verificați", description: "Cine e verificat, verificare manuală și roluri lipsă", href: "/verificare/membri", icon: Users, tint: "green", keywords: "verificare manuala membri roluri lipsa categorie" },
+    { id: "voice-ai", label: "AI Voice Assistant", description: "Oracolul în canalele vocale", href: "/voce", icon: Sparkles, tint: "violet", keywords: "voce vocal voice transcriere rezumat voiceai" },
     { id: "staff-board", label: "Staff Hall", description: "Statusul live al staff-ului, într-un singur mesaj", href: "/staff", icon: Users, tint: "green", keywords: "staff echipa status online offline prezenta panou staffboard" },
     { id: "rank-settings", label: "Niveluri, XP și Daily XP", description: "Cardul /rank, rolurile, focul și streak-ul zilnic", href: "/ranguri-activitate", icon: Trophy, tint: "green" },
   ] },
