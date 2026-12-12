@@ -15,3 +15,4 @@ export * from "./runtime-owned-tables";
 export * from "./promo";
 export * from "./promo-reviews";
 export * from "./directory";
+export * from "./voice-ai";

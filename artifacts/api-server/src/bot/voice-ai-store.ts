@@ -38,42 +38,7 @@ export interface VoiceAiStore {
   guildsWithSettings(): Promise<string[]>;
 }
 
-const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS voice_ai_settings (guild_id text PRIMARY KEY, config jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
-  CREATE TABLE IF NOT EXISTS voice_ai_sessions (
-    id bigserial PRIMARY KEY, guild_id text NOT NULL, voice_channel_id text NOT NULL, text_channel_id text NOT NULL DEFAULT '',
-    started_by text NOT NULL, started_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz,
-    state text NOT NULL DEFAULT 'joined', end_reason text NOT NULL DEFAULT ''
-  );
-  CREATE INDEX IF NOT EXISTS voice_ai_sessions_guild ON voice_ai_sessions (guild_id, started_at DESC);
-  CREATE TABLE IF NOT EXISTS voice_ai_participants (
-    session_id bigint NOT NULL REFERENCES voice_ai_sessions(id) ON DELETE CASCADE, guild_id text NOT NULL, user_id text NOT NULL,
-    display_name text NOT NULL DEFAULT '', consented_at timestamptz, revoked_at timestamptz, PRIMARY KEY (session_id, user_id)
-  );
-  CREATE TABLE IF NOT EXISTS voice_ai_transcripts (
-    id bigserial PRIMARY KEY, session_id bigint NOT NULL REFERENCES voice_ai_sessions(id) ON DELETE CASCADE, guild_id text NOT NULL,
-    user_id text NOT NULL, display_name text NOT NULL DEFAULT '', text text NOT NULL, confidence real, at timestamptz NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS voice_ai_transcripts_session ON voice_ai_transcripts (session_id, at);
-  CREATE TABLE IF NOT EXISTS voice_ai_notes (
-    id bigserial PRIMARY KEY, session_id bigint NOT NULL REFERENCES voice_ai_sessions(id) ON DELETE CASCADE, guild_id text NOT NULL,
-    channel_id text NOT NULL, author_id text NOT NULL, author_name text NOT NULL DEFAULT '', text text NOT NULL, at timestamptz NOT NULL DEFAULT now()
-  );
-  CREATE TABLE IF NOT EXISTS voice_ai_summaries (
-    session_id bigint PRIMARY KEY REFERENCES voice_ai_sessions(id) ON DELETE CASCADE, guild_id text NOT NULL, body jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
-  );
-  CREATE TABLE IF NOT EXISTS voice_ai_incidents (
-    id bigserial PRIMARY KEY, session_id bigint NOT NULL REFERENCES voice_ai_sessions(id) ON DELETE CASCADE, guild_id text NOT NULL,
-    kind text NOT NULL, severity text NOT NULL, user_ids text[] NOT NULL DEFAULT '{}', detail text NOT NULL DEFAULT '', at timestamptz NOT NULL
-  );
-`;
-let ready: Promise<void> | null = null;
-export function ensureVoiceAiSchema(): Promise<void> {
-  if (!ready) ready = db().then((pool) => pool.query(SCHEMA)).then(() => undefined).catch((error: unknown) => { ready = null; throw error; });
-  return ready;
-}
 async function q<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-  await ensureVoiceAiSchema();
   const pool = await db();
   return (await pool.query(sql, params)).rows as T[];
 }
