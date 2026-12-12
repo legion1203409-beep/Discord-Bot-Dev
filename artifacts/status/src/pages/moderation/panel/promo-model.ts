@@ -38,6 +38,21 @@ export interface PromoOverview {
   readsMessages: { ok: true } | { ok: false; reason: string };
   siteOrigin: string | null;
   import: PromoImportProgress;
+  /** Curățenia invitațiilor moarte, pornită din panou. */
+  purge?: PromoPurgeProgress;
+  /** Canalele în care botul nu poate șterge mesaje (îi lipsește Manage Messages). */
+  cannotDeleteIn?: string[];
+}
+
+export type PromoPurgeProgress = { state: "idle" | "running" | "done"; checked: number; total: number; removed: number; cannotDelete: number; finishedAt: string | null };
+
+export function purgeSummary(p: PromoPurgeProgress): string {
+  if (p.state === "running") return `Verific invitațiile: ${p.checked} din ${p.total}…`;
+  if (p.state !== "done") return "";
+  if (!p.total) return "Nu e nicio postare cu invitație de verificat.";
+  const removed = p.removed === 1 ? "1 mesaj cu invitație moartă a fost șters" : `${p.removed} mesaje cu invitații moarte au fost șterse`;
+  const blocked = p.cannotDelete ? ` ${p.cannotDelete} n-au putut fi șterse: botului îi lipsește „Manage Messages”.` : "";
+  return `Gata: ${p.total} verificate, ${p.removed ? removed : "nicio invitație moartă"}.${blocked}`;
 }
 
 export interface PromoAdminListing {

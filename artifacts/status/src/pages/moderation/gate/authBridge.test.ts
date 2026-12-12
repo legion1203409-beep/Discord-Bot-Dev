@@ -50,10 +50,16 @@ describe("gateConnection", () => {
   it("pregătește tot ce are nevoie pagina când autentificarea e gata", () => {
     expect(gateConnection(base)).toEqual({
       botName: "Oracolul",
+      botAvatar: null,
       botInviteUrl: "https://discord.com/oauth2/authorize?client_id=1",
       authError: null,
       auth: { kind: "ready", loginUrl: "/api/moderation/oauth/discord" },
     });
+  });
+
+  it("folosește poza botului din Discord, la mărime mare", () => {
+    const withAvatar = { ...authConfig, bot: { name: "Oracolul", avatarUrl: "https://cdn.discordapp.com/avatars/1/a.png?size=128" } };
+    expect(gateConnection({ ...base, authConfig: withAvatar }).botAvatar).toBe("https://cdn.discordapp.com/avatars/1/a.png?size=256");
   });
 
   it("fără configurație, numele și invitația lipsesc, iar autentificarea e indisponibilă", () => {

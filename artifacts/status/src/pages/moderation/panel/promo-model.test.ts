@@ -47,3 +47,13 @@ describe("promo panel model", () => {
     expect(promoConfigChanged(DEFAULT_PROMO_CONFIG, { ...DEFAULT_PROMO_CONFIG, channelIds: ["12345"] })).toBe(true);
   });
 });
+
+import { purgeSummary } from "./promo-model";
+describe("curățenia invitațiilor moarte", () => {
+  it("spune ce s-a întâmplat", () => {
+    expect(purgeSummary({ state: "running", checked: 3, total: 10, removed: 0, cannotDelete: 0, finishedAt: null })).toContain("3 din 10");
+    expect(purgeSummary({ state: "done", checked: 10, total: 10, removed: 2, cannotDelete: 1, finishedAt: "x" })).toContain("2 mesaje");
+    expect(purgeSummary({ state: "done", checked: 10, total: 10, removed: 2, cannotDelete: 1, finishedAt: "x" })).toContain("Manage Messages");
+    expect(purgeSummary({ state: "done", checked: 4, total: 4, removed: 0, cannotDelete: 0, finishedAt: "x" })).toContain("nicio invitație moartă");
+  });
+});

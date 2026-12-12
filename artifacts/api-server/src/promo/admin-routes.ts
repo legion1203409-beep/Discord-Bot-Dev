@@ -5,13 +5,13 @@
  * Primește ajutoarele routerului de moderare (sesiune, acces, validare), ca să
  * nu mărim routerul și să fie aceleași reguli ca peste tot în panou.
  */
-import type { Client } from "discord.js";
+import { PermissionFlagsBits, type Client } from "discord.js";
 import type { RequestHandler, Response, Router } from "express";
 import { z } from "zod";
 import { ModerationAuthError, type AuthenticatedRequest } from "../moderation/auth";
 import { applyPromoConfig, createPromoDeps, siteOrigin } from "./discord";
 import { toAdminListing } from "./present";
-import { getImportProgress, startImport } from "./service";
+import { getImportProgress, getPurgeProgress, startDeadInvitePurge, startImport } from "./service";
 import { PROMO_MAX_CHANNELS, normalizePromoConfig, promoStore, type PromoAdminFilter, type PromoStore } from "./store";
 
 export interface PromoAdminDeps {
@@ -62,7 +62,21 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
       readsMessages: content.ok ? { ok: true as const } : { ok: false as const, reason: content.reason },
       siteOrigin: siteOrigin(),
       import: getImportProgress(guildId),
+      purge: getPurgeProgress(guildId),
+      cannotDeleteIn: cannotDeleteIn(guildId, config.channelIds),
     };
+  }
+
+  /** Canalele în care botul nu poate șterge mesajele cu invitații moarte (îi lipsește Manage Messages). */
+  function cannotDeleteIn(guildId: string, channelIds: string[]): string[] {
+    const client = deps.getClient();
+    const guild = client?.isReady() ? client.guilds.cache.get(guildId) : undefined;
+    const me = guild?.members?.me;
+    if (!guild || !me) return [];
+    return channelIds.filter((id) => {
+      const channel = guild.channels.cache.get(id);
+      return channel && "permissionsFor" in channel && !channel.permissionsFor(me)?.has([PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ViewChannel]);
+    });
   }
 
   router.get("/guilds/:guildId/promo", asyncRoute(async (req, res) => {
@@ -120,6 +134,24 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
       }).catch(() => undefined);
     }
     noStore(res).json({ started: result.started, import: result.progress });
+  }));
+
+  router.post("/guilds/:guildId/promo/purge-dead", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    const session = await sessionAndGuild(req, guildId, "config", true);
+    const client = deps.getClient();
+    if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
+    const result = await startDeadInvitePurge(createPromoDeps(client), guildId);
+    if (result.started) {
+      await deps.audit({ guildId, actorId: session.userId, eventType: "promo.dead_invites_purge", targetType: "guild", targetId: guildId, detail: { total: result.progress.total } }).catch(() => undefined);
+    }
+    noStore(res).json({ started: result.started, purge: result.progress });
+  }));
+
+  router.get("/guilds/:guildId/promo/purge-dead", asyncRoute(async (req, res) => {
+    const guildId = parse(snowflake, req.params.guildId);
+    await sessionAndGuild(req, guildId, "config");
+    noStore(res).json({ purge: getPurgeProgress(guildId) });
   }));
 
   router.get("/guilds/:guildId/promo/listings", asyncRoute(async (req, res) => {
