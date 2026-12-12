@@ -391,3 +391,21 @@ describe("restartul", () => {
     expect((await board.getConfig(G2)).enabled).toBe(false);
   });
 });
+
+describe("pagina publică", () => {
+  it("arată staff-ul doar dacă e pornit pentru site și are roluri", async () => {
+    const { board, w, configure } = setup();
+    await configure({ enabled: false });
+    w.addMember("500000000000000001", "Maria", [MOD], "online");
+    const view = await board.publicView(G1);
+    expect(view!.totals.present).toBe(1);
+    expect(view!.categories[0]!.members[0]!.name).toBe("Maria");
+  });
+
+  it("oprită din setări: nu apare nimic", async () => {
+    const { board, w, configure } = setup();
+    await configure({ showOnSite: false });
+    w.addMember("500000000000000001", "Maria", [MOD], "online");
+    expect(await board.publicView(G1)).toBeNull();
+  });
+});

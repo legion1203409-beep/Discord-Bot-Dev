@@ -150,6 +150,7 @@ export function StaffBoardPage() {
               <SwitchField label="Avatarele" hint="La un staff foarte mare, Discord nu permite câte un avatar pentru fiecare; atunci panoul trece singur la listă." checked={draft.showAvatars} onChange={(v) => set("showAvatars", v)} />
               <SwitchField label="De cât timp e offline" hint="„Offline de 18 minute”, din momentul în care botul l-a văzut plecând." checked={draft.showOfflineTime} onChange={(v) => set("showOfflineTime", v)} />
               <SwitchField label="Ultima activitate observată" hint="Ultima dată când botul l-a văzut online sau scriind pe server." checked={draft.showLastSeen} onChange={(v) => set("showLastSeen", v)} />
+              <SwitchField label="Și pe pagina publică" hint="Staff-ul apare și pe codelinked.app/server, la „Staff-ul acum”, cu aceleași categorii și ce alegi mai sus." checked={draft.showOnSite} onChange={(v) => set("showOnSite", v)} testId="staff-board-site" />
               <SwitchField label="Activitatea din Discord" hint="„Joacă Minecraft” sau statusul personalizat. E vizibilă pentru toți din canal; las-o oprită dacă staff-ul nu vrea asta." checked={draft.showActivity} onChange={(v) => set("showActivity", v)} />
             </Fields>
           </section>

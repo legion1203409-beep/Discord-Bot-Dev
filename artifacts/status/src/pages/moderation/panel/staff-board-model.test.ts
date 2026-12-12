@@ -4,7 +4,7 @@ import { assignRoles, draftProblem, moveCategory, newCategory, type StaffBoardDr
 const cat = (id: string, roleIds: string[] = []): StaffCategory => ({ id, name: id, icon: "✦", color: "#E2B467", roleIds, hidden: false });
 const draft = (over: Partial<StaffBoardDraft> = {}): StaffBoardDraft => ({
   enabled: true, channelId: "300000000000000001", title: "Staff Hall", subtitle: "", categories: [cat("owners", ["1"]), cat("mods", ["2"])],
-  showAvatars: true, showActivity: false, showLastSeen: true, showOfflineTime: true, refreshSeconds: 60, ...over,
+  showAvatars: true, showActivity: false, showLastSeen: true, showOfflineTime: true, showOnSite: true, refreshSeconds: 60, ...over,
 });
 
 describe("Staff Hall în site", () => {

@@ -17,6 +17,7 @@ export type StaffBoardConfig = {
   showActivity: boolean;
   showLastSeen: boolean;
   showOfflineTime: boolean;
+  showOnSite: boolean;
   refreshSeconds: number;
   bannerKey: string;
   lastError: string;
@@ -24,7 +25,7 @@ export type StaffBoardConfig = {
 };
 
 export type StaffBoardDraft = Pick<StaffBoardConfig,
-  "enabled" | "channelId" | "title" | "subtitle" | "categories" | "showAvatars" | "showActivity" | "showLastSeen" | "showOfflineTime" | "refreshSeconds">;
+  "enabled" | "channelId" | "title" | "subtitle" | "categories" | "showAvatars" | "showActivity" | "showLastSeen" | "showOfflineTime" | "showOnSite" | "refreshSeconds">;
 
 export type BoardMember = { userId: string; name: string; avatarUrl: string | null; status: PresenceStatus; icon: string; role: string; line: string; detail: string };
 export type BoardCategory = { id: string; name: string; icon: string; color: string; online: number; members: BoardMember[] };
@@ -51,7 +52,8 @@ export const STAFF_LIMITS = { title: 60, subtitle: 120, categoryName: 32, icon: 
 
 export function draftOf(config: StaffBoardConfig): StaffBoardDraft {
   const { enabled, channelId, title, subtitle, categories, showAvatars, showActivity, showLastSeen, showOfflineTime, refreshSeconds } = config;
-  return { enabled, channelId, title, subtitle, categories: categories.map((c) => ({ ...c, roleIds: [...c.roleIds] })), showAvatars, showActivity, showLastSeen, showOfflineTime, refreshSeconds };
+  const showOnSite = config.showOnSite !== false;
+  return { enabled, channelId, title, subtitle, categories: categories.map((c) => ({ ...c, roleIds: [...c.roleIds] })), showAvatars, showActivity, showLastSeen, showOfflineTime, showOnSite, refreshSeconds };
 }
 
 export function moveCategory(categories: StaffCategory[], index: number, delta: -1 | 1): StaffCategory[] {

@@ -448,6 +448,21 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
     return { view: boardView, mode: built.mode, guildName: guild.name, iconUrl: guild.iconURL({ size: 128, extension: "png" }) };
   }
 
+  const publicSynced = new Map<string, number>();
+  /** Ce apare pe pagina publică: aceeași afișare ca în Discord, fără id-uri. Null dacă e oprită sau nu sunt roluri. */
+  async function publicView(guildId: string): Promise<BoardView | null> {
+    const config = await getConfig(guildId);
+    if (!config.showOnSite || !config.categories.some((c) => !c.hidden && c.roleIds.length)) return null;
+    const guild = client?.guilds.cache.get(guildId);
+    if (!guild) return null;
+    // Un panou pornit e deja ținut la zi; altfel aducem membrii staff cel mult o dată la 10 minute.
+    if (!config.enabled && +deps.now() - (publicSynced.get(guildId) ?? 0) > 10 * 60_000) {
+      publicSynced.set(guildId, +deps.now());
+      await sync(guild, config).catch(() => undefined);
+    }
+    return view(guild, config);
+  }
+
   async function info(guildId: string) {
     const config = await getConfig(guildId);
     const guild = client?.guilds.cache.get(guildId) ?? null;
@@ -565,7 +580,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
   }
 
   return {
-    start, stop, tick, update, publish, disable, preview, info, configure, suggest, schedule, sync,
+    start, stop, tick, update, publish, disable, preview, publicView, info, configure, suggest, schedule, sync,
     getConfig, saveConfig, handleMember, handleRemoved,
     /** Pentru teste. */
     attach(nextClient: Client) { client = nextClient; },

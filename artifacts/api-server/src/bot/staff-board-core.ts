@@ -27,6 +27,8 @@ export type StaffBoardConfig = {
   showActivity: boolean;
   showLastSeen: boolean;
   showOfflineTime: boolean;
+  /** Staff-ul apare și pe pagina publică a serverului (codelinked.app/server). */
+  showOnSite: boolean;
   refreshSeconds: number;
   /** Ce a intrat în bannerul încărcat; dacă se schimbă, bannerul se reîncarcă o dată. */
   bannerKey: string;
@@ -52,7 +54,7 @@ export const DEFAULT_STAFF_BOARD: StaffBoardConfig = {
   enabled: false, channelId: "", messageId: "",
   title: "Staff Hall", subtitle: "Echipa serverului",
   categories: DEFAULT_CATEGORIES.map((category) => ({ ...category, roleIds: [] })),
-  showAvatars: true, showActivity: false, showLastSeen: true, showOfflineTime: true,
+  showAvatars: true, showActivity: false, showLastSeen: true, showOfflineTime: true, showOnSite: true,
   refreshSeconds: 60, bannerKey: "", lastError: "", lastPublishedAt: "",
 };
 
@@ -98,6 +100,7 @@ export function normalizeStaffBoardConfig(raw: unknown): StaffBoardConfig {
     showActivity: bool(input.showActivity, base.showActivity),
     showLastSeen: bool(input.showLastSeen, base.showLastSeen),
     showOfflineTime: bool(input.showOfflineTime, base.showOfflineTime),
+    showOnSite: bool(input.showOnSite, base.showOnSite),
     refreshSeconds: Number.isFinite(refresh)
       ? Math.min(STAFF_BOARD_LIMITS.refreshMax, Math.max(STAFF_BOARD_LIMITS.refreshMin, Math.round(refresh)))
       : base.refreshSeconds,

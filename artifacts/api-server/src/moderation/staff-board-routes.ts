@@ -39,6 +39,7 @@ const configSchema = z.object({
   showActivity: z.boolean(),
   showLastSeen: z.boolean(),
   showOfflineTime: z.boolean(),
+  showOnSite: z.boolean().optional(),
   refreshSeconds: z.number().int().min(L.refreshMin).max(L.refreshMax),
 }).strict();
 const actionSchema = z.object({ mode: z.enum(["publish", "refresh", "recreate"]) }).strict();

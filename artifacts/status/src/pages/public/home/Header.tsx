@@ -6,6 +6,7 @@ const NAV = [
   { href: "#acum", label: "Comunitatea", mobile: "Comunitatea, acum" },
   { href: "#raport", label: "Activitate", mobile: "O zi din comunitate" },
   { href: "#clasament", label: "Top", mobile: "Clasamentul lunii" },
+  { href: "#staff", label: "Staff", mobile: "Staff-ul acum" },
   { href: "#oracol", label: "Oracolul", mobile: "Întreabă Oracolul" },
   { href: "#recrutare", label: "Recrutare", mobile: "Recrutare" },
 ] as const;
