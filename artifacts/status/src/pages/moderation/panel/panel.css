@@ -1115,3 +1115,11 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn .pn-tr-from { margin: 0 0 6px; color: #dbdee1; font-size: 12.5px; font-weight: 600; }
 .pn .pn-tr-link { color: #00a8fc !important; }
 .pn .pn-tr-note { margin-top: 12px; }
+
+/* Tichete: crearea automată a categoriei și a canalului cu panoul */
+.pn-auto { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; border: 1px dashed rgba(178, 140, 255, .45); border-radius: 14px; background: rgba(178, 140, 255, .06); }
+.pn-auto > div { flex: 1 1 280px; min-width: 0; }
+.pn-auto strong { color: var(--paper, #f6f1ea); font-size: 14px; }
+.pn-auto p { margin: 4px 0 0; color: #b7b3ad; font-size: 13px; line-height: 1.5; }
+.pn-auto .pn-auto-ok { color: #8fe0b0; }
+.pn-auto .pn-auto-err { color: #ff9b8a; }

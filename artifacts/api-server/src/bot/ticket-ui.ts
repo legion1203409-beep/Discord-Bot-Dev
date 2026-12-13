@@ -31,6 +31,7 @@ import {
 } from "./db";
 import type { OracleTicketKind } from "./oracle-chat";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
+import { isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
 
 const TICKET_COLORS: Record<OracleTicketKind, number> = {
   staff: 0x9b4655,
@@ -613,6 +614,21 @@ export function ticketPanelPayload(
   return { embeds: [embed], components: [row] };
 }
 
+/** Panoul pentru un canal anume; în canalul public nu are termen, pentru că nu e un ticket. */
+function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTicketKind): ReturnType<typeof ticketPanelPayload> {
+  const payload = ticketPanelPayload(
+    kind,
+    ticketDeadlineForChannel(channel),
+    "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined,
+  );
+  if (!isTicketLobbyTopic("topic" in channel ? (channel as { topic?: string | null }).topic : null)) return payload;
+  for (const embed of payload.embeds) {
+    const fields = embed.data.fields ?? [];
+    embed.setFields(fields.filter((field) => !field.name.startsWith("⏳")));
+  }
+  return payload;
+}
+
 export async function postTicketPanelIfMissing(
   channel: Message["channel"],
   kind: OracleTicketKind,
@@ -662,11 +678,7 @@ export async function postTicketPanelIfMissing(
       });
       if (isActivePanel) {
         const refreshed = await existingPanel.edit(
-          ticketPanelPayload(
-            kind,
-            ticketDeadlineForChannel(channel),
-            "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined,
-          ),
+          channelTicketPanelPayload(channel, kind),
         ).then(() => true).catch((err) => {
           logger.warn(
             { err, channelId: channel.id, ticketKind: kind },
@@ -683,11 +695,7 @@ export async function postTicketPanelIfMissing(
     let interactiveSent = false;
     try {
       await channel.send(
-        ticketPanelPayload(
-          kind,
-          ticketDeadlineForChannel(channel),
-          "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined,
-        ),
+        channelTicketPanelPayload(channel, kind),
       );
       interactiveSent = true;
     } catch (err) {
@@ -802,6 +810,13 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
 
   const existingTimer = ticketDeletionTimers.get(candidate.id);
   if (existingTimer) clearTimeout(existingTimer);
+  // Canalul public cu panoul nu e un ticket: nu primește avertismente și nu se șterge.
+  if (isTicketLobbyTopic((channel as { topic?: string | null }).topic)) {
+    for (const timer of ticketWarningTimers.get(candidate.id) ?? []) clearTimeout(timer);
+    ticketWarningTimers.delete(candidate.id);
+    ticketDeletionTimers.delete(candidate.id);
+    return;
+  }
   for (const existingWarningTimer of ticketWarningTimers.get(candidate.id) ?? []) {
     clearTimeout(existingWarningTimer);
   }
@@ -2174,42 +2189,45 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
         "❌ Acest buton nu mai aparține panoului activ al ticketului.",
       );
     }
-    if (kind === "appeal") {
-      const topic = interaction.channel && "topic" in interaction.channel
-        ? (interaction.channel as { topic?: string | null }).topic ?? ""
-        : "";
-      const ownerMatch = topic.match(/^moderation-appeal:v1:(\d+)$/);
-      if (ownerMatch && ownerMatch[1] !== interaction.user.id) {
-        return rejectTicketAction(interaction, "🔒 Acest ticket privat aparține altui membru.");
+    const topic = interaction.channel && "topic" in interaction.channel
+      ? (interaction.channel as { topic?: string | null }).topic ?? ""
+      : "";
+    const owner = ticketOwnerFromTopic(topic);
+    if (owner && owner.userId !== interaction.user.id) {
+      return rejectTicketAction(interaction, "🔒 Acest ticket privat aparține altui membru.");
+    }
+    // Din canalul public (sau, la contestații, din orice canal fără proprietar):
+    // botul deschide pentru membru un canal privat în aceeași categorie.
+    if (!owner && (kind === "appeal" || isTicketLobbyTopic(topic))) {
+      const guild = interaction.guild;
+      const ticketConfig = getTicketConfig(interaction.guildId);
+      const parentId = ticketConfig.categories[kind];
+      if (!guild || !parentId) {
+        return rejectTicketAction(interaction, "❌ Tichetele de acest fel nu sunt configurate pentru acest server.");
       }
-      if (!ownerMatch) {
-        const guild = interaction.guild;
-        const parentId = getTicketConfig(interaction.guildId).categories.appeal;
-        if (!guild || !parentId) {
-          return rejectTicketAction(interaction, "❌ Contestațiile nu sunt configurate pentru acest server.");
-        }
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        try {
-          const ticket = await guild.channels.create({
-            name: `contestatie-${interaction.user.username.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 18)}`,
-            type: 0,
-            parent: parentId,
-            topic: `moderation-appeal:v1:${interaction.user.id}`,
-            permissionOverwrites: [
-              { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-              { id: interaction.client.user!.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-              { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-              { id: getTicketConfig(interaction.guildId).staffReviewRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-            ],
-            reason: `Moderation appeal opened by ${interaction.user.id}`,
-          });
-          await interaction.editReply({ content: `🔒 Ticketul privat pentru contestație a fost creat: <#${ticket.id}>` });
-        } catch (error) {
-          logger.error({ error, guildId: interaction.guildId, userId: interaction.user.id }, "Could not create appeal ticket");
-          await interaction.editReply({ content: "❌ Ticketul privat nu a putut fi creat. Verifică permisiunile botului și configurația categoriei." });
-        }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const wantedTopic = ownedTicketTopic(kind, interaction.user.id);
+      const open = guild.channels.cache?.find((channel) =>
+        channel.parentId === parentId && "topic" in channel && (channel as { topic?: string | null }).topic === wantedTopic);
+      if (open) {
+        await interaction.editReply({ content: `📨 Ai deja un ticket deschis: <#${open.id}>` });
         return true;
       }
+      try {
+        const ticket = await guild.channels.create({
+          name: privateTicketName(kind, interaction.user.username),
+          type: 0,
+          parent: parentId,
+          topic: wantedTopic,
+          permissionOverwrites: privateTicketOverwrites(guild, interaction.client.user!.id, interaction.user.id, ticketConfig.staffReviewRoleId),
+          reason: `Ticket ${kind} opened by ${interaction.user.id}`,
+        });
+        await interaction.editReply({ content: `🔒 Ticketul tău privat a fost creat: <#${ticket.id}>. Apasă butonul din el ca să începi.` });
+      } catch (error) {
+        logger.error({ error, guildId: interaction.guildId, userId: interaction.user.id, kind }, "Could not create private ticket");
+        await interaction.editReply({ content: "❌ Ticketul privat nu a putut fi creat. Verifică permisiunile botului și configurația categoriei." });
+      }
+      return true;
     }
     const existingProgress = await getTicketProgress(interaction.channelId, interaction.user.id);
     if (existingProgress?.status) {
