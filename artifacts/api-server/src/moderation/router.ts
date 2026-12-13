@@ -7,6 +7,7 @@ import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel"
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { ensureTicketCategory, ensureTicketLobby } from "../bot/ticket-lobby";
+import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
@@ -5202,12 +5203,20 @@ registerLicenseRoutes(router, {
   getClient: getModerationClient,
   fail: (status, message) => new ModerationAuthError(status, message),
 });
+/** Promovarea și directorul: doar proprietarul botului, doar pe Regatul Cenușii. */
+const ownerMainSessionAndGuild: typeof sessionAndGuild = async (req, guildId, purpose, csrf) => {
+  const session = await requireSession(req);
+  if (session.userId !== SUPER_ADMIN_ID || guildId !== MAIN_GUILD_ID) {
+    throw new ModerationAuthError(404, "Pagina nu există.");
+  }
+  return sessionAndGuild(req, guildId, purpose, csrf);
+};
 registerDirectoryAdminRoutes(router, {
-  asyncRoute, parse, snowflake, sessionAndGuild,
+  asyncRoute, parse, snowflake, sessionAndGuild: ownerMainSessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),
 });
 registerPromoAdminRoutes(router, {
-  asyncRoute, parse, snowflake, sessionAndGuild,
+  asyncRoute, parse, snowflake, sessionAndGuild: ownerMainSessionAndGuild,
   getClient: getModerationClient,
   messageContent: () => {
     const mode = getOracleReplyMode();

@@ -7,7 +7,9 @@ import "./panel.css";
 import "./promo.css";
 import "./director.css";
 import { useCallback, useEffect, useState } from "react";
-import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
+import { Redirect } from "wouter";
+import { ownerOnMain } from "./hub-model";
+import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
 import { PageHead } from "./draft";
 import { Ico, SectionCard, Spinner, cx } from "./fields";
 
@@ -26,6 +28,7 @@ const when = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", { day: "
 
 export function DirectorPage() {
   const { guildId } = useActiveGuild();
+  const { session } = useSession();
   const { data: metadata } = useModerationMetadata(guildId);
   const [tab, setTab] = useState<Status>("pending");
   const [data, setData] = useState<Listing | null>(null);
@@ -44,6 +47,8 @@ export function DirectorPage() {
     return () => controller.abort();
   }, [guildId, tab, tick]);
 
+  // Doar proprietarul, doar pe Regatul Cenușii: pentru oricine altcineva pagina nu există.
+  if (!ownerOnMain(Boolean(session?.isBotOwner), guildId)) return <Redirect to="/" replace />;
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să vezi directorul.</p></div>;
 
   return (
