@@ -17,13 +17,14 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { useActiveGuild, useModerationConfig, useSession } from "../../hooks/use-moderation-api";
 import { SectionJump } from "./SectionJump";
+import { ownerOnMain } from "./panel/hub-model";
 import "./fantasy.css";
 import {
   cleanPath, isLogsRoute, isOracleRoute, isProtectionRoute, isSanctionsRoute, isSettingsRoute, isTicketsRoute, isVerificationRoute, isWidePanelRoute,
   LOGS_ROUTE, ORACLE_ROUTE, panelGroupRoute, PROTECTION_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE, VERIFICATION_ROUTE,
 } from "./panel/model";
 
-type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean };
+type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean; mainOwnerOnly?: boolean };
 
 const primaryItems: NavigationItem[] = [
   { id: "overview", label: "Sala modulelor", description: "Toate setările botului, pe categorii", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
@@ -86,8 +87,8 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "control-daily", label: "Raport zilnic", description: "Statisticile zilei, postate după miezul nopții", href: "/control/raport", icon: Activity, tint: "violet", keywords: "raport zilnic statistici mesaje" },
     { id: "provisioning", label: "Canale și acces", description: "Botul creează canalele și le dă acces rolurilor", href: "/control/canale", icon: SlidersHorizontal, tint: "violet", keywords: "provisioning canale permisiuni roluri acces creare" },
     { id: "control-server", label: "Botul pe server", description: "Conexiunea și permisiunile botului", href: "/control/bot", icon: Bot, tint: "violet", keywords: "permisiuni intents conectat offline iesire" },
-    { id: "promo", label: "Promovare", description: "Postările din canalele alese apar pe site, cu buton spre server", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "promovare servere lista site reclama postari import" },
-    { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri" },
+    { id: "promo", label: "Promovare", description: "Postările din canalele alese apar pe site, cu buton spre server", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "promovare servere lista site reclama postari import", mainOwnerOnly: true },
+    { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri", mainOwnerOnly: true },
   ] },
   { heading: "Oracol", items: [
     primary("oracle"),
@@ -317,10 +318,10 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
   }, [preferences.order]);
   const results = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("ro");
-    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading }))).filter((item) => !item.ownerOnly || session?.isBotOwner);
+    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading }))).filter((item) => (!item.ownerOnly || session?.isBotOwner) && (!item.mainOwnerOnly || ownerOnMain(Boolean(session?.isBotOwner), guildId)));
     if (!needle) return items.slice(0, 10);
     return items.filter((item) => `${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`.toLocaleLowerCase("ro").includes(needle)).slice(0, 16);
-  }, [query, session?.isBotOwner]);
+  }, [query, session?.isBotOwner, guildId]);
 
   useEffect(() => {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); } catch { /* UI preference is optional */ }
