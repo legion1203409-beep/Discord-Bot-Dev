@@ -129,7 +129,19 @@ export const OWNER_CARD: HubCard = {
   href: "/coduri", icon: "key", keywords: "cod coduri activare licenta blocat blocare scoate bot server iesire",
 };
 
-export function hallsFor(isOwner: boolean, halls: readonly HubHall[] = HUB_HALLS): HubHall[] {
-  if (!isOwner) return [...halls];
-  return halls.map((hall) => (hall.id === "turn" ? { ...hall, cards: [OWNER_CARD, ...hall.cards] } : hall));
+/** Serverul principal: Regatul Cenușii. */
+export const MAIN_GUILD_ID = "1382035307607883816";
+/** Părțile pe care le vede și le setează doar proprietarul, doar pe Regatul Cenușii. */
+export const OWNER_MAIN_CARD_IDS: readonly string[] = ["promo", "director"];
+
+/** True când pagina e deschisă de proprietar, pe Regatul Cenușii. */
+export const ownerOnMain = (isOwner: boolean, guildId: string | null | undefined) => isOwner && guildId === MAIN_GUILD_ID;
+
+export function hallsFor(isOwner: boolean, halls: readonly HubHall[] = HUB_HALLS, guildId: string | null = MAIN_GUILD_ID): HubHall[] {
+  const mine = ownerOnMain(isOwner, guildId);
+  const visible = halls
+    .map((hall) => (mine ? hall : { ...hall, cards: hall.cards.filter((card) => !OWNER_MAIN_CARD_IDS.includes(card.id)) }))
+    .filter((hall) => hall.cards.length > 0);
+  if (!isOwner) return visible;
+  return visible.map((hall) => (hall.id === "turn" ? { ...hall, cards: [OWNER_CARD, ...hall.cards] } : hall));
 }

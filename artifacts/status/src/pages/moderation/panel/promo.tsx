@@ -6,7 +6,9 @@
 import "./panel.css";
 import "./promo.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
+import { Redirect } from "wouter";
+import { ownerOnMain } from "./hub-model";
+import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
 import { PageHead, PanelState } from "./draft";
 import { Ico, IdPicker, Note, SectionCard, Spinner, SwitchField, cx, messageChannelOptions } from "./fields";
 import {
@@ -19,6 +21,7 @@ const errorText = (error: unknown, fallback: string) => (error instanceof Error 
 
 export function PromoPage() {
   const { guildId } = useActiveGuild();
+  const { session } = useSession();
   const { data: metadata } = useModerationMetadata(guildId);
   const activeGuild = useRef(guildId);
   activeGuild.current = guildId;
@@ -55,6 +58,8 @@ export function PromoPage() {
     return () => controller.abort();
   }, [guildId, reload]);
 
+  // Doar proprietarul, doar pe Regatul Cenușii: pentru oricine altcineva pagina nu există.
+  if (!ownerOnMain(Boolean(session?.isBotOwner), guildId)) return <Redirect to="/" replace />;
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să setezi promovarea.</p></div>;
   if (status !== "ready" || !overview) {
     return <PanelState status={status === "error" ? "error" : "loading"} error={loadError} onRetry={() => setReload((value) => value + 1)} loadingText="Se încarcă promovarea…" />;

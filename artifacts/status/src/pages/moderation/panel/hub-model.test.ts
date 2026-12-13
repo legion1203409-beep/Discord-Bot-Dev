@@ -38,3 +38,15 @@ describe("cardul codurilor de activare", () => {
     expect(routes.has(OWNER_CARD.href)).toBe(true);
   });
 });
+
+describe("promovarea și directorul", () => {
+  it("apar doar pentru proprietar, doar pe Regatul Cenușii", async () => {
+    const { hallsFor, MAIN_GUILD_ID } = await import("./hub-model");
+    const ids = (owner: boolean, guild: string) => hallsFor(owner, undefined, guild).flatMap((hall) => hall.cards.map((card) => card.id));
+    expect(ids(true, MAIN_GUILD_ID)).toEqual(expect.arrayContaining(["promo", "director"]));
+    for (const [owner, guild] of [[false, MAIN_GUILD_ID], [true, "999999999999999999"], [false, "999999999999999999"]] as const) {
+      expect(ids(owner, guild)).not.toContain("promo");
+      expect(ids(owner, guild)).not.toContain("director");
+    }
+  });
+});
