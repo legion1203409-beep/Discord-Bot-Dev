@@ -20,6 +20,8 @@ export interface PromoChannelPort {
   id: string;
   fetchPage(before: string | undefined, limit: number): Promise<PromoMessageLike[]>;
   fetchMessage(id: string): Promise<PromoMessageLike | null>;
+  /** Șterge mesajul. true înseamnă șters sau deja inexistent; false înseamnă fără permisiuni. */
+  deleteMessage(id: string): Promise<boolean>;
 }
 
 export class PromoChannelError extends Error {
@@ -394,6 +396,8 @@ export type PurgeProgress = {
   checked: number;
   total: number;
   hidden: number;
+  removed: number;
+  cannotDelete: number;
   finishedAt: string | null;
 };
 
@@ -405,6 +409,8 @@ const idlePurgeProgress = (): PurgeProgress => ({
   checked: 0,
   total: 0,
   hidden: 0,
+  removed: 0,
+  cannotDelete: 0,
   finishedAt: null,
 });
 
@@ -430,6 +436,8 @@ export async function startDeadInvitePurge(
     checked: 0,
     total: 0,
     hidden: 0,
+    removed: 0,
+    cannotDelete: 0,
     finishedAt: null,
   };
   purges.set(guildId, progress);
@@ -459,6 +467,26 @@ export async function startDeadInvitePurge(
         } catch (error) {
           deps.log?.warn({ error, guildId, channelId }, "Dead invite review: channel scan failed");
         }
+      }
+    }
+
+    // Canalele suplimentare sunt curățate numai la cerere; mesajele urmărite
+    // pentru site rămân păstrate și sunt doar ascunse dacă invitația e moartă.
+    const promoChannelIds = new Set(config?.channelIds ?? []);
+    for (const channelId of (config?.sweepChannelIds ?? []).filter((id) => !promoChannelIds.has(id))) {
+      try {
+        const scannedBefore = progress.scanned;
+        const removedBefore = progress.removed;
+        const cannotDeleteBefore = progress.cannotDelete;
+        await sweepChannelDeadInvites(deps, channelId, {
+          onPage: (stats) => {
+            progress.scanned = scannedBefore + stats.scanned;
+            progress.removed = removedBefore + stats.removed;
+            progress.cannotDelete = cannotDeleteBefore + stats.cannotDelete;
+          },
+        });
+      } catch (error) {
+        deps.log?.warn({ error, guildId, channelId }, "Dead invite purge: sweep failed");
       }
     }
 
@@ -502,4 +530,63 @@ export async function startDeadInvitePurge(
   });
 
   return { started: true, progress };
+}
+
+/**
+ * Curăță la cerere un canal suplimentar: șterge doar mesajele cu invitații
+ * confirmate invalide de două ori. Nu adaugă și nu șterge listări de pe site.
+ */
+export async function sweepChannelDeadInvites(
+  deps: PromoDeps,
+  channelId: string,
+  options: {
+    maxMessages?: number;
+    onPage?: (stats: { scanned: number; removed: number; cannotDelete: number }) => void;
+  } = {},
+): Promise<{ scanned: number; removed: number; cannotDelete: number }> {
+  const channel = await deps.gateway.channel(channelId);
+  const maxMessages = options.maxMessages ?? IMPORT_MAX_MESSAGES;
+  const verdicts = new Map<string, boolean>();
+  const isDead = async (code: string): Promise<boolean> => {
+    const known = verdicts.get(code);
+    if (known !== undefined) return known;
+    let result = await deps.invites.resolve(code, { fresh: true });
+    if (result.status === "invalid") {
+      await sleep(deps.confirmMs ?? 1_500);
+      result = await deps.invites.resolve(code, { fresh: true });
+    }
+    // Un rezultat necunoscut (eroare sau limită de cereri) nu șterge mesajul.
+    const dead = result.status === "invalid";
+    verdicts.set(code, dead);
+    return dead;
+  };
+
+  let before: string | undefined;
+  let scanned = 0;
+  let removed = 0;
+  let cannotDelete = 0;
+  while (scanned < maxMessages) {
+    const page = await channel.fetchPage(before, Math.min(IMPORT_PAGE_SIZE, maxMessages - scanned));
+    if (!page.length) break;
+    for (const message of page) {
+      scanned += 1;
+      if (message.author.bot) continue;
+      const { inviteCodes } = parsePromoMessage(message);
+      if (!inviteCodes.length) continue;
+      let allDead = true;
+      for (const code of inviteCodes) {
+        if (!(await isDead(code))) {
+          allDead = false;
+          break;
+        }
+      }
+      if (!allDead) continue;
+      if (await channel.deleteMessage(message.id)) removed += 1;
+      else cannotDelete += 1;
+    }
+    options.onPage?.({ scanned, removed, cannotDelete });
+    before = page[page.length - 1]!.id;
+    if (page.length < IMPORT_PAGE_SIZE) break;
+  }
+  return { scanned, removed, cannotDelete };
 }

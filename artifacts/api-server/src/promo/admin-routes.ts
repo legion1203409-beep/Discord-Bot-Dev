@@ -12,6 +12,7 @@ import { promoReviewStore, type PromoReviewStore } from "./reviews";
 import { getImportProgress, getPurgeProgress, startDeadInvitePurge, startImport } from "./service";
 import {
   PROMO_MAX_CHANNELS,
+  PROMO_MAX_SWEEP_CHANNELS,
   normalizePromoConfig,
   promoStore,
   type PromoAdminFilter,
@@ -35,6 +36,10 @@ const configBody = z.object({
   channelIds: z.array(z.string().regex(/^\d{5,25}$/)).max(PROMO_MAX_CHANNELS),
   requireInvite: z.boolean(),
   replyWithSiteLink: z.boolean(),
+}).strict();
+
+const purgeBody = z.object({
+  channelIds: z.array(z.string().regex(/^\d{5,25}$/)).max(PROMO_MAX_SWEEP_CHANNELS).optional(),
 }).strict();
 
 const importBody = z.object({
@@ -101,7 +106,11 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
       );
     }
 
-    const config = await store.saveConfig(guildId, normalizePromoConfig(input));
+    const previous = await store.loadConfig(guildId);
+    const config = await store.saveConfig(guildId, normalizePromoConfig({
+      ...input,
+      sweepChannelIds: previous.sweepChannelIds,
+    }));
     applyPromoConfig(guildId, config);
     await deps.audit({
       guildId,
@@ -155,10 +164,25 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
   router.post("/guilds/:guildId/promo/purge-dead", asyncRoute(async (req, res) => {
     const guildId = parse(snowflake, req.params.guildId);
     const session = await sessionAndGuild(req, guildId, "config", true);
+    const body = parse(purgeBody, req.body ?? {});
     const client = deps.getClient();
     if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
-    const config = await store.loadConfig(guildId);
-    if (!config.channelIds.length) throw new ModerationAuthError(400, "Alege și salvează întâi canalele de promovare.");
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) throw new ModerationAuthError(503, "Botul nu este conectat la serverul ales.");
+    let config = await store.loadConfig(guildId);
+    if (body.channelIds) {
+      for (const channelId of body.channelIds) {
+        const channel = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
+        if (!channel?.isTextBased() || !("guildId" in channel) || channel.guildId !== guildId) {
+          throw new ModerationAuthError(400, `Canalul ${channelId} nu există pe acest server sau nu e canal de text.`);
+        }
+      }
+      config = await store.saveConfig(guildId, normalizePromoConfig({ ...config, sweepChannelIds: body.channelIds }));
+      applyPromoConfig(guildId, config);
+    }
+    if (!config.channelIds.length && !config.sweepChannelIds.length) {
+      throw new ModerationAuthError(400, "Alege întâi canalele care trebuie verificate.");
+    }
     const result = await startDeadInvitePurge(createPromoDeps(client), guildId, { config });
     if (result.started) {
       await deps.audit({
@@ -167,7 +191,11 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
         eventType: "promo.dead_invites_review",
         targetType: "guild",
         targetId: guildId,
-        detail: { channels: config.channelIds.length, sourceMessagesPreserved: true },
+        detail: {
+          channels: config.channelIds.length,
+          extraSweepChannels: config.sweepChannelIds.length,
+          trackedSourceMessagesPreserved: true,
+        },
       }).catch(() => undefined);
     }
     noStore(res).json({ started: result.started, purge: result.progress });

@@ -7,15 +7,18 @@ export interface PromoConfig {
   channelIds: string[];
   requireInvite: boolean;
   replyWithSiteLink: boolean;
+  sweepChannelIds?: string[];
 }
 
 export const PROMO_MAX_CHANNELS = 5;
+export const PROMO_MAX_SWEEP_CHANNELS = 25;
 
 export const DEFAULT_PROMO_CONFIG: PromoConfig = {
   enabled: false,
   channelIds: [],
   requireInvite: true,
   replyWithSiteLink: true,
+  sweepChannelIds: [],
 };
 
 export interface PromoImportProgress {
@@ -49,22 +52,30 @@ export type PromoPurgeProgress = {
   checked: number;
   total: number;
   hidden: number;
+  removed: number;
+  cannotDelete: number;
   finishedAt: string | null;
 };
 
 export function purgeSummary(progress: PromoPurgeProgress): string {
   if (progress.state === "running" && progress.phase === "history") {
-    return `Citesc istoricul: ${progress.scanned.toLocaleString("ro-RO")} mesaje. Postările expirate vor fi ascunse de pe site.`;
+    return `Citesc istoricul: ${progress.scanned.toLocaleString("ro-RO")} mesaje, ${progress.removed.toLocaleString("ro-RO")} șterse din canalele suplimentare selectate.`;
   }
   if (progress.state === "running") {
     return `Verific invitațiile de pe site: ${progress.checked} din ${progress.total}…`;
   }
   if (progress.state !== "done") return "";
   if (!progress.scanned && !progress.total) return "Nu am găsit postări cu invitații de verificat.";
+  const messages = progress.removed
+    ? `${progress.removed.toLocaleString("ro-RO")} ${progress.removed === 1 ? "mesaj cu invitație moartă a fost șters din canalul suplimentar ales" : "mesaje cu invitații moarte au fost șterse din canalele suplimentare alese"}`
+    : "niciun mesaj din canalele suplimentare nu a fost șters";
+  const blocked = progress.cannotDelete
+    ? ` ${progress.cannotDelete.toLocaleString("ro-RO")} nu au putut fi șterse: botului îi lipsește permisiunea „Manage Messages”.`
+    : "";
   const hidden = progress.hidden
-    ? `${progress.hidden} ${progress.hidden === 1 ? "postare expirată a fost ascunsă" : "postări expirate au fost ascunse"} de pe site.`
-    : "Nicio postare nouă nu a trebuit ascunsă.";
-  return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite. ${hidden} Mesajele și datele lor au fost păstrate.`;
+    ? ` ${progress.hidden.toLocaleString("ro-RO")} ${progress.hidden === 1 ? "postare de pe site a fost ascunsă" : "postări de pe site au fost ascunse"}; mesajele lor Discord și istoricul au fost păstrate.`
+    : "";
+  return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite; ${messages}.${blocked}${hidden}`;
 }
 
 export interface PromoAdminListing {

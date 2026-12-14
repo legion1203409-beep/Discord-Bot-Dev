@@ -2,6 +2,7 @@ import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
+import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID } from "../bot/index";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
@@ -5164,11 +5165,20 @@ registerLicenseRoutes(router, {
   getClient: getModerationClient,
   fail: (status, message) => new ModerationAuthError(status, message),
 });
+/** Promovarea și directorul pot fi administrate doar de proprietar pe serverul principal. */
+const ownerMainSessionAndGuild: typeof sessionAndGuild = async (req, guildId, purpose, csrf) => {
+  const session = await requireSession(req);
+  if (session.userId !== SUPER_ADMIN_ID || guildId !== MAIN_GUILD_ID) {
+    throw new ModerationAuthError(404, "Pagina nu există.");
+  }
+  return sessionAndGuild(req, guildId, purpose, csrf);
+};
+
 registerPromoAdminRoutes(router, {
   asyncRoute,
   parse,
   snowflake,
-  sessionAndGuild,
+  sessionAndGuild: ownerMainSessionAndGuild,
   getClient: getModerationClient,
   messageContent: () => {
     const client = getModerationClient();
@@ -5183,7 +5193,7 @@ registerDirectoryAdminRoutes(router, {
   asyncRoute,
   parse,
   snowflake,
-  sessionAndGuild,
+  sessionAndGuild: ownerMainSessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),
 });
 

@@ -17,13 +17,14 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { useActiveGuild, useModerationConfig, useSession } from "../../hooks/use-moderation-api";
 import { SectionJump } from "./SectionJump";
+import { ownerOnMain } from "./panel/hub-model";
 import "./fantasy.css";
 import {
   cleanPath, isLogsRoute, isOracleRoute, isProtectionRoute, isSanctionsRoute, isSettingsRoute, isTicketsRoute, isVerificationRoute, isWidePanelRoute,
   LOGS_ROUTE, ORACLE_ROUTE, panelGroupRoute, PROTECTION_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE, VERIFICATION_ROUTE,
 } from "./panel/model";
 
-type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean };
+type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean; mainOwnerOnly?: boolean };
 
 const normalizeSearchText = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("ro");
@@ -91,8 +92,8 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "channels", label: "Canalele jocului", description: "Unde postează jocul, Consiliul și Frăția", href: "/control/canale", icon: Server, tint: "violet", keywords: "canale destinatii cufere joc" },
     { id: "bot-messages", label: "Mesajele jocului", description: "Textele și mesajele botului", href: "/config/mesaje", icon: MessageCircle, tint: "violet", keywords: "joc mesaje texte personalizare" },
     { id: "announcements", label: "Anunțuri", description: "Scrie și publică un anunț Discord", href: "/anunturi", icon: MessageCircle, tint: "violet", keywords: "anunturi mesaj publicare discord" },
-    { id: "promo", label: "Promovare", description: "Alege canalele și gestionează serverele afișate public", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "cronica promovare servere canale site invitații" },
-    { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri" },
+    { id: "promo", label: "Promovare", description: "Alege canalele și gestionează serverele afișate public", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "cronica promovare servere canale site invitații", mainOwnerOnly: true },
+    { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri", mainOwnerOnly: true },
   ] },
   { heading: "Oracol", items: [
     primary("oracle"),
@@ -322,10 +323,12 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
   }, [preferences.order]);
   const results = useMemo(() => {
     const needle = normalizeSearchText(query.trim());
-    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading }))).filter((item) => !item.ownerOnly || session?.isBotOwner);
+    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading })))
+      .filter((item) => (!item.ownerOnly || session?.isBotOwner)
+        && (!item.mainOwnerOnly || ownerOnMain(Boolean(session?.isBotOwner), guildId)));
     if (!needle) return items.slice(0, 10);
     return items.filter((item) => normalizeSearchText(`${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`).includes(needle)).slice(0, 16);
-  }, [query, session?.isBotOwner]);
+  }, [query, session?.isBotOwner, guildId]);
 
   useEffect(() => {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(preferences)); } catch { /* UI preference is optional */ }
