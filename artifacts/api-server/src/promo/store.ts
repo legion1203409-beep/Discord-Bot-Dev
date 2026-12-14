@@ -27,15 +27,19 @@ export interface PromoConfig {
   requireInvite: boolean;
   /** Botul răspunde la postare cu butonul „Vezi pe site”. */
   replyWithSiteLink: boolean;
+  /** Alte canale în care butonul „Șterge invitațiile moarte” curăță mesajele (fără să le pună pe site). */
+  sweepChannelIds: string[];
 }
 
 export const PROMO_MAX_CHANNELS = 5;
+export const PROMO_MAX_SWEEP_CHANNELS = 25;
 
 export const DEFAULT_PROMO_CONFIG: PromoConfig = {
   enabled: false,
   channelIds: [],
   requireInvite: true,
   replyWithSiteLink: true,
+  sweepChannelIds: [],
 };
 
 const SNOWFLAKE = /^\d{5,25}$/;
@@ -46,12 +50,17 @@ export function normalizePromoConfig(value: unknown): PromoConfig {
     ? [...new Set(input.channelIds.filter((id): id is string => typeof id === "string" && SNOWFLAKE.test(id.trim())).map((id) => id.trim()))]
         .slice(0, PROMO_MAX_CHANNELS)
     : [];
+  const sweepChannelIds = Array.isArray(input.sweepChannelIds)
+    ? [...new Set(input.sweepChannelIds.filter((id): id is string => typeof id === "string" && SNOWFLAKE.test(id.trim())).map((id) => id.trim()))]
+        .slice(0, PROMO_MAX_SWEEP_CHANNELS)
+    : [];
   const flag = (raw: unknown, fallback: boolean) => (typeof raw === "boolean" ? raw : fallback);
   return {
     enabled: flag(input.enabled, DEFAULT_PROMO_CONFIG.enabled) && channelIds.length > 0,
     channelIds,
     requireInvite: flag(input.requireInvite, DEFAULT_PROMO_CONFIG.requireInvite),
     replyWithSiteLink: flag(input.replyWithSiteLink, DEFAULT_PROMO_CONFIG.replyWithSiteLink),
+    sweepChannelIds,
   };
 }
 

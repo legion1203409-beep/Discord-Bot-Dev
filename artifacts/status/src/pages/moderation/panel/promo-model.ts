@@ -11,11 +11,14 @@ export interface PromoConfig {
   channelIds: string[];
   requireInvite: boolean;
   replyWithSiteLink: boolean;
+  /** Alte canale curățate de butonul „Șterge acum invitațiile moarte”. */
+  sweepChannelIds?: string[];
 }
 
 export const PROMO_MAX_CHANNELS = 5;
 
-export const DEFAULT_PROMO_CONFIG: PromoConfig = { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true };
+export const DEFAULT_PROMO_CONFIG: PromoConfig = { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
+export const PROMO_MAX_SWEEP_CHANNELS = 25;
 
 export interface PromoImportProgress {
   state: "idle" | "running" | "done" | "error";

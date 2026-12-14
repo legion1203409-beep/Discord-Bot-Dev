@@ -12,7 +12,7 @@ import { ModerationAuthError, type AuthenticatedRequest } from "../moderation/au
 import { applyPromoConfig, createPromoDeps, siteOrigin } from "./discord";
 import { toAdminListing } from "./present";
 import { getImportProgress, getPurgeProgress, startDeadInvitePurge, startImport } from "./service";
-import { PROMO_MAX_CHANNELS, normalizePromoConfig, promoStore, type PromoAdminFilter, type PromoStore } from "./store";
+import { PROMO_MAX_CHANNELS, PROMO_MAX_SWEEP_CHANNELS, normalizePromoConfig, promoStore, type PromoAdminFilter, type PromoStore } from "./store";
 
 export interface PromoAdminDeps {
   asyncRoute: (handler: (req: AuthenticatedRequest, res: Response) => Promise<void>) => RequestHandler;
@@ -25,6 +25,8 @@ export interface PromoAdminDeps {
   audit: (entry: { guildId: string; actorId: string; eventType: string; targetType: string; targetId: string; detail: Record<string, unknown> }) => Promise<unknown>;
   store?: PromoStore;
 }
+
+const purgeBody = z.object({ channelIds: z.array(z.string().regex(/^\d{5,25}$/)).max(PROMO_MAX_SWEEP_CHANNELS).optional() });
 
 const configBody = z.object({
   enabled: z.boolean(),
@@ -100,7 +102,8 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
     }
     if (input.enabled && input.channelIds.length === 0) throw new ModerationAuthError(400, "Alege cel puțin un canal înainte să pornești promovarea.");
 
-    const config = await store.saveConfig(guildId, normalizePromoConfig(input));
+    const previous = await store.loadConfig(guildId);
+    const config = await store.saveConfig(guildId, normalizePromoConfig({ ...input, sweepChannelIds: previous.sweepChannelIds }));
     applyPromoConfig(guildId, config);
     await deps.audit({
       guildId, actorId: session.userId, eventType: "promo.config_saved", targetType: "guild", targetId: guildId,
@@ -141,8 +144,18 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
     const session = await sessionAndGuild(req, guildId, "config", true);
     const client = deps.getClient();
     if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
-    const config = await store.loadConfig(guildId);
-    if (!config.channelIds.length) throw new ModerationAuthError(400, "Alege și salvează întâi canalele de promovare.");
+    const body = parse(purgeBody, req.body ?? {});
+    let config = await store.loadConfig(guildId);
+    if (body.channelIds) {
+      const guild = client.guilds.cache.get(guildId);
+      for (const channelId of body.channelIds) {
+        const channel = guild?.channels.cache.get(channelId);
+        if (guild && !channel?.isTextBased()) throw new ModerationAuthError(400, `Canalul ${channelId} nu există pe acest server sau nu e canal de text.`);
+      }
+      config = await store.saveConfig(guildId, normalizePromoConfig({ ...config, sweepChannelIds: body.channelIds }));
+      applyPromoConfig(guildId, config);
+    }
+    if (!config.channelIds.length && !config.sweepChannelIds.length) throw new ModerationAuthError(400, "Alege întâi canalele în care să caute.");
     const result = await startDeadInvitePurge(createPromoDeps(client), guildId, { config });
     if (result.started) {
       await deps.audit({ guildId, actorId: session.userId, eventType: "promo.dead_invites_purge", targetType: "guild", targetId: guildId, detail: { total: result.progress.total } }).catch(() => undefined);

@@ -12,7 +12,7 @@ import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } f
 import { PageHead, PanelState } from "./draft";
 import { Ico, IdPicker, Note, SectionCard, Spinner, SwitchField, cx, messageChannelOptions } from "./fields";
 import {
-  DEFAULT_PROMO_CONFIG, PROMO_FILTERS, purgeSummary, type PromoPurgeProgress, PROMO_MAX_CHANNELS, importSummary, inviteStatusLabel, promoConfigChanged, readsMessagesProblem,
+  DEFAULT_PROMO_CONFIG, PROMO_FILTERS, purgeSummary, type PromoPurgeProgress, PROMO_MAX_CHANNELS, PROMO_MAX_SWEEP_CHANNELS, importSummary, inviteStatusLabel, promoConfigChanged, readsMessagesProblem,
   validSinceDate, type PromoAdminListing, type PromoConfig, type PromoFilter, type PromoImportProgress, type PromoOverview,
 } from "./promo-model";
 
@@ -138,7 +138,7 @@ export function PromoPage() {
         </div>
       </SectionCard>
 
-      <PurgeCard guildId={guildId} initial={overview.purge} canRun={overview.config.channelIds.length > 0} onFinished={() => setReload((value) => value + 1)} />
+      <PurgeCard guildId={guildId} initial={overview.purge} promoChannels={overview.config.channelIds.length} sweepIds={overview.config.sweepChannelIds ?? []} channels={channels} onFinished={() => setReload((value) => value + 1)} />
 
       <ImportCard
         guildId={guildId} initial={overview.import} canRun={!changed && overview.config.channelIds.length > 0 && overview.readsMessages.ok}
@@ -310,7 +310,13 @@ function Listings({ guildId, refreshKey, onChanged }: { guildId: string; refresh
 }
 
 /** Curățenia la cerere: verifică acum toate invitațiile și șterge din canal mesajele cu invitații moarte. */
-function PurgeCard({ guildId, initial, canRun, onFinished }: { guildId: string; initial?: PromoPurgeProgress; canRun: boolean; onFinished: () => void }) {
+function PurgeCard({ guildId, initial, promoChannels, sweepIds, channels, onFinished }: {
+  guildId: string; initial?: PromoPurgeProgress; promoChannels: number; sweepIds: string[];
+  channels: Parameters<typeof IdPicker>[0]["options"]; onFinished: () => void;
+}) {
+  const [selected, setSelected] = useState<string[]>(sweepIds);
+  useEffect(() => { setSelected(sweepIds); }, [sweepIds.join(",")]);
+  const canRun = promoChannels > 0 || selected.length > 0;
   const [progress, setProgress] = useState<PromoPurgeProgress | undefined>(initial);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -332,7 +338,7 @@ function PurgeCard({ guildId, initial, canRun, onFinished }: { guildId: string; 
   const start = async () => {
     setStarting(true); setError(null);
     try {
-      const { data } = await apiFetchWithMeta<{ purge: PromoPurgeProgress }>(`/guilds/${guildId}/promo/purge-dead`, { method: "POST", body: "{}" });
+      const { data } = await apiFetchWithMeta<{ purge: PromoPurgeProgress }>(`/guilds/${guildId}/promo/purge-dead`, { method: "POST", body: JSON.stringify({ channelIds: selected }) });
       setProgress(data.purge);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Nu a mers. Încearcă din nou.");
@@ -343,7 +349,14 @@ function PurgeCard({ guildId, initial, canRun, onFinished }: { guildId: string; 
 
   return (
     <SectionCard title="Invitații moarte" small="se verifică singure la 2 ore" testId="promo-purge">
-      <p className="pn-fh">Botul verifică singur invitațiile noi. Butonul citește <b>tot istoricul</b> canalelor de promovare, inclusiv mesajele vechi de dinainte de bot, și șterge fiecare mesaj cu invitație expirată. La canale mari durează câteva minute.</p>
+      <p className="pn-fh">Botul verifică singur invitațiile noi. Butonul citește <b>tot istoricul</b> canalelor de promovare și al canalelor alese mai jos, inclusiv mesajele vechi de dinainte de bot, și șterge fiecare mesaj în care invitația e expirată. La canale mari durează câteva minute.</p>
+      <div className="pn-fields">
+        <IdPicker
+          label="Și în aceste canale" kind="channel" options={channels} selected={selected} max={PROMO_MAX_SWEEP_CHANNELS}
+          onChange={setSelected} testId="promo-sweep-channels"
+          hint="Orice canal de pe server. Aici botul doar șterge mesajele cu invitații moarte, nu pune nimic pe site. Alegerea se ține minte când apeși butonul."
+        />
+      </div>
       <div className="promo-actions">
         <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting} data-testid="button-promo-purge">
           {running || starting ? <Spinner /> : <Ico name="trash" />}Șterge acum invitațiile moarte

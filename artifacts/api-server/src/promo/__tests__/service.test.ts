@@ -23,7 +23,7 @@ import type { InviteInfoUpdate, PromoConfig, PromoListing, PromoListingInput, Pr
 
 const GUILD = "100000000000000001";
 const CHANNEL = "200000000000000001";
-const config: PromoConfig = { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true };
+const config: PromoConfig = { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
 
 /** Un store în memorie, cât să se vadă ce a scris logica. */
 class MemoryStore {
@@ -446,5 +446,30 @@ describe("curățenia la cerere", () => {
     expect(getPurgeProgress(GUILD)).toMatchObject({ state: "done", scanned: 3, removed: 1 });
     expect(deletedMessages).toEqual(["900000000000000061"]);
     expect(store.messageIds).toEqual(["900000000000000062"]);
+  });
+});
+
+describe("sweepChannelDeadInvites (alte canale)", () => {
+  it("șterge doar mesajele în care toate invitațiile sunt moarte și nu pune nimic pe site", async () => {
+    const { sweepChannelDeadInvites } = await import("../service");
+    const { deps, store } = setup([
+      message("900000000000000001", "intrați discord.gg/mort"),
+      message("900000000000000002", "două: discord.gg/mort și discord.gg/viu"),
+      message("900000000000000003", "doar text"),
+      message("900000000000000004", "bot discord.gg/mort", { author: { id: "1", bot: true, username: "bot" } }),
+      message("900000000000000005", "(https://discord.gg/jF4MgQtz9) @everyone"),
+    ], { viu: valid("Viu") });
+    const result = await sweepChannelDeadInvites(deps, CHANNEL);
+    expect(result).toEqual({ scanned: 5, removed: 2, cannotDelete: 0 });
+    expect(deletedMessages.sort()).toEqual(["900000000000000001", "900000000000000005"]);
+    expect(store.rows.size).toBe(0);
+  });
+
+  it("nu șterge nimic când verificarea dă eroare și numără mesajele pe care nu le poate șterge", async () => {
+    const { sweepChannelDeadInvites } = await import("../service");
+    const { deps } = setup([message("900000000000000001", "discord.gg/necunoscut"), message("900000000000000002", "discord.gg/mort")]);
+    deps.invites = { resolve: async (code) => (code === "necunoscut" ? { status: "unknown" } : { status: "invalid" }) } as InviteResolver;
+    canDelete = false;
+    expect(await sweepChannelDeadInvites(deps, CHANNEL)).toEqual({ scanned: 2, removed: 0, cannotDelete: 1 });
   });
 });
