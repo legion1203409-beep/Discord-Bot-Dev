@@ -169,6 +169,9 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
     if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
     const guild = client.guilds.cache.get(guildId);
     if (!guild) throw new ModerationAuthError(503, "Botul nu este conectat la serverul ales.");
+    if (!deps.messageContent().ok) {
+      throw new ModerationAuthError(400, "Activează Message Content Intent în setările botului și în Discord Developer Portal înainte să verifici invitațiile.");
+    }
     let config = await store.loadConfig(guildId);
     if (body.channelIds) {
       for (const channelId of body.channelIds) {

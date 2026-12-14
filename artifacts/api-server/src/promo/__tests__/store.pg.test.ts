@@ -69,8 +69,8 @@ describe.skipIf(!url)("promo store pe Postgres", () => {
   });
 
   it("păstrează setările și le curăță la citire", async () => {
-    expect(await store.loadConfig(GUILD)).toEqual({ enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true });
-    const saved = await store.saveConfig(GUILD, { enabled: true, channelIds: ["2000000000000001", "nu-e-id"], requireInvite: false, replyWithSiteLink: true });
+    expect(await store.loadConfig(GUILD)).toEqual({ enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] });
+    const saved = await store.saveConfig(GUILD, { enabled: true, channelIds: ["2000000000000001", "nu-e-id"], requireInvite: false, replyWithSiteLink: true, sweepChannelIds: [] });
     expect(saved.channelIds).toEqual(["2000000000000001"]);
     expect(await store.loadConfig(GUILD)).toEqual(saved);
     expect(await store.loadConfig(OTHER_GUILD)).toMatchObject({ enabled: false });

@@ -4,6 +4,7 @@ import {
   importSummary,
   inviteStatusLabel,
   purgeSummary,
+  promoConfigBody,
   promoConfigChanged,
   readsMessagesProblem,
   validSinceDate,
@@ -67,18 +68,29 @@ describe("promo panel model", () => {
     expect(promoConfigChanged(DEFAULT_PROMO_CONFIG, { ...DEFAULT_PROMO_CONFIG, channelIds: ["12345"] })).toBe(true);
   });
 
+  it("keeps manually selected sweep channels out of the strict promo settings request", () => {
+    const body = promoConfigBody({ ...DEFAULT_PROMO_CONFIG, sweepChannelIds: ["12345"] });
+    expect(body).toEqual({
+      enabled: false,
+      channelIds: [],
+      requireInvite: true,
+      replyWithSiteLink: true,
+    });
+    expect(body).not.toHaveProperty("sweepChannelIds");
+  });
+
   it("reports that expired listings are hidden while their Discord messages are kept", () => {
     expect(purgeSummary({
-      state: "running", phase: "history", scanned: 120, checked: 0, total: 0, hidden: 0, finishedAt: null,
+      state: "running", phase: "history", scanned: 120, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, finishedAt: null,
     })).toContain("120 mesaje");
     expect(purgeSummary({
-      state: "running", phase: "listings", scanned: 120, checked: 3, total: 10, hidden: 0, finishedAt: null,
+      state: "running", phase: "listings", scanned: 120, checked: 3, total: 10, hidden: 0, removed: 0, cannotDelete: 0, finishedAt: null,
     })).toContain("3 din 10");
     expect(purgeSummary({
-      state: "done", phase: "done", scanned: 120, checked: 10, total: 10, hidden: 2, finishedAt: "x",
+      state: "done", phase: "done", scanned: 120, checked: 10, total: 10, hidden: 2, removed: 0, cannotDelete: 0, finishedAt: "x",
     })).toContain("Mesajele și datele lor au fost păstrate");
     expect(purgeSummary({
-      state: "done", phase: "done", scanned: 0, checked: 0, total: 0, hidden: 0, finishedAt: "x",
+      state: "done", phase: "done", scanned: 0, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, finishedAt: "x",
     })).toContain("Nu am găsit");
   });
 });

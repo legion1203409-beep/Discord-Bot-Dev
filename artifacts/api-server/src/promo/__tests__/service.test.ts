@@ -17,6 +17,7 @@ const config: PromoConfig = {
   channelIds: ["100000000000000003"],
   requireInvite: true,
   replyWithSiteLink: true,
+  sweepChannelIds: [],
 };
 
 function message(patch: Partial<PromoMessageLike> = {}): PromoMessageLike {
@@ -139,20 +140,31 @@ describe("promo service", () => {
     const row = { id: 1, inviteCode: "expired" } as PromoListing;
     const dueForRevalidation = vi.fn(async () => [row]);
     const updateInviteInfo = vi.fn(async () => {});
+    const deleteById = vi.fn(async () => {});
+    const deleteMessage = vi.fn(async () => true);
+    const channel = vi.fn(async () => ({
+      id: "100000000000000009",
+      fetchPage: vi.fn(async () => []),
+      fetchMessage: vi.fn(async () => null),
+      deleteMessage,
+    }));
     const resolve = vi.fn()
       .mockResolvedValueOnce({ status: "invalid" })
       .mockResolvedValueOnce({ status: "invalid" });
 
     await revalidateInvites({
-      store: { dueForRevalidation, updateInviteInfo } as unknown as PromoStore,
+      store: { dueForRevalidation, updateInviteInfo, deleteById } as unknown as PromoStore,
       invites: { resolve },
-      gateway: { channel: vi.fn() },
+      gateway: { channel },
     }, { confirmMs: 0 });
 
     expect(resolve).toHaveBeenCalledTimes(2);
     expect(resolve).toHaveBeenNthCalledWith(1, "expired", { fresh: true });
     expect(resolve).toHaveBeenNthCalledWith(2, "expired", { fresh: true });
     expect(updateInviteInfo).toHaveBeenCalledWith(1, { status: "invalid" });
+    expect(channel).not.toHaveBeenCalled();
+    expect(deleteMessage).not.toHaveBeenCalled();
+    expect(deleteById).not.toHaveBeenCalled();
   });
 
   it("keeps a promo listing visible if the second invite check succeeds", async () => {
@@ -196,6 +208,7 @@ describe("promo service", () => {
       id: config.channelIds[0]!,
       fetchPage: vi.fn(async (before?: string) => before ? [] : [sourceMessage]),
       fetchMessage: vi.fn(async () => sourceMessage),
+      deleteMessage: vi.fn(async () => true),
     };
     const store = {
       upsertListing: vi.fn(async (input: Parameters<PromoStore["upsertListing"]>[0]) => {
@@ -224,7 +237,72 @@ describe("promo service", () => {
     expect(stored).toMatchObject({ inviteCode: "Regat123", inviteStatus: "invalid" });
     expect(stored && isShownOnSite(stored)).toBe(false);
     expect(updates).toEqual([[1, { status: "invalid" }]]);
-    expect(channel).not.toHaveProperty("deleteMessage");
+    expect(channel.deleteMessage).not.toHaveBeenCalled();
     expect(resolve).toHaveBeenCalledTimes(4);
+  });
+
+  it("deletes from a manually selected extra channel only after two fresh invalid checks", async () => {
+    const extra = message({ channelId: "100000000000000009" });
+    const deleteMessage = vi.fn(async () => true);
+    const channel = {
+      id: extra.channelId,
+      fetchPage: vi.fn(async (before?: string) => before ? [] : [extra]),
+      fetchMessage: vi.fn(async () => extra),
+      deleteMessage,
+    };
+    const resolve = vi.fn()
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "invalid" });
+    const store = { listWithInvites: vi.fn(async () => []) } as unknown as PromoStore;
+
+    await startDeadInvitePurge({
+      store,
+      invites: { resolve },
+      gateway: { channel: vi.fn(async () => channel) },
+      confirmMs: 0,
+    }, "100000000000000002", {
+      config: { ...config, enabled: false, channelIds: [], sweepChannelIds: [extra.channelId] },
+      pauseMs: 0,
+    });
+    for (let attempt = 0; attempt < 100 && getPurgeProgress("100000000000000002").state === "running"; attempt += 1) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+    }
+
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(resolve).toHaveBeenNthCalledWith(1, "Regat123", { fresh: true });
+    expect(resolve).toHaveBeenNthCalledWith(2, "Regat123", { fresh: true });
+    expect(deleteMessage).toHaveBeenCalledOnce();
+    expect(getPurgeProgress("100000000000000002")).toMatchObject({ state: "done", removed: 1 });
+  });
+
+  it("does not delete an extra-channel message when a fresh invite check is unknown", async () => {
+    const extra = message({ channelId: "100000000000000009" });
+    const deleteMessage = vi.fn(async () => true);
+    const channel = {
+      id: extra.channelId,
+      fetchPage: vi.fn(async (before?: string) => before ? [] : [extra]),
+      fetchMessage: vi.fn(async () => extra),
+      deleteMessage,
+    };
+    const resolve = vi.fn()
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "unknown" });
+    const store = { listWithInvites: vi.fn(async () => []) } as unknown as PromoStore;
+
+    await startDeadInvitePurge({
+      store,
+      invites: { resolve },
+      gateway: { channel: vi.fn(async () => channel) },
+      confirmMs: 0,
+    }, "100000000000000002", {
+      config: { ...config, enabled: false, channelIds: [], sweepChannelIds: [extra.channelId] },
+      pauseMs: 0,
+    });
+    for (let attempt = 0; attempt < 100 && getPurgeProgress("100000000000000002").state === "running"; attempt += 1) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+    }
+
+    expect(deleteMessage).not.toHaveBeenCalled();
+    expect(getPurgeProgress("100000000000000002")).toMatchObject({ state: "done", removed: 0 });
   });
 });

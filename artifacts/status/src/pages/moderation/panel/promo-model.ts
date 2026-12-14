@@ -21,6 +21,14 @@ export const DEFAULT_PROMO_CONFIG: PromoConfig = {
   sweepChannelIds: [],
 };
 
+/** Setările salvate separat de acțiunea de curățare nu intră în corpul PUT. */
+export const promoConfigBody = (config: PromoConfig) => ({
+  enabled: config.enabled,
+  channelIds: config.channelIds,
+  requireInvite: config.requireInvite,
+  replyWithSiteLink: config.replyWithSiteLink,
+});
+
 export interface PromoImportProgress {
   state: "idle" | "running" | "done" | "error";
   startedAt: string | null;
@@ -73,7 +81,7 @@ export function purgeSummary(progress: PromoPurgeProgress): string {
     ? ` ${progress.cannotDelete.toLocaleString("ro-RO")} nu au putut fi șterse: botului îi lipsește permisiunea „Manage Messages”.`
     : "";
   const hidden = progress.hidden
-    ? ` ${progress.hidden.toLocaleString("ro-RO")} ${progress.hidden === 1 ? "postare de pe site a fost ascunsă" : "postări de pe site au fost ascunse"}; mesajele lor Discord și istoricul au fost păstrate.`
+    ? ` ${progress.hidden.toLocaleString("ro-RO")} ${progress.hidden === 1 ? "postare de pe site a fost ascunsă" : "postări de pe site au fost ascunse"}. Mesajele și datele lor au fost păstrate.`
     : "";
   return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite; ${messages}.${blocked}${hidden}`;
 }

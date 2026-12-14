@@ -5,15 +5,19 @@
 import "./panel.css";
 import "./promo.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
+import { Redirect } from "wouter";
+import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
 import { PageHead, PanelState } from "./draft";
 import { Ico, IdPicker, Note, SectionCard, Spinner, SwitchField, cx, messageChannelOptions } from "./fields";
+import { ownerOnMain } from "./hub-model";
 import {
   DEFAULT_PROMO_CONFIG,
   PROMO_FILTERS,
   PROMO_MAX_CHANNELS,
+  PROMO_MAX_SWEEP_CHANNELS,
   importSummary,
   inviteStatusLabel,
+  promoConfigBody,
   purgeSummary,
   promoConfigChanged,
   readsMessagesProblem,
@@ -32,6 +36,8 @@ const errorText = (error: unknown, fallback: string) =>
 
 export function PromoPage() {
   const { guildId } = useActiveGuild();
+  const { session, loading: sessionLoading } = useSession();
+  const allowed = ownerOnMain(Boolean(session?.isBotOwner), guildId);
   const { data: metadata } = useModerationMetadata(guildId);
   const activeGuild = useRef(guildId);
   activeGuild.current = guildId;
@@ -47,7 +53,7 @@ export function PromoPage() {
 
   useEffect(() => {
     setSaveState(null);
-    if (!guildId) return;
+    if (!guildId || !allowed) return;
     const controller = new AbortController();
     const background = loadedGuild.current === guildId;
     if (!background) setStatus("loading");
@@ -65,8 +71,10 @@ export function PromoPage() {
         setStatus("error");
       });
     return () => controller.abort();
-  }, [guildId, reload]);
+  }, [guildId, reload, allowed]);
 
+  if (sessionLoading) return <PanelState status="loading" error={null} onRetry={() => {}} loadingText="Se verifică accesul…" />;
+  if (!allowed) return <Redirect to="/" replace />;
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să setezi promovarea.</p></div>;
   if (status !== "ready" || !overview) {
     return (
@@ -94,7 +102,7 @@ export function PromoPage() {
     try {
       const { data } = await apiFetchWithMeta<{ config: PromoConfig }>(`/guilds/${savingGuild}/promo`, {
         method: "PUT",
-        body: JSON.stringify(draft),
+        body: JSON.stringify(promoConfigBody(draft)),
       });
       if (activeGuild.current !== savingGuild) return;
       setOverview((current) => (current ? { ...current, config: data.config } : current));
@@ -195,7 +203,15 @@ export function PromoPage() {
         </div>
       </SectionCard>
 
-      <PurgeCard guildId={guildId} initial={overview.purge} canRun={!changed && overview.config.channelIds.length > 0} onFinished={() => setReload((value) => value + 1)} />
+      <PurgeCard
+        guildId={guildId}
+        initial={overview.purge}
+        sweepChannelIds={overview.config.sweepChannelIds ?? []}
+        channels={channels}
+        hasPromoChannels={overview.config.channelIds.length > 0}
+        canRun={!changed && overview.readsMessages.ok}
+        onFinished={() => setReload((value) => value + 1)}
+      />
 
       <ImportCard
         guildId={guildId}
@@ -218,13 +234,17 @@ export function PromoPage() {
   );
 }
 
-function PurgeCard({ guildId, initial, canRun, onFinished }: {
+function PurgeCard({ guildId, initial, sweepChannelIds, channels, hasPromoChannels, canRun, onFinished }: {
   guildId: string;
   initial?: PromoPurgeProgress;
+  sweepChannelIds: string[];
+  channels: ReturnType<typeof messageChannelOptions>;
+  hasPromoChannels: boolean;
   canRun: boolean;
   onFinished: () => void;
 }) {
   const [progress, setProgress] = useState<PromoPurgeProgress | undefined>(initial);
+  const [selectedSweepChannels, setSelectedSweepChannels] = useState(sweepChannelIds);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const running = progress?.state === "running";
@@ -232,6 +252,7 @@ function PurgeCard({ guildId, initial, canRun, onFinished }: {
   finished.current = onFinished;
 
   useEffect(() => { setProgress(initial); }, [initial]);
+  useEffect(() => { setSelectedSweepChannels(sweepChannelIds); }, [sweepChannelIds]);
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => {
@@ -246,13 +267,13 @@ function PurgeCard({ guildId, initial, canRun, onFinished }: {
   }, [guildId, running]);
 
   const start = async () => {
-    if (starting || running || !canRun) return;
+    if (starting || running || !canRun || (!hasPromoChannels && selectedSweepChannels.length === 0)) return;
     setStarting(true);
     setError(null);
     try {
       const { data } = await apiFetchWithMeta<{ purge: PromoPurgeProgress }>(
         `/guilds/${guildId}/promo/purge-dead`,
-        { method: "POST", body: "{}" },
+        { method: "POST", body: JSON.stringify({ channelIds: selectedSweepChannels }) },
       );
       setProgress(data.purge);
     } catch (failure) {
@@ -265,16 +286,27 @@ function PurgeCard({ guildId, initial, canRun, onFinished }: {
   return (
     <SectionCard title="Invitații expirate" small="verificare la cerere" testId="promo-purge">
       <p className="pn-fh">
-        Verifică invitațiile din istoricul canalelor și din listă. Dacă o invitație e invalidă la două verificări, postarea se ascunde de pe site; mesajul Discord și datele listării rămân păstrate.
+        În canalele de promovare, o postare cu invitație invalidă la două verificări se ascunde doar de pe site; mesajul Discord și istoricul rămân păstrate. Poți selecta și canale suplimentare: la această verificare manuală se șterg doar mesajele în care toate invitațiile sunt confirmate invalide de două ori. Rezultatele necunoscute nu șterg nimic.
       </p>
+      <IdPicker
+        label="Și în aceste canale suplimentare"
+        hint="Canalele suplimentare nu publică postări pe site. Selecția se aplică atunci când apeși butonul de mai jos."
+        kind="channel"
+        options={channels}
+        selected={selectedSweepChannels}
+        max={PROMO_MAX_SWEEP_CHANNELS}
+        onChange={setSelectedSweepChannels}
+        testId="promo-sweep-channels"
+      />
       <div className="promo-actions">
-        <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting} data-testid="button-promo-purge">
+        <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting || (!hasPromoChannels && selectedSweepChannels.length === 0)} data-testid="button-promo-purge">
           {running || starting ? <Spinner /> : <Ico name="refresh" />}{running ? "Se verifică…" : "Verifică invitațiile acum"}
         </button>
         {progress && progress.state !== "idle" ? <span className="promo-state" role="status" data-testid="promo-purge-status">{purgeSummary(progress)}</span> : null}
         {error ? <span className="promo-state is-bad" role="alert">{error}</span> : null}
       </div>
-      {!canRun && !running ? <p className="pn-fh" role="status">Salvează setările și alege cel puțin un canal pentru verificare.</p> : null}
+      {!canRun && !running ? <p className="pn-fh" role="status">Salvează întâi setările și verifică accesul botului la textul mesajelor.</p> : null}
+      {canRun && !hasPromoChannels && selectedSweepChannels.length === 0 && !running ? <p className="pn-fh" role="status">Alege cel puțin un canal suplimentar pentru curățare.</p> : null}
     </SectionCard>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterHalls, hallsFor, hubCardCount } from "./hub-model";
+import { filterHalls, hallsFor, hubCardCount, MAIN_GUILD_ID, ownerOnMain } from "./hub-model";
 
 describe("module hall model", () => {
   it("filters Romanian text without diacritics and counts only visible cards", () => {
@@ -11,5 +11,13 @@ describe("module hall model", () => {
   it("shows activation codes only to the bot owner", () => {
     expect(hallsFor(false).flatMap((hall) => hall.cards).some((card) => card.id === "licenses")).toBe(false);
     expect(hallsFor(true).flatMap((hall) => hall.cards).some((card) => card.id === "licenses")).toBe(true);
+  });
+  it("limits site promotion and directory controls to the owner on the main server", () => {
+    const ids = (isOwner: boolean, guildId: string) => hallsFor(isOwner, undefined, guildId).flatMap((hall) => hall.cards).map((card) => card.id);
+    expect(ownerOnMain(true, MAIN_GUILD_ID)).toBe(true);
+    expect(ownerOnMain(true, "100000000000000001")).toBe(false);
+    expect(ids(true, MAIN_GUILD_ID)).toEqual(expect.arrayContaining(["promo", "director"]));
+    expect(ids(true, "100000000000000001")).not.toEqual(expect.arrayContaining(["promo", "director"]));
+    expect(ids(false, MAIN_GUILD_ID)).not.toEqual(expect.arrayContaining(["promo", "director"]));
   });
 });

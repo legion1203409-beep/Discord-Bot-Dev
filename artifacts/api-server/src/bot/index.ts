@@ -5388,6 +5388,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       channelIds: [],
       requireInvite: true,
       replyWithSiteLink: true,
+      sweepChannelIds: [],
     });
   });
 

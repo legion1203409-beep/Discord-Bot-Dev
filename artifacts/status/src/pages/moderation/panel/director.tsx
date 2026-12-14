@@ -7,9 +7,11 @@ import "./panel.css";
 import "./promo.css";
 import "./director.css";
 import { useCallback, useEffect, useState } from "react";
-import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
-import { PageHead } from "./draft";
+import { Redirect } from "wouter";
+import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
+import { PageHead, PanelState } from "./draft";
 import { Ico, SectionCard, Spinner, cx } from "./fields";
+import { ownerOnMain } from "./hub-model";
 
 type Status = "pending" | "approved" | "rejected";
 interface DirCategory { slug: string; name: string; position: number; count: number }
@@ -26,6 +28,8 @@ const when = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", { day: "
 
 export function DirectorPage() {
   const { guildId } = useActiveGuild();
+  const { session, loading: sessionLoading } = useSession();
+  const allowed = ownerOnMain(Boolean(session?.isBotOwner), guildId);
   const { data: metadata } = useModerationMetadata(guildId);
   const [tab, setTab] = useState<Status>("pending");
   const [data, setData] = useState<Listing | null>(null);
@@ -35,15 +39,17 @@ export function DirectorPage() {
   const reload = useCallback(() => setTick((value) => value + 1), []);
 
   useEffect(() => {
-    if (!guildId) return;
+    if (!guildId || !allowed) return;
     const controller = new AbortController();
     setState("loading");
     void apiFetchWithMeta<Listing>(`/guilds/${guildId}/directory?status=${tab}`, { signal: controller.signal })
       .then(({ data: next }) => { if (!controller.signal.aborted) { setData(next); setState("ready"); setError(null); } })
       .catch((failure: unknown) => { if (!controller.signal.aborted) { setError(errorText(failure, "Lista nu a putut fi încărcată.")); setState("error"); } });
     return () => controller.abort();
-  }, [guildId, tab, tick]);
+  }, [guildId, tab, tick, allowed]);
 
+  if (sessionLoading) return <PanelState status="loading" error={null} onRetry={() => {}} loadingText="Se verifică accesul…" />;
+  if (!allowed) return <Redirect to="/" replace />;
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să vezi directorul.</p></div>;
 
   return (

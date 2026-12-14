@@ -177,7 +177,7 @@ describe("public promo routes", () => {
 
   it("returns reviews and a private current-user review only for visible listings", async () => {
     const store = {
-      loadConfig: vi.fn(async () => ({ enabled: true, channelIds: ["100000000000000002"], requireInvite: true, replyWithSiteLink: true })),
+      loadConfig: vi.fn(async () => ({ enabled: true, channelIds: ["100000000000000002"], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] })),
       getPublic: vi.fn(async () => listing),
     } as unknown as PromoStore;
     const reviews = reviewStore({
@@ -203,7 +203,7 @@ describe("public promo routes", () => {
 
   it("saves, deletes, and reports reviews only for signed-in users", async () => {
     const store = {
-      loadConfig: vi.fn(async () => ({ enabled: true, channelIds: ["100000000000000002"], requireInvite: true, replyWithSiteLink: true })),
+      loadConfig: vi.fn(async () => ({ enabled: true, channelIds: ["100000000000000002"], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] })),
       getPublic: vi.fn(async () => listing),
     } as unknown as PromoStore;
     const reviews = reviewStore();
