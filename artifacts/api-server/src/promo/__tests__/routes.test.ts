@@ -21,7 +21,7 @@ import type { PromoConfig, PromoListing, PromoStore } from "../store";
 
 const GUILD = "100000000000000001";
 const CHANNEL = "200000000000000001";
-const ON: PromoConfig = { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true };
+const ON: PromoConfig = { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
 
 const listing = (over: Partial<PromoListing> = {}): PromoListing => ({
   id: 7, guildId: GUILD, channelId: CHANNEL, messageId: "900000000000000001", authorName: "Ion Secret",
@@ -116,7 +116,7 @@ describe("panoul", () => {
   let messageContent: PromoAdminDeps["messageContent"];
 
   beforeEach(() => {
-    saved = { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true };
+    saved = { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
     store = {
       loadConfig: vi.fn(async () => saved),
       saveConfig: vi.fn(async (_guild: string, config: PromoConfig) => (saved = config)),
@@ -162,8 +162,8 @@ describe("panoul", () => {
     const input = { enabled: true, channelIds: [CHANNEL], requireInvite: false, replyWithSiteLink: false };
     const response = await send(base, "", "PUT", input);
     expect(response.status).toBe(200);
-    expect(store.saveConfig).toHaveBeenCalledWith(GUILD, input);
-    expect(applyPromoConfig).toHaveBeenCalledWith(GUILD, input);
+    expect(store.saveConfig).toHaveBeenCalledWith(GUILD, { ...input, sweepChannelIds: [] });
+    expect(applyPromoConfig).toHaveBeenCalledWith(GUILD, { ...input, sweepChannelIds: [] });
     expect(session).toHaveBeenLastCalledWith(expect.anything(), GUILD, "config", true);
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ guildId: GUILD, actorId: "500000000000000001", eventType: "promo.config_saved" }));
   });

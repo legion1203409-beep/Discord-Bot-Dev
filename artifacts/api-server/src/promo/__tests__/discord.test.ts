@@ -44,7 +44,7 @@ const saved = (over: Record<string, unknown> = {}) => ({ id: 42, hidden: false, 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true });
+  setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] });
   store.upsertListing.mockImplementation(async (input) => ({ listing: saved({ ...input, id: 42 }), created: true }));
 });
 
@@ -76,7 +76,7 @@ describe("mesaj nou în canalul de promovare", () => {
     client.emit(Events.MessageCreate, hidden);
     await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(2));
 
-    setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: false });
+    setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: false, sweepChannelIds: [] });
     const quiet = post("900000000000000003", "discord.gg/regat");
     client.emit(Events.MessageCreate, quiet);
     await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(3));

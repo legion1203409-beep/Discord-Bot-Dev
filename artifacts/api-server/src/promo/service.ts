@@ -436,6 +436,57 @@ export const getPurgeProgress = (guildId: string): PurgeProgress =>
   purges.get(guildId) ?? { state: "idle", phase: "done", scanned: 0, checked: 0, total: 0, removed: 0, cannotDelete: 0, finishedAt: null };
 
 /** Verifică acum fiecare invitație de pe site și șterge din canal mesajele cu invitații moarte. Rulează în fundal. */
+/**
+ * Curăță un canal oarecare (nu de promovare): șterge mesajele în care toate invitațiile sunt moarte.
+ * Nu pune nimic pe site. O invitație moartă e verificată de două ori înainte de ștergere.
+ */
+export async function sweepChannelDeadInvites(
+  deps: PromoDeps, channelId: string,
+  options: { maxMessages?: number; onPage?: (stats: { scanned: number; removed: number; cannotDelete: number }) => void } = {},
+): Promise<{ scanned: number; removed: number; cannotDelete: number }> {
+  const channel = await deps.gateway.channel(channelId);
+  const max = options.maxMessages ?? IMPORT_MAX_MESSAGES;
+  const verdicts = new Map<string, boolean>();
+  const isDead = async (code: string): Promise<boolean> => {
+    const known = verdicts.get(code);
+    if (known !== undefined) return known;
+    let result = await deps.invites.resolve(code, { fresh: true });
+    if (result.status === "invalid") {
+      await sleep(deps.confirmMs ?? 1_500);
+      result = await deps.invites.resolve(code, { fresh: true });
+    }
+    // „unknown” (eroare, limită de cereri) nu șterge nimic.
+    const dead = result.status === "invalid";
+    verdicts.set(code, dead);
+    return dead;
+  };
+  let before: string | undefined;
+  let scanned = 0;
+  let removed = 0;
+  let cannotDelete = 0;
+  for (;;) {
+    const page = await channel.fetchPage(before, IMPORT_PAGE_SIZE);
+    if (page.length === 0) break;
+    for (const message of page) {
+      scanned += 1;
+      if (message.author.bot) continue;
+      const { inviteCodes } = parsePromoMessage(message);
+      if (!inviteCodes.length) continue;
+      let allDead = true;
+      for (const code of inviteCodes) {
+        if (!(await isDead(code))) { allDead = false; break; }
+      }
+      if (!allDead) continue;
+      if (await channel.deleteMessage(message.id)) removed += 1;
+      else cannotDelete += 1;
+    }
+    options.onPage?.({ scanned, removed, cannotDelete });
+    before = page[page.length - 1]!.id;
+    if (page.length < IMPORT_PAGE_SIZE || scanned >= max) break;
+  }
+  return { scanned, removed, cannotDelete };
+}
+
 export async function startDeadInvitePurge(deps: PromoDeps, guildId: string, options: { pauseMs?: number; config?: PromoConfig } = {}): Promise<{ started: boolean; progress: PurgeProgress }> {
   const current = getPurgeProgress(guildId);
   if (current.state === "running") return { started: false, progress: current };
@@ -455,6 +506,24 @@ export async function startDeadInvitePurge(deps: PromoDeps, guildId: string, opt
         progress.removed += result.deadRemoved ?? 0;
       } catch (error) {
         deps.log?.warn({ error, guildId, channelId }, "Dead invite purge: channel scan failed");
+      }
+    }
+    // 1b. Celelalte canale alese: doar ștergere, nimic pe site.
+    const promoIds = new Set(config?.channelIds ?? []);
+    for (const channelId of (config?.sweepChannelIds ?? []).filter((id) => !promoIds.has(id))) {
+      try {
+        const scannedBefore = progress.scanned;
+        const removedBefore = progress.removed;
+        const blockedBefore = progress.cannotDelete;
+        await sweepChannelDeadInvites(deps, channelId, {
+          onPage: (stats) => {
+            progress.scanned = scannedBefore + stats.scanned;
+            progress.removed = removedBefore + stats.removed;
+            progress.cannotDelete = blockedBefore + stats.cannotDelete;
+          },
+        });
+      } catch (error) {
+        deps.log?.warn({ error, guildId, channelId }, "Dead invite purge: sweep failed");
       }
     }
     // 2. Ce a rămas pe site: fiecare invitație verificată acum.
