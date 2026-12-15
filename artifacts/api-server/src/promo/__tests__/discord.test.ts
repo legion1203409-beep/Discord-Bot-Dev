@@ -15,7 +15,7 @@ vi.mock("@workspace/db", () => ({ pool: { query: vi.fn() } }));
 vi.mock("../store", async (importOriginal) => ({ ...(await importOriginal<typeof import("../store")>()), promoStore: store }));
 vi.mock("../../moderation/oauth", () => ({ getAppealWebsiteUrl: vi.fn(() => "https://exemplu.ro/contestatie?guildId=0") }));
 
-import { createInviteResolver, registerPromoListeners } from "../discord";
+import { createInviteResolver, registerPromoListeners, stopPromoService } from "../discord";
 import { setActiveConfig } from "../service";
 
 const GUILD = "100000000000000001";
@@ -45,6 +45,7 @@ const saved = (over: Record<string, unknown> = {}) => ({ id: 42, hidden: false, 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stopPromoService();
   setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] });
   store.upsertListing.mockImplementation(async (input) => ({ listing: saved({ ...input, id: 42 }), created: true }));
 });
@@ -63,26 +64,30 @@ describe("mesaj nou în canalul de promovare", () => {
     expect(reply.components[0]!.toJSON().components[0]).toMatchObject({ label: "Vezi pe site", url: "https://exemplu.ro/cronica-cenusii/#/42", style: 5 });
   });
 
-  it("nu răspunde la o postare editată, ascunsă sau dacă răspunsul e oprit din setări", async () => {
+  it("răspunde cu linkul chiar dacă listarea fusese importată înainte", async () => {
     const client = fakeClient(() => guildInvite());
     registerPromoListeners(client as never);
-
+    const alreadyImported = post("900000000000000001", "discord.gg/regat");
     store.upsertListing.mockResolvedValueOnce({ listing: saved(), created: false });
-    const edited = post("900000000000000001", "discord.gg/regat");
-    client.emit(Events.MessageCreate, edited);
-    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(1));
+    client.emit(Events.MessageCreate, alreadyImported);
+    await vi.waitFor(() => expect(alreadyImported.reply).toHaveBeenCalledTimes(1));
+    client.emit(Events.MessageCreate, alreadyImported);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(alreadyImported.reply).toHaveBeenCalledTimes(1);
 
-    store.upsertListing.mockResolvedValueOnce({ listing: saved({ hidden: true }), created: true });
     const hidden = post("900000000000000002", "discord.gg/regat");
+    store.upsertListing.mockResolvedValueOnce({ listing: saved({ hidden: true }), created: true });
     client.emit(Events.MessageCreate, hidden);
-    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(2));
-
-  setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: false, sweepChannelIds: [] });
-    const quiet = post("900000000000000003", "discord.gg/regat");
-    client.emit(Events.MessageCreate, quiet);
     await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(3));
 
-    for (const message of [edited, hidden, quiet]) expect(message.reply).not.toHaveBeenCalled();
+    setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: false, sweepChannelIds: [] });
+    const quiet = post("900000000000000003", "discord.gg/regat");
+    store.upsertListing.mockResolvedValueOnce({ listing: saved(), created: true });
+    client.emit(Events.MessageCreate, quiet);
+    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(4));
+
+    expect(hidden.reply).not.toHaveBeenCalled();
+    expect(quiet.reply).not.toHaveBeenCalled();
   });
 
   it("ignoră alte canale, boții și serverele fără promovare", async () => {

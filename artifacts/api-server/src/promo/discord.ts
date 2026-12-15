@@ -172,7 +172,7 @@ export const listingSiteUrl = (origin: string, listing: Pick<PromoListing, "id">
 
 async function replyWithSiteLink(message: Message, listing: PromoListing): Promise<void> {
   const origin = siteOrigin();
-  if (!origin) return;
+  if (!origin) throw new Error("MODERATION_WEB_ORIGIN is required to link a promo listing.");
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setStyle(ButtonStyle.Link)
@@ -184,6 +184,27 @@ async function replyWithSiteLink(message: Message, listing: PromoListing): Promi
     components: [row],
     allowedMentions: { parse: [], repliedUser: false },
   });
+}
+
+const repliedPromoMessageIds = new Set<string>();
+const promoReplyInFlight = new Map<string, Promise<void>>();
+const MAX_REMEMBERED_PROMO_REPLIES = 5_000;
+
+function replyWithSiteLinkOnce(message: Message, listing: PromoListing): Promise<void> {
+  if (repliedPromoMessageIds.has(message.id)) return Promise.resolve();
+  const existing = promoReplyInFlight.get(message.id);
+  if (existing) return existing;
+
+  const attempt = replyWithSiteLink(message, listing)
+    .then(() => {
+      repliedPromoMessageIds.add(message.id);
+      if (repliedPromoMessageIds.size > MAX_REMEMBERED_PROMO_REPLIES) {
+        repliedPromoMessageIds.delete(repliedPromoMessageIds.values().next().value!);
+      }
+    })
+    .finally(() => promoReplyInFlight.delete(message.id));
+  promoReplyInFlight.set(message.id, attempt);
+  return attempt;
 }
 
 interface RawPacket {
@@ -200,12 +221,11 @@ export function registerPromoListeners(client: Client): void {
     const config = getActiveConfig(message.guildId!)!;
     void (async () => {
       const result = await ingestMessage(deps, message, config);
-      if (result.kind === "saved" && result.created && config.replyWithSiteLink && isShownOnSite(result.listing)) {
-        await replyWithSiteLink(message, result.listing).catch((error) =>
-          logger.debug({ error, channelId: message.channelId }, "Promo reply with site link failed"));
+      if (result.kind === "saved" && config.replyWithSiteLink && isShownOnSite(result.listing)) {
+        await replyWithSiteLinkOnce(message, result.listing);
       }
     })().catch((error) =>
-      logger.warn({ error, guildId: message.guildId, messageId: message.id }, "Promo message ingest failed"));
+      logger.warn({ error, guildId: message.guildId, channelId: message.channelId, messageId: message.id }, "Promo message ingest or site-link reply failed"));
   });
 
   client.on(Events.Raw, (packet: RawPacket) => {
@@ -263,6 +283,8 @@ export function stopPromoService(): void {
   }
   clearActiveConfigs();
   promoClient = null;
+  repliedPromoMessageIds.clear();
+  promoReplyInFlight.clear();
 }
 
 export async function startPromoService(client: Client): Promise<void> {
