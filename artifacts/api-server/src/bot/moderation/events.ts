@@ -1109,7 +1109,10 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
       await unusualActivity(helpers, client, member.guild, config, `${kind}_changes`, actor, false);
     };
     await process("nickname", config.suspiciousBehavior.nicknameChanges, diff.nicknameChanged);
-    await process("role", config.suspiciousBehavior.roleChanges, Boolean(diff.addedRoles.length || diff.removedRoles.length));
+    // Rolurile alese în „Roluri care nu contează” (ex. roluri de nivel sau de reacție) nu se numără.
+    const uncounted = new Set(config.roles.uncountedRoleIds);
+    const countedRoleChange = [...diff.addedRoles, ...diff.removedRoles].some((roleId) => !uncounted.has(roleId));
+    await process("role", config.suspiciousBehavior.roleChanges, countedRoleChange);
   }, member.guild.id));
 
   const resource = (

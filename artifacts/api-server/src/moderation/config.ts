@@ -271,6 +271,8 @@ export const ModerationConfigSchema = z.object({
     protectedRoleIds: idList.default([]),
     ignoredAutoModRoleIds: idList.default([]),
     specialPermissionRoleIds: idList.default([]),
+    /** Roluri care nu contează la protecție: când sunt date/scoase sau pomenite nu se numără. */
+    uncountedRoleIds: idList.default([]),
   }).default({}),
   // 9. Channels
   channels: z.object({

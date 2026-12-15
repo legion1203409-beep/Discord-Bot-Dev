@@ -5,6 +5,7 @@ import {
   capsPercent,
   containsBlockedWord,
   countEmoji,
+  countMentions,
   detectContent,
   detectScamContent,
   detectScamImageText,
@@ -351,5 +352,14 @@ describe("moderation detectors", () => {
     const weekendOnly = ModerationConfigSchema.parse({ timeProfiles: { weekend: { enabled: true, severity: "hard" } } });
     expect(activeSeverity(weekendOnly, other, "normal", saturdayNoon)).toBe("hard");
     expect(activeSeverity(weekendOnly, other, "normal", morning)).toBe("normal");
+  });
+});
+describe("mențiuni de roluri care nu contează", () => {
+  it("nu numără rolurile alese, dar numără restul", () => {
+    const text = "<@&111111> <@&222222> <@333333> @everyone";
+    expect(countMentions(text)).toBe(4);
+    expect(countMentions(text, ["111111", "222222"])).toBe(2);
+    expect(detectContent(text, { thresholds: { mentions: 3 } }).map((item) => item.kind)).toContain("mentions");
+    expect(detectContent(text, { thresholds: { mentions: 3 }, ignoredMentionRoleIds: ["111111"] }).map((item) => item.kind)).not.toContain("mentions");
   });
 });
