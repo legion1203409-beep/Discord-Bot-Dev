@@ -1440,6 +1440,7 @@ export async function handleModerationMessage(client: Client, message: Message):
     blockedWords: auto.forbiddenWords, blockedLinks: auto.forbiddenLinks,
     blockedLinkCategories: auto.forbiddenLinkCategories,
     thresholds: contentThresholdsForConfig(config, message.channelId),
+    ignoredMentionRoleIds: config.roles.uncountedRoleIds,
   });
   const repeatRule = config.autoMod.enabled && auto.repeatBlock.enabled ? auto.repeatBlock : null;
   const repeatedCount = repeatRule

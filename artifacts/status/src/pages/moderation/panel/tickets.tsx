@@ -10,7 +10,7 @@ import { DiscordEmojiText } from "../../../components/moderation/DiscordEmojiTex
 import { useBotDraft } from "./bot-draft";
 import { usePanel } from "./context";
 import { ChannelField, Fields, Fld, Ico, IdPicker, Note, NoteRow, NumField, SectionCard, Seg, SwitchField, cx, roleOptions, type IconName } from "./fields";
-import { publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
+import { apiFetchWithMeta, publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
 import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { ModuleNotes, ModuleView } from "./rules";
 import {
@@ -77,8 +77,43 @@ function CategoryCard({ kind }: { kind: FlowKind }) {
           </div>
         </Fld>
         <NoteRow tone="plain">{WHERE[kind]}</NoteRow>
+        <AutoSetupRow kind={kind} />
       </Fields>
     </SectionCard>
+  );
+}
+
+/** Botul face singur categoria și canalul public cu panoul; fiecare membru primește apoi canalul lui privat. */
+function AutoSetupRow({ kind }: { kind: FlowKind }) {
+  const { set } = usePanel();
+  const { guildId, refetchMetadata } = useBotDraft();
+  const [state, setState] = useState<{ busy: boolean; done?: string; error?: string }>({ busy: false });
+  const run = async () => {
+    if (state.busy || !guildId) return;
+    setState({ busy: true });
+    try {
+      const { data } = await apiFetchWithMeta<{ category: { id: string; name: string }; lobby: { id: string; name: string } }>(
+        `/guilds/${guildId}/tickets/${kind}/setup`, { method: "POST", body: "{}" },
+      );
+      set(["tickets", "categories", kind], data.category.id);
+      await refetchMetadata();
+      setState({ busy: false, done: `Gata: categoria „${data.category.name}” și canalul #${data.lobby.name}, cu panoul în el.` });
+    } catch (error: any) {
+      setState({ busy: false, error: error?.message || "Canalele nu au putut fi create." });
+    }
+  };
+  return (
+    <div className="pn-auto" data-testid={`tickets-${kind}-auto`}>
+      <div>
+        <strong>Lasă botul să le facă</strong>
+        <p>Oracolul creează categoria și un canal public cu panoul. Când un membru apasă butonul, primește un canal privat doar al lui, unde răspunde la întrebările de mai jos.</p>
+        {state.done ? <p className="pn-auto-ok" role="status">{state.done}</p> : null}
+        {state.error ? <p className="pn-auto-err" role="alert">{state.error}</p> : null}
+      </div>
+      <button type="button" className="pn-btn" onClick={() => void run()} disabled={state.busy || !guildId}>
+        {state.busy ? "Se creează…" : "Creează automat"}
+      </button>
+    </div>
   );
 }
 

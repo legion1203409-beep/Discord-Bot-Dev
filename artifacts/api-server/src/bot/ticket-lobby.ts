@@ -1,0 +1,86 @@
+/**
+ * Tichete deschise de Oracol: o categorie făcută automat, cu un canal public
+ * („deschide-ticket”) în care stă panoul. Butonul din panou deschide pentru
+ * fiecare membru un canal privat, văzut doar de el, de bot și de staff.
+ */
+import { ChannelType, PermissionFlagsBits, type Guild, type OverwriteResolvable } from "discord.js";
+import type { OracleTicketKind } from "./oracle-chat";
+
+/** Topicul canalului public cu panoul. */
+export const TICKET_LOBBY_TOPIC = "oracle-ticket-lobby:v1";
+
+const KIND_NAMES: Record<OracleTicketKind, { category: string; lobby: string; prefix: string }> = {
+  staff: { category: "🎫・Aplicații staff", lobby: "📨・aplica-staff", prefix: "aplicatie" },
+  partnership: { category: "🎫・Parteneriate", lobby: "📨・parteneriat", prefix: "parteneriat" },
+  help_report: { category: "🎫・Ajutor și raportări", lobby: "📨・cere-ajutor", prefix: "ajutor" },
+  appeal: { category: "🎫・Contestații", lobby: "📨・contestatii", prefix: "contestatie" },
+};
+
+export const ticketKindNames = (kind: OracleTicketKind) => KIND_NAMES[kind];
+
+export const isTicketLobbyTopic = (topic: string | null | undefined): boolean => (topic ?? "").trim() === TICKET_LOBBY_TOPIC;
+
+/** Topicul unui ticket privat; contestațiile își păstrează formatul vechi. */
+export function ownedTicketTopic(kind: OracleTicketKind, userId: string): string {
+  return kind === "appeal" ? `moderation-appeal:v1:${userId}` : `oracle-ticket:v1:${kind}:${userId}`;
+}
+
+/** Al cui e ticketul privat, după topic; null pentru orice alt canal. */
+export function ticketOwnerFromTopic(topic: string | null | undefined): { kind: OracleTicketKind; userId: string } | null {
+  const text = (topic ?? "").trim();
+  const appeal = text.match(/^moderation-appeal:v1:(\d+)$/);
+  if (appeal) return { kind: "appeal", userId: appeal[1]! };
+  const owned = text.match(/^oracle-ticket:v1:(staff|partnership|help_report):(\d+)$/);
+  return owned ? { kind: owned[1] as OracleTicketKind, userId: owned[2]! } : null;
+}
+
+/** Numele canalului privat: „aplicatie-nume”. */
+export function privateTicketName(kind: OracleTicketKind, username: string): string {
+  const slug = username.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 18);
+  return `${KIND_NAMES[kind].prefix}-${slug || "membru"}`;
+}
+
+/** Cine vede ticketul privat: doar membrul, botul și rolul staff-ului. */
+export function privateTicketOverwrites(guild: Guild, botId: string, userId: string, staffRoleId: string | null | undefined): OverwriteResolvable[] {
+  const allow = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles];
+  const overwrites: OverwriteResolvable[] = [
+    { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+    { id: botId, allow: [...allow, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.EmbedLinks] },
+    { id: userId, allow },
+  ];
+  if (staffRoleId && /^\d{5,25}$/.test(staffRoleId)) overwrites.push({ id: staffRoleId, allow });
+  return overwrites;
+}
+
+/** Pasul 1: categoria (sau cea veche cu același nume, dacă există deja). */
+export async function ensureTicketCategory(guild: Guild, kind: OracleTicketKind, reason: string): Promise<{ id: string; name: string; created: boolean }> {
+  const name = KIND_NAMES[kind].category;
+  const channels = await guild.channels.fetch();
+  const existing = [...channels.values()].find((channel) => channel?.type === ChannelType.GuildCategory && channel.name === name);
+  if (existing) return { id: existing.id, name: existing.name, created: false };
+  const category = await guild.channels.create({ name, type: ChannelType.GuildCategory, reason });
+  return { id: category.id, name: category.name, created: true };
+}
+
+/**
+ * Pasul 2, după ce categoria e salvată în setări: canalul public cu panoul.
+ * Botul pune panoul singur când vede canalul nou în categorie.
+ */
+export async function ensureTicketLobby(guild: Guild, kind: OracleTicketKind, categoryId: string, botId: string, reason: string): Promise<{ id: string; name: string; created: boolean }> {
+  const channels = await guild.channels.fetch();
+  const existing = [...channels.values()].find((channel) =>
+    channel?.type === ChannelType.GuildText && channel.parentId === categoryId && isTicketLobbyTopic(channel.topic));
+  if (existing) return { id: existing.id, name: existing.name, created: false };
+  const lobby = await guild.channels.create({
+    name: KIND_NAMES[kind].lobby,
+    type: ChannelType.GuildText,
+    parent: categoryId,
+    topic: TICKET_LOBBY_TOPIC,
+    permissionOverwrites: [
+      { id: guild.roles.everyone.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny: [PermissionFlagsBits.SendMessages, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.CreatePrivateThreads, PermissionFlagsBits.AddReactions] },
+      { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageMessages] },
+    ],
+    reason,
+  });
+  return { id: lobby.id, name: lobby.name, created: true };
+}

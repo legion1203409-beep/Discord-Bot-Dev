@@ -3001,7 +3001,10 @@ export async function claimTicketAlliancePublication(
      WHERE key = $1
        AND value::jsonb->>'status' = 'completed'
        AND COALESCE(value::jsonb->>'alliancePosted', 'false') <> 'true'
-       AND COALESCE(value::jsonb->>'alliancePublishing', 'false') <> 'true'
+       AND (
+         COALESCE(value::jsonb->>'alliancePublishing', 'false') <> 'true'
+         OR COALESCE((value::jsonb->>'alliancePublishClaimedAt')::bigint, 0) < $2::bigint - 120000
+       )
      RETURNING value`,
     [key, claimedAt],
   );

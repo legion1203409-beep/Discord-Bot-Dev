@@ -1,5 +1,6 @@
 import { Switch, Route, Redirect, useSearch } from "wouter";
 import "./index.css";
+import { AmbientSound } from "./components/AmbientSound";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
 import { SwordCursor } from "./components/SwordCursor";
@@ -233,6 +234,7 @@ export default function App() {
       </Suspense>
       <Toaster />
       <SwordCursor />
+      <AmbientSound />
     </>
   );
 }

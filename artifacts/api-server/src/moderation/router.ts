@@ -2,6 +2,7 @@ import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
+import { ensureTicketCategory, ensureTicketLobby } from "../bot/ticket-lobby";
 import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID } from "../bot/index";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
@@ -2667,6 +2668,47 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "no-store").set("ETag", `"${result.version}"`)
     .status(created ? 201 : 200)
     .json({ config: result.config, version: result.version, destination, channel, created });
+}));
+
+/**
+ * Tichete deschise de Oracol: face categoria fluxului și canalul public cu panoul,
+ * apoi salvează categoria în setări. Fiecare membru primește apoi canalul lui privat.
+ */
+router.post("/guilds/:guildId/tickets/:kind/setup", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const kind = parse(z.enum(["staff", "partnership", "help_report", "appeal"]), req.params.kind);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const client = getModerationClient();
+  if (!client?.isReady() || !client.user) throw new ModerationAuthError(503, "Botul Discord nu este conectat.");
+  const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
+  if (!guild) throw new ModerationAuthError(503, "Botul Discord nu poate accesa serverul.");
+  const perms = guild.members.me?.permissions;
+  const missing = [
+    !perms?.has(PermissionFlagsBits.ManageChannels) ? "Manage Channels" : null,
+    !perms?.has(PermissionFlagsBits.ManageRoles) ? "Manage Roles" : null,
+  ].filter((item): item is string => Boolean(item));
+  if (missing.length) throw new ModerationAuthError(403, `Botului îi lipsesc permisiunile: ${missing.join(", ")}.`);
+
+  const reason = `Tichete create din panou de ${session.userId}`;
+  try {
+    const category = await ensureTicketCategory(guild, kind, reason);
+    const current = normalizeTicketConfig(await loadTicketConfig(guildId));
+    const next = { ...current, categories: { ...current.categories, [kind]: category.id } };
+    await saveTicketConfig(guildId, next);
+    setTicketConfig(guildId, next);
+    const lobby = await ensureTicketLobby(guild, kind, category.id, client.user.id, reason);
+    await moderationStore.writeAudit({
+      guildId, actorId: session.userId, eventType: "tickets.setup", targetType: "channel", targetId: category.id,
+      detail: { kind, categoryId: category.id, lobbyId: lobby.id, created: category.created || lobby.created },
+    }).catch(() => undefined);
+    res.set("Cache-Control", "no-store").status(category.created || lobby.created ? 201 : 200)
+      .json({ kind, category, lobby });
+  } catch (error) {
+    if (error instanceof ModerationAuthError) throw error;
+    logger.warn({ error, guildId, kind }, "Ticket setup failed");
+    const detail = error instanceof Error ? error.message : "eroare necunoscută";
+    throw new ModerationAuthError(400, `Canalele nu au putut fi create. Verifică permisiunile botului. Detalii: ${detail}`);
+  }
 }));
 
 type ProtectionToggleKey = Parameters<typeof moderationStore.putProtectionToggle>[1];

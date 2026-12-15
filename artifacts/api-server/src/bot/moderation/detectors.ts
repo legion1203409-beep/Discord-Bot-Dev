@@ -185,8 +185,16 @@ export function longestSymbolRun(content: string): number {
   return longest;
 }
 
-export function countMentions(content: string): number {
-  return (content.match(/<@!?\d+>|<@&\d+>|@everyone|@here/g) ?? []).length;
+/** Mențiunile din mesaj; rolurile din `ignoredRoleIds` nu se numără. */
+export function countMentions(content: string, ignoredRoleIds: readonly string[] = []): number {
+  const ignored = new Set(ignoredRoleIds);
+  const mentions: string[] = content.match(/<@!?\d+>|<@&\d+>|@everyone|@here/g) ?? [];
+  let count = 0;
+  for (const mention of mentions) {
+    if (mention.startsWith("<@&") && ignored.has(mention.slice(3, -1))) continue;
+    count += 1;
+  }
+  return count;
 }
 
 export function detectContent(
@@ -196,6 +204,8 @@ export function detectContent(
     blockedLinks?: readonly string[];
     blockedLinkCategories?: ForbiddenLinkCategories;
     thresholds?: ContentThresholds;
+    /** Rolurile care nu contează la „Prea multe mențiuni”. */
+    ignoredMentionRoleIds?: readonly string[];
   },
 ): Detection[] {
   const results: Detection[] = [];
@@ -215,7 +225,7 @@ export function detectContent(
   if (thresholds.maxCharacterRun !== undefined && repeated >= thresholds.maxCharacterRun) results.push({ kind: "characters", detail: "Flood de caractere", count: repeated });
   const symbols = longestSymbolRun(content);
   if (thresholds.maxSymbolRun !== undefined && symbols >= thresholds.maxSymbolRun) results.push({ kind: "symbols", detail: "Flood de simboluri", count: symbols });
-  const mentions = countMentions(content);
+  const mentions = countMentions(content, options.ignoredMentionRoleIds);
   if (thresholds.mentions !== undefined && mentions > thresholds.mentions) results.push({ kind: "mentions", detail: "Prea multe mențiuni", count: mentions });
   return results;
 }

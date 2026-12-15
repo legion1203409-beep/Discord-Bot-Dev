@@ -34,3 +34,9 @@
   .pn .promo-row { flex-direction: column; }
   .pn .promo-since .pn-inp, .pn .promo-search { width: 100%; }
 }
+
+.pn .promo-bar { height: 6px; border-radius: 99px; overflow: hidden; background: color-mix(in oklab, currentColor 12%, transparent); margin-top: 4px; }
+.pn .promo-bar > i { display: block; height: 100%; width: 35%; border-radius: inherit; background: linear-gradient(90deg, #ff9a5c, #ffd27a); transition: width .5s ease; }
+.pn .promo-bar.is-wait > i, .pn .promo-bar > i:not([style]) { animation: promo-bar-slide 1.2s ease-in-out infinite; }
+@keyframes promo-bar-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .pn .promo-bar > i { animation: none !important; } }

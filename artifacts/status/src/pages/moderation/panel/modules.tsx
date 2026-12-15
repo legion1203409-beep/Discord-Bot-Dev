@@ -4,7 +4,7 @@
  */
 import React, { useId } from "react";
 import { usePanel } from "./context";
-import { ActionTicks, ChannelScope, ChipsField, Fields, Fld, Note, NoteRow, NumField, Pill, SectionCard, Seg, SwitchField } from "./fields";
+import { ActionTicks, ChannelScope, ChipsField, Fields, Fld, IdPicker, Note, NoteRow, NumField, Pill, SectionCard, Seg, SwitchField, roleOptions } from "./fields";
 import { ChannelRow, MessagesCard, ModuleNotes, ModuleView, RuleCard, RulesCard, StaffAlertNote } from "./rules";
 import { MODULE_BY_ID, getAt, hasTickedAction, readTicks, withTickFields, type ModuleDef, type RuleDef } from "./model";
 
@@ -232,9 +232,11 @@ export function AntiFloodModule() {
 /* ------------------------------------------------------------------ */
 
 export function AntiRaidModule() {
-  const { config, set } = usePanel();
+  const { config, set, roles } = usePanel();
   const module = MODULE_BY_ID.antiraid;
   const raid = config.antiRaid ?? {};
+  const serverRoles = roleOptions(roles);
+  const roleList = (key: string): string[] => (Array.isArray(config.roles?.[key]) ? config.roles[key] : []);
   return (
     <ModuleView module={module} icon="raid">
       <SectionCard title="Detectare">
@@ -261,6 +263,20 @@ export function AntiRaidModule() {
           <ChannelRow
             label="Canal alerte raid" hint="Aici apare alerta de raid; aici e menționat staff-ul, când e bifat."
             destination="antiRaid.alertChannelId" path={["antiRaid", "alertChannelId"]}
+          />
+        </Fields>
+      </SectionCard>
+      <SectionCard title="Roluri ignorate" small="mai puțin spam" testId="antiraid-ignored-roles">
+        <Fields>
+          <IdPicker
+            label="Membrii cu aceste roluri" kind="role" testId="antiraid-exempt-members" options={serverRoles}
+            hint="Botul nu-i mai verifică deloc: nici la intrare, nici la schimbări de roluri, nici la mențiuni. E aceeași listă ca „Roluri ignorate de moderarea automată” din Politici."
+            selected={roleList("ignoredAutoModRoleIds")} onChange={(next) => set(["roles", "ignoredAutoModRoleIds"], next)}
+          />
+          <IdPicker
+            label="Rolurile care nu contează" kind="role" testId="antiraid-uncounted-roles" options={serverRoles}
+            hint="Când un membru primește sau pierde unul din aceste roluri (de exemplu roluri de nivel sau de reacție), sau când cineva le pomenește cu @, botul nu numără. Bun pentru rolurile date des de alți boți."
+            selected={roleList("uncountedRoleIds")} onChange={(next) => set(["roles", "uncountedRoleIds"], next)}
           />
         </Fields>
       </SectionCard>

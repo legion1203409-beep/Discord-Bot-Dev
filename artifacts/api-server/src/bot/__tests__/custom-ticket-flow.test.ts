@@ -319,6 +319,47 @@ describe("custom ticket flows in Discord", () => {
     });
   });
 
+  it("opens a private staff ticket from the public lobby, once per member", async () => {
+    const categoryId = "444444444444444445";
+    setTicketConfig(GUILD_ID, {
+      ...DEFAULT_TICKET_CONFIG,
+      staffReviewRoleId: STAFF_ROLE_ID,
+      categories: { ...DEFAULT_TICKET_CONFIG.categories, staff: categoryId },
+    });
+    const existing = new Map<string, { id: string; parentId: string; topic: string }>();
+    const create = vi.fn(async (options: { topic: string; parent: string }) => {
+      const channel = { id: "private-staff-channel", parentId: options.parent, topic: options.topic };
+      existing.set(channel.id, channel);
+      return channel;
+    });
+    const editReply = vi.fn(async () => undefined);
+    const interaction = () => ({
+      customId: "ticket_start_staff",
+      channelId: "staff-lobby",
+      guildId: GUILD_ID,
+      user: { id: USER_ID, username: "Applicant", globalName: "Applicant" },
+      message: panelMessage("staff"),
+      channel: { topic: "oracle-ticket-lobby:v1" },
+      guild: {
+        roles: { everyone: { id: GUILD_ID } },
+        channels: { create, cache: { find: (fn: (c: unknown) => boolean) => [...existing.values()].find(fn) } },
+      },
+      client: { user: { id: "555555555555555555" } },
+      deferReply: vi.fn(async () => undefined),
+      editReply,
+    }) as unknown as ButtonInteraction;
+
+    await handleTicketButton(interaction());
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      parent: categoryId,
+      topic: `oracle-ticket:v1:staff:${USER_ID}`,
+      name: "aplicatie-applicant",
+    }));
+    await handleTicketButton(interaction());
+    expect(create).toHaveBeenCalledOnce();
+    expect(editReply).toHaveBeenLastCalledWith({ content: "📨 Ai deja un ticket deschis: <#private-staff-channel>" });
+  });
+
   it("creates a private appeal channel under the configured category", async () => {
     const categoryId = "444444444444444444";
     setTicketConfig(GUILD_ID, {
@@ -358,7 +399,7 @@ describe("custom ticket flows in Discord", () => {
     }));
     expect(deferReply).toHaveBeenCalledOnce();
     expect(editReply).toHaveBeenCalledWith({
-      content: "🔒 Ticketul privat pentru contestație a fost creat: <#private-appeal-channel>",
+      content: "🔒 Ticketul tău privat a fost creat: <#private-appeal-channel>. Apasă butonul din el ca să începi.",
     });
   });
 
