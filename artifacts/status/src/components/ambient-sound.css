@@ -1,0 +1,13 @@
+.ambient-sound {
+  position: fixed; left: 14px; bottom: 14px; z-index: 60;
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  color: #e7c98a; background: rgba(20, 12, 10, .72); border: 1px solid rgba(231, 201, 138, .35);
+  backdrop-filter: blur(6px); cursor: pointer; transition: transform .2s, border-color .2s, box-shadow .2s;
+}
+.ambient-sound:hover { transform: translateY(-2px); border-color: rgba(255, 154, 92, .7); }
+.ambient-sound:focus-visible { outline: 2px solid #ff9a5c; outline-offset: 3px; }
+.ambient-sound.is-on { box-shadow: 0 0 0 0 rgba(255, 154, 92, .45); animation: ambient-pulse 3.2s ease-out infinite; }
+.ambient-sound svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; fill-rule: evenodd; }
+.ambient-sound svg path:not(:first-child) { fill: none; }
+@keyframes ambient-pulse { 70% { box-shadow: 0 0 0 12px rgba(255, 154, 92, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 154, 92, 0); } }
+@media (prefers-reduced-motion: reduce) { .ambient-sound.is-on { animation: none; } }

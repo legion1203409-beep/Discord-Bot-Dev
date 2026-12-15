@@ -1,5 +1,6 @@
 import { Switch, Route, Redirect } from "wouter";
 import "./index.css";
+import { AmbientSound } from "./components/AmbientSound";
 import { ModerationLayout } from "./pages/moderation/ModerationLayout";
 import { OverviewPage } from "./pages/moderation/panel/overview";
 import { ConfigOverviewPage } from "./pages/moderation/ConfigOverview";
@@ -221,6 +222,7 @@ export default function App() {
       </Switch>
       <Toaster />
       <SwordCursor />
+      <AmbientSound />
     </>
   );
 }
