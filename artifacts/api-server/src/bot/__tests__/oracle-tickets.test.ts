@@ -214,7 +214,7 @@ describe("Oracle ticket categories", () => {
     const confirmComponents = partnershipConfirmRow("123").toJSON().components;
     const confirmButton = confirmComponents[0];
     expect(confirmButton && "custom_id" in confirmButton ? confirmButton.custom_id : undefined).toBe(
-      "ticket_alliance_confirm_123",
+      "ticket_alliance_post_123",
     );
     const rejectButton = confirmComponents[1];
     expect(rejectButton && "custom_id" in rejectButton ? rejectButton.custom_id : undefined).toBe(

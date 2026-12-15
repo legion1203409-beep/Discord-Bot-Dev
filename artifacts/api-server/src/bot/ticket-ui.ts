@@ -1235,8 +1235,8 @@ function partnershipAnswersForCustomFlow(
 export function partnershipConfirmRow(userId: string): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
-      .setCustomId(`ticket_alliance_confirm_${userId}`)
-      .setLabel("🛡️ Confirmă pentru publicare")
+      .setCustomId(`ticket_alliance_post_${userId}`)
+      .setLabel("📣 Confirmă și publică")
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`ticket_alliance_reject_${userId}`)
@@ -1989,13 +1989,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
       });
       return true;
     }
-    if (state.alliancePublishing) {
-      await interaction.reply({
-        content: "⏳ Publicarea alianței este deja în curs. Așteaptă confirmarea rezultatului.",
-        flags: MessageFlags.Ephemeral,
-      });
-      return true;
-    }
+    // O publicare rămasă blocată (>2 min) e preluată de claim-ul de mai jos.
 
     const ticketConfig = getTicketConfig(interaction.guildId);
     if (interaction.guildId !== ticketConfig.allianceOwnerGuildId) {
