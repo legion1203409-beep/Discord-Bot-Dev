@@ -22,6 +22,10 @@ type StoredProgress = {
   applicantUsername?: string;
   responseMessageId?: string;
   answers?: Record<string, string>;
+  alliancePosted?: boolean;
+  alliancePublishing?: boolean;
+  alliancePublicMessageId?: string;
+  alliancePublicChannelId?: string;
   status?: "completed" | "rejected";
 };
 
@@ -44,8 +48,35 @@ vi.mock("../db", () => {
     value ? structuredClone(value) : null;
 
   return {
-    claimTicketAlliancePublication: vi.fn(),
-    finishTicketAlliancePublication: vi.fn(),
+    claimTicketAlliancePublication: vi.fn(async (channelId: string, applicantId: string) => {
+      const recordKey = key(channelId, applicantId);
+      const current = persistence.records.get(recordKey);
+      if (!current || current.status !== "completed" || current.alliancePosted || current.alliancePublishing) {
+        return null;
+      }
+      const claimed = { ...current, alliancePublishing: true };
+      persistence.records.set(recordKey, claimed);
+      return clone(claimed);
+    }),
+    finishTicketAlliancePublication: vi.fn(async (
+      channelId: string,
+      applicantId: string,
+      publicMessageId: string,
+      publicChannelId: string,
+    ) => {
+      const recordKey = key(channelId, applicantId);
+      const current = persistence.records.get(recordKey);
+      if (!current?.alliancePublishing) return null;
+      const finished = {
+        ...current,
+        alliancePosted: true,
+        alliancePublishing: false,
+        alliancePublicMessageId: publicMessageId,
+        alliancePublicChannelId: publicChannelId,
+      };
+      persistence.records.set(recordKey, finished);
+      return clone(finished);
+    }),
     loadAllianceRecruitmentText: vi.fn(async () => null),
     loadTicketProgress: vi.fn(async (channelId: string, applicantId: string) =>
       clone(persistence.records.get(key(channelId, applicantId))),
@@ -59,7 +90,14 @@ vi.mock("../db", () => {
         })),
     ),
     rejectTicketAlliance: vi.fn(),
-    releaseTicketAlliancePublication: vi.fn(),
+    releaseTicketAlliancePublication: vi.fn(async (channelId: string, applicantId: string) => {
+      const recordKey = key(channelId, applicantId);
+      const current = persistence.records.get(recordKey);
+      if (!current?.alliancePublishing) return null;
+      const released = { ...current, alliancePublishing: false };
+      persistence.records.set(recordKey, released);
+      return clone(released);
+    }),
     saveTicketProgress: vi.fn(async (
       channelId: string,
       applicantId: string,
@@ -111,6 +149,7 @@ function customFlow(
 function configureFlows(flows: Partial<Record<TicketCategoryKind, TicketFlowConfig>>) {
   setTicketConfig(GUILD_ID, {
     ...DEFAULT_TICKET_CONFIG,
+    allianceOwnerGuildId: GUILD_ID,
     staffReviewRoleId: STAFF_ROLE_ID,
     flows: {
       ...DEFAULT_TICKET_CONFIG.flows,
@@ -154,9 +193,25 @@ function makeAnswerInteraction(
   channelId: string,
 ) {
   const sentPayloads: unknown[] = [];
+  const publicPayloads: unknown[] = [];
   const panel = panelMessage(kind);
   const editReply = vi.fn(async (_payload: unknown) => undefined);
-  const responseMessage = { id: `response-${key}` };
+  const responseMessage = {
+    id: `response-${key}`,
+    edit: vi.fn(async (_payload: unknown) => responseMessage),
+  };
+  const publicChannel = {
+    id: DEFAULT_TICKET_CONFIG.alliancePublicChannelId,
+    guildId: GUILD_ID,
+    isTextBased: () => true,
+    send: vi.fn(async (payload: unknown) => {
+      publicPayloads.push(payload);
+      return { id: "public-alliance-message" };
+    }),
+  };
+  const client = {
+    channels: { fetch: vi.fn(async () => publicChannel) },
+  };
   const channel = {
     isTextBased: () => true,
     send: vi.fn(async (payload: unknown) => {
@@ -171,6 +226,7 @@ function makeAnswerInteraction(
     customId: `ticket_answer_${kind}_${key}`,
     channelId,
     guildId: GUILD_ID,
+    client,
     user: {
       id: USER_ID,
       username: "Applicant",
@@ -191,6 +247,8 @@ function makeAnswerInteraction(
     panel,
     editReply,
     sentPayloads,
+    publicPayloads,
+    publicChannel,
   };
 }
 
@@ -695,7 +753,6 @@ describe("custom ticket flows in Discord", () => {
 
   it.each([
     ["staff", "lock"],
-    ["partnership", "notify_staff"],
     ["help_report", "keep_open"],
   ] as const)(
     "applies the configured %s completion action (%s), messages, and staff role",
@@ -720,20 +777,47 @@ describe("custom ticket flows in Discord", () => {
       expect((answer.interaction as unknown as { deleteReply: ReturnType<typeof vi.fn> }).deleteReply).toHaveBeenCalled();
       expect(answer.editReply).not.toHaveBeenCalled();
 
-      if (completionAction === "notify_staff") {
-        expect(sent.content).toBe(
-          `<@&${STAFF_ROLE_ID}>\nNotificare staff configurată pentru ${kind}`,
-        );
-        expect(sent.allowedMentions?.roles).toEqual([STAFF_ROLE_ID]);
-      } else {
-        expect(sent.content).toBeUndefined();
-        expect(sent.allowedMentions?.roles).toBeUndefined();
-      }
+      expect(sent.content).toBeUndefined();
+      expect(sent.allowedMentions?.roles).toBeUndefined();
 
       expect(answer.channel.messages.fetch).toHaveBeenCalledWith("panel-1");
       expect(answer.panel.edit).toHaveBeenCalled();
     },
   );
+
+  it("publishes a completed custom partnership automatically without staff approval", async () => {
+    configureFlows({
+      partnership: customFlow("partnership", "notify_staff", [questionConfig("alliance")]),
+    });
+    const channelId = "automatic-partnership";
+    persistence.records.set(`${channelId}:${USER_ID}`, {
+      currentStep: 0,
+      panelMessageId: "panel-1",
+      applicantUsername: "Applicant",
+    });
+    const answer = makeAnswerInteraction("partnership", "alliance", "Parteneriat", channelId);
+
+    expect(await handleTicketQuestionModal(answer.interaction)).toBe(true);
+
+    const completed = persistence.records.get(`${channelId}:${USER_ID}`);
+    expect(completed).toMatchObject({
+      status: "completed",
+      alliancePosted: true,
+      alliancePublishing: false,
+      alliancePublicMessageId: "public-alliance-message",
+      alliancePublicChannelId: DEFAULT_TICKET_CONFIG.alliancePublicChannelId,
+    });
+    expect(answer.publicPayloads).toHaveLength(1);
+    const ticketSummary = answer.sentPayloads[0] as {
+      content?: string;
+      components?: { toJSON(): { components: { custom_id?: string }[] } }[];
+      allowedMentions?: { roles?: string[] };
+    };
+    expect(ticketSummary.content).toContain("Publicăm automat");
+    expect(ticketSummary.content).not.toContain(STAFF_ROLE_ID);
+    expect(ticketSummary.allowedMentions?.roles).toBeUndefined();
+    expect(ticketSummary.components).toHaveLength(0);
+  });
 
   it("rejects another user's, stale, missing and completed continuation buttons", async () => {
     configureFlows({ help_report: customFlow("help_report", "keep_open", [
@@ -811,7 +895,7 @@ describe("custom ticket flows in Discord", () => {
     expect(last.sentPayloads.slice(0, -1).every((payload) =>
       !(payload as { components?: unknown[] }).components?.length,
     )).toBe(true);
-    expect((last.sentPayloads.at(-1) as { components: unknown[] }).components).toHaveLength(1);
+    expect((last.sentPayloads.at(-1) as { components: unknown[] }).components).toHaveLength(0);
   });
 
   it("does not warn or delete a completed keep-open ticket after scheduling from persisted progress", async () => {

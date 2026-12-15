@@ -198,7 +198,7 @@ function QuestionsCard({ kind }: { kind: FlowKind }) {
 /* ------------------------------------------------------------------ */
 
 const AFTER: Partial<Record<FlowKind, string>> = {
-  partnership: "Staff-ul primește în ticket rezumatul alianței, cu „Confirmă pentru publicare” și „Refuză pactul”.",
+  partnership: "După completare, botul publică automat cererea în canalul alianțelor configurat.",
   appeal: "Staff-ul primește în ticket contestația, cu „Acceptă”, „Respinge” și „Cere clarificări”. Decizia nu ridică singură sancțiunea.",
 };
 
@@ -211,16 +211,20 @@ function FinishCard({ kind }: { kind: FlowKind }) {
         <EmojiTextField label="Mesajul de final" max={2_000} multiline rows={3} value={flow.completionMessage ?? ""} onChange={(next) => change({ completionMessage: next })} hint="Apare în ticket deasupra rezumatului cu toate răspunsurile." />
         <ImageUrlField label="Imaginea mare a finalului" hint="Opțional." value={flow.completionImageUrl ?? ""} onChange={(next) => change({ completionImageUrl: next })} />
         <ImageUrlField label="Imaginea mică a finalului" hint="Opțional." value={flow.completionThumbnailUrl ?? ""} onChange={(next) => change({ completionThumbnailUrl: next })} />
-        <SwitchField
-          label="Anunță staff-ul" testId={`tickets-${kind}-notify`}
-          hint={<>Menționează rolul staff-ului ales la <Link href={MODULE.common.route}>Setări comune</Link>, cu mesajul de mai jos. Oprit, formularul doar se închide.</>}
-          checked={notify} onChange={(next) => change({ completionAction: next ? "notify_staff" : "lock" })}
-        />
-        <EmojiTextField label="Mesajul pentru staff" max={2_000} multiline rows={2} value={flow.staffNotificationMessage ?? ""} onChange={(next) => change({ staffNotificationMessage: next })} hint={notify ? "Lângă mențiunea rolului." : "Se trimite doar cât timp e pornit „Anunță staff-ul”."} />
-        {notify ? (
+        {kind !== "partnership" ? (
           <>
-            <ImageUrlField label="Imaginea mare pentru staff" hint="Opțional." value={flow.staffNotificationImageUrl ?? ""} onChange={(next) => change({ staffNotificationImageUrl: next })} />
-            <ImageUrlField label="Imaginea mică pentru staff" hint="Opțional." value={flow.staffNotificationThumbnailUrl ?? ""} onChange={(next) => change({ staffNotificationThumbnailUrl: next })} />
+            <SwitchField
+              label="Anunță staff-ul" testId={`tickets-${kind}-notify`}
+              hint={<>Menționează rolul staff-ului ales la <Link href={MODULE.common.route}>Setări comune</Link>, cu mesajul de mai jos. Oprit, formularul doar se închide.</>}
+              checked={notify} onChange={(next) => change({ completionAction: next ? "notify_staff" : "lock" })}
+            />
+            <EmojiTextField label="Mesajul pentru staff" max={2_000} multiline rows={2} value={flow.staffNotificationMessage ?? ""} onChange={(next) => change({ staffNotificationMessage: next })} hint={notify ? "Lângă mențiunea rolului." : "Se trimite doar cât timp e pornit „Anunță staff-ul”."} />
+            {notify ? (
+              <>
+                <ImageUrlField label="Imaginea mare pentru staff" hint="Opțional." value={flow.staffNotificationImageUrl ?? ""} onChange={(next) => change({ staffNotificationImageUrl: next })} />
+                <ImageUrlField label="Imaginea mică pentru staff" hint="Opțional." value={flow.staffNotificationThumbnailUrl ?? ""} onChange={(next) => change({ staffNotificationThumbnailUrl: next })} />
+              </>
+            ) : null}
           </>
         ) : null}
         {AFTER[kind] ? <NoteRow tone="plain">{AFTER[kind]}</NoteRow> : null}
@@ -242,15 +246,15 @@ function AlliancesCard() {
     <SectionCard title="Publicarea alianțelor" testId="tickets-alliances">
       <Fields>
         <SwitchField
-          label="Publică alianțele aprobate" testId="tickets-alliances-switch"
-          hint="După confirmare, staff-ul apasă „Publică pactul”, iar botul postează anunțul în canalul alianțelor. Oprit, butonul spune că publicarea e oprită."
+          label="Publică automat alianțele" testId="tickets-alliances-switch"
+          hint="După completarea formularului, botul publică automat anunțul în canalul ales. Dacă publicarea eșuează, stafful primește o opțiune de reîncercare."
           checked={on} onChange={(next) => set(["tickets", "allianceOwnerGuildId"], next ? draft.guildId ?? "" : "")}
         />
         <ChannelField
           label="Canalul alianțelor" selectLabel="Canalul alianțelor" value={tickets.alliancePublicChannelId || null} channels={channels}
           hint="Unde apare anunțul public." onChange={(next) => set(["tickets", "alliancePublicChannelId"], next ?? "")}
         />
-        {on && !tickets.alliancePublicChannelId ? <NoteRow tone="warn">Alege canalul alianțelor; fără el, „Publică pactul” nu are unde posta.</NoteRow> : null}
+        {on && !tickets.alliancePublicChannelId ? <NoteRow tone="warn">Alege canalul alianțelor; fără el, publicarea automată nu poate funcționa.</NoteRow> : null}
         <Seg
           label="Forma anunțului" value={tickets.allianceAnnouncementMode === "embed" ? "embed" : "text"} testId="tickets-alliances-mode"
           options={[["text", "Text simplu"], ["embed", "Embed"]]} onChange={(next) => set(["tickets", "allianceAnnouncementMode"], next)}
@@ -333,7 +337,7 @@ function TryFlow({ kind }: { kind: FlowKind }) {
         ) : null}
         {done ? (
           <div className="pn-dc-q" data-testid={`tickets-${kind}-try-done`}>
-            {notifiesStaff(flow) ? <p className="pn-dc-mention">@staff {text(flow.staffNotificationMessage ?? "")}</p> : null}
+            {kind !== "partnership" && notifiesStaff(flow) ? <p className="pn-dc-mention">@staff {text(flow.staffNotificationMessage ?? "")}</p> : null}
             <div className="pn-dc-embed">
               <p className="pn-dc-title">Formular complet</p>
               <p className="pn-dc-text">{text(flow.completionMessage ?? "")}</p>
@@ -342,7 +346,7 @@ function TryFlow({ kind }: { kind: FlowKind }) {
               ))}
             </div>
             {kind === "appeal" ? <p className="pn-dc-btns"><span>Acceptă contestația</span><span>Respinge contestația</span><span>Cere clarificări</span></p> : null}
-            {kind === "partnership" ? <p className="pn-dc-btns"><span>🛡️ Confirmă pentru publicare</span><span>Refuză pactul</span></p> : null}
+            {kind === "partnership" ? <p className="pn-dc-mention">Botul publică automat cererea în canalul alianțelor configurat.</p> : null}
           </div>
         ) : null}
         {step !== null ? <button type="button" className="pn-lnk" onClick={restart}>Încearcă din nou</button> : null}

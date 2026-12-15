@@ -199,7 +199,7 @@ describe("Oracle ticket categories", () => {
       description: "Comunitate RPG medievală.",
       invite: "https://discord.gg/umbrelor",
     }).toJSON();
-    expect(summary.title).toBe("🤝 Contract de Parteneriat · Rezumat pentru staff");
+    expect(summary.title).toBe("🤝 Contract de Parteneriat · Cerere completată");
     expect(summary.fields?.map((field) => field.name)).toEqual([
       "📊 Starea dosarului",
       "🏰 Numele serverului",

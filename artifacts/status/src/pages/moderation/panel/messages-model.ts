@@ -32,7 +32,7 @@ export const MESSAGES_MODULES: ReadonlyArray<{ id: MessagesModuleId; route: stri
   },
   {
     id: "alliance", route: MESSAGES_MODULE_ROUTES.alliance, short: "Anunțul alianței", title: "Anunțul public al alianței", source: "bot",
-    description: "Ce postează botul când staff-ul apasă „Publică pactul” la o cerere de parteneriat. Canalul, forma și imaginile sunt la Tichete → Parteneriate.",
+    description: "Ce postează botul automat după completarea unei cereri de parteneriat. Canalul, forma și imaginile sunt la Tichete → Parteneriate.",
   },
 ];
 
@@ -61,7 +61,7 @@ export function messageCatalog(config: any, bot: any): CatalogEntry[] {
     { id: "verification", group: "Membri", title: "Verificarea", text: "Panoul cu butonul de verificare și răspunsurile lui.", href: "/verificare/mesaje", place: "Verificare → Mesaje", on: null },
     { id: "daily", group: "Rapoarte", title: "Raportul zilnic", text: "Titlul, textele și etichetele raportului zilnic.", href: "/control/raport", place: "Control bot → Raport zilnic", on: bot ? bot.dailyStats?.enabled === true : null },
     { id: "tickets", group: "Tichete", title: "Tichetele", text: "Panoul de tichete, întrebările formularelor și mesajele pentru staff.", href: "/tichete", place: "Tichete", on: null },
-    { id: "alliance", group: "Tichete", title: "Anunțul alianței", text: "Postarea publică a unui parteneriat aprobat.", href: MESSAGES_MODULE_ROUTES.alliance, place: "Aici", on: null },
+    { id: "alliance", group: "Tichete", title: "Anunțul alianței", text: "Postarea automată a unei cereri de parteneriat completate.", href: MESSAGES_MODULE_ROUTES.alliance, place: "Aici", on: null },
     { id: "oracle", group: "Oracolul", title: "Răspunsurile Oracolului", text: "Tonul, limba și cum vorbește Oracolul în conversații.", href: "/oracol/ton", place: "Oracolul → Ton", on: null },
   ];
 }
