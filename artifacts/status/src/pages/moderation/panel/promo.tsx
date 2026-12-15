@@ -286,7 +286,7 @@ function PurgeCard({ guildId, initial, sweepChannelIds, channels, hasPromoChanne
   return (
     <SectionCard title="Invitații expirate" small="verificare la cerere" testId="promo-purge">
       <p className="pn-fh">
-        În canalele de promovare, o postare cu invitație invalidă la două verificări se ascunde doar de pe site; mesajul Discord și istoricul rămân păstrate. Poți selecta și canale suplimentare: la această verificare manuală se șterg doar mesajele în care toate invitațiile sunt confirmate invalide de două ori. Rezultatele necunoscute nu șterg nimic.
+        În canalele de promovare și în cele suplimentare selectate, mesajele se șterg doar dacă toate invitațiile sunt confirmate invalide de două ori. Istoricul listărilor rămâne păstrat. Dacă verificarea Discord se blochează, expiră controlat și mesajele neverificate rămân intacte.
       </p>
       <IdPicker
         label="Și în aceste canale suplimentare"
@@ -302,7 +302,7 @@ function PurgeCard({ guildId, initial, sweepChannelIds, channels, hasPromoChanne
         <button type="button" className="pn-btn" onClick={() => void start()} disabled={!canRun || running || starting || (!hasPromoChannels && selectedSweepChannels.length === 0)} data-testid="button-promo-purge">
           {running || starting ? <Spinner /> : <Ico name="refresh" />}{running ? "Se verifică…" : "Verifică invitațiile acum"}
         </button>
-        {progress && progress.state !== "idle" ? <span className="promo-state" role="status" data-testid="promo-purge-status">{purgeSummary(progress)}</span> : null}
+        {progress && progress.state !== "idle" ? <span className={cx("promo-state", (progress.state === "error" || progress.failed > 0 || progress.cannotDelete > 0) && "is-bad")} role="status" data-testid="promo-purge-status">{purgeSummary(progress)}</span> : null}
         {error ? <span className="promo-state is-bad" role="alert">{error}</span> : null}
       </div>
       {!canRun && !running ? <p className="pn-fh" role="status">Salvează întâi setările și verifică accesul botului la textul mesajelor.</p> : null}

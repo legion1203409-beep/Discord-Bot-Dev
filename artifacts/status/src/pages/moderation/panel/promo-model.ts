@@ -54,7 +54,7 @@ export interface PromoOverview {
 }
 
 export type PromoPurgeProgress = {
-  state: "idle" | "running" | "done";
+  state: "idle" | "running" | "done" | "error";
   phase: "history" | "listings" | "done";
   scanned: number;
   checked: number;
@@ -62,28 +62,37 @@ export type PromoPurgeProgress = {
   hidden: number;
   removed: number;
   cannotDelete: number;
+  failed: number;
+  currentChannelId: string | null;
+  lastError: string | null;
   finishedAt: string | null;
 };
 
 export function purgeSummary(progress: PromoPurgeProgress): string {
   if (progress.state === "running" && progress.phase === "history") {
-    return `Citesc istoricul: ${progress.scanned.toLocaleString("ro-RO")} mesaje, ${progress.removed.toLocaleString("ro-RO")} șterse din canalele suplimentare selectate.`;
+    return `Citesc istoricul: ${progress.scanned.toLocaleString("ro-RO")} mesaje. ${progress.removed.toLocaleString("ro-RO")} șterse după confirmarea invitațiilor invalide.`;
   }
   if (progress.state === "running") {
-    return `Verific invitațiile de pe site: ${progress.checked} din ${progress.total}…`;
+    return `Verific invitațiile: ${progress.checked} din ${progress.total}; ${progress.removed.toLocaleString("ro-RO")} mesaje șterse…`;
+  }
+  if (progress.state === "error") {
+    return `Verificarea s-a oprit: ${progress.lastError ?? "a apărut o eroare."}`;
   }
   if (progress.state !== "done") return "";
-  if (!progress.scanned && !progress.total) return "Nu am găsit postări cu invitații de verificat.";
+  if (!progress.scanned && !progress.total && !progress.failed) return "Nu am găsit mesaje cu invitații de verificat.";
   const messages = progress.removed
-    ? `${progress.removed.toLocaleString("ro-RO")} ${progress.removed === 1 ? "mesaj cu invitație moartă a fost șters din canalul suplimentar ales" : "mesaje cu invitații moarte au fost șterse din canalele suplimentare alese"}`
-    : "niciun mesaj din canalele suplimentare nu a fost șters";
+    ? `${progress.removed.toLocaleString("ro-RO")} ${progress.removed === 1 ? "mesaj cu invitație confirmată invalidă a fost șters" : "mesaje cu invitații confirmate invalide au fost șterse"}`
+    : "niciun mesaj nu a fost șters";
   const blocked = progress.cannotDelete
     ? ` ${progress.cannotDelete.toLocaleString("ro-RO")} nu au putut fi șterse: botului îi lipsește permisiunea „Manage Messages”.`
     : "";
   const hidden = progress.hidden
-    ? ` ${progress.hidden.toLocaleString("ro-RO")} ${progress.hidden === 1 ? "postare de pe site a fost ascunsă" : "postări de pe site au fost ascunse"}. Mesajele și datele lor au fost păstrate.`
+    ? ` ${progress.hidden.toLocaleString("ro-RO")} ${progress.hidden === 1 ? "postare de pe site a fost ascunsă" : "postări de pe site au fost ascunse"}; istoricul a fost păstrat.`
     : "";
-  return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite; ${messages}.${blocked}${hidden}`;
+  const failed = progress.failed
+    ? ` ${progress.failed.toLocaleString("ro-RO")} verificări nu au putut fi încheiate sau nu au confirmat ștergerea. ${progress.lastError ?? ""}`
+    : "";
+  return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite; ${messages}.${blocked}${hidden}${failed}`;
 }
 
 export interface PromoAdminListing {

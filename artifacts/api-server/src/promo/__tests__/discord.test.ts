@@ -7,6 +7,7 @@ const { store } = vi.hoisted(() => ({
     upsertListing: vi.fn(),
     deleteByMessage: vi.fn(async () => 1),
     getByMessage: vi.fn(),
+    setHidden: vi.fn(async () => null),
   },
 }));
 
@@ -114,6 +115,16 @@ describe("evenimente brute: ștergeri și editări", () => {
     client.emit(Events.Raw, raw("MESSAGE_DELETE_BULK", { ids: ["900000000000000002", "900000000000000003"] }));
     await vi.waitFor(() => expect(store.deleteByMessage).toHaveBeenCalledTimes(3));
     expect((store.deleteByMessage.mock.calls as unknown as unknown[][]).map((call) => call[1])).toEqual(["900000000000000001", "900000000000000002", "900000000000000003"]);
+  });
+
+  it("păstrează în istoric o postare invalidă ștearsă de verificarea automată", async () => {
+    store.getByMessage.mockResolvedValueOnce({ id: 42, inviteStatus: "invalid" });
+    const client = fakeClient(() => guildInvite());
+    registerPromoListeners(client as never);
+
+    client.emit(Events.Raw, raw("MESSAGE_DELETE", { id: "900000000000000077" }));
+    await vi.waitFor(() => expect(store.setHidden).toHaveBeenCalledWith(GUILD, 42, true));
+    expect(store.deleteByMessage).not.toHaveBeenCalled();
   });
 
   it("citește din nou mesajul doar la o editare adevărată, nu când Discord adaugă o previzualizare", async () => {

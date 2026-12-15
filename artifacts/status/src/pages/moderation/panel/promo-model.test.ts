@@ -79,18 +79,21 @@ describe("promo panel model", () => {
     expect(body).not.toHaveProperty("sweepChannelIds");
   });
 
-  it("reports that expired listings are hidden while their Discord messages are kept", () => {
+  it("reports deletions only after confirmation and keeps listing history", () => {
     expect(purgeSummary({
-      state: "running", phase: "history", scanned: 120, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, finishedAt: null,
+      state: "running", phase: "history", scanned: 120, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, failed: 0, currentChannelId: null, lastError: null, finishedAt: null,
     })).toContain("120 mesaje");
     expect(purgeSummary({
-      state: "running", phase: "listings", scanned: 120, checked: 3, total: 10, hidden: 0, removed: 0, cannotDelete: 0, finishedAt: null,
+      state: "running", phase: "listings", scanned: 120, checked: 3, total: 10, hidden: 0, removed: 0, cannotDelete: 0, failed: 0, currentChannelId: null, lastError: null, finishedAt: null,
     })).toContain("3 din 10");
     expect(purgeSummary({
-      state: "done", phase: "done", scanned: 120, checked: 10, total: 10, hidden: 2, removed: 0, cannotDelete: 0, finishedAt: "x",
-    })).toContain("Mesajele și datele lor au fost păstrate");
+      state: "done", phase: "done", scanned: 120, checked: 10, total: 10, hidden: 2, removed: 2, cannotDelete: 0, failed: 0, currentChannelId: null, lastError: null, finishedAt: "x",
+    })).toContain("istoricul a fost păstrat");
     expect(purgeSummary({
-      state: "done", phase: "done", scanned: 0, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, finishedAt: "x",
+      state: "done", phase: "done", scanned: 0, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, failed: 0, currentChannelId: null, lastError: null, finishedAt: "x",
     })).toContain("Nu am găsit");
+    expect(purgeSummary({
+      state: "error", phase: "done", scanned: 0, checked: 0, total: 0, hidden: 0, removed: 0, cannotDelete: 0, failed: 1, currentChannelId: null, lastError: "Discord nu a răspuns.", finishedAt: "x",
+    })).toContain("Verificarea s-a oprit");
   });
 });

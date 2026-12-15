@@ -167,6 +167,58 @@ describe("promo service", () => {
     expect(deleteById).not.toHaveBeenCalled();
   });
 
+  it("automatically deletes a tracked promo post after two fresh invalid checks", async () => {
+    const sourceMessage = message();
+    const row = {
+      ...listing({
+        guildId: "100000000000000002",
+        channelId: config.channelIds[0]!,
+        messageId: sourceMessage.id,
+        authorName: "Membru",
+        title: "Comunitatea",
+        description: "Comunitatea",
+        images: [],
+        imagesExpireAt: null,
+        inviteCode: "Regat123",
+        targetGuildId: null,
+        targetGuildName: null,
+        targetGuildIcon: null,
+        memberCount: null,
+        onlineCount: null,
+        inviteStatus: "valid",
+        inviteChecked: false,
+        postedAt: new Date(),
+        editedAt: null,
+      }),
+      id: 8,
+    } as PromoListing;
+    const deleteMessage = vi.fn(async () => true);
+    const updateInviteInfo = vi.fn(async () => undefined);
+    const resolve = vi.fn().mockResolvedValue({ status: "invalid" });
+    setActiveConfig("100000000000000002", config);
+
+    await revalidateInvites({
+      store: {
+        dueForRevalidation: vi.fn(async () => [row]),
+        updateInviteInfo,
+      } as unknown as PromoStore,
+      invites: { resolve },
+      gateway: {
+        channel: vi.fn(async () => ({
+          id: config.channelIds[0]!,
+          fetchPage: vi.fn(async () => []),
+          fetchMessage: vi.fn(async () => sourceMessage),
+          deleteMessage,
+        })),
+      },
+      confirmMs: 0,
+    }, { confirmMs: 0 });
+
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(updateInviteInfo).toHaveBeenCalledWith(8, { status: "invalid" });
+    expect(deleteMessage).toHaveBeenCalledWith(sourceMessage.id);
+  });
+
   it("keeps a promo listing visible if the second invite check succeeds", async () => {
     const row = { id: 2, inviteCode: "temporary-error" } as PromoListing;
     const updateInviteInfo = vi.fn(async () => {});
@@ -200,15 +252,16 @@ describe("promo service", () => {
     });
   });
 
-  it("reviews dead invites without deleting Discord messages or listing data", async () => {
+  it("deletes a tracked promo post only after two invalid checks and keeps its listing data", async () => {
     const sourceMessage = message();
     let stored: PromoListing | null = null;
     const updates: Array<[number, unknown]> = [];
+    const deleteMessage = vi.fn(async () => true);
     const channel = {
       id: config.channelIds[0]!,
       fetchPage: vi.fn(async (before?: string) => before ? [] : [sourceMessage]),
       fetchMessage: vi.fn(async () => sourceMessage),
-      deleteMessage: vi.fn(async () => true),
+      deleteMessage,
     };
     const store = {
       upsertListing: vi.fn(async (input: Parameters<PromoStore["upsertListing"]>[0]) => {
@@ -232,13 +285,96 @@ describe("promo service", () => {
 
     expect(result.started).toBe(true);
     expect(getPurgeProgress("100000000000000002")).toMatchObject({
-      state: "done", scanned: 1, checked: 1, total: 1, hidden: 1,
+      state: "done", scanned: 1, checked: 1, total: 1, hidden: 1, removed: 1,
     });
     expect(stored).toMatchObject({ inviteCode: "Regat123", inviteStatus: "invalid" });
     expect(stored && isShownOnSite(stored)).toBe(false);
     expect(updates).toEqual([[1, { status: "invalid" }]]);
-    expect(channel.deleteMessage).not.toHaveBeenCalled();
+    expect(deleteMessage).toHaveBeenCalledWith(sourceMessage.id);
     expect(resolve).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps a tracked promo post when any invite remains valid", async () => {
+    const sourceMessage = message({ cleanContent: "Comunitatea discord.gg/DeadCode sau discord.gg/LiveCode" });
+    const deleteMessage = vi.fn(async () => true);
+    const channel = {
+      id: config.channelIds[0]!,
+      fetchPage: vi.fn(async (before?: string) => before ? [] : [sourceMessage]),
+      fetchMessage: vi.fn(async () => sourceMessage),
+      deleteMessage,
+    };
+    const store = {
+      upsertListing: vi.fn(async (input: Parameters<PromoStore["upsertListing"]>[0]) => ({
+        listing: listing({ ...input, inviteCode: "DeadCode", inviteStatus: "invalid" }),
+        created: true,
+      })),
+      listWithInvites: vi.fn(async () => [listing({
+        guildId: "100000000000000002",
+        channelId: config.channelIds[0]!,
+        messageId: sourceMessage.id,
+        authorName: "Membru",
+        title: "Comunitatea",
+        description: "Comunitatea",
+        images: [],
+        imagesExpireAt: null,
+        inviteCode: "DeadCode",
+        targetGuildId: null,
+        targetGuildName: null,
+        targetGuildIcon: null,
+        memberCount: null,
+        onlineCount: null,
+        inviteStatus: "valid",
+        inviteChecked: false,
+        postedAt: new Date(),
+        editedAt: null,
+      })]),
+      updateInviteInfo: vi.fn(async () => undefined),
+    } as unknown as PromoStore;
+    const resolve = vi.fn()
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "valid", guildId: "100000000000000008", guildName: "Live", guildIcon: null, memberCount: 5, onlineCount: 2 })
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "invalid" })
+      .mockResolvedValueOnce({ status: "valid", guildId: "100000000000000008", guildName: "Live", guildIcon: null, memberCount: 5, onlineCount: 2 });
+
+    await startDeadInvitePurge({
+      store,
+      invites: { resolve },
+      gateway: { channel: vi.fn(async () => channel) },
+      confirmMs: 0,
+    }, "100000000000000002", { config, pauseMs: 0 });
+    for (let attempt = 0; attempt < 100 && getPurgeProgress("100000000000000002").state === "running"; attempt += 1) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+    }
+
+    expect(deleteMessage).not.toHaveBeenCalled();
+    expect(getPurgeProgress("100000000000000002")).toMatchObject({ state: "done", removed: 0 });
+  });
+
+  it("times out a stalled Discord history request and finishes with a visible warning", async () => {
+    const never = new Promise<PromoMessageLike[]>(() => undefined);
+    await startDeadInvitePurge({
+      store: { listWithInvites: vi.fn(async () => []) } as unknown as PromoStore,
+      invites: { resolve: vi.fn() },
+      gateway: {
+        channel: vi.fn(async () => ({
+          id: config.channelIds[0]!,
+          fetchPage: vi.fn(() => never),
+          fetchMessage: vi.fn(async () => null),
+          deleteMessage: vi.fn(async () => false),
+        })),
+      },
+      purgeTimeoutMs: 5,
+    }, "100000000000000002", { config, pauseMs: 0 });
+    for (let attempt = 0; attempt < 100 && getPurgeProgress("100000000000000002").state === "running"; attempt += 1) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 5));
+    }
+
+    expect(getPurgeProgress("100000000000000002")).toMatchObject({
+      state: "done",
+      failed: 1,
+      lastError: "Discord nu a răspuns la timp. Mesajele neverificate au fost păstrate.",
+    });
   });
 
   it("deletes from a manually selected extra channel only after two fresh invalid checks", async () => {

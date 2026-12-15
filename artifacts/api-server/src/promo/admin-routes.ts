@@ -197,7 +197,7 @@ export function registerPromoAdminRoutes(router: Router, deps: PromoAdminDeps): 
         detail: {
           channels: config.channelIds.length,
           extraSweepChannels: config.sweepChannelIds.length,
-          trackedSourceMessagesPreserved: true,
+          trackedSourceMessagesDeletedOnlyAfterDoubleInvalidConfirmation: true,
         },
       }).catch(() => undefined);
     }
