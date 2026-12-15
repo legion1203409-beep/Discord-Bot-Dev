@@ -8,6 +8,7 @@ import { registerPromoAdminRoutes } from "../admin-routes";
 import { createPromoPublicRouter } from "../../routes/promo";
 import { createCronicaToken } from "../../directory/auth";
 import type { PromoReviewStore } from "../reviews";
+import type { PublicAllianceSource } from "../alliances";
 import type { PromoListing, PromoStore } from "../store";
 
 const listing: PromoListing = {
@@ -57,10 +58,15 @@ function reviewStore(overrides: Record<string, unknown> = {}) {
   } as unknown as PromoReviewStore;
 }
 
-async function serve(store: PromoStore, callback: (url: string) => Promise<void>, reviews = reviewStore()) {
+async function serve(
+  store: PromoStore,
+  callback: (url: string) => Promise<void>,
+  reviews = reviewStore(),
+  alliances: PublicAllianceSource = { list: async () => ({ items: [], total: 0 }) },
+) {
   const app = express();
   app.use(express.json());
-  app.use("/api/promo", createPromoPublicRouter(store, "100000000000000005", reviews));
+  app.use("/api/promo", createPromoPublicRouter(store, "100000000000000005", reviews, alliances));
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -154,13 +160,56 @@ describe("public promo routes", () => {
 
     await serve(store, async (url) => {
       const listResponse = await fetch(`${url}/listings`);
-      const listBody = await listResponse.json() as { enabled: boolean; total: number; items: unknown[] };
+      const listBody = await listResponse.json() as {
+        enabled: boolean; total: number; page: number; pageSize: number; items: unknown[];
+        alliances: unknown[]; allianceTotal: number;
+      };
       const detailResponse = await fetch(`${url}/listings/7`);
-      expect(listBody).toEqual({ enabled: false, total: 0, page: 1, pageSize: 12, items: [] });
+      expect(listBody).toEqual({
+        enabled: false, total: 0, page: 1, pageSize: 12, items: [], alliances: [], allianceTotal: 0,
+      });
       expect(detailResponse.status).toBe(404);
       expect(store.listPublic).not.toHaveBeenCalled();
       expect(store.getPublic).not.toHaveBeenCalled();
     });
+  });
+
+  it("shows published alliances even when regular promotions are disabled", async () => {
+    const alliance = {
+      id: "alliance-1460000000000000000",
+      name: "Regatul de test",
+      description: "O comunitate românească.",
+      inviteUrl: "https://discord.gg/testinvite",
+      discordUrl: "https://discord.com/channels/100000000000000005/100000000000000002/1460000000000000000",
+      postedAt: "2026-12-15T12:00:00.000Z",
+    };
+    const store = {
+      loadConfig: vi.fn(async () => ({
+        enabled: false,
+        channelIds: [],
+        requireInvite: true,
+        replyWithSiteLink: true,
+      })),
+      listPublic: vi.fn(),
+    } as unknown as PromoStore;
+    const alliances: PublicAllianceSource = {
+      list: vi.fn(async () => ({ items: [alliance], total: 1 })),
+    };
+
+    await serve(store, async (url) => {
+      const response = await fetch(`${url}/listings`);
+      const body = await response.json() as {
+        enabled: boolean;
+        alliances: Array<Record<string, unknown>>;
+        allianceTotal: number;
+      };
+      expect(response.status).toBe(200);
+      expect(body.enabled).toBe(true);
+      expect(body.allianceTotal).toBe(1);
+      expect(body.alliances).toEqual([alliance]);
+      expect(body.alliances[0]).not.toHaveProperty("applicantId");
+      expect(store.listPublic).not.toHaveBeenCalled();
+    }, reviewStore(), alliances);
   });
 
   it("rejects invalid pagination and oversized searches", async () => {

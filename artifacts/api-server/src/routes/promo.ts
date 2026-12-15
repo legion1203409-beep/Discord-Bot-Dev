@@ -8,6 +8,7 @@ import { avatarUrl, cronicaIdentityFromRequest } from "../directory/auth";
 import { RateLimiter, cleanText } from "../directory/validate";
 import { PUBLIC_DISCORD_GUILD_ID } from "../lib/discord-invite";
 import { toPublicListing } from "../promo/present";
+import { publicAllianceSource, type PublicAllianceSource } from "../promo/alliances";
 import { promoReviewStore, type PromoReviewStore } from "../promo/reviews";
 import { promoStore, type PromoListing, type PromoStore } from "../promo/store";
 
@@ -22,6 +23,7 @@ export function createPromoPublicRouter(
   store: PromoStore = promoStore,
   guildId: string = PUBLIC_DISCORD_GUILD_ID,
   reviews: PromoReviewStore = promoReviewStore,
+  alliances: PublicAllianceSource = publicAllianceSource,
 ): IRouter {
   const router = Router();
   const reviewLimit = new RateLimiter(20, 60 * 60_000);
@@ -65,22 +67,23 @@ export function createPromoPublicRouter(
       }
       const { q, sort, page, pageSize } = parsed.data;
       const config = await store.loadConfig(guildId);
+      const alliancePage = await alliances.list(guildId, q);
       res.set("Cache-Control", "public, max-age=30");
-      if (!config.enabled) {
-        res.json({ enabled: false, total: 0, page, pageSize, items: [] });
-        return;
-      }
-      const { items, total } = await store.listPublic(guildId, {
-        channelIds: config.channelIds,
-        search: q,
-        sort,
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-      });
+      const { items, total } = config.enabled
+        ? await store.listPublic(guildId, {
+            channelIds: config.channelIds,
+            search: q,
+            sort,
+            limit: pageSize,
+            offset: (page - 1) * pageSize,
+          })
+        : { items: [], total: 0 };
       const ratings = await reviews.ratingsFor(items.map((item) => item.id));
       res.json({
-        enabled: true, total, page, pageSize,
+        enabled: config.enabled || alliancePage.total > 0, total, page, pageSize,
         items: items.map((item) => toPublicListing(item, { rating: ratings.get(item.id) ?? null })),
+        alliances: alliancePage.items,
+        allianceTotal: alliancePage.total,
       });
     } catch (error) {
       next(error);

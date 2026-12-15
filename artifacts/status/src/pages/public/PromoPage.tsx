@@ -5,7 +5,7 @@ import { usePromoListing, usePromoListings } from "../../hooks/public/use-promo"
 import { DISCORD_INVITE } from "../../lib/public-constants";
 import {
   PROMO_SORTS, hasMorePromo, memberLabel, onlineLabel, postedLabel, promoPath, serverInitial,
-  type PromoServer, type PromoSort,
+  type PromoAlliance, type PromoServer, type PromoSort,
 } from "./promo-model";
 import "./promo-page.css";
 
@@ -65,11 +65,35 @@ function PromoRow({ item }: { item: PromoServer }) {
   );
 }
 
+function AllianceRow({ item }: { item: PromoAlliance }) {
+  return (
+    <article className="promo-row promo-row--alliance" data-testid={`alliance-row-${item.id}`}>
+      <ServerMark name={item.name} iconUrl={null} />
+      <div className="promo-row__body">
+        <span className="promo-alliance-badge">Alianță</span>
+        <h2 className="promo-name">{item.name}</h2>
+        <p className="promo-stats">Parteneriat publicat {postedLabel(item.postedAt)}</p>
+        {item.description ? <p className="promo-excerpt">{item.description}</p> : null}
+      </div>
+      <div className="promo-row__actions">
+        {item.inviteUrl ? (
+          <a className="promo-join" href={item.inviteUrl} target="_blank" rel="noopener noreferrer">
+            Intră pe server <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          </a>
+        ) : null}
+        <a className="promo-secondary" href={item.discordUrl} target="_blank" rel="noopener noreferrer">
+          Vezi pactul pe Discord <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        </a>
+      </div>
+    </article>
+  );
+}
+
 export function PromoPage() {
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<PromoSort>("recent");
-  const { items, total, enabled, loading, loadingMore, error, reload, loadMore } = usePromoListings(search, sort);
+  const { items, total, alliances, allianceTotal, enabled, loading, loadingMore, error, reload, loadMore } = usePromoListings(search, sort);
 
   // Căutarea pornește după ce te oprești din scris, nu la fiecare literă.
   useEffect(() => {
@@ -81,12 +105,26 @@ export function PromoPage() {
   return (
     <div className="promo-page" data-testid="promo-page">
       <header className="promo-head">
-        <h1>Servere promovate</h1>
+          <h1>Promovări și alianțe</h1>
         <p>
-          Comunități care s-au făcut cunoscute în Regatul Cenușii. Alege un server și intră direct pe el;
-          cine vrea să apară aici postează în canalul de promovare de pe Discord.
+          Comunități promovate și parteneriate publicate în Regatul Cenușii. Deschide o invitație sau vezi anunțul original pe Discord.
         </p>
       </header>
+
+      {alliances.length > 0 ? (
+        <section className="promo-alliance-section" aria-labelledby="promo-alliance-title" data-testid="promo-alliances">
+          <div className="promo-alliance-heading">
+            <h2 id="promo-alliance-title">Alianțe publicate</h2>
+            <span>{allianceTotal.toLocaleString("ro-RO")}</span>
+          </div>
+          <div className="promo-list">
+            {alliances.map((item) => <AllianceRow key={item.id} item={item} />)}
+          </div>
+          {allianceTotal > alliances.length ? (
+            <p className="promo-alliance-limit">Sunt afișate cele mai recente {alliances.length} alianțe.</p>
+          ) : null}
+        </section>
+      ) : null}
 
       <div className="promo-tools">
         <label className="promo-search">
@@ -110,7 +148,9 @@ export function PromoPage() {
       </div>
 
       <p className="promo-count" aria-live="polite" data-testid="text-promo-count">
-        {loading ? "Se încarcă lista…" : enabled && !error ? (total === 0 ? "" : total === 1 ? "1 server" : `${total.toLocaleString("ro-RO")} servere`) : ""}
+        {loading ? "Se încarcă lista…" : enabled && !error
+          ? [total > 0 ? `${total.toLocaleString("ro-RO")} promovări` : "", allianceTotal > 0 ? `${allianceTotal.toLocaleString("ro-RO")} alianțe` : ""].filter(Boolean).join(" · ")
+          : ""}
       </p>
 
       {loading && items.length === 0 ? (
@@ -130,8 +170,16 @@ export function PromoPage() {
         </div>
       ) : items.length === 0 ? (
         <div className="promo-state" data-testid="promo-empty">
-          <p className="promo-state__title">{searching ? "Niciun server nu se potrivește" : "Nu e niciun server aici încă"}</p>
-          <p>{searching ? "Încearcă alt cuvânt sau șterge căutarea." : "Primul server care se postează în canalul de promovare apare aici."}</p>
+          <p className="promo-state__title">
+            {searching
+              ? allianceTotal > 0 ? "Nicio promovare nu se potrivește" : "Niciun server nu se potrivește"
+              : allianceTotal > 0 ? "Nu e nicio promovare aici încă" : "Nu e niciun server aici încă"}
+          </p>
+          <p>
+            {searching
+              ? allianceTotal > 0 ? "Alianțele potrivite apar mai sus. Încearcă alt cuvânt pentru promovări." : "Încearcă alt cuvânt sau șterge căutarea."
+              : allianceTotal > 0 ? "Alianțele publicate sunt afișate mai sus." : "Primul server care se postează în canalul de promovare apare aici."}
+          </p>
           {searching ? <button type="button" className="promo-secondary" onClick={() => setInput("")}>Șterge căutarea</button> : null}
         </div>
       ) : (
@@ -151,7 +199,7 @@ export function PromoPage() {
       )}
 
       <aside className="promo-cta">
-        <p>Vrei să apară și serverul tău? Intră pe Discord și postează invitația în canalul de promovare.</p>
+        <p>Vrei să apară și comunitatea ta? Intră pe Discord și trimite o promovare sau o cerere de parteneriat.</p>
         <a className="promo-secondary" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe Discord</a>
       </aside>
     </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../lib/public-constants";
-import type { PromoServer, PromoSort } from "../../pages/public/promo-model";
+import type { PromoAlliance, PromoServer, PromoSort } from "../../pages/public/promo-model";
 
 const PAGE_SIZE = 12;
 const UNAVAILABLE = "Lista nu este disponibilă momentan.";
@@ -10,11 +10,15 @@ interface ListResponse {
   total: number;
   page: number;
   items: PromoServer[];
+  alliances?: PromoAlliance[];
+  allianceTotal?: number;
 }
 
 /** Lista serverelor promovate, cu căutare și sortare; „mai multe” adaugă următoarea pagină. */
 export function usePromoListings(search: string, sort: PromoSort) {
   const [items, setItems] = useState<PromoServer[]>([]);
+  const [alliances, setAlliances] = useState<PromoAlliance[]>([]);
+  const [allianceTotal, setAllianceTotal] = useState(0);
   const [total, setTotal] = useState(0);
   const [enabled, setEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -40,6 +44,8 @@ export function usePromoListings(search: string, sort: PromoSort) {
       if (mine !== request.current) return;
       page.current = 1;
       setItems(data.items);
+      setAlliances(data.alliances ?? []);
+      setAllianceTotal(data.allianceTotal ?? 0);
       setTotal(data.total);
       setEnabled(data.enabled);
     } catch (failure) {
@@ -74,7 +80,7 @@ export function usePromoListings(search: string, sort: PromoSort) {
     }
   }, [fetchPage]);
 
-  return { items, total, enabled, loading, loadingMore, error, reload, loadMore };
+  return { items, total, alliances, allianceTotal, enabled, loading, loadingMore, error, reload, loadMore };
 }
 
 export type PromoDetailState =

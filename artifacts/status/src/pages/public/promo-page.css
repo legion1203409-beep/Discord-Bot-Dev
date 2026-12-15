@@ -94,6 +94,48 @@
 /* Lista: rânduri separate de linii, nu un perete de carduri. */
 .promo-list { display: block; }
 
+.promo-alliance-section {
+  margin-top: 2.5rem;
+  padding: 1.25rem 1.25rem .35rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--panel) 45%, transparent);
+}
+
+.promo-alliance-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: .25rem;
+}
+
+.promo-alliance-heading h2 {
+  color: var(--gold-light);
+  font-family: var(--display);
+  font-size: 1.65rem;
+  font-weight: 500;
+  letter-spacing: -.035em;
+}
+
+.promo-alliance-heading > span,
+.promo-alliance-limit {
+  color: var(--ash);
+  font-size: .8rem;
+}
+
+.promo-alliance-badge {
+  display: inline-flex;
+  margin-bottom: .35rem;
+  color: var(--gold-light);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.promo-alliance-limit { padding: 0 0 1rem .2rem; }
+
 .promo-row {
   position: relative;
   display: grid;
@@ -340,6 +382,7 @@
 
 @media (max-width: 640px) {
   .promo-page { padding-top: 6.5rem; }
+  .promo-alliance-section { padding: 1rem .9rem .25rem; }
   .promo-sorts { width: 100%; }
   .promo-sorts button { flex: 1; }
   .promo-row {
