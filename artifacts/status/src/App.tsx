@@ -21,6 +21,7 @@ import { ServerSetupPage } from "./pages/moderation/ServerSetup";
 import { XpPage } from "./pages/moderation/panel/xp";
 import { AnnouncePage } from "./pages/moderation/panel/announce";
 import { LicensesPage } from "./pages/moderation/panel/licenses";
+import { BotHealthPage } from "./pages/moderation/panel/bot-health";
 import { StaffBoardPage } from "./pages/moderation/panel/staff-board";
 import { VoiceAiPage } from "./pages/moderation/panel/voice-ai";
 import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
@@ -37,6 +38,7 @@ import { StartPage } from "./pages/public/StartPage";
 import { OperatorHealthPage } from "./pages/public/OperatorHealthPage";
 import { VerificationPage } from "./pages/public/VerificationPage";
 import { AppealPage } from "./pages/public/AppealPage";
+import { ProfilePage } from "./pages/public/ProfilePage";
 import { DailyStatsPage } from "./pages/public/DailyStatsPage";
 import { PromoPage, PromoDetailPage } from "./pages/public/PromoPage";
 import { useEffect, useState } from "react";
@@ -176,6 +178,7 @@ function ModerationApp() {
           <Route path="/ranguri-activitate" component={XpPage} />
           <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/coduri" component={LicensesPage} />
+          <Route path="/stare-bot" component={BotHealthPage} />
           <Route path="/staff" component={StaffBoardPage} />
           <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />
@@ -210,6 +213,7 @@ export default function App() {
         <Route path="/joc" component={() => <Redirect to="/server" replace />} />
         <Route path="/verificare" component={VerificationPage} />
         <Route path="/contestatie" component={AppealPage} />
+        <Route path="/profil" component={ProfilePage} />
         <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
         <Route path="/promovare" component={() => <PublicLayout><PromoPage /></PublicLayout>} />
         <Route path="/promovare/:id">
