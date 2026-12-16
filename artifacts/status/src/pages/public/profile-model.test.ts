@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyLine, daysInKingdom, levelFraction, levelLine, profileAvatarUrl, untilText, type MemberProfile } from "./profile-model";
+import { barHeights, chartDayLabel, formatVoice, rankLine, dailyLine, daysInKingdom, levelFraction, levelLine, profileAvatarUrl, untilText, type MemberProfile } from "./profile-model";
 
 const activity = (patch: Partial<MemberProfile["activity"]> = {}): MemberProfile["activity"] => ({
   level: 12, maxLevel: false, totalXp: 7000, progressXp: 400, requiredXp: 1200, monthlyXp: 300, monthlyPlace: 4, ...patch,
@@ -34,5 +34,27 @@ describe("profilul membrului", () => {
   it("face linkul pozei, animate cu gif", () => {
     expect(profileAvatarUrl({ id: "585841275765522442", avatar: "a_" + "0".repeat(32) })).toContain(".gif");
     expect(profileAvatarUrl({ id: "585841275765522442", avatar: null })).toMatch(/embed\/avatars\/\d\.png$/);
+  });
+});
+
+describe("mesaje, voice și grafic", () => {
+  it("scrie timpul pe voice", () => {
+    expect(formatVoice(45)).toBe("45 min");
+    expect(formatVoice(200)).toBe("3 h 20 min");
+    expect(formatVoice(120)).toBe("2 h");
+    expect(formatVoice(128 * 60 + 5)).toBe("128 h");
+  });
+
+  it("etichete și înălțimi pentru bare", () => {
+    expect(chartDayLabel("2026-12-16")).toEqual({ weekday: "Mi", date: "16" });
+    expect(barHeights([0, 50, 100])).toEqual([0, 0.5, 1]);
+    expect(barHeights([1, 1000])[0]).toBe(0.04);
+    expect(barHeights([0, 0])).toEqual([0, 0]);
+    expect(rankLine(3)).toBe("Locul 3 pe server");
+    expect(rankLine(null)).toBeNull();
+  });
+
+  it("nu scrie nimic despre XP-ul zilnic pe profilul altcuiva", () => {
+    expect(dailyLine({ streak: 2, bestStreak: 4, canClaim: null, nextAt: null })).toBeNull();
   });
 });

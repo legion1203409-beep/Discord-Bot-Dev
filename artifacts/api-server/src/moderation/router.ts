@@ -201,7 +201,7 @@ import { loadActiveTopSettings, saveActiveTopSettings } from "../bot/db";
 import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
 import { allowedReturnUrl, createCronicaToken } from "../directory/auth";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
-import { buildMemberProfile } from "./member-profile";
+import { buildMemberProfile, buildOtherMemberProfile, isGuildMember, searchProfiles, topProfiles } from "./member-profile";
 import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from "./appeal-auth";
 import { answerClarification, appealStatus, submitAppeal } from "./appeals";
 import { resumeOracle, stopOracle } from "../bot/oracle";
@@ -2149,6 +2149,49 @@ router.get("/profile/me", asyncRoute(async (req, res) => {
   }
   res.setHeader("Cache-Control", "no-store");
   res.json({ authenticated: true, profile: await buildMemberProfile(getModerationClient(), GUILD_ID, identity) });
+}));
+
+// Profilurile altora: doar pentru cine e logat și e membru pe server.
+const profileLookups = new Map<string, number[]>();
+function profileLookupAllowed(userId: string, now = Date.now()): boolean {
+  const recent = (profileLookups.get(userId) ?? []).filter((at) => now - at < 60_000);
+  if (recent.length >= 40) { profileLookups.set(userId, recent); return false; }
+  recent.push(now);
+  profileLookups.set(userId, recent);
+  if (profileLookups.size > 5_000) profileLookups.clear();
+  return true;
+}
+
+async function profileViewer(req: Request, res: Response): Promise<boolean> {
+  const identity = profileIdentityFromRequest(req);
+  if (!identity) { res.status(401).json({ error: "Conectează-te cu Discord ca să vezi profilurile membrilor." }); return false; }
+  if (!profileLookupAllowed(identity.userId)) { res.status(429).json({ error: "Prea multe căutări. Mai încearcă peste un minut." }); return false; }
+  if (!(await isGuildMember(getModerationClient(), GUILD_ID, identity.userId))) {
+    res.status(403).json({ error: "Doar membrii regatului pot vedea profilurile altora." });
+    return false;
+  }
+  return true;
+}
+
+router.get("/profile/u/:userId", asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const userId = String(req.params.userId ?? "");
+  if (!/^\d{5,25}$/.test(userId)) { res.status(404).json({ error: "Profilul nu există." }); return; }
+  if (!(await profileViewer(req, res))) return;
+  const profile = await buildOtherMemberProfile(getModerationClient(), GUILD_ID, userId);
+  if (!profile) { res.status(404).json({ error: "Membrul nu mai e pe server." }); return; }
+  const viewer = profileIdentityFromRequest(req);
+  res.json({ profile: { ...profile, self: viewer?.userId === userId } });
+}));
+
+router.get("/profile/search", asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!(await profileViewer(req, res))) return;
+  const query = typeof req.query.q === "string" ? req.query.q : "";
+  const client = getModerationClient();
+  res.json(query.trim().length >= 2
+    ? { mode: "search", members: await searchProfiles(client, GUILD_ID, query) }
+    : { mode: "top", members: await topProfiles(client, GUILD_ID) });
 }));
 
 router.post("/profile/logout", (_req, res) => {
