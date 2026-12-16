@@ -3,6 +3,8 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { startBot, destroyBotClientForShutdown } from "./bot/index";
 import { sendAlert, sendRecoveryAlert, DISCONNECT_ALERT_THRESHOLD_MS } from "./bot/alert";
+import { ensureBotStateTable } from "./bot/db";
+import { attachJournalStore, flushJournal, type JournalEntry } from "./lib/error-journal";
 
 // Warm the DB connection pool at boot so the first slash command isn't delayed
 // by a cold TLS handshake — that latency can otherwise push interaction replies
@@ -11,6 +13,25 @@ void pool
   .query("SELECT 1")
   .then(() => logger.info("DB pool warmed"))
   .catch((err: unknown) => logger.error({ err }, "DB pool warmup failed"));
+
+// Jurnalul de erori de pe pagina „Starea botului” se păstrează și peste reporniri.
+const ERROR_JOURNAL_KEY = "bot_error_journal";
+void attachJournalStore({
+  load: async () => {
+    await ensureBotStateTable();
+    const row = (await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [ERROR_JOURNAL_KEY])).rows[0];
+    const parsed: unknown = row ? JSON.parse(row.value) : [];
+    return Array.isArray(parsed) ? parsed as JournalEntry[] : [];
+  },
+  save: async (entries) => {
+    await ensureBotStateTable();
+    await pool.query(
+      `INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [ERROR_JOURNAL_KEY, JSON.stringify(entries)],
+    );
+  },
+});
 
 process.on("uncaughtException", (err) => {
   logger.error({ err }, "Uncaught exception — process continues");
@@ -32,6 +53,7 @@ function shutdown(signal: string) {
   const deadline = setTimeout(() => process.exit(0), 3_000);
   deadline.unref?.();
   void (async () => {
+    await flushJournal();
     try {
       await destroyBotClientForShutdown();
     } catch (err) {

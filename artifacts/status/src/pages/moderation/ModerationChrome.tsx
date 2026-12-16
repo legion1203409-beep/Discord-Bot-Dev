@@ -78,6 +78,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
   ] },
   { heading: "Control bot", items: [
     { id: "licenses", label: "Coduri de activare", description: "Codurile botului, serverele blocate și scoaterea botului", href: "/coduri", icon: KeyRound, tint: "gold", keywords: "cod coduri activare licenta blocat scoate bot server", ownerOnly: true },
+    { id: "bot-health", label: "Starea botului", description: "Online, baza de date și ultimele erori", href: "/stare-bot", icon: Activity, tint: "gold", keywords: "stare bot erori online offline ping jurnal", ownerOnly: true },
     { id: "control", label: "Control bot", description: "Invitații, raport zilnic, canale și permisiunile botului", href: "/control", icon: Server, tint: "violet", keywords: "control bot server" },
     { id: "bot-statistics", label: "Invitații", description: "Cine a adus pe cine, jurnalul și raportul", href: "/control/invitatii", icon: Activity, tint: "violet", keywords: "invitatii statistici bot linkuri jurnal intrari raport" },
     { id: "control-recruitment", label: "Recrutare", description: "/invita, puncte și praguri cu roluri", href: "/control/recrutare", icon: Users, tint: "violet", keywords: "recrutare invita puncte praguri" },

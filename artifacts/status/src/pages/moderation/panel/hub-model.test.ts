@@ -39,6 +39,16 @@ describe("cardul codurilor de activare", () => {
   });
 });
 
+describe("cardul stării botului", () => {
+  it("apare doar pentru proprietar și duce la o pagină care există", async () => {
+    const { hallsFor, OWNER_HEALTH_CARD } = await import("./hub-model");
+    const ids = (owner: boolean) => hallsFor(owner).flatMap((hall) => hall.cards.map((card) => card.id));
+    expect(ids(false)).not.toContain("bot-health");
+    expect(ids(true)).toContain("bot-health");
+    expect(routes.has(OWNER_HEALTH_CARD.href)).toBe(true);
+  });
+});
+
 describe("promovarea și directorul", () => {
   it("apar doar pentru proprietar, doar pe Regatul Cenușii", async () => {
     const { hallsFor, MAIN_GUILD_ID } = await import("./hub-model");

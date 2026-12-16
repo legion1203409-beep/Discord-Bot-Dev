@@ -11,6 +11,8 @@ import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
+import { registerBotHealthRoutes } from "./bot-health-routes";
+import { pool } from "@workspace/db";
 import { registerStaffBoardRoutes } from "./staff-board-routes";
 import { registerVoiceAiRoutes } from "./voice-ai-routes";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
@@ -114,6 +116,7 @@ import
 
   beginAppealOAuth,
   beginCronicaOAuth,
+  beginProfileOAuth,
   beginDiscordOAuth,
   beginVerificationOAuth,
   consumeDiscordOAuthRequest,
@@ -197,6 +200,8 @@ import { loadAutoTranslateSettings } from "../bot/db";
 import { loadActiveTopSettings, saveActiveTopSettings } from "../bot/db";
 import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
 import { allowedReturnUrl, createCronicaToken } from "../directory/auth";
+import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
+import { buildMemberProfile } from "./member-profile";
 import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from "./appeal-auth";
 import { answerClarification, appealStatus, submitAppeal } from "./appeals";
 import { resumeOracle, stopOracle } from "../bot/oracle";
@@ -2118,6 +2123,39 @@ async function finishCronicaOAuth(req: Request, res: Response, returnTo: string 
   }
 }
 
+/** Întoarcere pe „Profilul meu”: cookie-ul de profil, apoi înapoi pe /profil. */
+async function finishProfileOAuth(req: Request, res: Response): Promise<void> {
+  const back = (error?: string) => res.redirect(error ? `/profil?profile_error=${error}` : "/profil");
+  const oauthError = typeof req.query.error === "string" ? req.query.error : undefined;
+  if (oauthError === "access_denied") { back("cancelled"); return; }
+  const code = typeof req.query.code === "string" ? req.query.code : undefined;
+  if (!code || oauthError) { back("oauth_failed"); return; }
+  try {
+    const user = await fetchDiscordOAuthUser(await exchangeDiscordOAuthCode(code));
+    setProfileCookie(res, { userId: user.id, name: user.name, username: user.username, avatar: user.avatar });
+    back();
+  } catch (error) {
+    logger.warn({ errorType: error instanceof Error ? error.name : typeof error }, "Member profile sign-in failed");
+    back("oauth_failed");
+  }
+}
+
+/** Profilul membrului logat, pe serverul principal. Fără cookie: doar „nu ești logat”. */
+router.get("/profile/me", asyncRoute(async (req, res) => {
+  const identity = profileIdentityFromRequest(req);
+  if (!identity) {
+    res.json({ authenticated: false });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ authenticated: true, profile: await buildMemberProfile(getModerationClient(), GUILD_ID, identity) });
+}));
+
+router.post("/profile/logout", (_req, res) => {
+  clearProfileCookie(res);
+  res.json({ ok: true });
+});
+
 function appealGuildId(req: Request): string {
   return typeof req.query.guildId === "string" && /^\d{5,25}$/.test(req.query.guildId) ? req.query.guildId : GUILD_ID;
 }
@@ -2199,6 +2237,10 @@ router.get("/oauth/discord", (req, res) =>
       const returnTo = allowedReturnUrl(req.query.returnTo);
       if (!returnTo) { res.status(400).send("Adresa de întoarcere nu e permisă."); return; }
       res.redirect(beginCronicaOAuth(res, returnTo));
+      return;
+    }
+    if (req.query.profile === "1") {
+      res.redirect(beginProfileOAuth(res));
       return;
     }
     if (req.query.appeal === "1") {
@@ -2309,6 +2351,10 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
   }
   if (pendingState.purpose === "cronica") {
     await finishCronicaOAuth(req, res, pendingState.returnTo);
+    return;
+  }
+  if (pendingState.purpose === "profile") {
+    await finishProfileOAuth(req, res);
     return;
   }
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined
@@ -5202,6 +5248,22 @@ registerLicenseRoutes(router, {
   },
   getClient: getModerationClient,
   fail: (status, message) => new ModerationAuthError(status, message),
+});
+registerBotHealthRoutes(router, {
+  asyncRoute,
+  ownerSession: async (req, mutation) => {
+    const session = await requireSession(req);
+    if (session.userId !== SUPER_ADMIN_ID) throw new ModerationAuthError(403, "Doar proprietarul botului vede starea botului.");
+    if (mutation) { assertCsrf(req, session); assertMutationRateLimit(session); }
+    return session;
+  },
+  getClient: getModerationClient,
+  pingDatabase: async () => {
+    const started = performance.now();
+    await pool.query("SELECT 1");
+    return performance.now() - started;
+  },
+  oracleMode: () => getOracleReplyMode(),
 });
 /** Promovarea și directorul: doar proprietarul botului, doar pe Regatul Cenușii. */
 const ownerMainSessionAndGuild: typeof sessionAndGuild = async (req, guildId, purpose, csrf) => {
