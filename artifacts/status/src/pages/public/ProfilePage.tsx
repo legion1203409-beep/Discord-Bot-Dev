@@ -45,6 +45,56 @@ function useCountUp(target: number, delay = 0, duration = 1100): number {
   return value;
 }
 
+/** Fundalul: cer, ceață colorată, stele, cetatea din depărtare și scântei. Stă fix în spatele paginii. */
+function Backdrop() {
+  return (
+    <>
+    <div className="pf-sky" aria-hidden="true">
+      <span className="pf-haze pf-haze--one" />
+      <span className="pf-haze pf-haze--two" />
+      <span className="pf-haze pf-haze--three" />
+      <span className="pf-stars" />
+      <span className="pf-stars pf-stars--far" />
+      <span className="pf-embers">
+        <i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
+      </span>
+      <span className="pf-vignette" />
+    </div>
+    <svg className="pf-scape" aria-hidden="true" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice" focusable="false">
+        <defs>
+          <radialGradient id="pf-glow" cx=".5" cy="1" r=".75">
+            <stop offset="0" stopColor="#ff8c3c" stopOpacity=".5" />
+            <stop offset=".55" stopColor="#c2451f" stopOpacity=".22" />
+            <stop offset="1" stopColor="#c2451f" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="pf-ridge-far" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#3a2318" />
+            <stop offset="1" stopColor="#17100c" />
+          </linearGradient>
+          <linearGradient id="pf-ridge-near" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#1d130e" />
+            <stop offset="1" stopColor="#0b0706" />
+          </linearGradient>
+        </defs>
+        <rect className="pf-glow" x="-120" y="40" width="1680" height="280" fill="url(#pf-glow)" />
+        <path className="pf-ridge-far" fill="url(#pf-ridge-far)"
+          d="M0,320 L0,214 L92,172 L184,208 L262,152 L344,198 L432,142 L520,188 L612,156 L702,202 L800,166 L902,206 L1002,170 L1104,202 L1202,160 L1304,196 L1440,166 L1440,320 Z" />
+        <g className="pf-ridge-near">
+          <path fill="url(#pf-ridge-near)"
+            d="M0,320 L0,268 L140,252 L300,272 L430,248 L520,266 L600,258 L620,196 L612,196 L612,178 L628,178 L628,188 L640,188 L640,178 L656,178 L656,196 L648,196 L668,258 L762,250 L820,246 L842,150 L832,150 L832,128 L852,128 L852,140 L866,140 L866,128 L886,128 L886,150 L876,150 L898,246 L960,252 L1010,248 L1028,172 L1018,172 L1018,152 L1036,152 L1036,162 L1050,162 L1050,152 L1068,152 L1068,172 L1058,172 L1076,248 L1180,256 L1320,242 L1440,262 L1440,320 Z" />
+          <g className="pf-windows">
+            <rect x="630" y="212" width="5" height="7" rx="1" />
+            <rect x="846" y="168" width="5" height="8" rx="1" />
+            <rect x="864" y="196" width="5" height="8" rx="1" />
+            <rect x="1038" y="190" width="5" height="7" rx="1" />
+            <rect x="1042" y="216" width="5" height="7" rx="1" />
+          </g>
+        </g>
+      </svg>
+    </>
+  );
+}
+
 function Avatar({ user, name, size, className }: { user: { id: string; avatar: string | null }; name: string; size: number; className: string }) {
   const [broken, setBroken] = useState(false);
   return (
@@ -314,7 +364,7 @@ export function ProfilePage() {
 
   return (
     <div className="pf-page">
-      <div className="pf-embers" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
+      <Backdrop />
       <main className="pf-main" aria-live="polite">
         {(urlError || loadError) && (
           <p className="pf-error" role="alert">

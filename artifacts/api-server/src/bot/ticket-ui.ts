@@ -489,6 +489,115 @@ export function ticketStatusRow(
   );
 }
 
+/** Tichetele pe care staffului le poate accepta sau respinge dintr-un buton. */
+export type DecidableTicketKind = "staff" | "help_report";
+
+const TICKET_DECISION_TEXT: Record<DecidableTicketKind, {
+  accept: string; reject: string; acceptedTitle: string; rejectedTitle: string;
+  acceptedLine: string; rejectedLine: string; dmAccepted: string; dmRejected: string;
+}> = {
+  staff: {
+    accept: "✅ Acceptă aplicația",
+    reject: "⛔ Respinge aplicația",
+    acceptedTitle: "✅ Aplicație acceptată",
+    rejectedTitle: "⛔ Aplicație respinsă",
+    acceptedLine: "Aplicația ta de staff a fost acceptată. Un membru al echipei îți scrie cu pașii următori.",
+    rejectedLine: "Aplicația ta de staff a fost respinsă.",
+    dmAccepted: "aplicația ta de staff a fost **acceptată**",
+    dmRejected: "aplicația ta de staff a fost **respinsă**",
+  },
+  help_report: {
+    accept: "✅ Rezolvat",
+    reject: "⛔ Respinge cererea",
+    acceptedTitle: "✅ Cerere rezolvată",
+    rejectedTitle: "⛔ Cerere respinsă",
+    acceptedLine: "Cererea ta a fost rezolvată de echipă.",
+    rejectedLine: "Cererea ta a fost respinsă.",
+    dmAccepted: "cererea ta a fost **rezolvată**",
+    dmRejected: "cererea ta a fost **respinsă**",
+  },
+};
+
+/** Butoanele de decizie de sub rezumatul ticketului. Le apasă doar staffului. */
+export function ticketDecisionRow(kind: DecidableTicketKind, applicantId: string): ActionRowBuilder<ButtonBuilder> {
+  const text = TICKET_DECISION_TEXT[kind];
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`ticket_decide_accept_${kind}_${applicantId}`).setLabel(text.accept).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`ticket_decide_reject_${kind}_${applicantId}`).setLabel(text.reject).setStyle(ButtonStyle.Danger),
+  );
+}
+
+/** Butoanele rămân la vedere după decizie, dar blocate, ca să se vadă ce s-a ales. */
+function decidedRow(kind: DecidableTicketKind, accepted: boolean): ActionRowBuilder<ButtonBuilder> {
+  const text = TICKET_DECISION_TEXT[kind];
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`ticket_decided_${kind}`)
+      .setLabel(accepted ? text.acceptedTitle : text.rejectedTitle)
+      .setStyle(accepted ? ButtonStyle.Success : ButtonStyle.Danger)
+      .setDisabled(true),
+  );
+}
+
+export function ticketRejectReasonModal(kind: DecidableTicketKind, applicantId: string): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId(`ticket_form_decide_${kind}_${applicantId}`)
+    .setTitle("Respinge ticketul")
+    .addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder()
+          .setCustomId("decision_reason")
+          .setLabel("Motivul (se trimite membrului)")
+          .setPlaceholder("Scrie pe scurt de ce. Poți lăsa gol.")
+          .setStyle(TextInputStyle.Paragraph)
+          .setMaxLength(DISCORD_PARAGRAPH_INPUT_MAX_LENGTH)
+          .setRequired(false),
+      ),
+    );
+}
+
+/** Anunță decizia în ticket, blochează butoanele și încearcă un mesaj privat către membru. */
+async function applyTicketDecision(
+  interaction: ButtonInteraction | ModalSubmitInteraction,
+  kind: DecidableTicketKind,
+  applicantId: string,
+  accepted: boolean,
+  reason: string,
+): Promise<void> {
+  const text = TICKET_DECISION_TEXT[kind];
+  const trimmed = reason.trim().slice(0, DISCORD_PARAGRAPH_INPUT_MAX_LENGTH);
+  const embed = new EmbedBuilder()
+    .setTitle(accepted ? text.acceptedTitle : text.rejectedTitle)
+    .setColor(accepted ? 0x2f8f5b : 0x8f2d3d)
+    .setDescription(`${accepted ? text.acceptedLine : text.rejectedLine}\n\nDecizia a fost luată de <@${interaction.user.id}>.`)
+    .setTimestamp();
+  if (trimmed) embed.addFields({ name: "📝 Motivul", value: trimmed, inline: false });
+
+  const channel = interaction.channel;
+  if (channel?.isTextBased() && "send" in channel) {
+    await channel.send({ embeds: [embed], content: `<@${applicantId}>`, allowedMentions: { parse: [], users: [applicantId] } });
+  }
+
+  try {
+    await interaction.message?.edit({ components: [decidedRow(kind, accepted)] });
+  } catch (err) {
+    logger.warn({ err, channelId: interaction.channelId }, "Ticket decision buttons could not be locked");
+  }
+
+  try {
+    const user = await interaction.client.users.fetch(applicantId);
+    await user.send({
+      content: `Pe **${interaction.guild?.name ?? "Regatul Cenușii"}**, ${accepted ? text.dmAccepted : text.dmRejected}.${trimmed ? `\n\n**Motiv:** ${trimmed}` : ""}`,
+    });
+  } catch {
+    // Membrul are mesajele private închise: decizia rămâne în ticket.
+  }
+
+  await interaction.editReply({
+    content: accepted ? "✅ Decizia a fost trimisă." : "⛔ Ticketul a fost respins și membrul a fost anunțat.",
+  });
+}
+
 function appealDecisionRow(caseId: string): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`ticket_appeal_decide_accept_${caseId}`).setLabel("Acceptă contestația").setStyle(ButtonStyle.Success),
@@ -2108,6 +2217,28 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     return true;
   }
 
+  const ticketDecision = interaction.customId.match(/^ticket_decide_(accept|reject)_(staff|help_report)_(\d{5,25})$/);
+  if (ticketDecision) {
+    const accepted = ticketDecision[1] === "accept";
+    const kind = ticketDecision[2] as DecidableTicketKind;
+    const applicantId = ticketDecision[3]!;
+    if (!memberHasStaffReviewRole(interaction.member, getTicketConfig(interaction.guildId).staffReviewRoleId)) {
+      await interaction.reply({ content: "🛡️ Doar staffului poate decide pe acest ticket.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    if (!messageHasButton(interaction.message, interaction.customId)) {
+      await interaction.reply({ content: "❌ Butonul nu mai e activ: ticketul a primit deja o decizie.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    if (!accepted) {
+      await interaction.showModal(ticketRejectReasonModal(kind, applicantId));
+      return true;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await applyTicketDecision(interaction, kind, applicantId, true, "");
+    return true;
+  }
+
   const rejectAllianceMatch = interaction.customId.match(/^ticket_alliance_reject_(\d+)$/);
   if (rejectAllianceMatch) {
     if (!memberHasStaffReviewRole(interaction.member, getTicketConfig(interaction.guildId).staffReviewRoleId)) {
@@ -2880,7 +3011,11 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
       content: finalPartnership
         ? "⏳ Formular complet. Publicăm automat cererea în canalul alianțelor."
         : undefined,
-      components: finalPartnership ? [] : nextComponents,
+      components: finalPartnership
+        ? []
+        : isLastQuestion && !rejectedForTag && (kind === "staff" || kind === "help_report")
+          ? [ticketDecisionRow(kind, interaction.user.id)]
+          : nextComponents,
       allowedMentions: { parse: [] },
     });
     const previousMessageId = progressState.responseMessageId;
@@ -2916,6 +3051,23 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
 
 export async function handleTicketModal(interaction: ModalSubmitInteraction): Promise<boolean> {
   if (await handleWebAppealModal(interaction)) return true;
+  const ticketDecisionModal = interaction.customId.match(/^ticket_form_decide_(staff|help_report)_(\d{5,25})$/);
+  if (ticketDecisionModal) {
+    const kind = ticketDecisionModal[1] as DecidableTicketKind;
+    const applicantId = ticketDecisionModal[2]!;
+    if (!memberHasStaffReviewRole(interaction.member, getTicketConfig(interaction.guildId).staffReviewRoleId)) {
+      await interaction.reply({ content: "🛡️ Doar staffului poate decide pe acest ticket.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    if (!messageHasButton(interaction.message ?? undefined, `ticket_decide_reject_${kind}_${applicantId}`)) {
+      await interaction.reply({ content: "❌ Ticketul a primit deja o decizie.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await applyTicketDecision(interaction, kind, applicantId, false, fieldValue(interaction, "decision_reason"));
+    return true;
+  }
+
   const appealClarificationRequest = interaction.customId.match(
     /^ticket_form_appeal_ask_([0-9a-f-]{36})$/i,
   );

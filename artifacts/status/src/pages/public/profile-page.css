@@ -1,22 +1,67 @@
-/* Profilul membrului (/profil și /profil/:id) */
 .pf-page {
   --pf-bone: #f4e8dc; --pf-muted: #b9a99c; --pf-faint: #8a7b70; --pf-gold: #d8a964; --pf-gold-2: #f3d08e; --pf-ember: #ee6a3a;
   --pf-line: rgba(216, 169, 100, .18); --pf-tile: rgba(13, 9, 8, .55);
-  position: relative; min-height: 100dvh; padding: 32px 18px 64px; overflow: hidden;
-  background:
-    radial-gradient(70% 45% at 50% -5%, rgba(238, 106, 58, .22), transparent 70%),
-    radial-gradient(90% 60% at 50% 0%, #2a1912 0%, #160f0c 50%, #0d0908 100%);
-  color: var(--pf-bone); font-family: "DM Sans", system-ui, sans-serif;
+  position: relative; min-height: 100dvh; padding: 32px 18px 64px;
+  background: #0b0706; color: var(--pf-bone); font-family: "DM Sans", system-ui, sans-serif;
 }
 .pf-page *, .pf-page *::before, .pf-page *::after { box-sizing: border-box; }
 .pf-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Scântei care urcă pe fundal */
-.pf-embers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* ---- Fundalul: cer, ceață, stele, cetate, scântei. Fix în spatele paginii. ---- */
+.pf-sky {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  background: linear-gradient(180deg, #080a14 0%, #130d13 34%, #19110e 62%, #1a1210 86%, #120c09 100%);
+}
+.pf-sky > * { position: absolute; }
+
+/* Ceață colorată care se mișcă încet */
+.pf-haze { border-radius: 50%; filter: blur(70px); opacity: .5; will-change: transform; }
+.pf-haze--one { left: -14%; top: 4%; width: 54vw; height: 46vh; background: radial-gradient(circle, rgba(126, 72, 180, .5), transparent 68%); animation: pf-drift-a 38s ease-in-out infinite; }
+.pf-haze--two { right: -12%; top: 14%; width: 48vw; height: 42vh; background: radial-gradient(circle, rgba(196, 72, 58, .42), transparent 68%); animation: pf-drift-b 46s ease-in-out infinite; }
+.pf-haze--three { left: 22%; bottom: -8%; width: 62vw; height: 40vh; background: radial-gradient(circle, rgba(255, 150, 70, .3), transparent 65%); animation: pf-drift-c 54s ease-in-out infinite; }
+@keyframes pf-drift-a { 50% { transform: translate3d(9vw, 5vh, 0) scale(1.14); } }
+@keyframes pf-drift-b { 50% { transform: translate3d(-8vw, 7vh, 0) scale(1.1); } }
+@keyframes pf-drift-c { 50% { transform: translate3d(-7vw, -4vh, 0) scale(1.16); } }
+
+/* Stele: două straturi care clipesc pe rând */
+.pf-stars {
+  inset: 0; opacity: .75;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 14%, #fff6e6, transparent 60%), radial-gradient(1.2px 1.2px at 27% 8%, #ffe9c9, transparent 60%),
+    radial-gradient(1.5px 1.5px at 41% 19%, #fff6e6, transparent 60%), radial-gradient(1.1px 1.1px at 58% 7%, #e9ddff, transparent 60%),
+    radial-gradient(1.4px 1.4px at 73% 16%, #fff6e6, transparent 60%), radial-gradient(1.2px 1.2px at 88% 10%, #ffe9c9, transparent 60%),
+    radial-gradient(1.3px 1.3px at 19% 29%, #fff6e6, transparent 60%), radial-gradient(1.1px 1.1px at 66% 26%, #e9ddff, transparent 60%),
+    radial-gradient(1.4px 1.4px at 93% 24%, #fff6e6, transparent 60%);
+  animation: pf-twinkle 5.5s ease-in-out infinite;
+}
+.pf-stars--far {
+  opacity: .4;
+  background-image:
+    radial-gradient(1px 1px at 7% 22%, #fff, transparent 60%), radial-gradient(1px 1px at 34% 12%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 49% 27%, #fff, transparent 60%), radial-gradient(1px 1px at 62% 17%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 79% 25%, #fff, transparent 60%), radial-gradient(1px 1px at 97% 15%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 23% 35%, #fff, transparent 60%), radial-gradient(1px 1px at 85% 33%, #fff, transparent 60%);
+  animation: pf-twinkle 7s ease-in-out 1.6s infinite reverse;
+}
+@keyframes pf-twinkle { 50% { opacity: .28; } }
+
+/* Cetatea din depărtare */
+.pf-scape { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; width: 100%; height: min(38vh, 260px); pointer-events: none; }
+.pf-ridge-far { opacity: .55; }
+.pf-ridge-near path { filter: drop-shadow(0 -1px 0 rgba(255, 160, 90, .22)); }
+.pf-windows rect { fill: #ffbe6a; animation: pf-window 6s ease-in-out infinite; }
+.pf-windows rect:nth-child(2) { animation-delay: 1.3s; }
+.pf-windows rect:nth-child(3) { animation-delay: 2.7s; }
+.pf-windows rect:nth-child(4) { animation-delay: .7s; }
+.pf-windows rect:nth-child(5) { animation-delay: 3.4s; }
+@keyframes pf-window { 0%, 100% { opacity: .85; } 45% { opacity: .35; } }
+
+/* Scântei care urcă din cetate */
+.pf-embers { inset: 0; }
 .pf-embers i {
   position: absolute; bottom: -12px; width: 4px; height: 4px; border-radius: 50%;
   background: radial-gradient(circle, #ffe2a8, #ee6a3a 60%, transparent 70%); box-shadow: 0 0 8px rgba(255, 150, 80, .8);
-  opacity: 0; animation: pf-ember 11s linear infinite;
+  opacity: 0; animation: pf-ember 11s linear infinite; will-change: transform;
 }
 .pf-embers i:nth-child(1) { left: 6%; animation-delay: 0s; }
 .pf-embers i:nth-child(2) { left: 14%; animation-delay: 3.4s; animation-duration: 13s; }
@@ -31,19 +76,23 @@
 .pf-embers i:nth-child(11) { left: 93%; animation-delay: 5.2s; width: 3px; height: 3px; }
 .pf-embers i:nth-child(12) { left: 48%; animation-delay: 10.5s; animation-duration: 16s; }
 @keyframes pf-ember {
-  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0; }
   10% { opacity: .9; }
-  50% { transform: translate(18px, -50vh) scale(.8); }
+  50% { transform: translate3d(18px, -52vh, 0) scale(.8); }
   90% { opacity: .5; }
-  100% { transform: translate(-12px, -105vh) scale(.4); opacity: 0; }
+  100% { transform: translate3d(-12px, -102vh, 0) scale(.4); opacity: 0; }
 }
 
-.pf-main { position: relative; width: 100%; max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+/* Întuneric pe margini, ca textul să rămână lizibil */
+.pf-vignette { inset: 0; background: radial-gradient(130% 95% at 50% 42%, transparent 42%, rgba(6, 4, 4, .72) 100%); }
+
+.pf-main { position: relative; z-index: 1; width: 100%; max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .pf-panel {
   border-radius: 22px; padding: 24px;
-  background: linear-gradient(180deg, rgba(40, 27, 21, .9), rgba(22, 15, 12, .92));
+  background: linear-gradient(180deg, rgba(40, 27, 21, .8), rgba(22, 15, 12, .86));
+  backdrop-filter: blur(16px) saturate(1.1); -webkit-backdrop-filter: blur(16px) saturate(1.1);
   border: 1px solid var(--pf-line);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 221, 170, .06);
 }
 .pf-panel h1 { margin: 0; font-family: "Cinzel", Georgia, serif; font-weight: 600; color: var(--pf-gold-2); line-height: 1.12; overflow-wrap: anywhere; }
 .pf-panel h2 { margin: 0; font: 600 1.1rem/1.2 "Cinzel", Georgia, serif; color: var(--pf-gold-2); }
@@ -143,7 +192,7 @@
 .pf-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .pf-stat {
   position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 16px; border-radius: 18px; min-width: 0;
-  background: linear-gradient(180deg, rgba(36, 24, 19, .9), rgba(18, 12, 10, .9)); border: 1px solid var(--pf-line);
+  background: linear-gradient(180deg, rgba(36, 24, 19, .84), rgba(18, 12, 10, .88)); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--pf-line);
   animation: pf-up .6s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(.2s + var(--pf-i) * 70ms);
   transition: transform .25s, border-color .25s, box-shadow .25s;
 }
@@ -223,6 +272,9 @@
 }
 @media (max-width: 640px) {
   .pf-page { padding: 20px 12px 80px; }
+  .pf-haze { filter: blur(52px); }
+  .pf-haze--three { display: none; }
+  .pf-scape { height: min(32vh, 220px); }
   .pf-panel { padding: 18px 16px; }
   .pf-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 18px; padding: 26px 16px 20px; }
   .pf-hero-text { align-items: center; }
@@ -237,4 +289,5 @@
   .pf-page *, .pf-page *::before, .pf-page *::after { animation: none !important; transition: none !important; }
   .pf-ring-fill { stroke-dashoffset: var(--pf-dash); }
   .pf-embers { display: none; }
+  .pf-stars, .pf-stars--far { opacity: .6; }
 }
