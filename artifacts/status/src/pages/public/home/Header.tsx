@@ -9,6 +9,7 @@ const NAV = [
   { href: "#staff", label: "Staff", mobile: "Staff-ul acum" },
   { href: "#oracol", label: "Oracolul", mobile: "Întreabă Oracolul" },
   { href: "#recrutare", label: "Recrutare", mobile: "Recrutare" },
+  { href: "/profil", label: "Profilul meu", mobile: "Profilul meu" },
 ] as const;
 
 const desktopLink: CSSProperties = { color: "#B7B3AD", textDecoration: "none", fontSize: "15px", fontWeight: "500" };

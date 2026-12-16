@@ -1,0 +1,77 @@
+/** Date și formatări pentru „Profilul meu” (/profil). */
+export type ProfileRole = { id: string; name: string; color: string | null };
+
+export type MemberProfile = {
+  user: { id: string; name: string; username: string; avatar: string | null };
+  guild: { id: string; name: string | null; icon: string | null };
+  member: { inGuild: boolean; displayName: string; joinedAt: string | null; boostingSince: string | null; roles: ProfileRole[] };
+  activity: { level: number; maxLevel: boolean; totalXp: number; progressXp: number; requiredXp: number; monthlyXp: number; monthlyPlace: number | null };
+  daily: { streak: number; bestStreak: number; canClaim: boolean; nextAt: string | null };
+  invites: { verified: number };
+};
+
+export type ProfileSession = { authenticated: false } | { authenticated: true; profile: MemberProfile };
+
+export const PROFILE_ERRORS: Record<string, string> = {
+  cancelled: "Ai anulat conectarea cu Discord. Poți încerca din nou oricând.",
+  oauth_failed: "Conectarea cu Discord n-a reușit. Încearcă din nou.",
+};
+
+export const PROFILE_LOGIN_URL = "/api/moderation/oauth/discord?profile=1";
+
+const DAY = 86_400_000;
+
+export const fmt = (value: number) => value.toLocaleString("ro-RO");
+
+export function profileAvatarUrl(user: { id: string; avatar: string | null }, size = 256): string {
+  if (!user.avatar) {
+    let index = 0;
+    try { index = Number((BigInt(user.id) >> 22n) % 6n); } catch { index = 0; }
+    return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+  }
+  const ext = user.avatar.startsWith("a_") ? "gif" : "png";
+  return `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${ext}?size=${size}`;
+}
+
+/** Cât din nivelul curent e făcut, între 0 și 1. */
+export function levelFraction(activity: MemberProfile["activity"]): number {
+  if (activity.maxLevel) return 1;
+  if (activity.requiredXp <= 0) return 0;
+  return Math.min(1, Math.max(0, activity.progressXp / activity.requiredXp));
+}
+
+export function levelLine(activity: MemberProfile["activity"]): string {
+  if (activity.maxLevel) return `Nivel maxim, ${fmt(activity.totalXp)} XP în total`;
+  const left = Math.max(0, activity.requiredXp - activity.progressXp);
+  return `Încă ${fmt(left)} XP până la nivelul ${activity.level + 1}`;
+}
+
+/** „în regat de 287 de zile”, „de azi”, „de o zi”. */
+export function daysInKingdom(joinedAt: string | null, now = Date.now()): string | null {
+  if (!joinedAt) return null;
+  const days = Math.floor((now - Date.parse(joinedAt)) / DAY);
+  if (!Number.isFinite(days) || days < 1) return "În regat de azi";
+  if (days === 1) return "În regat de o zi";
+  return `În regat de ${fmt(days)} ${days % 100 >= 20 || days % 100 === 0 ? "de zile" : "zile"}`;
+}
+
+/** „5 h 20 min”, „40 min”. */
+export function untilText(iso: string | null, now = Date.now()): string | null {
+  if (!iso) return null;
+  const minutes = Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
+  if (!Number.isFinite(minutes)) return null;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+export function dailyLine(daily: MemberProfile["daily"], now = Date.now()): string {
+  if (daily.canClaim) return daily.streak > 0 ? "XP-ul zilnic te așteaptă pe server. Ia-l ca să nu pierzi zilele la rând." : "XP-ul zilnic te așteaptă pe server.";
+  const wait = untilText(daily.nextAt, now);
+  return wait ? `Ai luat XP-ul zilnic. Următorul e gata în ${wait}.` : "Ai luat XP-ul zilnic.";
+}
+
+export function formatDate(iso: string | null): string {
+  return iso ? new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso)) : "";
+}

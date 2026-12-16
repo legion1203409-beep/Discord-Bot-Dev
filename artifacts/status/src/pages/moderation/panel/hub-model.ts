@@ -129,6 +129,12 @@ export const OWNER_CARD: HubCard = {
   href: "/coduri", icon: "key", keywords: "cod coduri activare licenta blocat blocare scoate bot server iesire",
 };
 
+/** Tot doar pentru proprietar: botul online, baza de date și ultimele erori. */
+export const OWNER_HEALTH_CARD: HubCard = {
+  id: "bot-health", title: "Starea botului", text: "Vezi dacă botul e online, de când rulează și ultimele erori.",
+  href: "/stare-bot", icon: "alert", keywords: "stare bot erori eroare online offline ping baza de date uptime jurnal log",
+};
+
 /** Serverul principal: Regatul Cenușii. */
 export const MAIN_GUILD_ID = "1382035307607883816";
 /** Module disponibile numai proprietarului pe serverul principal. */
@@ -147,5 +153,5 @@ export function hallsFor(
     .map((hall) => canManageMain ? hall : { ...hall, cards: hall.cards.filter((card) => !OWNER_MAIN_CARD_IDS.includes(card.id)) })
     .filter((hall) => hall.cards.length > 0);
   if (!isOwner) return visible;
-  return visible.map((hall) => (hall.id === "turn" ? { ...hall, cards: [OWNER_CARD, ...hall.cards] } : hall));
+  return visible.map((hall) => (hall.id === "turn" ? { ...hall, cards: [OWNER_CARD, OWNER_HEALTH_CARD, ...hall.cards] } : hall));
 }

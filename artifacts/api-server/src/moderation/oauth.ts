@@ -20,7 +20,7 @@ const BOT_INVITE_PERMISSIONS =
 
 export interface PendingOAuthState {
   expiresAt: number;
-  purpose: "moderation" | "verification" | "appeal" | "cronica";
+  purpose: "moderation" | "verification" | "appeal" | "cronica" | "profile";
   guildId?: string;
   returnTo?: string;
 }
@@ -190,6 +190,12 @@ export function beginAppealOAuth(res: Response, guildId: string): string {
   return beginOAuth(res, { purpose: "appeal", guildId });
 }
 
+/** Pagina „Profilul meu”: doar cine ești (identify). */
+export function beginProfileOAuth(res: Response): string {
+  return beginOAuth(res, { purpose: "profile" });
+}
+
+/** Autentificare pe Cronica Cenușii: doar cine ești (identify). */
 export function beginCronicaOAuth(res: Response, returnTo: string): string {
   return beginOAuth(res, { purpose: "cronica", returnTo });
 }
@@ -213,7 +219,7 @@ function beginOAuth(res: Response, pendingState: Omit<PendingOAuthState, "expire
   url.searchParams.set("client_id", config.clientId);
   const scopes = pendingState.purpose === "moderation"
     ? ["identify", "guilds", "email", "guilds.members.read"]
-    : pendingState.purpose === "appeal" || pendingState.purpose === "cronica"
+    : pendingState.purpose === "appeal" || pendingState.purpose === "cronica" || pendingState.purpose === "profile"
       ? ["identify"]
       : ["identify", "guilds"];
   url.searchParams.set("scope", scopes.join(" "));

@@ -29,6 +29,7 @@ const PromoPanelPage = lazy(() => import("./pages/moderation/panel/promo").then(
 const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director").then((module) => ({ default: module.DirectorPage })));
 const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
 const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then((module) => ({ default: module.LicensesPage })));
+const BotHealthPage = lazy(() => import("./pages/moderation/panel/bot-health").then((module) => ({ default: module.BotHealthPage })));
 const StaffBoardPage = lazy(() => import("./pages/moderation/panel/staff-board").then((module) => ({ default: module.StaffBoardPage })));
 const VoiceAiPage = lazy(() => import("./pages/moderation/panel/voice-ai").then((module) => ({ default: module.VoiceAiPage })));
 const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant").then((module) => ({ default: module.OfflineAssistant })));
@@ -40,6 +41,7 @@ const AppealPage = lazy(() => import("./pages/public/AppealPage").then((module) 
 const DailyStatsPage = lazy(() => import("./pages/public/DailyStatsPage").then((module) => ({ default: module.DailyStatsPage })));
 const PromoPage = lazy(() => import("./pages/public/PromoPage").then((module) => ({ default: module.PromoPage })));
 const PromoDetailPage = lazy(() => import("./pages/public/PromoPage").then((module) => ({ default: module.PromoDetailPage })));
+const ProfilePage = lazy(() => import("./pages/public/ProfilePage").then((module) => ({ default: module.ProfilePage })));
 
 function ScrollAnimations() {
   useEffect(() => {
@@ -178,6 +180,7 @@ function ModerationApp() {
           <Route path="/ranguri-activitate" component={XpPage} />
           <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/coduri" component={LicensesPage} />
+          <Route path="/stare-bot" component={BotHealthPage} />
           <Route path="/staff" component={StaffBoardPage} />
           <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />
@@ -219,6 +222,7 @@ export default function App() {
           <Route path="/joc" component={() => <Redirect to="/server" replace />} />
           <Route path="/verificare" component={VerificationPage} />
           <Route path="/contestatie" component={AppealPage} />
+          <Route path="/profil" component={ProfilePage} />
           <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
           <Route path="/promovare">
             {() => <PublicLayout><PromoPage /></PublicLayout>}

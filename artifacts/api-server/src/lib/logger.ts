@@ -1,5 +1,6 @@
 import pino from "pino";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { recordLog } from "./error-journal";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -126,6 +127,8 @@ export const logger = pino({
   hooks: {
     logMethod(args, method, level) {
       const safeArgs = args.map((arg) => sanitizeLogValue(arg));
+      // Keep the owner health journal in sync with the same sanitized log event.
+      recordLog(level, safeArgs);
       const fields = errorFieldsFromArgs(safeArgs);
       const messageArg = safeArgs.find((arg) => typeof arg === "string");
       const message = typeof messageArg === "string" ? messageArg : "";
