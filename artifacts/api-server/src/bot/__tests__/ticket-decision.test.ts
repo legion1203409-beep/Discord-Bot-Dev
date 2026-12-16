@@ -4,7 +4,7 @@ vi.mock("../db", async (importOriginal) => ({
   loadTicketProgress: vi.fn(async () => null),
   loadTicketProgressForChannel: vi.fn(async () => []),
 }));
-import { ticketDecisionRow, ticketRejectReasonModal } from "../ticket-ui";
+import { ticketAnalyzeButton, ticketDecisionRow, ticketRejectReasonModal } from "../ticket-ui";
 
 const buttons = (kind: "staff" | "help_report", userId: string) =>
   ticketDecisionRow(kind, userId).toJSON().components.map((component) => ({
@@ -31,8 +31,18 @@ describe("butoanele de decizie de pe ticket", () => {
   it("ID-urile butoanelor se potrivesc cu tiparul citit de bot", () => {
     const pattern = /^ticket_decide_(accept|reject)_(staff|help_report)_(\d{5,25})$/;
     for (const kind of ["staff", "help_report"] as const) {
-      for (const button of buttons(kind, "585841275765522442")) expect(button.id).toMatch(pattern);
+      for (const button of buttons(kind, "585841275765522442").slice(0, 2)) expect(button.id).toMatch(pattern);
     }
+  });
+
+  it("are și butonul de analiză, cu ID-ul membrului", () => {
+    const row = buttons("staff", "585841275765522442");
+    expect(row).toHaveLength(3);
+    expect(row[2]).toMatchObject({ id: "ticket_analyze_585841275765522442", style: 2 });
+    expect(row[2]!.label).toContain("Analiză");
+    expect(row[2]!.id).toMatch(/^ticket_analyze_(\d{5,25})$/);
+    const alone = ticketAnalyzeButton("111111111111111111").toJSON();
+    expect("custom_id" in alone ? alone.custom_id : "").toBe("ticket_analyze_111111111111111111");
   });
 
   it("respingerea cere un motiv, dar îl poți lăsa gol", () => {
