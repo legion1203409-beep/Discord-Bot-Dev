@@ -155,6 +155,7 @@ import {
 } from "./daily-xp-panel";
 import { getDailyXpConfigCached, getDailyXpStatus, recordDailyXpMessage } from "./daily-xp";
 import { handleProfile } from "./profile-card";
+import { handleWebsiteProfileCommand, websiteProfileCommand } from "./website-profile-command";
 import {
   ACTIVITY_MAX_LEVEL,
   ACTIVITY_MAX_LEVEL_ROLE,
@@ -610,6 +611,7 @@ function isDisallowedIntentError(err: unknown): boolean {
 }
 
 const slashCommands = [
+  websiteProfileCommand,
   new SlashCommandBuilder()
     .setName("rank")
     .setDescription("✨ Vezi rangul tău permanent de activitate pe server.")
@@ -5681,6 +5683,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         return;
       }
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
+      if (interaction.commandName === "profil") dispatch(handleWebsiteProfileCommand(interaction));
       if (interaction.commandName === "card") dispatch(handleProfile(interaction));
       if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "staffboard") dispatch(handleStaffBoardCommand(interaction as ChatInputCommandInteraction));
