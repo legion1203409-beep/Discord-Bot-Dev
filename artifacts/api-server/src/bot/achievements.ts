@@ -14,7 +14,7 @@ import { dailyStreaksFor, loadDailyXpConfig } from "./daily-xp";
 import { ensureDailyStatsTables, statsDay } from "./daily-stats";
 import { getRecruitmentVerifiedCount } from "./invite-recruitment";
 import {
-  ACHIEVEMENTS, EMPTY_STATS, achievementImagePath, announcementContent, earnedAchievements, headlineAchievement, newAchievements, publicImageUrl,
+  ACHIEVEMENTS, EMPTY_STATS, achievementImagePath, announcementContent, headlineAchievement, newAchievements, publicImageUrl, secretsForMessage,
   type Achievement, type AchievementStats, type AnnouncementInput,
 } from "./achievements-core";
 import { countAchievementHolders, ensureAchievementsTable, listMemberAchievements, saveAchievements } from "./achievements-store";
@@ -106,6 +106,65 @@ function canGiveRole(guild: Guild, roleId: string): boolean {
 
 export type SyncResult = { earned: Achievement[]; rolesGiven: string[]; all: Achievement[] };
 
+type AchievementSettings = ModerationConfig["achievements"];
+
+/** Dă rolurile pentru tot ce are membrul; întoarce rolurile date acum. */
+async function giveRoles(guild: Guild, member: GuildMember, settings: AchievementSettings, owned: readonly Achievement[]): Promise<string[]> {
+  const given: string[] = [];
+  for (const achievement of owned) {
+    const roleId = settings.roles[achievement.id];
+    if (!roleId || given.includes(roleId) || member.roles.cache.has(roleId) || !canGiveRole(guild, roleId)) continue;
+    try {
+      await member.roles.add(roleId, `Realizare: ${achievement.name}`);
+      given.push(roleId);
+    } catch (error) {
+      logger.warn({ error, guildId: guild.id, userId: member.id, roleId }, "Achievement role could not be given");
+    }
+  }
+  return given;
+}
+
+async function announce(
+  guild: Guild,
+  member: GuildMember,
+  settings: AchievementSettings,
+  fresh: readonly Achievement[],
+  totalEarned: number,
+  stats: AchievementStats,
+): Promise<void> {
+  const holders = await countAchievementHolders(guild.id, fresh.map((item) => item.id)).catch(() => new Map<string, number>());
+  const input: AnnouncementInput = {
+    memberId: member.id,
+    memberName: member.displayName,
+    guildName: guild.name,
+    fresh,
+    totalEarned,
+    stats,
+    roles: settings.roles,
+    holders,
+  };
+  const channelId = settings.announceChannelId;
+  if (channelId) {
+    const channel = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
+    if (channel?.isTextBased() && "send" in channel) {
+      await channel.send({
+        content: `<@${member.id}>`,
+        embeds: [await announceEmbed(member, input, settings.images)],
+        allowedMentions: { parse: [], users: [member.id] },
+      }).catch((error: unknown) => logger.warn({ error, guildId: guild.id, channelId }, "Achievement announcement could not be sent"));
+    }
+  }
+  if (settings.dmMember) {
+    await member.send({ embeds: [await announceEmbed(member, { ...input, direct: true }, settings.images)] }).catch(() => undefined);
+  }
+}
+
+/** Realizările salvate ale membrului, ca obiecte (cele care nu mai există în listă se sar). */
+function ownedFrom(ids: Iterable<string>): Achievement[] {
+  const set = new Set(ids);
+  return ACHIEVEMENTS.filter((item) => set.has(item.id));
+}
+
 /**
  * Verifică un membru, salvează realizările noi, îi dă rolurile și anunță.
  * `silent` sare peste anunț (la trecerea automată peste membrii vechi).
@@ -125,55 +184,78 @@ export async function syncMemberAchievements(
     loadAchievementStats(guild, member, now),
     listMemberAchievements(guild.id, member.id),
   ]);
-  const fresh = newAchievements(stats, already.map((row) => row.id));
-  const all = earnedAchievements(stats);
+  const alreadyIds = already.map((row) => row.id);
+  const fresh = newAchievements(stats, alreadyIds);
   if (fresh.length) await saveAchievements(guild.id, member.id, fresh.map((item) => item.id));
+  // Tot ce are: ce scrie în baza de date (și secretele, și podiumul de luna trecută) plus ce a luat acum.
+  const all = ownedFrom([...alreadyIds, ...fresh.map((item) => item.id)]);
+  rememberEarned(guild.id, member.id, all.map((item) => item.id));
 
   // Rolurile se dau pentru tot ce are, nu doar pentru ce tocmai a luat: așa
   // intră la loc și rolurile pierdute sau legate mai târziu de o realizare.
-  const rolesGiven: string[] = [];
-  for (const achievement of all) {
-    const roleId = settings.roles[achievement.id];
-    if (!roleId || member.roles.cache.has(roleId) || !canGiveRole(guild, roleId)) continue;
-    try {
-      await member.roles.add(roleId, `Realizare: ${achievement.name}`);
-      rolesGiven.push(roleId);
-    } catch (error) {
-      logger.warn({ error, guildId: guild.id, userId: member.id, roleId }, "Achievement role could not be given");
-    }
-  }
+  const rolesGiven = await giveRoles(guild, member, settings, all);
 
   // Prima verificare a unui membru vechi îi dă dintr-odată tot ce i se cuvine.
   // Atunci primește rolurile, dar fără anunț, ca să nu umple canalul.
   const catchUp = already.length === 0 && fresh.length > 2;
-  if (fresh.length && !options.silent && !catchUp) {
-    const holders = await countAchievementHolders(guild.id, fresh.map((item) => item.id)).catch(() => new Map<string, number>());
-    const input: AnnouncementInput = {
-      memberId: member.id,
-      memberName: member.displayName,
-      guildName: guild.name,
-      fresh,
-      totalEarned: all.length,
-      stats,
-      roles: settings.roles,
-      holders,
-    };
-    const channelId = settings.announceChannelId;
-    if (channelId) {
-      const channel = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
-      if (channel?.isTextBased() && "send" in channel) {
-        await channel.send({
-          content: `<@${member.id}>`,
-          embeds: [await announceEmbed(member, input, settings.images)],
-          allowedMentions: { parse: [], users: [member.id] },
-        }).catch((error: unknown) => logger.warn({ error, guildId: guild.id, channelId }, "Achievement announcement could not be sent"));
-      }
-    }
-    if (settings.dmMember) {
-      await member.send({ embeds: [await announceEmbed(member, { ...input, direct: true }, settings.images)] }).catch(() => undefined);
-    }
-  }
+  if (fresh.length && !options.silent && !catchUp) await announce(guild, member, settings, fresh, all.length, stats);
   return { earned: fresh, rolesGiven, all };
+}
+
+/* ------------------------------------------------------------------ */
+/* Secretele care se deschid la un mesaj                                */
+/* ------------------------------------------------------------------ */
+
+/** Ce secrete are deja fiecare membru, ca un mesaj obișnuit să nu întrebe baza de date. */
+const earnedCache = new Map<string, Set<string>>();
+const settingsCache = new Map<string, { at: number; settings: AchievementSettings }>();
+const SETTINGS_TTL_MS = 60_000;
+
+function rememberEarned(guildId: string, userId: string, ids: readonly string[]): void {
+  const key = `${guildId}:${userId}`;
+  const set = earnedCache.get(key) ?? new Set<string>();
+  for (const id of ids) set.add(id);
+  earnedCache.set(key, set);
+  if (earnedCache.size > 20_000) earnedCache.clear();
+}
+
+async function cachedSettings(guildId: string): Promise<AchievementSettings | null> {
+  const hit = settingsCache.get(guildId);
+  if (hit && Date.now() - hit.at < SETTINGS_TTL_MS) return hit.settings;
+  const config = await getConfig(guildId).catch(() => null);
+  if (!config) return null;
+  settingsCache.set(guildId, { at: Date.now(), settings: config.achievements });
+  return config.achievements;
+}
+
+/**
+ * La fiecare mesaj: dacă ora sau ziua deschid un secret pe care membrul nu-l
+ * are, i-l dă, cu rol și anunț. Aproape toate mesajele ies din prima linie.
+ */
+export async function checkMessageSecrets(guild: Guild, member: GuildMember, at = new Date()): Promise<Achievement[]> {
+  if (member.user.bot) return [];
+  const candidates = secretsForMessage(at, guild.createdAt ?? null);
+  if (!candidates.length) return [];
+  const key = `${guild.id}:${member.id}`;
+  const known = earnedCache.get(key);
+  const missing = candidates.filter((id) => !known?.has(id));
+  if (!missing.length) return [];
+
+  const settings = await cachedSettings(guild.id);
+  if (!settings?.enabled) return [];
+  await ensureAchievementsTable();
+  const already = (await listMemberAchievements(guild.id, member.id)).map((row) => row.id);
+  rememberEarned(guild.id, member.id, already);
+  const fresh = ownedFrom(missing.filter((id) => !already.includes(id)));
+  if (!fresh.length) return [];
+
+  await saveAchievements(guild.id, member.id, fresh.map((item) => item.id));
+  rememberEarned(guild.id, member.id, fresh.map((item) => item.id));
+  const all = ownedFrom([...already, ...fresh.map((item) => item.id)]);
+  await giveRoles(guild, member, settings, fresh);
+  const stats = await loadAchievementStats(guild, member, at).catch(() => EMPTY_STATS);
+  await announce(guild, member, settings, fresh, all.length, stats);
+  return fresh;
 }
 
 /** Membrii care au scris sau au stat pe voice azi: doar ei pot avea ceva nou. */

@@ -15,7 +15,8 @@ const GROUPS = Object.keys(ACHIEVEMENT_GROUP_LABELS) as AchievementGroup[];
 export function groupLines(group: AchievementGroup, stats: AchievementStats, earned: ReadonlySet<string>): string[] {
   return ACHIEVEMENTS.filter((item) => item.group === group).map((item) => {
     const progress = achievementProgress(item, stats);
-    if (earned.has(item.id) || progress.earned) return `✅ ${item.emoji} **${item.name}**`;
+    if (earned.has(item.id) || (progress.earned && !item.secret)) return `✅ ${item.emoji} **${item.name}**`;
+    if (item.secret) return `❓ **???** — *${item.hint ?? "Încă nedescoperită."}*`;
     if (progress.goal <= 1) return `▫️ ${item.emoji} ${item.name} — ${item.description}`;
     return `▫️ ${item.emoji} ${item.name} — ${fmt(Math.min(progress.value, progress.goal))}/${fmt(progress.goal)}`;
   });
@@ -28,7 +29,7 @@ export function buildAchievementsEmbed(input: {
 }): EmbedBuilder {
   const earned = new Set(input.earnedIds);
   const total = ACHIEVEMENTS.length;
-  const done = ACHIEVEMENTS.filter((item) => earned.has(item.id) || achievementProgress(item, input.stats).earned).length;
+  const done = ACHIEVEMENTS.filter((item) => earned.has(item.id) || (!item.secret && achievementProgress(item, input.stats).earned)).length;
   const next = nextAchievement(input.stats);
   const embed = new EmbedBuilder()
     .setTitle(`🏆 Realizări · ${input.name}`)

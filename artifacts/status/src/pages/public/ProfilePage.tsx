@@ -278,14 +278,14 @@ function Badges({ profile }: { profile: MemberProfile }) {
       <ul key={group}>
         {shown.map((badge, index) => (
           <li
-            key={badge.id} className={`${badge.earnedAt ? "is-earned" : "is-locked"}${badge.tier ? ` is-t${badge.tier}` : ""}`} style={{ "--pf-i": index } as React.CSSProperties}
-            title={`${badge.tier ? `${BADGE_TIER_LABELS[badge.tier]} · ` : ""}${badge.earnedAt ? `${badge.description} Câștigată pe ${formatDate(badge.earnedAt)}.` : `Încă neluată: ${badge.description}`}`}
+            key={badge.id} className={`${badge.earnedAt ? "is-earned" : "is-locked"}${badge.tier ? ` is-t${badge.tier}` : ""}${badge.secret ? " is-secret" : ""}`} style={{ "--pf-i": index } as React.CSSProperties}
+            title={badge.secret && !badge.earnedAt ? `Realizare secretă. Indiciu: ${badge.description}` : `${badge.tier ? `${BADGE_TIER_LABELS[badge.tier]} · ` : ""}${badge.earnedAt ? `${badge.description} Câștigată pe ${formatDate(badge.earnedAt)}.` : `Încă neluată: ${badge.description}`}`}
           >
             {badge.image
               ? <img className="pf-badge-img" src={badge.image} alt="" width={64} height={64} loading="lazy" />
               : <span className="pf-badge-e" aria-hidden="true">{badge.emoji}</span>}
             <b>{badge.name}</b>
-            <small>{badge.earnedAt ? formatDate(badge.earnedAt) : badge.description}</small>
+            <small>{badge.earnedAt ? formatDate(badge.earnedAt) : badge.secret ? <i>{badge.description}</i> : badge.description}</small>
             {!badge.earnedAt ? <span className="pf-sr">încă neluată</span> : null}
           </li>
         ))}

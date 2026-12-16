@@ -3,11 +3,13 @@
  * Partea asta nu atinge baza de date și nu știe de Discord, ca să poată fi
  * verificată singură. Rolurile se leagă de realizări din panou.
  */
-export type AchievementGroup = "nivel" | "mesaje" | "voice" | "zilnic" | "regat" | "recorduri";
+export type AchievementGroup = "nivel" | "mesaje" | "voice" | "zilnic" | "regat" | "recorduri" | "secrete";
 
 export type AchievementMetric =
   | "level" | "messages" | "voiceMinutes" | "streak" | "invites" | "days" | "boost" | "monthlyPlace"
-  | "activeDays" | "bestDayMessages" | "bestDayVoice";
+  | "activeDays" | "bestDayMessages" | "bestDayVoice"
+  /** Se ia la un moment anume (ora sau ziua unui mesaj), nu din cifre. */
+  | "event";
 
 export type Achievement = {
   id: string;
@@ -17,8 +19,12 @@ export type Achievement = {
   description: string;
   group: AchievementGroup;
   metric: AchievementMetric;
-  /** Pragul de atins; la „monthlyPlace” e locul maxim, la „boost” e 1. */
+  /** Pragul de atins; la „monthlyPlace” e locul maxim, la „boost” și „event” e 1. */
   goal: number;
+  /** Ascunsă până o ia cineva: numele și ce trebuie făcut nu se văd. */
+  secret?: boolean;
+  /** Ce vede membrul despre o realizare secretă încă neluată. */
+  hint?: string;
 };
 
 export const ACHIEVEMENT_GROUP_LABELS: Record<AchievementGroup, string> = {
@@ -28,6 +34,7 @@ export const ACHIEVEMENT_GROUP_LABELS: Record<AchievementGroup, string> = {
   zilnic: "Zi de zi",
   regat: "Regat",
   recorduri: "Recorduri",
+  secrete: "Secrete",
 };
 
 export const ACHIEVEMENTS: readonly Achievement[] = [
@@ -81,6 +88,16 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "zi_300_mesaje", name: "Furtună de vorbe", emoji: "🌪️", description: "Trimiți 300 de mesaje într-o singură zi.", group: "recorduri", metric: "bestDayMessages", goal: 300 },
   { id: "zi_3h_voice", name: "Seară lungă", emoji: "🌆", description: "Stai 3 ore pe voice într-o singură zi.", group: "recorduri", metric: "bestDayVoice", goal: 180 },
   { id: "zi_8h_voice", name: "Noapte albă", emoji: "🌃", description: "Stai 8 ore pe voice într-o singură zi.", group: "recorduri", metric: "bestDayVoice", goal: 480 },
+
+  // Secretele: stau la urmă, ca lanțurile de mai sus să rămână crescătoare.
+  { id: "secret_bufnita", name: "Bufnița", emoji: "🦉", description: "Ai scris pe server între 3 și 4 noaptea.", group: "secrete", metric: "event", goal: 1, secret: true, hint: "Unii nu dorm niciodată." },
+  { id: "secret_zori", name: "Primul cocoș", emoji: "🐓", description: "Ai scris pe server între 5 și 6 dimineața.", group: "secrete", metric: "event", goal: 1, secret: true, hint: "Cine se trezește devreme…" },
+  { id: "secret_an_nou", name: "Primele artificii", emoji: "🎆", description: "Ai scris pe server în prima oră a anului nou.", group: "secrete", metric: "event", goal: 1, secret: true, hint: "O singură oră pe an." },
+  { id: "secret_craciun", name: "Colindătorul", emoji: "🎄", description: "Ai scris pe server în ziua de Crăciun.", group: "secrete", metric: "event", goal: 1, secret: true, hint: "O zi cu colinde." },
+  { id: "secret_halloween", name: "Dovleacul", emoji: "🎃", description: "Ai scris pe server de Halloween.", group: "secrete", metric: "event", goal: 1, secret: true, hint: "O noapte cu dovleci." },
+  { id: "secret_ziua_regatului", name: "Ziua regatului", emoji: "🎂", description: "Ai scris pe server în ziua în care a fost creat.", group: "secrete", metric: "event", goal: 1, secret: true, hint: "Și regatul are o zi a lui." },
+  { id: "secret_maraton", name: "Maratonul", emoji: "🎙️", description: "Ai stat 12 ore pe voice într-o singură zi.", group: "secrete", metric: "bestDayVoice", goal: 720, secret: true, hint: "O zi întreagă cu căștile pe urechi." },
+  { id: "secret_potop", name: "Potopul", emoji: "⛈️", description: "Ai trimis 500 de mesaje într-o singură zi.", group: "secrete", metric: "bestDayMessages", goal: 500, secret: true, hint: "Degetele nu se mai opresc." },
 ] as const;
 
 export const ACHIEVEMENT_IDS = ACHIEVEMENTS.map((item) => item.id);
@@ -119,11 +136,14 @@ export function achievementProgress(achievement: Achievement, stats: Achievement
   if (achievement.metric === "boost") {
     return { value: stats.boosting ? 1 : 0, goal: 1, earned: stats.boosting };
   }
+  if (achievement.metric === "event") {
+    return { value: 0, goal: 1, earned: false };
+  }
   if (achievement.metric === "monthlyPlace") {
     const place = stats.monthlyPlace;
     return { value: place && place <= goal ? 1 : 0, goal: 1, earned: Boolean(place && place <= goal) };
   }
-  const value = Math.max(0, Math.floor(stats[achievement.metric]));
+  const value = Math.max(0, Math.floor(stats[achievement.metric as Exclude<AchievementMetric, "event" | "boost" | "monthlyPlace">]));
   return { value, goal, earned: value >= goal };
 }
 
@@ -142,6 +162,7 @@ export function newAchievements(stats: AchievementStats, already: Iterable<strin
 export function nextAchievement(stats: AchievementStats): { achievement: Achievement; value: number; goal: number } | null {
   let best: { achievement: Achievement; value: number; goal: number; ratio: number } | null = null;
   for (const achievement of ACHIEVEMENTS) {
+    if (achievement.secret) continue;
     const progress = achievementProgress(achievement, stats);
     if (progress.earned || progress.goal <= 0) continue;
     const ratio = progress.value / progress.goal;
@@ -214,15 +235,16 @@ const MAX_LISTED = 6;
 export function announcementContent(input: AnnouncementInput): AnnouncementContent {
   const { fresh, stats } = input;
   const single = fresh.length === 1 ? fresh[0]! : null;
-  const who = input.direct ? "Ai câștigat" : `${input.memberName} a câștigat`;
-  const author = single ? `${who} o realizare` : `${who} ${fresh.length} realizări`;
+  const who = input.direct ? (single?.secret ? "Ai descoperit" : "Ai câștigat") : `${input.memberName} ${single?.secret ? "a descoperit" : "a câștigat"}`;
+  const author = single ? `${who} ${single.secret ? "o realizare secretă" : "o realizare"}` : `${who} ${fresh.length} realizări`;
 
   let title: string;
   let description: string;
   if (single) {
-    title = `${single.emoji}  ${single.name}`;
+    title = single.secret ? `🔓 ${single.emoji}  ${single.name}` : `${single.emoji}  ${single.name}`;
     description = [
       `> ${single.description}`,
+      ...(single.secret ? ["", "*Era o realizare secretă: nimeni nu știa ce trebuie făcut.*"] : []),
       "",
       input.direct ? `Felicitări! ${rarityLine(input.holders.get(single.id) ?? 1)}` : `Felicitări, <@${input.memberId}>! ${rarityLine(input.holders.get(single.id) ?? 1)}`,
     ].join("\n");
@@ -258,8 +280,8 @@ export function announcementContent(input: AnnouncementInput): AnnouncementConte
 }
 
 /** Treptele insignelor, de la bronz la legendar. Insigna arată tot mai bogat pe treaptă. */
-export type AchievementTier = 1 | 2 | 3 | 4 | 5;
-export const TIER_LABELS: Record<AchievementTier, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar" };
+export type AchievementTier = 1 | 2 | 3 | 4 | 5 | 6;
+export const TIER_LABELS: Record<AchievementTier, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar", 6: "Secret" };
 
 /**
  * Treapta fiecărei realizări. În același lanț (aceeași măsură), pragul mai mare
@@ -267,8 +289,11 @@ export const TIER_LABELS: Record<AchievementTier, string> = { 1: "Bronz", 2: "Ar
  */
 export const ACHIEVEMENT_TIERS: ReadonlyMap<string, AchievementTier> = (() => {
   const chains = new Map<AchievementMetric, Achievement[]>();
-  for (const item of ACHIEVEMENTS) chains.set(item.metric, [...(chains.get(item.metric) ?? []), item]);
   const out = new Map<string, AchievementTier>();
+  for (const item of ACHIEVEMENTS) {
+    if (item.secret) out.set(item.id, 6);
+    else chains.set(item.metric, [...(chains.get(item.metric) ?? []), item]);
+  }
   for (const [metric, items] of chains) {
     const sorted = [...items].sort((a, b) => (metric === "monthlyPlace" ? b.goal - a.goal : a.goal - b.goal));
     sorted.forEach((item, index) => {
@@ -312,4 +337,34 @@ export function headlineAchievement(fresh: readonly Achievement[]): Achievement 
   let best: Achievement | null = null;
   for (const item of fresh) if (!best || achievementTier(item.id) > achievementTier(best.id)) best = item;
   return best;
+}
+
+/** Insigna pe care o vede cine n-a descoperit încă un secret. */
+export const SECRET_LOCKED_BADGE = "/api/assets/achievement-secret-locked.png";
+
+const ROMANIA = "Europe/Bucharest";
+
+/** Ora, luna și ziua în România, oriunde ar rula botul. */
+export function romaniaClock(date: Date): { hour: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: ROMANIA, hour: "2-digit", hourCycle: "h23", month: "numeric", day: "numeric" })
+    .formatToParts(date);
+  const pick = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? NaN);
+  return { hour: pick("hour"), month: pick("month"), day: pick("day") };
+}
+
+/** Secretele pe care le deschide un mesaj trimis acum. `guildCreatedAt` e ziua regatului. */
+export function secretsForMessage(at: Date, guildCreatedAt: Date | null): string[] {
+  const now = romaniaClock(at);
+  const out: string[] = [];
+  if (now.hour === 3) out.push("secret_bufnita");
+  if (now.hour === 5) out.push("secret_zori");
+  if (now.month === 1 && now.day === 1 && now.hour === 0) out.push("secret_an_nou");
+  if (now.month === 12 && now.day === 25) out.push("secret_craciun");
+  if (now.month === 10 && now.day === 31) out.push("secret_halloween");
+  if (guildCreatedAt) {
+    const born = romaniaClock(guildCreatedAt);
+    // Nu în anul în care a fost creat: atunci e chiar ziua creării, nu o aniversare.
+    if (born.month === now.month && born.day === now.day && at.getUTCFullYear() > guildCreatedAt.getUTCFullYear()) out.push("secret_ziua_regatului");
+  }
+  return out;
 }

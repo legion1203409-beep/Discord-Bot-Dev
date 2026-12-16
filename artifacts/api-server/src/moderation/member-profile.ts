@@ -12,7 +12,7 @@ import { getDailyXpStatus, dailyStreaksFor, loadDailyXpConfig } from "../bot/dai
 import { ensureDailyStatsTables, statsDay } from "../bot/daily-stats";
 import { getRecruitmentVerifiedCount } from "../bot/invite-recruitment";
 import { listMemberAchievements } from "../bot/achievements-store";
-import { ACHIEVEMENTS, achievementImagePath, achievementTier } from "../bot/achievements-core";
+import { ACHIEVEMENTS, SECRET_LOCKED_BADGE, achievementImagePath, achievementTier } from "../bot/achievements-core";
 import { moderationStore } from "./store";
 import type { ProfileIdentity } from "./profile-auth";
 import {
@@ -104,16 +104,27 @@ async function buildFrom(
     moderationStore.getConfig(guildId).then(({ config }) => config.achievements.images).catch(() => ({} as Record<string, string>)),
   ]);
   const earnedAt = new Map(earned.map((row) => [row.id, row.earnedAt.toISOString()]));
-  const badges: ProfileBadge[] = ACHIEVEMENTS.map((achievement) => ({
-    id: achievement.id,
-    name: achievement.name,
-    emoji: achievement.emoji,
-    description: achievement.description,
-    group: achievement.group,
-    earnedAt: earnedAt.get(achievement.id) ?? null,
-    image: achievementImagePath(achievement.id, images),
-    tier: achievementTier(achievement.id),
-  }));
+  const badges: ProfileBadge[] = ACHIEVEMENTS.map((achievement) => {
+    const at = earnedAt.get(achievement.id) ?? null;
+    // Un secret neluat nu-și arată numele, poza sau ce trebuie făcut: doar indiciul.
+    if (achievement.secret && !at) {
+      return {
+        id: achievement.id, name: "Secret", emoji: "❓", description: achievement.hint ?? "Încă nedescoperită.",
+        group: achievement.group, earnedAt: null, image: SECRET_LOCKED_BADGE, tier: achievementTier(achievement.id), secret: true,
+      };
+    }
+    return {
+      id: achievement.id,
+      name: achievement.name,
+      emoji: achievement.emoji,
+      description: achievement.description,
+      group: achievement.group,
+      earnedAt: at,
+      image: achievementImagePath(achievement.id, images),
+      tier: achievementTier(achievement.id),
+      ...(achievement.secret ? { secret: true } : {}),
+    };
+  });
   const [dailyStatus, streaks] = await Promise.all([
     getDailyXpStatus(guildId, userId, dailyConfig, now),
     dailyStreaksFor(guildId, [userId], dailyConfig, now),

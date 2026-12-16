@@ -92,7 +92,7 @@ import { startDailyProphecyScheduler } from "./oracle-daily";
 import { handleStaffCopilotCommand } from "./staff-copilot";
 import { handleMemberAnalysisCommand } from "./member-analysis";
 import { handleAchievementsCommand } from "./achievements-command";
-import { startAchievementsSweep, stopAchievementsSweep, sweepAchievements } from "./achievements";
+import { checkMessageSecrets } from "./achievements";
 import { handleSupportTicketInteraction, handleTopStaffCommand } from "./support-tickets";
 import { handleInviteTopCommand } from "./invite-top";
 import { handleActiveTopCommand, startActiveTopScheduler } from "./active-top";
@@ -5381,6 +5381,12 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void recordDailyMessage(message.guildId, message.author.id, message.channelId, channelName).catch((err) =>
       logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Daily message statistics update failed"),
     );
+    // Realizările secrete legate de ora sau ziua mesajului (Bufnița, Crăciunul...).
+    if (message.inGuild() && message.member) {
+      void checkMessageSecrets(message.guild, message.member, message.createdAt).catch((err) =>
+        logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Secret achievement check failed"),
+      );
+    }
     try {
       recordMessage(
         message.author.id,

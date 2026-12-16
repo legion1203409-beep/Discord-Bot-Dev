@@ -2,9 +2,14 @@
  * Lista realizărilor, pentru pagina din panou.
  * Ține-o la fel cu `api-server/src/bot/achievements-core.ts` — acolo le verifică botul.
  */
-export type AchievementGroup = "nivel" | "mesaje" | "voice" | "zilnic" | "regat" | "recorduri";
+export type AchievementGroup = "nivel" | "mesaje" | "voice" | "zilnic" | "regat" | "recorduri" | "secrete";
 
-export type AchievementDef = { id: string; name: string; emoji: string; description: string; group: AchievementGroup; tier: 1 | 2 | 3 | 4 | 5 };
+export type AchievementDef = {
+  id: string; name: string; emoji: string; description: string; group: AchievementGroup; tier: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Ascunsă de membri până o ia cineva; tu o vezi întreagă aici. */
+  secret?: boolean;
+  hint?: string;
+};
 
 export const ACHIEVEMENT_GROUPS: ReadonlyArray<{ id: AchievementGroup; label: string; hint: string }> = [
   { id: "nivel", label: "Niveluri", hint: "Se iau pe măsură ce urcă în nivel." },
@@ -13,6 +18,7 @@ export const ACHIEVEMENT_GROUPS: ReadonlyArray<{ id: AchievementGroup; label: st
   { id: "zilnic", label: "Zi de zi", hint: "XP-ul zilnic multe zile la rând și zilele în care e activ." },
   { id: "regat", label: "Regat", hint: "Invitații, vechime, boost și locul lunii." },
   { id: "recorduri", label: "Recorduri", hint: "Cât a scris sau a stat pe voice într-o singură zi." },
+  { id: "secrete", label: "Secrete", hint: "Membrii văd doar un indiciu până le descoperă. Cele cu ore și zile se iau chiar când scriu mesajul." },
 ];
 
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
@@ -65,6 +71,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: "zi_300_mesaje", name: "Furtună de vorbe", emoji: "🌪️", description: "Trimiți 300 de mesaje într-o singură zi.", group: "recorduri", tier: 5 },
   { id: "zi_3h_voice", name: "Seară lungă", emoji: "🌆", description: "Stai 3 ore pe voice într-o singură zi.", group: "recorduri", tier: 3 },
   { id: "zi_8h_voice", name: "Noapte albă", emoji: "🌃", description: "Stai 8 ore pe voice într-o singură zi.", group: "recorduri", tier: 5 },
+
+  { id: "secret_bufnita", name: "Bufnița", emoji: "🦉", description: "Ai scris pe server între 3 și 4 noaptea.", group: "secrete", tier: 6, secret: true, hint: "Unii nu dorm niciodată." },
+  { id: "secret_zori", name: "Primul cocoș", emoji: "🐓", description: "Ai scris pe server între 5 și 6 dimineața.", group: "secrete", tier: 6, secret: true, hint: "Cine se trezește devreme…" },
+  { id: "secret_an_nou", name: "Primele artificii", emoji: "🎆", description: "Ai scris pe server în prima oră a anului nou.", group: "secrete", tier: 6, secret: true, hint: "O singură oră pe an." },
+  { id: "secret_craciun", name: "Colindătorul", emoji: "🎄", description: "Ai scris pe server în ziua de Crăciun.", group: "secrete", tier: 6, secret: true, hint: "O zi cu colinde." },
+  { id: "secret_halloween", name: "Dovleacul", emoji: "🎃", description: "Ai scris pe server de Halloween.", group: "secrete", tier: 6, secret: true, hint: "O noapte cu dovleci." },
+  { id: "secret_ziua_regatului", name: "Ziua regatului", emoji: "🎂", description: "Ai scris pe server în ziua în care a fost creat.", group: "secrete", tier: 6, secret: true, hint: "Și regatul are o zi a lui." },
+  { id: "secret_maraton", name: "Maratonul", emoji: "🎙️", description: "Ai stat 12 ore pe voice într-o singură zi.", group: "secrete", tier: 6, secret: true, hint: "O zi întreagă cu căștile pe urechi." },
+  { id: "secret_potop", name: "Potopul", emoji: "⛈️", description: "Ai trimis 500 de mesaje într-o singură zi.", group: "secrete", tier: 6, secret: true, hint: "Degetele nu se mai opresc." },
 ];
 
 export const ACHIEVEMENTS_SECTIONS = [{ key: "achievements", label: "Realizări" }] as const;
@@ -115,7 +130,7 @@ export function achievementsSummary(config: AchievementsConfig | undefined): str
   return `Pornite, ${where}. ${withRole ? `${withRole} ${withRole === 1 ? "realizare dă" : "realizări dau"} un rol.` : "Niciun rol legat încă."}`;
 }
 
-export const TIER_LABELS = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar" } as const;
+export const TIER_LABELS = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar", 6: "Secret" } as const;
 
 /** Link https sau imagine încărcată pe site; altfel botul n-o poate arăta. */
 export function isAchievementImage(value: string): boolean {

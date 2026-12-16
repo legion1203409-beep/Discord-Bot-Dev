@@ -157,6 +157,13 @@
 .pf-badges li.is-earned.is-t5 .pf-badge-img { animation-name: pf-badge-glow-l; }
 @keyframes pf-badge-glow-l { 50% { filter: drop-shadow(0 0 12px rgba(190, 120, 255, .65)); } }
 .pf-badges li.is-locked .pf-badge-img { filter: grayscale(1) brightness(.6); }
+.pf-badges li.is-locked.is-secret { opacity: .8; border-style: dashed; border-color: rgba(47, 214, 200, .28); }
+.pf-badges li.is-locked.is-secret .pf-badge-img { filter: none; }
+.pf-badges li.is-locked.is-secret b { color: #7ef2e6; }
+.pf-badges li.is-earned.is-t6 { border-color: rgba(47, 214, 200, .5); background: linear-gradient(160deg, rgba(47, 214, 200, .14), rgba(13, 9, 8, .6) 60%); }
+.pf-badges li.is-earned.is-t6 small { color: #7ef2e6; }
+.pf-badges li.is-earned.is-t6 .pf-badge-img { animation: pf-badge-glow-s 3.2s ease-in-out infinite; }
+@keyframes pf-badge-glow-s { 50% { filter: drop-shadow(0 0 12px rgba(47, 214, 200, .7)); } }
 .pf-badges li.is-earned .pf-badge-e { filter: drop-shadow(0 0 8px rgba(255, 180, 90, .45)); }
 .pf-badges li b { color: var(--pf-bone); font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
 .pf-badges li small { color: var(--pf-faint); font-size: .74rem; line-height: 1.35; }

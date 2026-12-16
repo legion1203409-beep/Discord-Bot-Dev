@@ -53,6 +53,8 @@ export type ProfileBadge = {
   /** Poza: cale pe site sau link https. */
   image: string;
   tier: number;
+  /** Realizare secretă; neluată, are doar indiciul. */
+  secret?: boolean;
 };
 
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
