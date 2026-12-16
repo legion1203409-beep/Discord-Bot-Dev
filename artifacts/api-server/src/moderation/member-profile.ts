@@ -11,13 +11,15 @@ import { ACTIVITY_MAX_LEVEL, getActivityLevelProgress, getUtcActivityPeriods } f
 import { getDailyXpStatus, dailyStreaksFor, loadDailyXpConfig } from "../bot/daily-xp";
 import { ensureDailyStatsTables, statsDay } from "../bot/daily-stats";
 import { getRecruitmentVerifiedCount } from "../bot/invite-recruitment";
+import { listMemberAchievements } from "../bot/achievements-store";
+import { achievementById } from "../bot/achievements-core";
 import type { ProfileIdentity } from "./profile-auth";
 import {
   profileRoles, summarizeChatActivity,
-  type ChatActivity, type GuildMemberSnapshot, type MemberProfileView, type ProfileListEntry,
+  type ChatActivity, type GuildMemberSnapshot, type MemberProfileView, type ProfileBadge, type ProfileListEntry,
 } from "./member-profile-core";
 
-export type { ChatActivity, GuildMemberSnapshot, MemberProfileView, ProfileListEntry, ProfileRole } from "./member-profile-core";
+export type { ChatActivity, GuildMemberSnapshot, MemberProfileView, ProfileBadge, ProfileListEntry, ProfileRole } from "./member-profile-core";
 export { profileRoles, summarizeChatActivity } from "./member-profile-core";
 
 function guildFrom(client: Client | null, guildId: string): Guild | null {
@@ -91,13 +93,20 @@ async function buildFrom(
   now: Date,
 ): Promise<MemberProfileView> {
   const userId = identity.userId;
-  const [rank, month, dailyConfig, invites, chat] = await Promise.all([
+  const [rank, month, dailyConfig, invites, chat, earned] = await Promise.all([
     getActivityRank(guildId, userId),
     getActivityMonthlyPlace(guildId, userId, getUtcActivityPeriods(now).monthKey),
     loadDailyXpConfig(guildId),
     getRecruitmentVerifiedCount(guildId, userId).catch(() => 0),
     getChatActivity(guildId, userId, now.getTime()),
+    listMemberAchievements(guildId, userId).catch(() => []),
   ]);
+  const badges: ProfileBadge[] = earned.flatMap((row) => {
+    const achievement = achievementById(row.id);
+    return achievement
+      ? [{ id: achievement.id, name: achievement.name, emoji: achievement.emoji, description: achievement.description, earnedAt: row.earnedAt.toISOString() }]
+      : [];
+  });
   const [dailyStatus, streaks] = await Promise.all([
     getDailyXpStatus(guildId, userId, dailyConfig, now),
     dailyStreaksFor(guildId, [userId], dailyConfig, now),
@@ -131,6 +140,7 @@ async function buildFrom(
     },
     invites: { verified: invites },
     chat,
+    badges,
   };
 }
 

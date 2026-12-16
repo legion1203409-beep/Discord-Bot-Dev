@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {
   PROFILE_ERRORS, PROFILE_LOGIN_URL, barHeights, chartDayLabel, dailyLine, daysInKingdom, fmt, formatDate, formatDay, formatVoice,
-  levelFraction, levelLine, profileAvatarUrl, profilePath, rankLine,
+  levelFraction, levelLine, profileAvatarUrl, profilePath, rankLine, sortedBadges,
   type MemberProfile, type ProfileListEntry, type ProfileSession,
 } from "./profile-model";
 import "./profile-page.css";
@@ -249,6 +249,28 @@ function MemberFinder({ currentId }: { currentId: string }) {
   );
 }
 
+function Badges({ profile }: { profile: MemberProfile }) {
+  const badges = sortedBadges(profile.badges);
+  if (!badges.length) return null;
+  return (
+    <section className="pf-panel pf-badges" aria-labelledby="pf-badges-t" data-testid="profile-badges">
+      <div className="pf-panel-head">
+        <h2 id="pf-badges-t">Realizări</h2>
+        <span className="pf-badges-n">{fmt(badges.length)}</span>
+      </div>
+      <ul>
+        {badges.map((badge, index) => (
+          <li key={badge.id} style={{ "--pf-i": index } as React.CSSProperties} title={`${badge.description} · ${formatDate(badge.earnedAt)}`}>
+            <span aria-hidden="true">{badge.emoji}</span>
+            <b>{badge.name}</b>
+            <small>{badge.description}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Profile({ profile, viewerId, onLogout }: { profile: MemberProfile; viewerId: string; onLogout: () => void }) {
   const { member, activity, daily, invites, chat } = profile;
   const since = daysInKingdom(member.joinedAt);
@@ -314,6 +336,8 @@ function Profile({ profile, viewerId, onLogout }: { profile: MemberProfile; view
       </div>
 
       {daily_ && isMine ? <p className={`pf-daily${daily.canClaim ? " is-ready" : ""}`} data-testid="profile-daily"><Crown size={16} aria-hidden="true" /> {daily_}</p> : null}
+
+      <Badges profile={profile} />
 
       <div className="pf-split">
         <ActivityChart key={profile.user.id} profile={profile} />

@@ -22,6 +22,7 @@ import { XpPage } from "./pages/moderation/panel/xp";
 import { AnnouncePage } from "./pages/moderation/panel/announce";
 import { LicensesPage } from "./pages/moderation/panel/licenses";
 import { BotHealthPage } from "./pages/moderation/panel/bot-health";
+import { AchievementsPage } from "./pages/moderation/panel/achievements";
 import { StaffBoardPage } from "./pages/moderation/panel/staff-board";
 import { VoiceAiPage } from "./pages/moderation/panel/voice-ai";
 import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
@@ -179,6 +180,7 @@ function ModerationApp() {
           <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/coduri" component={LicensesPage} />
           <Route path="/stare-bot" component={BotHealthPage} />
+          <Route path="/realizari" component={AchievementsPage} />
           <Route path="/staff" component={StaffBoardPage} />
           <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />

@@ -126,7 +126,18 @@
 .pf-layout { display: flex; flex-direction: column; gap: 16px; }
 .pf-layout > * { animation: pf-up .7s cubic-bezier(.2, .8, .2, 1) both; }
 .pf-layout > .pf-stats { animation: none; }
-.pf-layout > .pf-split { animation-delay: .55s; }
+.pf-layout > .pf-badges-n { color: var(--pf-gold-2); font: 600 1rem "Cinzel", Georgia, serif; }
+.pf-badges ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pf-badges li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 10px 12px; border-radius: 14px;
+  background: var(--pf-tile); border: 1px solid color-mix(in oklab, var(--pf-gold) 28%, transparent);
+  animation: pf-chip .45s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(.35s + var(--pf-i) * 45ms);
+}
+.pf-badges li span { font-size: 20px; line-height: 1; }
+.pf-badges li b { color: var(--pf-bone); font-weight: 600; overflow-wrap: anywhere; }
+.pf-badges li small { grid-column: 2; color: var(--pf-faint); font-size: .8rem; }
+
+.pf-split { animation-delay: .55s; }
 .pf-layout > .pf-foot { animation-delay: .7s; }
 @keyframes pf-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 

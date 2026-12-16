@@ -91,6 +91,8 @@ import { getOracleSettings, initOracleSettings, prophecyUsesLeft, recordProphecy
 import { startDailyProphecyScheduler } from "./oracle-daily";
 import { handleStaffCopilotCommand } from "./staff-copilot";
 import { handleMemberAnalysisCommand } from "./member-analysis";
+import { handleAchievementsCommand } from "./achievements-command";
+import { startAchievementsSweep, stopAchievementsSweep, sweepAchievements } from "./achievements";
 import { handleSupportTicketInteraction, handleTopStaffCommand } from "./support-tickets";
 import { handleInviteTopCommand } from "./invite-top";
 import { handleActiveTopCommand, startActiveTopScheduler } from "./active-top";
@@ -595,6 +597,12 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
+  new SlashCommandBuilder()
+    .setName("realizari")
+    .setDescription("🏆 Realizările tale din regat și cât mai ai până la următoarea.")
+    .addUserOption((option) => option
+      .setName("membru")
+      .setDescription("Realizările altui membru (opțional)")),
   new SlashCommandBuilder()
     .setName("analiza")
     .setDescription("🔎 Tot ce știe botul despre un membru: activitate, invitații, tichete, sancțiuni (doar staff).")
@@ -5722,6 +5730,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));
@@ -6348,6 +6357,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));

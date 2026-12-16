@@ -225,6 +225,16 @@ export const ModerationConfigSchema = z.object({
     allowStaffExport: z.boolean().default(false),
     retentionDays: z.number().int().min(1).max(3650).default(365),
   }).default({}),
+  // Realizări: ce câștigă membrii și ce rol primesc pentru fiecare.
+  achievements: z.object({
+    enabled: z.boolean().default(false),
+    /** Unde anunță botul realizările noi; gol = fără anunț. */
+    announceChannelId: snowflake.nullable().default(null),
+    /** Îi scrie și în privat membrului. */
+    dmMember: z.boolean().default(false),
+    /** Realizare → rolul primit. Cheia e ID-ul realizării. */
+    roles: z.record(snowflake).default({}),
+  }).default({}),
   // 7. Audit
   audit: z.object({
     enabled: z.boolean().default(false),
