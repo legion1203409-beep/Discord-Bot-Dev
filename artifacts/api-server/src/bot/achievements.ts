@@ -14,11 +14,10 @@ import { dailyStreaksFor, loadDailyXpConfig } from "./daily-xp";
 import { ensureDailyStatsTables, statsDay } from "./daily-stats";
 import { getRecruitmentVerifiedCount } from "./invite-recruitment";
 import {
-  ACHIEVEMENTS, EMPTY_STATS, announcementContent, earnedAchievements, newAchievements,
+  ACHIEVEMENTS, EMPTY_STATS, achievementImagePath, announcementContent, earnedAchievements, headlineAchievement, newAchievements, publicImageUrl,
   type Achievement, type AchievementStats, type AnnouncementInput,
 } from "./achievements-core";
 import { countAchievementHolders, ensureAchievementsTable, listMemberAchievements, saveAchievements } from "./achievements-store";
-import { IMG } from "./assets";
 
 export { ensureAchievementsTable, listMemberAchievements, type EarnedRow } from "./achievements-store";
 
@@ -76,7 +75,7 @@ export async function loadAchievementStats(guild: Guild, member: GuildMember, no
   };
 }
 
-async function announceEmbed(member: GuildMember, input: AnnouncementInput, imageUrl: string | null) {
+async function announceEmbed(member: GuildMember, input: AnnouncementInput, images: Record<string, string | undefined>) {
   // Importat la folosire: așa, fișierul nu cere discord.js doar ca să fie încărcat.
   const { EmbedBuilder } = await import("discord.js");
   const content = announcementContent(input);
@@ -89,7 +88,8 @@ async function announceEmbed(member: GuildMember, input: AnnouncementInput, imag
     .setThumbnail(member.displayAvatarURL({ size: 256 }))
     .setFooter({ text: content.footer })
     .setTimestamp();
-  const image = imageUrl ?? IMG.chest;
+  const headline = headlineAchievement(input.fresh);
+  const image = headline ? publicImageUrl(achievementImagePath(headline.id, images)) : null;
   if (image) embed.setImage(image);
   return embed;
 }
@@ -164,13 +164,13 @@ export async function syncMemberAchievements(
       if (channel?.isTextBased() && "send" in channel) {
         await channel.send({
           content: `<@${member.id}>`,
-          embeds: [await announceEmbed(member, input, settings.imageUrl)],
+          embeds: [await announceEmbed(member, input, settings.images)],
           allowedMentions: { parse: [], users: [member.id] },
         }).catch((error: unknown) => logger.warn({ error, guildId: guild.id, channelId }, "Achievement announcement could not be sent"));
       }
     }
     if (settings.dmMember) {
-      await member.send({ embeds: [await announceEmbed(member, { ...input, direct: true }, settings.imageUrl)] }).catch(() => undefined);
+      await member.send({ embeds: [await announceEmbed(member, { ...input, direct: true }, settings.images)] }).catch(() => undefined);
     }
   }
   return { earned: fresh, rolesGiven, all };

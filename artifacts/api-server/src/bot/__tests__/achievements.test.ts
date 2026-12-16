@@ -143,10 +143,11 @@ describe("anunțul unei realizări", () => {
     expect(content.description).toContain("<@585841275765522442>");
     expect(content.description).toContain("Doar 3 membri o au.");
     const names = content.fields.map((field) => field.name);
-    expect(names).toEqual(["🎭 Rol primit", "📊 Colecția", "➡️ Urmează"]);
+    expect(names).toEqual(["🎭 Rol primit", "💠 Treapta", "📊 Colecția", "➡️ Urmează"]);
     expect(content.fields[0]!.value).toBe("<@&111111111111111111>");
-    expect(content.fields[1]!.value).toContain(`**12** din ${ACHIEVEMENTS.length}`);
-    expect(content.fields[2]!.value).toContain("din");
+    expect(content.fields[1]!.value).toBe("Aur");
+    expect(content.fields[2]!.value).toContain(`**12** din ${ACHIEVEMENTS.length}`);
+    expect(content.fields[3]!.value).toContain("din");
   });
 
   it("fără rol legat, nu apare câmpul de rol", () => {
@@ -172,5 +173,51 @@ describe("anunțul unei realizări", () => {
     expect(rarityLine(1)).toContain("Primul");
     expect(rarityLine(4)).toBe("Doar 4 membri o au.");
     expect(rarityLine(1_200)).toBe("1.200 membri o au.");
+  });
+});
+
+describe("insignele", () => {
+  it("fiecare realizare are insigna desenată în assets", async () => {
+    const { existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { badgeAssetPath } = await import("../achievements-core");
+    for (const item of ACHIEVEMENTS) {
+      const file = badgeAssetPath(item.id).replace("/api/assets/", "");
+      expect(existsSync(join(__dirname, "..", "..", "..", "assets", file)), file).toBe(true);
+    }
+  });
+
+  it("treapta crește în același lanț, de la bronz la legendar", async () => {
+    const { achievementTier, TIER_LABELS } = await import("../achievements-core");
+    expect(achievementTier("nivel_5")).toBe(1);
+    expect(achievementTier("nivel_100")).toBe(5);
+    expect(achievementTier("mesaje_10")).toBeLessThan(achievementTier("mesaje_25000"));
+    expect(achievementTier("podium")).toBe(4);
+    expect(achievementTier("podium_1")).toBe(5);
+    expect(achievementTier("boost")).toBe(4);
+    expect(achievementTier("zi_100_mesaje")).toBe(3);
+    expect(achievementTier("zi_300_mesaje")).toBe(5);
+    expect(TIER_LABELS[achievementTier("nivel_100")]).toBe("Legendar");
+  });
+
+  it("poza ta înlocuiește insigna, iar o poză greșită e ignorată", async () => {
+    const { achievementImagePath, publicImageUrl } = await import("../achievements-core");
+    expect(achievementImagePath("nivel_5")).toBe("/api/assets/achievement-nivel_5.png");
+    expect(achievementImagePath("nivel_5", { nivel_5: "https://cdn.exemplu.ro/p.png" })).toBe("https://cdn.exemplu.ro/p.png");
+    expect(achievementImagePath("nivel_5", { nivel_5: "/api/storage/objects/uploads/abc" })).toBe("/api/storage/objects/uploads/abc");
+    expect(achievementImagePath("nivel_5", { nivel_5: "javascript:alert(1)" })).toBe("/api/assets/achievement-nivel_5.png");
+    expect(publicImageUrl("/api/assets/a.png", { REPLIT_DOMAINS: "codelinked.app,alt.app" })).toBe("https://codelinked.app/api/assets/a.png");
+    expect(publicImageUrl("https://x.ro/a.png", {})).toBe("https://x.ro/a.png");
+    expect(publicImageUrl("/api/assets/a.png", {})).toBeNull();
+  });
+
+  it("anunțul arată treapta realizării celei mai mari", async () => {
+    const { announcementContent, headlineAchievement } = await import("../achievements-core");
+    const fresh = [achievementById("nivel_5")!, achievementById("nivel_100")!, achievementById("mesaje_10")!];
+    expect(headlineAchievement(fresh)?.id).toBe("nivel_100");
+    const content = announcementContent({
+      memberId: "1", memberName: "A", guildName: "R", fresh, totalEarned: 3, stats: stats(), roles: {}, holders: new Map(),
+    });
+    expect(content.fields.find((field) => field.name === "💠 Treapta")?.value).toContain("Legendar");
   });
 });

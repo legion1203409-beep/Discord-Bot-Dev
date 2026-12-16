@@ -8,7 +8,9 @@ export type ChatActivity = {
   messageRank: number | null; voiceRank: number | null; activeDays: number; bestDay: ChatDay | null; since: string | null; days: ChatDay[];
 };
 
-export type ProfileBadge = { id: string; name: string; emoji: string; description: string; group?: string; earnedAt: string | null };
+export type ProfileBadge = { id: string; name: string; emoji: string; description: string; group?: string; earnedAt: string | null; image?: string; tier?: number };
+
+export const BADGE_TIER_LABELS: Record<number, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar" };
 
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
 

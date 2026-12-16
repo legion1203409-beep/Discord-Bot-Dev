@@ -12,7 +12,8 @@ import { getDailyXpStatus, dailyStreaksFor, loadDailyXpConfig } from "../bot/dai
 import { ensureDailyStatsTables, statsDay } from "../bot/daily-stats";
 import { getRecruitmentVerifiedCount } from "../bot/invite-recruitment";
 import { listMemberAchievements } from "../bot/achievements-store";
-import { ACHIEVEMENTS } from "../bot/achievements-core";
+import { ACHIEVEMENTS, achievementImagePath, achievementTier } from "../bot/achievements-core";
+import { moderationStore } from "./store";
 import type { ProfileIdentity } from "./profile-auth";
 import {
   profileRoles, summarizeChatActivity,
@@ -93,13 +94,14 @@ async function buildFrom(
   now: Date,
 ): Promise<MemberProfileView> {
   const userId = identity.userId;
-  const [rank, month, dailyConfig, invites, chat, earned] = await Promise.all([
+  const [rank, month, dailyConfig, invites, chat, earned, images] = await Promise.all([
     getActivityRank(guildId, userId),
     getActivityMonthlyPlace(guildId, userId, getUtcActivityPeriods(now).monthKey),
     loadDailyXpConfig(guildId),
     getRecruitmentVerifiedCount(guildId, userId).catch(() => 0),
     getChatActivity(guildId, userId, now.getTime()),
     listMemberAchievements(guildId, userId).catch(() => []),
+    moderationStore.getConfig(guildId).then(({ config }) => config.achievements.images).catch(() => ({} as Record<string, string>)),
   ]);
   const earnedAt = new Map(earned.map((row) => [row.id, row.earnedAt.toISOString()]));
   const badges: ProfileBadge[] = ACHIEVEMENTS.map((achievement) => ({
@@ -109,6 +111,8 @@ async function buildFrom(
     description: achievement.description,
     group: achievement.group,
     earnedAt: earnedAt.get(achievement.id) ?? null,
+    image: achievementImagePath(achievement.id, images),
+    tier: achievementTier(achievement.id),
   }));
   const [dailyStatus, streaks] = await Promise.all([
     getDailyXpStatus(guildId, userId, dailyConfig, now),

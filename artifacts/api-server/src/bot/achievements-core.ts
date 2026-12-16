@@ -242,6 +242,10 @@ export function announcementContent(input: AnnouncementInput): AnnouncementConte
   if (roleIds.length) {
     fields.push({ name: roleIds.length > 1 ? "🎭 Roluri primite" : "🎭 Rol primit", value: roleIds.map((id) => `<@&${id}>`).join(" "), inline: true });
   }
+  const headline = headlineAchievement(fresh);
+  if (headline) {
+    fields.push({ name: "💠 Treapta", value: `${TIER_LABELS[achievementTier(headline.id)]}${fresh.length > 1 ? ` · ${headline.name}` : ""}`, inline: true });
+  }
   fields.push({
     name: "📊 Colecția",
     value: `${progressBar(input.totalEarned, ACHIEVEMENTS.length)}\n**${fmtNumber(input.totalEarned)}** din ${ACHIEVEMENTS.length}`,
@@ -251,4 +255,61 @@ export function announcementContent(input: AnnouncementInput): AnnouncementConte
   fields.push({ name: "➡️ Urmează", value: next ?? "Le are pe toate. Legendă a Cenușii.", inline: false });
 
   return { author, title, description: description.slice(0, 4_000), fields, footer: `${input.guildName} · /realizari ca să le vezi pe toate` };
+}
+
+/** Treptele insignelor, de la bronz la legendar. Insigna arată tot mai bogat pe treaptă. */
+export type AchievementTier = 1 | 2 | 3 | 4 | 5;
+export const TIER_LABELS: Record<AchievementTier, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar" };
+
+/**
+ * Treapta fiecărei realizări. În același lanț (aceeași măsură), pragul mai mare
+ * înseamnă treaptă mai mare. La fel calculează și scripts/achievement-badges.py.
+ */
+export const ACHIEVEMENT_TIERS: ReadonlyMap<string, AchievementTier> = (() => {
+  const chains = new Map<AchievementMetric, Achievement[]>();
+  for (const item of ACHIEVEMENTS) chains.set(item.metric, [...(chains.get(item.metric) ?? []), item]);
+  const out = new Map<string, AchievementTier>();
+  for (const [metric, items] of chains) {
+    const sorted = [...items].sort((a, b) => (metric === "monthlyPlace" ? b.goal - a.goal : a.goal - b.goal));
+    sorted.forEach((item, index) => {
+      let tier: number;
+      if (metric === "boost") tier = 4;
+      else if (metric === "monthlyPlace") tier = item.goal > 1 ? 4 : 5;
+      else if (sorted.length === 1) tier = 3;
+      else if (sorted.length === 2) tier = index === 0 ? 3 : 5;
+      else tier = 1 + Math.round((index * 4) / (sorted.length - 1));
+      out.set(item.id, tier as AchievementTier);
+    });
+  }
+  return out;
+})();
+
+export function achievementTier(id: string): AchievementTier {
+  return ACHIEVEMENT_TIERS.get(id) ?? 1;
+}
+
+/** Insigna desenată, servită de site. */
+export function badgeAssetPath(id: string): string {
+  return `/api/assets/achievement-${id}.png`;
+}
+
+/** Poza realizării: a ta, dacă ai pus una, altfel insigna desenată. Cale relativă sau link https. */
+export function achievementImagePath(id: string, images: Record<string, string | undefined> = {}): string {
+  const custom = images[id]?.trim();
+  if (custom && (/^https:\/\/\S+$/i.test(custom) || /^\/api\/storage\/objects\/[a-zA-Z0-9/_-]+$/.test(custom))) return custom;
+  return badgeAssetPath(id);
+}
+
+/** Link complet pentru Discord: căile de pe site primesc domeniul site-ului. */
+export function publicImageUrl(path: string, env: Record<string, string | undefined> = process.env): string | null {
+  if (/^https:\/\//i.test(path)) return path;
+  const domain = (env.REPLIT_DOMAINS ?? env.REPLIT_DEV_DOMAIN ?? "").split(",")[0]?.trim();
+  return domain ? `https://${domain}${path}` : null;
+}
+
+/** Dintre realizările noi, cea cu treapta cea mai mare: ea dă poza anunțului. */
+export function headlineAchievement(fresh: readonly Achievement[]): Achievement | null {
+  let best: Achievement | null = null;
+  for (const item of fresh) if (!best || achievementTier(item.id) > achievementTier(best.id)) best = item;
+  return best;
 }

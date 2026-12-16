@@ -4,52 +4,112 @@
  */
 import "./panel.css";
 import "./achievements.css";
-import React from "react";
+import React, { useState } from "react";
 import { PanelContext } from "./context";
+import { useActiveGuild, useSession } from "../../../hooks/use-moderation-api";
+import { uploadMessageImage } from "../../../components/moderation/ImageField";
 import { CountSummary, PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
-import { ChannelField, Fields, Fld, Ico, Note, SectionCard, SwitchField, cx, roleOptions } from "./fields";
+import { ChannelField, Fields, Ico, Note, SectionCard, Spinner, SwitchField, cx, roleOptions } from "./fields";
 import {
-  ACHIEVEMENTS, ACHIEVEMENTS_SECTIONS, ACHIEVEMENT_GROUPS, achievementsProblem, achievementsSummary, duplicateRoles, rolesSet,
-  type AchievementDef,
+  ACHIEVEMENTS, ACHIEVEMENTS_SECTIONS, ACHIEVEMENT_GROUPS, TIER_LABELS, achievementImage, achievementsProblem, achievementsSummary,
+  customImages, duplicateRoles, isAchievementImage, rolesSet, type AchievementDef,
 } from "./achievements-model";
 import { usePanel } from "./context";
 
-function RoleChoice({ item, duplicated }: { item: AchievementDef; duplicated: boolean }) {
+function AchievementRow({ item, duplicated }: { item: AchievementDef; duplicated: boolean }) {
   const { config, set, roles } = usePanel();
+  const { guildId } = useActiveGuild();
+  const { session } = useSession();
+  const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
   const options = roleOptions(roles);
-  const value: string = config?.achievements?.roles?.[item.id] ?? "";
-  const known = options?.some((option) => option.id === value) ?? true;
-  const change = (next: string) => {
+  const roleValue: string = config?.achievements?.roles?.[item.id] ?? "";
+  const custom: string = config?.achievements?.images?.[item.id] ?? "";
+  const known = options?.some((option) => option.id === roleValue) ?? true;
+  const image = achievementImage(item.id, config?.achievements?.images);
+
+  const changeRole = (next: string) => {
     const current = { ...(config?.achievements?.roles ?? {}) } as Record<string, string>;
     if (next) current[item.id] = next;
     else delete current[item.id];
     set(["achievements", "roles"], current);
   };
+  const changeImage = (next: string) => {
+    const current = { ...(config?.achievements?.images ?? {}) } as Record<string, string>;
+    if (next) current[item.id] = next;
+    else delete current[item.id];
+    set(["achievements", "images"], current);
+  };
+  const upload = async (file: File) => {
+    if (!guildId) return;
+    setUploading(true);
+    setError("");
+    try {
+      changeImage(await uploadMessageImage(file, guildId, session?.csrfToken));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Poza nu s-a putut încărca.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  const bad = Boolean(custom) && !isAchievementImage(custom);
+
   return (
-    <li className={cx("ach-row", value && "has-role")} data-testid={`achievement-${item.id}`}>
-      <span className="ach-emoji" aria-hidden="true">{item.emoji}</span>
+    <li className={cx("ach-row", roleValue && "has-role", custom && "has-image")} data-testid={`achievement-${item.id}`}>
+      <button type="button" className="ach-badge" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={`Schimbă poza pentru ${item.name}`}>
+        <img src={image} alt="" width={56} height={56} loading="lazy" />
+        <span className={cx("ach-tier", `is-t${item.tier}`)}>{custom ? "poza ta" : TIER_LABELS[item.tier]}</span>
+      </button>
       <span className="ach-text">
-        <b>{item.name}</b>
+        <b>{item.emoji} {item.name}</b>
         <small>{item.description}</small>
       </span>
       <span className="ach-role">
-        <select
-          className="pn-inp" aria-label={`Rolul pentru ${item.name}`} value={value}
-          onChange={(event) => change(event.target.value)}
-        >
+        <select className="pn-inp" aria-label={`Rolul pentru ${item.name}`} value={roleValue} onChange={(event) => changeRole(event.target.value)}>
           <option value="">Fără rol</option>
-          {value && !known ? <option value={value}>Rol salvat, indisponibil ({value})</option> : null}
+          {roleValue && !known ? <option value={roleValue}>Rol salvat, indisponibil ({roleValue})</option> : null}
           {(options ?? []).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
         </select>
         {duplicated ? <small className="ach-dup">același rol la mai multe</small> : null}
       </span>
+      {open ? (
+        <div className="ach-img" data-testid={`achievement-image-${item.id}`}>
+          <p>Poza apare în anunț și pe profil. Lasă insigna desenată sau pune poza ta.</p>
+          <div className="ach-img-row">
+            <input
+              className="pn-inp" type="url" inputMode="url" placeholder="https://… sau încarcă o poză" value={custom}
+              aria-label={`Linkul pozei pentru ${item.name}`} onChange={(event) => changeImage(event.target.value.trim())}
+            />
+            <label className={cx("pn-btn-ghost pn-btn-sm", uploading && "is-busy")}>
+              {uploading ? <Spinner /> : <Ico name="image" />}{uploading ? "Se încarcă" : "Încarcă poza"}
+              <input
+                type="file" className="pn-sr" accept="image/png,image/jpeg,image/gif,image/webp" disabled={uploading}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void upload(file);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+            {custom ? (
+              <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => changeImage("")}>
+                <Ico name="refresh" />Înapoi la insignă
+              </button>
+            ) : null}
+          </div>
+          {error ? <p className="pn-err" role="alert">{error}</p> : null}
+          {bad ? <p className="pn-err" role="alert">Linkul trebuie să înceapă cu https://.</p> : null}
+        </div>
+      ) : null}
     </li>
   );
 }
 
 /** Cum arată anunțul în Discord, cu o realizare de exemplu și imaginea aleasă. */
-function AnnouncePreview({ imageUrl, guildName }: { imageUrl: string | null; guildName: string }) {
+function AnnouncePreview({ images, guildName }: { images: Record<string, string | undefined> | undefined; guildName: string }) {
   const sample = ACHIEVEMENTS.find((item) => item.id === "mesaje_1000") ?? ACHIEVEMENTS[0]!;
+  const imageUrl = achievementImage(sample.id, images);
   const next = ACHIEVEMENTS.find((item) => item.id === "mesaje_5000");
   return (
     <figure className="ach-pv" aria-label="Previzualizarea anunțului" data-testid="achievements-preview">
@@ -66,19 +126,18 @@ function AnnouncePreview({ imageUrl, guildName }: { imageUrl: string | null; gui
               <p>Felicitări, <span className="ach-pv-mention">@Andrei</span>! Doar 3 membri o au.</p>
               <div className="ach-pv-fields">
                 <div><b>🎭 Rol primit</b><span className="ach-pv-mention">@Vocea regatului</span></div>
+                <div><b>💠 Treapta</b><span>{TIER_LABELS[sample.tier]}</span></div>
                 <div><b>📊 Colecția</b><span>▰▰▰▱▱▱▱▱▱▱<br /><strong>12</strong> din {ACHIEVEMENTS.length}</span></div>
               </div>
               {next ? <div className="ach-pv-next"><b>➡️ Urmează</b><span>{next.emoji} <strong>{next.name}</strong> · 1.240 din 5.000</span></div> : null}
-              <div className="ach-pv-img">
-                {imageUrl ? <img src={imageUrl} alt="" /> : <span>🎁 Imaginea cufărului din regat</span>}
-              </div>
+              <div className="ach-pv-img"><img src={imageUrl} alt="" /></div>
               <p className="ach-pv-foot">{guildName} · /realizari ca să le vezi pe toate</p>
             </div>
             <span className="ach-pv-thumb" aria-hidden="true">A</span>
           </div>
         </div>
       </div>
-      <figcaption>Așa arată anunțul pe canal. În privat e la fel, doar că îi scrie „Ai câștigat”.</figcaption>
+      <figcaption>Așa arată anunțul pe canal. Poza mare e a realizării câștigate; o schimbi apăsând pe insigna ei de mai jos. În privat e la fel, doar că îi scrie „Ai câștigat”.</figcaption>
     </figure>
   );
 }
@@ -107,15 +166,8 @@ function AchievementsModule({ guildName }: { guildName: string }) {
             hint="Pe lângă canal, botul îi scrie membrului. Dacă are mesajele private închise, nu primește nimic și nu se întâmplă nimic rău."
             checked={Boolean(settings.dmMember)} onChange={(next) => set(["achievements", "dmMember"], next)}
           />
-          <Fld label="Imaginea din anunț" hint="Un link https către o imagine sau un GIF. Lasă gol pentru cufărul din regat." wide>
-            <input
-              className="pn-inp" type="url" inputMode="url" placeholder="https://…" value={settings.imageUrl ?? ""}
-              aria-label="Linkul imaginii din anunț" data-testid="achievements-image"
-              onChange={(event) => set(["achievements", "imageUrl"], event.target.value.trim() || null)}
-            />
-          </Fld>
         </Fields>
-        <AnnouncePreview imageUrl={settings.imageUrl ?? null} guildName={guildName} />
+        <AnnouncePreview images={settings.images} guildName={guildName} />
         {!settings.enabled ? (
           <Note tone="warn" testId="achievements-off">
             Cât sunt oprite, nimeni nu primește realizări și nici roluri. Comanda <code>/realizari</code> le arată doar după ce le pornești.
@@ -127,7 +179,7 @@ function AchievementsModule({ guildName }: { guildName: string }) {
         <SectionCard key={group.id} title={group.label} small={group.hint} testId={`achievements-group-${group.id}`}>
           <ul className="ach-list">
             {ACHIEVEMENTS.filter((item) => item.group === group.id).map((item) => (
-              <RoleChoice key={item.id} item={item} duplicated={duplicated.has(settings.roles?.[item.id] ?? "")} />
+              <AchievementRow key={item.id} item={item} duplicated={duplicated.has(settings.roles?.[item.id] ?? "")} />
             ))}
           </ul>
         </SectionCard>
@@ -159,7 +211,7 @@ export function AchievementsPage() {
       <div className="pn ach" data-testid="achievements-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="star" />} guildName={draft.guildName} title="Realizări"
-          lede={achievementsSummary(config.achievements)}
+          lede={<>{achievementsSummary(config.achievements)} {customImages(config.achievements?.images) ? `${customImages(config.achievements?.images)} cu poza ta, restul cu insigna desenată.` : "Toate au insigna desenată; apasă pe una ca s-o schimbi."}</>}
           summary={<CountSummary on={rolesSet(config.achievements?.roles)} total={ACHIEVEMENTS.length} label={<>realizări<br />cu rol</>} testId="achievements-summary" />}
         />
         <AchievementsModule guildName={draft.guildName} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementsProblem, achievementsSummary, duplicateRoles, rolesSet } from "./achievements-model";
+import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementImage, achievementsProblem, achievementsSummary, customImages, duplicateRoles, rolesSet } from "./achievements-model";
 
 const config = (patch: Partial<Parameters<typeof achievementsSummary>[0] & object> = {}) => ({
   enabled: true, announceChannelId: null, dmMember: false, roles: {}, ...patch,
@@ -30,5 +30,24 @@ describe("setările realizărilor", () => {
     expect(achievementsProblem(config())).toBe("");
     expect(achievementsProblem(config({ roles: { nivel_5: "585841275765522442" } }))).toBe("");
     expect(achievementsProblem(config({ roles: { nivel_5: "abc" } }))).toContain("Ucenic");
+  });
+});
+
+describe("pozele realizărilor", () => {
+  it("insigna desenată, sau poza ta dacă e bună", () => {
+    expect(achievementImage("nivel_5", {})).toBe("/api/assets/achievement-nivel_5.png");
+    expect(achievementImage("nivel_5", { nivel_5: "https://x.ro/a.gif" })).toBe("https://x.ro/a.gif");
+    expect(achievementImage("nivel_5", { nivel_5: "/api/storage/objects/uploads/abc-1" })).toBe("/api/storage/objects/uploads/abc-1");
+    expect(achievementImage("nivel_5", { nivel_5: "http://x.ro/a.gif" })).toBe("/api/assets/achievement-nivel_5.png");
+    expect(customImages({ nivel_5: "https://x.ro/a.gif", inexistent: "https://y" })).toBe(1);
+  });
+
+  it("nu lasă o poză cu link greșit", () => {
+    expect(achievementsProblem({ enabled: true, announceChannelId: null, dmMember: false, roles: {}, images: { nivel_5: "ftp://x" } })).toContain("Ucenic");
+    expect(achievementsProblem({ enabled: true, announceChannelId: null, dmMember: false, roles: {}, images: { nivel_5: "https://x.ro/p.png" } })).toBe("");
+  });
+
+  it("fiecare realizare are o treaptă între 1 și 5", () => {
+    for (const item of ACHIEVEMENTS) expect([1, 2, 3, 4, 5]).toContain(item.tier);
   });
 });

@@ -232,8 +232,11 @@ export const ModerationConfigSchema = z.object({
     announceChannelId: snowflake.nullable().default(null),
     /** Îi scrie și în privat membrului. */
     dmMember: z.boolean().default(false),
-    /** Imaginea mare din anunț (https). Gol = imaginea cufărului din regat. */
-    imageUrl: safeHttpsUrl.nullable().default(null),
+    /** Realizare → poza ei, în loc de insigna desenată (link https sau imagine încărcată pe site). */
+    images: z.record(z.string().trim().max(2_000).regex(
+      /^(https:\/\/\S+|\/api\/storage\/objects\/[a-zA-Z0-9/_-]+)$/,
+      "Poza trebuie să fie un link https sau o imagine încărcată pe site",
+    )).default({}),
     /** Realizare → rolul primit. Cheia e ID-ul realizării. */
     roles: z.record(snowflake).default({}),
   }).default({}),

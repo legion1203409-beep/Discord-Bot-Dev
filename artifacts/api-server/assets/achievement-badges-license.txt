@@ -1,0 +1,8 @@
+Insignele realizărilor (achievement-*.png) sunt desenate de scripts/achievement-badges.py.
+
+Fontul: Cinzel, Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel),
+sub SIL Open Font License 1.1 (https://openfontlicense.org).
+
+Iconițele: Lucide (https://lucide.dev), Copyright (c) Lucide Icons and Contributors, sub licența ISC:
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee
+is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
