@@ -263,6 +263,7 @@ export function stopGuildScheduler(
   if (options.stopOracle) stopOracleCouncilScheduler(guildId);
   stopTributeScheduler(guildId);
   stopDailyStatsScheduler(guildId);
+  void import("./achievements").then(({ stopAchievementsSweep }) => stopAchievementsSweep(guildId)).catch(() => undefined);
   setTributeGamePaused(guildId, true);
   const gs = guildStates.get(guildId);
   if (gs) {
@@ -1715,6 +1716,15 @@ export function startGuildScheduler(
   // Daily statistics are observational and should continue even when gameplay
   // is paused; they are not part of the gameplay scheduler below.
   startDailyStatsScheduler(client, guildId);
+  // Realizările se verifică singure din oră în oră, pentru membrii activi azi.
+  // Încărcat la folosire, ca restul programului să nu depindă de el.
+  const guild = client.guilds?.cache?.get?.(guildId) ?? null;
+  if (guild) {
+    void import("./achievements").then(({ startAchievementsSweep, sweepAchievements }) => {
+      startAchievementsSweep(guild);
+      return sweepAchievements(guild);
+    }).catch(() => undefined);
+  }
   if (isGameplayPaused(guildId)) {
     gs.stopped = true;
     gs.started = false;

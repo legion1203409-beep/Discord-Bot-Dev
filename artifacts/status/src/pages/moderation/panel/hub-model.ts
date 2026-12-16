@@ -50,6 +50,8 @@ export const HUB_HALLS: readonly HubHall[] = [
     cards: [
       { id: "xp", title: "XP, niveluri și Daily XP", text: "Cardul /rank, rolurile pe nivel, focul și streak-ul zilnic.", href: "/ranguri-activitate", icon: "star",
         keywords: "xp nivel rank daily foc streak claim ranguri" },
+      { id: "achievements", title: "Realizări", text: "Ce câștigă membrii și ce rol primesc pentru fiecare.", href: "/realizari", icon: "star",
+        keywords: "realizari realizări achievements insigne roluri nivel mesaje voice streak podium trofee" },
       { id: "verification", title: "Verificare", text: "Rolurile primite, panoul și verificarea manuală.", href: "/verificare",
         icon: "verified", links: [{ label: "Mesajele verificării", href: "/verificare/mesaje" }, { label: "Membri verificați", href: "/verificare/membri" }], keywords: "verificare roluri membri" },
       { id: "tickets", title: "Tichete", text: "Aplicații, parteneriate, ajutor, contestații și reputație.", href: "/tichete", icon: "tag",

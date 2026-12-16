@@ -8,6 +8,10 @@ export type ChatActivity = {
   messageRank: number | null; voiceRank: number | null; activeDays: number; bestDay: ChatDay | null; since: string | null; days: ChatDay[];
 };
 
+export type ProfileBadge = { id: string; name: string; emoji: string; description: string; group?: string; earnedAt: string | null; image?: string; tier?: number };
+
+export const BADGE_TIER_LABELS: Record<number, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar" };
+
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
 
 export type MemberProfile = {
@@ -19,6 +23,7 @@ export type MemberProfile = {
   daily: { streak: number; bestStreak: number; canClaim: boolean | null; nextAt: string | null };
   invites: { verified: number };
   chat: ChatActivity;
+  badges?: ProfileBadge[];
 };
 
 export type ProfileSession = { authenticated: false } | { authenticated: true; profile: MemberProfile };
@@ -123,4 +128,26 @@ export function barHeights(values: readonly number[]): number[] {
   const max = Math.max(0, ...values);
   if (max <= 0) return values.map(() => 0);
   return values.map((value) => (value <= 0 ? 0 : Math.max(0.04, value / max)));
+}
+
+export const BADGE_GROUPS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "all", label: "Toate" },
+  { id: "nivel", label: "Niveluri" },
+  { id: "mesaje", label: "Mesaje" },
+  { id: "voice", label: "Voice" },
+  { id: "zilnic", label: "Zi de zi" },
+  { id: "regat", label: "Regat" },
+  { id: "recorduri", label: "Recorduri" },
+];
+
+/** Realizările de arătat: cele luate primele (cele mai noi întâi), apoi cele încă neluate, în ordinea lor. */
+export function sortedBadges(badges: ProfileBadge[] | undefined, group = "all"): ProfileBadge[] {
+  const list = (badges ?? []).filter((badge) => group === "all" || badge.group === group);
+  const earned = list.filter((badge) => badge.earnedAt).sort((a, b) => Date.parse(b.earnedAt!) - Date.parse(a.earnedAt!));
+  const locked = list.filter((badge) => !badge.earnedAt);
+  return [...earned, ...locked];
+}
+
+export function earnedCount(badges: ProfileBadge[] | undefined): number {
+  return (badges ?? []).filter((badge) => badge.earnedAt).length;
 }

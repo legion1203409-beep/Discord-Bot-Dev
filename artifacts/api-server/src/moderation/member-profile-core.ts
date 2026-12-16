@@ -44,6 +44,15 @@ export type MemberProfileView = {
   daily: { streak: number; bestStreak: number; canClaim: boolean | null; nextAt: string | null };
   invites: { verified: number };
   chat: ChatActivity;
+  /** Toate realizările, în ordinea lor; `earnedAt` e null la cele încă neluate. */
+  badges: ProfileBadge[];
+};
+
+export type ProfileBadge = {
+  id: string; name: string; emoji: string; description: string; group: string; earnedAt: string | null;
+  /** Poza: cale pe site sau link https. */
+  image: string;
+  tier: number;
 };
 
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
