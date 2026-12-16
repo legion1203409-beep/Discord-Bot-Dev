@@ -223,6 +223,7 @@ export default function App() {
           <Route path="/verificare" component={VerificationPage} />
           <Route path="/contestatie" component={AppealPage} />
           <Route path="/profil" component={ProfilePage} />
+          <Route path="/profil/:userId" component={ProfilePage} />
           <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
           <Route path="/promovare">
             {() => <PublicLayout><PromoPage /></PublicLayout>}
