@@ -4,7 +4,7 @@ import { logger } from "../lib/logger";
 import { getConfig } from "./moderation/engine";
 import { listMemberAchievements, loadAchievementStats, syncMemberAchievements } from "./achievements";
 import {
-  ACHIEVEMENTS, ACHIEVEMENT_GROUP_LABELS, achievementProgress, nextAchievement,
+  ACHIEVEMENTS, ACHIEVEMENT_GROUP_LABELS, achievementProgress, nextAchievement, progressBar,
   type AchievementGroup, type AchievementStats,
 } from "./achievements-core";
 
@@ -21,12 +21,7 @@ export function groupLines(group: AchievementGroup, stats: AchievementStats, ear
   });
 }
 
-/** Bara de progres din descriere: ▰▰▰▱▱ */
-export function progressBar(done: number, total: number, width = 10): string {
-  if (total <= 0) return "";
-  const filled = Math.max(0, Math.min(width, Math.round((done / total) * width)));
-  return `${"▰".repeat(filled)}${"▱".repeat(width - filled)}`;
-}
+export { progressBar } from "./achievements-core";
 
 export function buildAchievementsEmbed(input: {
   name: string; avatarUrl: string | null; stats: AchievementStats; earnedIds: readonly string[];

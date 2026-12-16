@@ -12,7 +12,7 @@ import { getDailyXpStatus, dailyStreaksFor, loadDailyXpConfig } from "../bot/dai
 import { ensureDailyStatsTables, statsDay } from "../bot/daily-stats";
 import { getRecruitmentVerifiedCount } from "../bot/invite-recruitment";
 import { listMemberAchievements } from "../bot/achievements-store";
-import { achievementById } from "../bot/achievements-core";
+import { ACHIEVEMENTS } from "../bot/achievements-core";
 import type { ProfileIdentity } from "./profile-auth";
 import {
   profileRoles, summarizeChatActivity,
@@ -101,12 +101,15 @@ async function buildFrom(
     getChatActivity(guildId, userId, now.getTime()),
     listMemberAchievements(guildId, userId).catch(() => []),
   ]);
-  const badges: ProfileBadge[] = earned.flatMap((row) => {
-    const achievement = achievementById(row.id);
-    return achievement
-      ? [{ id: achievement.id, name: achievement.name, emoji: achievement.emoji, description: achievement.description, earnedAt: row.earnedAt.toISOString() }]
-      : [];
-  });
+  const earnedAt = new Map(earned.map((row) => [row.id, row.earnedAt.toISOString()]));
+  const badges: ProfileBadge[] = ACHIEVEMENTS.map((achievement) => ({
+    id: achievement.id,
+    name: achievement.name,
+    emoji: achievement.emoji,
+    description: achievement.description,
+    group: achievement.group,
+    earnedAt: earnedAt.get(achievement.id) ?? null,
+  }));
   const [dailyStatus, streaks] = await Promise.all([
     getDailyXpStatus(guildId, userId, dailyConfig, now),
     dailyStreaksFor(guildId, [userId], dailyConfig, now),

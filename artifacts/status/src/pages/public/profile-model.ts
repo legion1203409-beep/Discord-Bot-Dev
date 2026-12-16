@@ -8,7 +8,7 @@ export type ChatActivity = {
   messageRank: number | null; voiceRank: number | null; activeDays: number; bestDay: ChatDay | null; since: string | null; days: ChatDay[];
 };
 
-export type ProfileBadge = { id: string; name: string; emoji: string; description: string; earnedAt: string };
+export type ProfileBadge = { id: string; name: string; emoji: string; description: string; group?: string; earnedAt: string | null };
 
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
 
@@ -128,7 +128,24 @@ export function barHeights(values: readonly number[]): number[] {
   return values.map((value) => (value <= 0 ? 0 : Math.max(0.04, value / max)));
 }
 
-/** Realizările, cele mai noi primele. */
-export function sortedBadges(badges: ProfileBadge[] | undefined): ProfileBadge[] {
-  return [...(badges ?? [])].sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt));
+export const BADGE_GROUPS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "all", label: "Toate" },
+  { id: "nivel", label: "Niveluri" },
+  { id: "mesaje", label: "Mesaje" },
+  { id: "voice", label: "Voice" },
+  { id: "zilnic", label: "Zi de zi" },
+  { id: "regat", label: "Regat" },
+  { id: "recorduri", label: "Recorduri" },
+];
+
+/** Realizările de arătat: cele luate primele (cele mai noi întâi), apoi cele încă neluate, în ordinea lor. */
+export function sortedBadges(badges: ProfileBadge[] | undefined, group = "all"): ProfileBadge[] {
+  const list = (badges ?? []).filter((badge) => group === "all" || badge.group === group);
+  const earned = list.filter((badge) => badge.earnedAt).sort((a, b) => Date.parse(b.earnedAt!) - Date.parse(a.earnedAt!));
+  const locked = list.filter((badge) => !badge.earnedAt);
+  return [...earned, ...locked];
+}
+
+export function earnedCount(badges: ProfileBadge[] | undefined): number {
+  return (badges ?? []).filter((badge) => badge.earnedAt).length;
 }

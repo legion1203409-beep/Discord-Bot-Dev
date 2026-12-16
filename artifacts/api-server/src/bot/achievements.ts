@@ -14,10 +14,11 @@ import { dailyStreaksFor, loadDailyXpConfig } from "./daily-xp";
 import { ensureDailyStatsTables, statsDay } from "./daily-stats";
 import { getRecruitmentVerifiedCount } from "./invite-recruitment";
 import {
-  ACHIEVEMENTS, EMPTY_STATS, earnedAchievements, newAchievements,
-  type Achievement, type AchievementStats,
+  ACHIEVEMENTS, EMPTY_STATS, announcementContent, earnedAchievements, newAchievements,
+  type Achievement, type AchievementStats, type AnnouncementInput,
 } from "./achievements-core";
-import { ensureAchievementsTable, listMemberAchievements, saveAchievements } from "./achievements-store";
+import { countAchievementHolders, ensureAchievementsTable, listMemberAchievements, saveAchievements } from "./achievements-store";
+import { IMG } from "./assets";
 
 export { ensureAchievementsTable, listMemberAchievements, type EarnedRow } from "./achievements-store";
 
@@ -31,10 +32,20 @@ export async function loadAchievementStats(guild: Guild, member: GuildMember, no
   await ensureDailyStatsTables();
   const monthKey = getUtcActivityPeriods(now).monthKey;
   const [totals, rank, invites, streaks] = await Promise.all([
-    pool.query<{ messages: string; minutes: string; monthly_xp: string | null; place: string | null }>(
+    pool.query<{
+      messages: string; minutes: string; monthly_xp: string | null; place: string | null;
+      active_days: string; best_messages: string; best_minutes: string;
+    }>(
       `SELECT
          (SELECT COALESCE(SUM(message_count), 0) FROM discord_daily_users WHERE guild_id = $1 AND user_id = $2) AS messages,
          (SELECT COALESCE(SUM(minutes), 0) FROM discord_daily_voice WHERE guild_id = $1 AND user_id = $2) AS minutes,
+         (SELECT COALESCE(MAX(message_count), 0) FROM discord_daily_users WHERE guild_id = $1 AND user_id = $2) AS best_messages,
+         (SELECT COALESCE(MAX(minutes), 0) FROM discord_daily_voice WHERE guild_id = $1 AND user_id = $2) AS best_minutes,
+         (SELECT COUNT(*) FROM (
+            SELECT day FROM discord_daily_users WHERE guild_id = $1 AND user_id = $2
+            UNION
+            SELECT day FROM discord_daily_voice WHERE guild_id = $1 AND user_id = $2
+         ) d) AS active_days,
          (SELECT monthly_xp FROM activity_ranks WHERE guild_id = $1 AND discord_id = $2 AND month_key = $3) AS monthly_xp,
          (SELECT COUNT(*) + 1 FROM activity_ranks
            WHERE guild_id = $1 AND month_key = $3
@@ -59,22 +70,28 @@ export async function loadAchievementStats(guild: Guild, member: GuildMember, no
     days: member.joinedAt ? Math.max(0, Math.floor((now.getTime() - member.joinedAt.getTime()) / DAY_MS)) : 0,
     boosting: Boolean(member.premiumSince),
     monthlyPlace: monthlyXp > 0 ? Number(row?.place ?? 0) || null : null,
+    activeDays: Number(row?.active_days ?? 0),
+    bestDayMessages: Number(row?.best_messages ?? 0),
+    bestDayVoice: Number(row?.best_minutes ?? 0),
   };
 }
 
-async function announceEmbed(member: GuildMember, achievements: readonly Achievement[]) {
+async function announceEmbed(member: GuildMember, input: AnnouncementInput, imageUrl: string | null) {
   // Importat la folosire: așa, fișierul nu cere discord.js doar ca să fie încărcat.
   const { EmbedBuilder } = await import("discord.js");
-  const many = achievements.length > 1;
-  return new EmbedBuilder()
-    .setTitle(many ? "🏆 Realizări noi în regat" : "🏆 Realizare nouă")
+  const content = announcementContent(input);
+  const embed = new EmbedBuilder()
+    .setAuthor({ name: content.author, iconURL: member.displayAvatarURL({ size: 64 }) })
+    .setTitle(content.title)
+    .setDescription(content.description)
+    .addFields(content.fields)
     .setColor(0xe0bc7f)
-    .setDescription([
-      `<@${member.id}> ${many ? "a primit" : "a primit"} ${many ? `${achievements.length} realizări` : "o realizare"}:`,
-      ...achievements.map((item) => `${item.emoji} **${item.name}** — ${item.description}`),
-    ].join("\n"))
-    .setThumbnail(member.displayAvatarURL({ size: 128 }))
+    .setThumbnail(member.displayAvatarURL({ size: 256 }))
+    .setFooter({ text: content.footer })
     .setTimestamp();
+  const image = imageUrl ?? IMG.chest;
+  if (image) embed.setImage(image);
+  return embed;
 }
 
 /** Poate botul să dea rolul ăsta? (rol existent, sub el în listă, nu de integrare) */
@@ -126,19 +143,34 @@ export async function syncMemberAchievements(
     }
   }
 
-  if (fresh.length && !options.silent) {
+  // Prima verificare a unui membru vechi îi dă dintr-odată tot ce i se cuvine.
+  // Atunci primește rolurile, dar fără anunț, ca să nu umple canalul.
+  const catchUp = already.length === 0 && fresh.length > 2;
+  if (fresh.length && !options.silent && !catchUp) {
+    const holders = await countAchievementHolders(guild.id, fresh.map((item) => item.id)).catch(() => new Map<string, number>());
+    const input: AnnouncementInput = {
+      memberId: member.id,
+      memberName: member.displayName,
+      guildName: guild.name,
+      fresh,
+      totalEarned: all.length,
+      stats,
+      roles: settings.roles,
+      holders,
+    };
     const channelId = settings.announceChannelId;
     if (channelId) {
       const channel = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
       if (channel?.isTextBased() && "send" in channel) {
-        await channel.send({ embeds: [await announceEmbed(member, fresh)], allowedMentions: { parse: [], users: [member.id] } })
-          .catch((error: unknown) => logger.warn({ error, guildId: guild.id, channelId }, "Achievement announcement could not be sent"));
+        await channel.send({
+          content: `<@${member.id}>`,
+          embeds: [await announceEmbed(member, input, settings.imageUrl)],
+          allowedMentions: { parse: [], users: [member.id] },
+        }).catch((error: unknown) => logger.warn({ error, guildId: guild.id, channelId }, "Achievement announcement could not be sent"));
       }
     }
     if (settings.dmMember) {
-      await member.send({
-        content: `Pe **${guild.name}** ai primit ${fresh.length > 1 ? "realizări noi" : "o realizare nouă"}:\n${fresh.map((item) => `${item.emoji} **${item.name}** — ${item.description}`).join("\n")}`,
-      }).catch(() => undefined);
+      await member.send({ embeds: [await announceEmbed(member, { ...input, direct: true }, settings.imageUrl)] }).catch(() => undefined);
     }
   }
   return { earned: fresh, rolesGiven, all };

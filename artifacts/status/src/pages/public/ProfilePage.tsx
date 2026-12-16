@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {
   PROFILE_ERRORS, PROFILE_LOGIN_URL, barHeights, chartDayLabel, dailyLine, daysInKingdom, fmt, formatDate, formatDay, formatVoice,
-  levelFraction, levelLine, profileAvatarUrl, profilePath, rankLine, sortedBadges,
+  levelFraction, levelLine, profileAvatarUrl, profilePath, rankLine, sortedBadges, earnedCount, BADGE_GROUPS,
   type MemberProfile, type ProfileListEntry, type ProfileSession,
 } from "./profile-model";
 import "./profile-page.css";
@@ -250,20 +250,41 @@ function MemberFinder({ currentId }: { currentId: string }) {
 }
 
 function Badges({ profile }: { profile: MemberProfile }) {
-  const badges = sortedBadges(profile.badges);
-  if (!badges.length) return null;
+  const [group, setGroup] = useState("all");
+  const all = profile.badges ?? [];
+  if (!all.length) return null;
+  const earned = earnedCount(all);
+  const shown = sortedBadges(all, group);
+  const groups = BADGE_GROUPS.filter((item) => item.id === "all" || all.some((badge) => badge.group === item.id));
   return (
     <section className="pf-panel pf-badges" aria-labelledby="pf-badges-t" data-testid="profile-badges">
       <div className="pf-panel-head">
         <h2 id="pf-badges-t">Realizări</h2>
-        <span className="pf-badges-n">{fmt(badges.length)}</span>
+        <span className="pf-badges-n" data-testid="profile-badges-count"><b>{fmt(earned)}</b> din {fmt(all.length)}</span>
       </div>
-      <ul>
-        {badges.map((badge, index) => (
-          <li key={badge.id} style={{ "--pf-i": index } as React.CSSProperties} title={`${badge.description} · ${formatDate(badge.earnedAt)}`}>
-            <span aria-hidden="true">{badge.emoji}</span>
+      <div className="pf-badges-bar" role="progressbar" aria-label="Realizări luate" aria-valuemin={0} aria-valuemax={all.length} aria-valuenow={earned}>
+        <i style={{ "--pf-w": `${(earned / all.length) * 100}%` } as React.CSSProperties} />
+      </div>
+      <div className="pf-tabs" role="tablist" aria-label="Grupe de realizări">
+        {groups.map((item) => {
+          const inGroup = item.id === "all" ? all : all.filter((badge) => badge.group === item.id);
+          return (
+            <button key={item.id} type="button" role="tab" aria-selected={group === item.id} className={group === item.id ? "is-on" : ""} onClick={() => setGroup(item.id)}>
+              {item.label}<small>{earnedCount(inGroup)}/{inGroup.length}</small>
+            </button>
+          );
+        })}
+      </div>
+      <ul key={group}>
+        {shown.map((badge, index) => (
+          <li
+            key={badge.id} className={badge.earnedAt ? "is-earned" : "is-locked"} style={{ "--pf-i": index } as React.CSSProperties}
+            title={badge.earnedAt ? `${badge.description} Câștigată pe ${formatDate(badge.earnedAt)}.` : `Încă neluată: ${badge.description}`}
+          >
+            <span className="pf-badge-e" aria-hidden="true">{badge.emoji}</span>
             <b>{badge.name}</b>
-            <small>{badge.description}</small>
+            <small>{badge.earnedAt ? formatDate(badge.earnedAt) : badge.description}</small>
+            {!badge.earnedAt ? <span className="pf-sr">încă neluată</span> : null}
           </li>
         ))}
       </ul>

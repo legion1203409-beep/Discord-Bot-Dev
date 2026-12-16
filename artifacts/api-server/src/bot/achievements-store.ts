@@ -46,3 +46,17 @@ export async function saveAchievements(guildId: string, userId: string, ids: rea
   );
 }
 
+
+/** Câți membri au fiecare dintre realizările date. */
+export async function countAchievementHolders(guildId: string, ids: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  await ensureAchievementsTable();
+  const rows = await pool.query<{ achievement_id: string; holders: string }>(
+    `SELECT achievement_id, COUNT(*) AS holders FROM member_achievements
+     WHERE guild_id = $1 AND achievement_id = ANY($2::text[]) GROUP BY achievement_id`,
+    [guildId, [...ids]],
+  );
+  for (const row of rows.rows) out.set(row.achievement_id, Number(row.holders));
+  return out;
+}

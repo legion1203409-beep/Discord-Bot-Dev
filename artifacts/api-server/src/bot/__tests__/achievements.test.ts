@@ -4,17 +4,24 @@ import {
   newAchievements, nextAchievement, rolesForAchievements, type AchievementStats,
 } from "../achievements-core";
 import { buildAchievementsEmbed, groupLines, progressBar } from "../achievements-command";
+import { announcementContent, rarityLine } from "../achievements-core";
 
 const stats = (patch: Partial<AchievementStats> = {}): AchievementStats => ({ ...EMPTY_STATS, ...patch });
+const MAXED = stats({
+  level: 100, messages: 25_000, voiceMinutes: 30_000, streak: 100, invites: 25, days: 730, boosting: true, monthlyPlace: 1,
+  activeDays: 365, bestDayMessages: 300, bestDayVoice: 480,
+});
 
 describe("realizările", () => {
   it("au ID-uri unice și praguri crescătoare pe grupă", () => {
     const ids = ACHIEVEMENTS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const group of ["nivel", "mesaje", "voice", "zilnic"] as const) {
-      const goals = ACHIEVEMENTS.filter((item) => item.group === group).map((item) => item.goal);
+    const metrics = [...new Set(ACHIEVEMENTS.map((item) => item.metric))].filter((metric) => metric !== "monthlyPlace" && metric !== "boost");
+    for (const metric of metrics) {
+      const goals = ACHIEVEMENTS.filter((item) => item.metric === metric).map((item) => item.goal);
       expect(goals).toEqual([...goals].sort((a, b) => a - b));
     }
+    expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(40);
     expect(achievementById("nivel_10")?.name).toBe("Călit în cenușă");
     expect(achievementById("nu-exista")).toBeUndefined();
   });
@@ -53,8 +60,8 @@ describe("realizările", () => {
 
   it("dă doar realizările pe care nu le are deja", () => {
     const current = stats({ level: 10, messages: 150 });
-    expect(newAchievements(current, []).map((item) => item.id)).toEqual(["nivel_5", "nivel_10", "mesaje_100"]);
-    expect(newAchievements(current, ["nivel_5", "nivel_10"]).map((item) => item.id)).toEqual(["mesaje_100"]);
+    expect(newAchievements(current, []).map((item) => item.id)).toEqual(["nivel_5", "nivel_10", "mesaje_10", "mesaje_100"]);
+    expect(newAchievements(current, ["nivel_5", "nivel_10", "mesaje_10"]).map((item) => item.id)).toEqual(["mesaje_100"]);
     expect(newAchievements(current, ACHIEVEMENTS.map((item) => item.id))).toEqual([]);
   });
 
@@ -62,7 +69,7 @@ describe("realizările", () => {
     const next = nextAchievement(stats({ level: 4, messages: 2 }));
     expect(next?.achievement.id).toBe("nivel_5");
     expect(next).toMatchObject({ value: 4, goal: 5 });
-    expect(nextAchievement(stats({ level: 100, messages: 10_000, voiceMinutes: 6_000, streak: 30, invites: 10, days: 365, boosting: true, monthlyPlace: 1 }))).toBeNull();
+    expect(nextAchievement(MAXED)).toBeNull();
   });
 
   it("strânge rolurile de dat, fără duplicate și fără ID-uri greșite", () => {
@@ -77,8 +84,9 @@ describe("mesajul cu realizări", () => {
   it("bifează ce are și arată cât mai lipsește", () => {
     const lines = groupLines("mesaje", stats({ messages: 420 }), new Set(["mesaje_100"]));
     expect(lines[0]).toContain("✅");
-    expect(lines[1]).toContain("420/1.000");
-    expect(lines[2]).toContain("420/10.000");
+    expect(lines[1]).toContain("✅");
+    expect(lines[2]).toContain("420/500");
+    expect(lines[3]).toContain("420/1.000");
   });
 
   it("desenează bara de progres", () => {
@@ -93,14 +101,76 @@ describe("mesajul cu realizări", () => {
     expect(embed.title).toContain("Legion");
     expect(embed.description).toContain(`din ${ACHIEVEMENTS.length}`);
     expect(embed.footer?.text).toContain("Urmează");
-    expect(embed.fields?.map((field) => field.name)).toEqual(["Niveluri", "Mesaje", "Pe voice", "Zi de zi", "Regat"]);
+    expect(embed.fields?.map((field) => field.name)).toEqual(["Niveluri", "Mesaje", "Pe voice", "Zi de zi", "Regat", "Recorduri"]);
     expect(embed.fields?.every((field) => field.value.length <= 1024)).toBe(true);
   });
 
   it("felicită pe cine le are pe toate", () => {
-    const all = stats({ level: 100, messages: 10_000, voiceMinutes: 6_000, streak: 30, invites: 10, days: 365, boosting: true, monthlyPlace: 1 });
+    const all = MAXED;
     const embed = buildAchievementsEmbed({ name: "Legion", avatarUrl: null, stats: all, earnedIds: ACHIEVEMENTS.map((item) => item.id) }).toJSON();
     expect(embed.footer?.text).toContain("Legendă");
     expect(embed.description).toContain(`**${ACHIEVEMENTS.length}** din ${ACHIEVEMENTS.length}`);
+  });
+});
+
+describe("realizările noi", () => {
+  it("recordurile pe o zi și zilele active", () => {
+    const ids = earnedAchievements(stats({ bestDayMessages: 150, bestDayVoice: 200, activeDays: 40 })).map((item) => item.id);
+    expect(ids).toEqual(expect.arrayContaining(["zi_100_mesaje", "zi_3h_voice", "activ_30"]));
+    expect(ids).not.toContain("zi_300_mesaje");
+    expect(ids).not.toContain("zi_8h_voice");
+  });
+
+  it("regele lunii doar pe locul 1, podiumul pe primele 3", () => {
+    const second = earnedAchievements(stats({ monthlyPlace: 2 })).map((item) => item.id);
+    expect(second).toContain("podium");
+    expect(second).not.toContain("podium_1");
+    expect(earnedAchievements(stats({ monthlyPlace: 1 })).map((item) => item.id)).toContain("podium_1");
+  });
+});
+
+describe("anunțul unei realizări", () => {
+  const base = {
+    memberId: "585841275765522442", memberName: "Andrei", guildName: "Regatul Cenușii",
+    totalEarned: 12, stats: stats({ messages: 1_240, level: 6 }), roles: {} as Record<string, string>, holders: new Map<string, number>(),
+  };
+
+  it("o singură realizare: titlul ei, descrierea, felicitarea și ce urmează", () => {
+    const content = announcementContent({ ...base, fresh: [achievementById("mesaje_1000")!], holders: new Map([["mesaje_1000", 3]]), roles: { mesaje_1000: "111111111111111111" } });
+    expect(content.author).toBe("Andrei a câștigat o realizare");
+    expect(content.title).toContain("Vocea regatului");
+    expect(content.description).toContain("Trimiți 1.000 de mesaje.");
+    expect(content.description).toContain("<@585841275765522442>");
+    expect(content.description).toContain("Doar 3 membri o au.");
+    const names = content.fields.map((field) => field.name);
+    expect(names).toEqual(["🎭 Rol primit", "📊 Colecția", "➡️ Urmează"]);
+    expect(content.fields[0]!.value).toBe("<@&111111111111111111>");
+    expect(content.fields[1]!.value).toContain(`**12** din ${ACHIEVEMENTS.length}`);
+    expect(content.fields[2]!.value).toContain("din");
+  });
+
+  it("fără rol legat, nu apare câmpul de rol", () => {
+    const content = announcementContent({ ...base, fresh: [achievementById("mesaje_1000")!] });
+    expect(content.fields.map((field) => field.name)).not.toContain("🎭 Rol primit");
+  });
+
+  it("mai multe deodată: listă scurtă și trimitere la /realizari", () => {
+    const fresh = ACHIEVEMENTS.slice(0, 9);
+    const content = announcementContent({ ...base, fresh });
+    expect(content.author).toBe("Andrei a câștigat 9 realizări");
+    expect(content.description).toContain("încă 3");
+    expect(content.description).toContain("/realizari");
+  });
+
+  it("în privat îi vorbește direct, fără mențiune", () => {
+    const content = announcementContent({ ...base, fresh: [achievementById("nivel_5")!], direct: true });
+    expect(content.author).toBe("Ai câștigat o realizare");
+    expect(content.description).not.toContain("<@");
+  });
+
+  it("rarul: primul, puțini, mulți", () => {
+    expect(rarityLine(1)).toContain("Primul");
+    expect(rarityLine(4)).toBe("Doar 4 membri o au.");
+    expect(rarityLine(1_200)).toBe("1.200 membri o au.");
   });
 });

@@ -126,16 +126,37 @@
 .pf-layout { display: flex; flex-direction: column; gap: 16px; }
 .pf-layout > * { animation: pf-up .7s cubic-bezier(.2, .8, .2, 1) both; }
 .pf-layout > .pf-stats { animation: none; }
-.pf-layout > .pf-badges-n { color: var(--pf-gold-2); font: 600 1rem "Cinzel", Georgia, serif; }
-.pf-badges ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.pf-badges li {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 10px 12px; border-radius: 14px;
-  background: var(--pf-tile); border: 1px solid color-mix(in oklab, var(--pf-gold) 28%, transparent);
-  animation: pf-chip .45s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(.35s + var(--pf-i) * 45ms);
+.pf-layout > .pf-badges-n { color: var(--pf-muted); font-size: .92rem; }
+.pf-badges-n b { color: var(--pf-gold-2); font: 600 1.15rem "Cinzel", Georgia, serif; }
+.pf-badges-bar { height: 6px; border-radius: 99px; overflow: hidden; background: rgba(216, 169, 100, .14); margin: 2px 0 14px; }
+.pf-badges-bar > i { display: block; height: 100%; width: var(--pf-w); border-radius: inherit; background: linear-gradient(90deg, #ee6a3a, #ffb45e, #ffe2a8); animation: pf-grow-w 1.2s cubic-bezier(.2, .8, .2, 1) .4s both; }
+.pf-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pf-tabs button {
+  display: inline-flex; align-items: baseline; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--pf-line); background: rgba(13, 9, 8, .5); color: var(--pf-muted); font: 500 .85rem "DM Sans", sans-serif;
+  transition: background .2s, color .2s, border-color .2s;
 }
-.pf-badges li span { font-size: 20px; line-height: 1; }
-.pf-badges li b { color: var(--pf-bone); font-weight: 600; overflow-wrap: anywhere; }
-.pf-badges li small { grid-column: 2; color: var(--pf-faint); font-size: .8rem; }
+.pf-tabs button small { color: var(--pf-faint); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.pf-tabs button:hover { color: var(--pf-bone); }
+.pf-tabs button.is-on { background: rgba(216, 169, 100, .16); border-color: rgba(243, 208, 142, .45); color: var(--pf-bone); }
+.pf-tabs button.is-on small { color: var(--pf-gold-2); }
+.pf-badges ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pf-badges li {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 10px 12px; border-radius: 14px;
+  background: var(--pf-tile); border: 1px solid var(--pf-line);
+  animation: pf-chip .45s cubic-bezier(.3, 1.4, .5, 1) both; animation-delay: calc(var(--pf-i) * 25ms);
+  transition: transform .2s, border-color .2s, box-shadow .2s;
+}
+.pf-badges li.is-earned { border-color: color-mix(in oklab, var(--pf-gold) 40%, transparent); background: linear-gradient(160deg, rgba(216, 169, 100, .12), rgba(13, 9, 8, .6) 60%); }
+.pf-badges li.is-earned:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(238, 140, 70, .6); }
+.pf-badge-e { grid-row: span 2; font-size: 24px; line-height: 1; }
+.pf-badges li.is-earned .pf-badge-e { filter: drop-shadow(0 0 8px rgba(255, 180, 90, .45)); }
+.pf-badges li b { color: var(--pf-bone); font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.pf-badges li small { color: var(--pf-faint); font-size: .76rem; line-height: 1.35; }
+.pf-badges li.is-earned small { color: var(--pf-gold-2); }
+.pf-badges li.is-locked { opacity: .55; }
+.pf-badges li.is-locked .pf-badge-e { filter: grayscale(1) brightness(.75); }
+.pf-badges li.is-locked b { color: var(--pf-muted); }
 
 .pf-split { animation-delay: .55s; }
 .pf-layout > .pf-foot { animation-delay: .7s; }
@@ -294,6 +315,11 @@
   .pf-stat { padding: 12px; }
   .pf-stat-v { font-size: 1.35rem; }
   .pf-bars { height: 160px; }
+  .pf-badges ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pf-badges li { padding: 8px 9px; column-gap: 8px; }
+  .pf-badge-e { font-size: 20px; }
+  .pf-badges li b { font-size: .82rem; }
+  .pf-badges li small { font-size: .7rem; }
   .pf-bar-day { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
