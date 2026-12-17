@@ -15,6 +15,10 @@ import {
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
+export function resolveConfigAssistantApiKey(env: { OPENAI_API_KEY?: string } = process.env): string | null {
+  return env.OPENAI_API_KEY?.trim() || null;
+}
+
 /** Citește și scrie setările ca și cum ar apăsa omul „Salvează” în panou. */
 export interface StoreAccess {
   read(store: AssistantStore): Promise<{ data: unknown; version?: string }>;
@@ -167,9 +171,8 @@ async function runTool(name: string, args: Record<string, unknown>, guild: Guild
 export type AiCaller = (messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]) => Promise<OpenAI.Chat.Completions.ChatCompletionMessage>;
 
 function openAiCaller(): AiCaller {
-  // Întâi cheia proprie OpenAI (se plătește din contul OpenAI), altfel integrarea din Replit.
-  const ownKey = process.env.OPENAI_API_KEY?.trim();
-  const settings = ownKey ? { apiKey: ownKey } : resolveMemberMessageOpenAIConfig();
+  const apiKey = resolveConfigAssistantApiKey();
+  const settings = apiKey ? { apiKey } : resolveMemberMessageOpenAIConfig();
   if (!settings) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
   const client = new OpenAI(settings);
   return async (messages) => {
