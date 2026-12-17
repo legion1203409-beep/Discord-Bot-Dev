@@ -49,7 +49,7 @@ export const DEFAULT_GAMEPLAY_CONFIG: GameplayConfig = {
   // Persisted legacy configs without this field remain active in normalization.
   paused: true,
   messages: {
-    gamePaused: "⏸️ Jocul este oprit momentan. Un administrator îl poate reporni cu `/startjoc`.",
+    gamePaused: "Funcționalitatea RPG nu mai este disponibilă.",
     oraclePaused: "🛑 Oracle AI este oprit momentan. Un administrator îl poate reporni cu `/startai`.",
     gamePausedImageUrl: "",
     gamePausedThumbnailUrl: "",

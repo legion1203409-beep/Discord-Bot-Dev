@@ -8,10 +8,10 @@ import "./promo.css";
 import "./director.css";
 import { useCallback, useEffect, useState } from "react";
 import { Redirect } from "wouter";
-import { ownerOnMain } from "./hub-model";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
-import { PageHead } from "./draft";
+import { PageHead, PanelState } from "./draft";
 import { Ico, SectionCard, Spinner, cx } from "./fields";
+import { ownerOnMain } from "./hub-model";
 
 type Status = "pending" | "approved" | "rejected";
 interface DirCategory { slug: string; name: string; position: number; count: number }
@@ -28,7 +28,8 @@ const when = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", { day: "
 
 export function DirectorPage() {
   const { guildId } = useActiveGuild();
-  const { session } = useSession();
+  const { session, loading: sessionLoading } = useSession();
+  const allowed = ownerOnMain(Boolean(session?.isBotOwner), guildId);
   const { data: metadata } = useModerationMetadata(guildId);
   const [tab, setTab] = useState<Status>("pending");
   const [data, setData] = useState<Listing | null>(null);
@@ -38,17 +39,17 @@ export function DirectorPage() {
   const reload = useCallback(() => setTick((value) => value + 1), []);
 
   useEffect(() => {
-    if (!guildId) return;
+    if (!guildId || !allowed) return;
     const controller = new AbortController();
     setState("loading");
     void apiFetchWithMeta<Listing>(`/guilds/${guildId}/directory?status=${tab}`, { signal: controller.signal })
       .then(({ data: next }) => { if (!controller.signal.aborted) { setData(next); setState("ready"); setError(null); } })
       .catch((failure: unknown) => { if (!controller.signal.aborted) { setError(errorText(failure, "Lista nu a putut fi încărcată.")); setState("error"); } });
     return () => controller.abort();
-  }, [guildId, tab, tick]);
+  }, [guildId, tab, tick, allowed]);
 
-  // Doar proprietarul, doar pe Regatul Cenușii: pentru oricine altcineva pagina nu există.
-  if (!ownerOnMain(Boolean(session?.isBotOwner), guildId)) return <Redirect to="/" replace />;
+  if (sessionLoading) return <PanelState status="loading" error={null} onRetry={() => {}} loadingText="Se verifică accesul…" />;
+  if (!allowed) return <Redirect to="/" replace />;
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să vezi directorul.</p></div>;
 
   return (
@@ -253,26 +254,62 @@ function Reports({ guildId, onChanged }: { guildId: string; onChanged: () => voi
   );
 }
 
-interface ReportedReview { id: number; serverName: string; userName: string; stars: number; body: string | null; hidden: boolean; reportCount: number }
+interface ReportedReview {
+  id: number;
+  source: "directory" | "promo";
+  serverName: string;
+  userName: string;
+  stars: number;
+  body: string | null;
+  hidden: boolean;
+  reportCount: number;
+}
 
 function ReviewReports({ guildId }: { guildId: string }) {
   const [items, setItems] = useState<ReportedReview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
-    void apiFetchWithMeta<{ items: ReportedReview[] }>(`/guilds/${guildId}/directory/review-reports`, { signal: controller.signal })
-      .then(({ data }) => { if (!controller.signal.aborted) { setItems(data.items); setError(null); } })
-      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure, "Recenziile raportate nu au putut fi încărcate.")); });
+    void Promise.all([
+      apiFetchWithMeta<{ items: Omit<ReportedReview, "source">[] }>(`/guilds/${guildId}/directory/review-reports`, { signal: controller.signal }),
+      apiFetchWithMeta<{ items: Omit<ReportedReview, "source">[] }>(`/guilds/${guildId}/promo/review-reports`, { signal: controller.signal }),
+    ])
+      .then(([directory, promo]) => {
+        if (!controller.signal.aborted) {
+          setItems([
+            ...directory.data.items.map((item) => ({ ...item, source: "directory" as const })),
+            ...promo.data.items.map((item) => ({ ...item, source: "promo" as const })),
+          ]);
+          setError(null);
+        }
+      })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setError(errorText(failure, "Recenziile raportate nu au putut fi încărcate."));
+      });
     return () => controller.abort();
   }, [guildId, tick]);
+
   const toggle = async (item: ReportedReview) => {
-    setBusy(item.id); setError(null);
-    try { await apiFetchWithMeta(`/guilds/${guildId}/directory/reviews/${item.id}`, { method: "POST", body: JSON.stringify({ hidden: !item.hidden }) }); setTick((v) => v + 1); }
-    catch (failure) { setError(errorText(failure, "Nu am putut schimba recenzia.")); }
-    finally { setBusy(null); }
+    const key = `${item.source}:${item.id}`;
+    setBusy(key);
+    setError(null);
+    try {
+      const path = item.source === "promo" ? "promo" : "directory";
+      await apiFetchWithMeta(`/guilds/${guildId}/${path}/reviews/${item.id}`, {
+        method: "POST",
+        body: JSON.stringify({ hidden: !item.hidden }),
+      });
+      setTick((value) => value + 1);
+    } catch (failure) {
+      setError(errorText(failure, "Nu am putut schimba recenzia."));
+    } finally {
+      setBusy(null);
+    }
   };
+
   return (
     <SectionCard title="Recenzii raportate" small={items ? `${items.length}` : undefined} testId="director-review-reports">
       {error ? <p className="pn-err" role="alert">{error}</p> : null}
@@ -280,14 +317,24 @@ function ReviewReports({ guildId }: { guildId: string }) {
       {items && items.length > 0 ? (
         <ul className="promo-rows">
           {items.map((item) => (
-            <li key={item.id} className="promo-row" data-testid={`dir-review-${item.id}`}>
+            <li key={`${item.source}-${item.id}`} className="promo-row" data-testid={`${item.source}-review-${item.id}`}>
               <div className="promo-row-main">
                 <b>{item.serverName}</b>
-                <span className="promo-row-by">{item.userName} · {"★".repeat(item.stars)} · {item.reportCount} {item.reportCount === 1 ? "raportare" : "raportări"}{item.hidden ? " · ascunsă" : ""}</span>
+                <span className="promo-row-by">
+                  {item.userName} · {"★".repeat(item.stars)} · {item.reportCount} {item.reportCount === 1 ? "raportare" : "raportări"}
+                  {item.hidden ? " · ascunsă" : ""}
+                </span>
                 {item.body ? <p>{item.body}</p> : null}
               </div>
               <div className="dir-btns">
-                <button type="button" className={item.hidden ? "pn-btn-ghost pn-btn-sm" : "pn-btn pn-btn-sm"} disabled={busy === item.id} onClick={() => toggle(item)}>{item.hidden ? "Arată din nou" : "Ascunde"}</button>
+                <button
+                  type="button"
+                  className={item.hidden ? "pn-btn-ghost pn-btn-sm" : "pn-btn pn-btn-sm"}
+                  disabled={busy === `${item.source}:${item.id}`}
+                  onClick={() => void toggle(item)}
+                >
+                  {item.hidden ? "Arată din nou" : "Ascunde"}
+                </button>
               </div>
             </li>
           ))}
@@ -298,7 +345,17 @@ function ReviewReports({ guildId }: { guildId: string }) {
   );
 }
 
-interface Promotion { id: number; serverId: number; serverName: string; plan: "premium" | "featured"; startsAt: string; endsAt: string; note: string | null; cancelledAt: string | null; active: boolean }
+interface Promotion {
+  id: number;
+  serverId: number;
+  serverName: string;
+  plan: "premium" | "featured";
+  startsAt: string;
+  endsAt: string;
+  note: string | null;
+  cancelledAt: string | null;
+  active: boolean;
+}
 const PLAN_LABEL = { premium: "Premium", featured: "Featured" } as const;
 
 function Promotions({ guildId, approved }: { guildId: string; approved: DirItem[] }) {
@@ -313,31 +370,72 @@ function Promotions({ guildId, approved }: { guildId: string; approved: DirItem[
   useEffect(() => {
     const controller = new AbortController();
     void apiFetchWithMeta<{ items: Promotion[] }>(`/guilds/${guildId}/directory/promotions`, { signal: controller.signal })
-      .then(({ data }) => { if (!controller.signal.aborted) { setItems(data.items); setError(null); } })
-      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure, "Promovările nu au putut fi încărcate.")); });
+      .then(({ data }) => {
+        if (!controller.signal.aborted) { setItems(data.items); setError(null); }
+      })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) setError(errorText(failure, "Promovările nu au putut fi încărcate."));
+      });
     return () => controller.abort();
   }, [guildId, tick]);
+
   const run = async (path: string, method: string, body?: unknown) => {
-    setBusy(true); setError(null);
-    try { await apiFetchWithMeta(`/guilds/${guildId}/directory/${path}`, { method, body: body ? JSON.stringify(body) : undefined }); setTick((v) => v + 1); return true; }
-    catch (failure) { setError(errorText(failure, "Nu am putut salva promovarea.")); return false; }
-    finally { setBusy(false); }
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetchWithMeta(`/guilds/${guildId}/directory/${path}`, {
+        method,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      setTick((value) => value + 1);
+      return true;
+    } catch (failure) {
+      setError(errorText(failure, "Nu am putut salva promovarea."));
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
-  const date = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", { day: "numeric", month: "short", year: "numeric" });
+  const date = (iso: string) => new Date(iso).toLocaleDateString("ro-RO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
   return (
     <SectionCard title="Promovări" small="Gratuit, Premium, Featured" testId="director-promotions">
-      <p className="pn-fh">Gratuit e implicit: orice server aprobat. Premium primește insigna „Promovat” și apare în raftul de promovate; Featured apare și în „Recomandate”. Nu există plăți: planurile le acorzi tu, pentru o perioadă.</p>
+      <p className="pn-fh">
+        Gratuit e implicit: orice server aprobat. Premium primește insigna „Promovat” și apare în raftul de promovate;
+        Featured apare și în „Recomandate”. Nu există plăți: planurile le acorzi tu, pentru o perioadă.
+      </p>
       {error ? <p className="pn-err" role="alert">{error}</p> : null}
-      <form className="promo-actions" onSubmit={async (e) => { e.preventDefault(); if (serverId && await run(`${serverId}/promotion`, "POST", { plan, days, note: note.trim() || undefined })) setNote(""); }}>
-        <label className="promo-since"><span className="pn-lbl">Server (din fila Aprobate)</span>
-          <select className="pn-inp" value={serverId} onChange={(e) => setServerId(e.target.value)}>
+      <form className="promo-actions" onSubmit={async (event) => {
+        event.preventDefault();
+        if (serverId && await run(`${serverId}/promotion`, "POST", { plan, days, note: note.trim() || undefined })) setNote("");
+      }}>
+        <label className="promo-since">
+          <span className="pn-lbl">Server (din fila Aprobate)</span>
+          <select className="pn-inp" value={serverId} onChange={(event) => setServerId(event.target.value)}>
             <option value="">{approved.length ? "Alege un server" : "Deschide fila Aprobate"}</option>
             {approved.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select></label>
-        <label className="promo-since"><span className="pn-lbl">Plan</span>
-          <select className="pn-inp" value={plan} onChange={(e) => setPlan(e.target.value as "premium" | "featured")}><option value="premium">Premium</option><option value="featured">Featured</option></select></label>
-        <label className="promo-since"><span className="pn-lbl">Zile (1–365)</span><input className="pn-inp" type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.min(365, Math.max(1, Number(e.target.value) || 1)))} /></label>
-        <label className="promo-since"><span className="pn-lbl">Notiță (opțional)</span><input className="pn-inp" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          </select>
+        </label>
+        <label className="promo-since">
+          <span className="pn-lbl">Plan</span>
+          <select className="pn-inp" value={plan} onChange={(event) => setPlan(event.target.value as "premium" | "featured")}>
+            <option value="premium">Premium</option>
+            <option value="featured">Featured</option>
+          </select>
+        </label>
+        <label className="promo-since">
+          <span className="pn-lbl">Zile (1–365)</span>
+          <input className="pn-inp" type="number" min={1} max={365} value={days}
+            onChange={(event) => setDays(Math.min(365, Math.max(1, Number(event.target.value) || 1)))} />
+        </label>
+        <label className="promo-since">
+          <span className="pn-lbl">Notiță (opțional)</span>
+          <input className="pn-inp" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
+        </label>
         <button type="submit" className="pn-btn" disabled={busy || !serverId}>Acordă planul</button>
       </form>
       {items && items.length === 0 ? <p className="pn-fh promo-empty">Nicio promovare încă.</p> : null}
@@ -347,10 +445,18 @@ function Promotions({ guildId, approved }: { guildId: string; approved: DirItem[
             <li key={item.id} className="promo-row" data-testid={`dir-promo-${item.id}`}>
               <div className="promo-row-main">
                 <b>{item.serverName}</b>
-                <span className="promo-row-by">{PLAN_LABEL[item.plan]} · {date(item.startsAt)} – {date(item.endsAt)} · {item.active ? "activă" : item.cancelledAt ? "oprită" : "expirată"}</span>
+                <span className="promo-row-by">
+                  {PLAN_LABEL[item.plan]} · {date(item.startsAt)} – {date(item.endsAt)} ·
+                  {" "}{item.active ? "activă" : item.cancelledAt ? "oprită" : "expirată"}
+                </span>
                 {item.note ? <p>{item.note}</p> : null}
               </div>
-              {item.active ? <div className="dir-btns"><button type="button" className="pn-btn-ghost pn-btn-sm" disabled={busy} onClick={() => run(`promotions/${item.id}`, "DELETE")}>Oprește</button></div> : null}
+              {item.active ? (
+                <div className="dir-btns">
+                  <button type="button" className="pn-btn-ghost pn-btn-sm" disabled={busy}
+                    onClick={() => void run(`promotions/${item.id}`, "DELETE")}>Oprește</button>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -24,8 +24,6 @@ const correctedUnavailableReports = new Set<string>();
 const correctionsInProgress = new Set<string>();
 const publishesInProgress = new Set<string>();
 const UNAVAILABLE_CORRECTION = "Date indisponibile pentru această zi.";
-let schemaReady: Promise<void> | null = null;
-
 function warnDailyStatsReportSkipped(
   guildId: string,
   day: string,
@@ -158,56 +156,8 @@ export function isReportDayBeforeBotJoined(day: string, joinedTimestamp: number 
 }
 
 export async function ensureDailyStatsTables(): Promise<void> {
-  if (!schemaReady) {
-    schemaReady = pool.query(`
-      CREATE TABLE IF NOT EXISTS discord_daily_stats (
-        guild_id text NOT NULL,
-        day text NOT NULL,
-        message_count integer NOT NULL DEFAULT 0,
-        joins integer NOT NULL DEFAULT 0,
-        leaves integer NOT NULL DEFAULT 0,
-        boosts integer NOT NULL DEFAULT 0,
-        peak_voice integer NOT NULL DEFAULT 0,
-        report_message_id text,
-        reported_at timestamptz,
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        PRIMARY KEY (guild_id, day)
-      );
-      CREATE TABLE IF NOT EXISTS discord_daily_channels (
-        guild_id text NOT NULL,
-        day text NOT NULL,
-        channel_id text NOT NULL,
-        channel_name text NOT NULL,
-        message_count integer NOT NULL DEFAULT 0,
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        PRIMARY KEY (guild_id, day, channel_id)
-      );
-      CREATE TABLE IF NOT EXISTS discord_daily_users (
-        guild_id text NOT NULL,
-        day text NOT NULL,
-        user_id text NOT NULL,
-        PRIMARY KEY (guild_id, day, user_id)
-      );
-      CREATE INDEX IF NOT EXISTS discord_daily_stats_guild_day_idx
-        ON discord_daily_stats (guild_id, day);
-      CREATE INDEX IF NOT EXISTS discord_daily_channels_guild_day_idx
-        ON discord_daily_channels (guild_id, day);
-      -- Per member, for the top of the most active members: messages (a row here is still "wrote that day",
-      -- which the unique users count reads) and, in their own table, minutes in voice.
-      ALTER TABLE discord_daily_users ADD COLUMN IF NOT EXISTS message_count integer NOT NULL DEFAULT 0;
-      CREATE TABLE IF NOT EXISTS discord_daily_voice (
-        guild_id text NOT NULL,
-        day text NOT NULL,
-        user_id text NOT NULL,
-        minutes integer NOT NULL DEFAULT 0,
-        PRIMARY KEY (guild_id, day, user_id)
-      );
-    `).then(() => undefined).catch((error) => {
-      schemaReady = null;
-      throw error;
-    });
-  }
-  await schemaReady;
+  // The tables and new activity columns are managed by @workspace/db's Drizzle schema.
+  // Keep this function as a call-site marker; it must not run DDL at bot startup.
 }
 
 async function incrementMetric(
@@ -885,12 +835,15 @@ export function startDailyStatsScheduler(client: Client, guildId: string): void 
   void repairRecentUnavailableReports(client, guildId).catch((error) =>
     logger.warn({ error, guildId }, "Could not inspect recently published daily statistics reports"),
   );
+  let running = false;
   const timer = setInterval(() => {
+    if (running || !client.isReady()) return;
+    running = true;
     const currentDay = statsDay();
     const reportDay = previousDay(currentDay);
     void publishDailyStatsReport(client, guildId, reportDay).catch((error) =>
-      logger.warn({ error, guildId, reportDay }, "Daily Discord statistics report failed"),
-    );
+      logger.warn({ err: error, guildId, reportDay }, "Daily Discord statistics report failed"),
+    ).finally(() => { running = false; });
   }, REPORT_CHECK_INTERVAL_MS);
   timer.unref?.();
   schedulerTimers.set(guildId, timer);

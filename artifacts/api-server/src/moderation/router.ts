@@ -1,21 +1,18 @@
 import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
-import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
-import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
-import { countRecentDailyXpClaims, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig } from "../bot/daily-xp";
-import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { ensureTicketCategory, ensureTicketLobby } from "../bot/ticket-lobby";
 import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
+import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
 import { registerBotHealthRoutes } from "./bot-health-routes";
 import { pool } from "@workspace/db";
 import { registerStaffBoardRoutes } from "./staff-board-routes";
 import { registerVoiceAiRoutes } from "./voice-ai-routes";
-import { registerPromoAdminRoutes } from "../promo/admin-routes";
+import { allowedReturnUrl, createCronicaToken } from "../directory/auth";
 import { setupDraftSchema, setupDraftSaveSchema, setupTemplate } from "./server-setup-schema";
 import { setupSuggestionSchema, suggestSetup } from "./server-setup-ai";
 import {
@@ -28,6 +25,10 @@ import { getSavedSetupDraft, saveSetupDraft, SetupDraftRevisionConflictError } f
 import { getActivityRankConfig, saveActivityRankConfig, isSafeActivityRewardRole } from "../bot/activity-ranks";
 import { normalizeActivityRankConfig } from "../bot/activity-ranks-core";
 import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-source";
+import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
+import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
+import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
+import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
   ModerationSetActivityRankChannelBotAccessBody,
@@ -195,17 +196,24 @@ import { loadOracleSettings, loadChannelNamesSetting, saveChannelNamesSetting } 
 import { CHANNEL_NAME_CATALOG, setChannelNamesLoader } from "../bot/channel-provisioning";
 import { ChannelNamesAiError, MAX_THEME_LENGTH, channelNamesAiAvailable, normalizeChannelNames, suggestChannelNames } from "../bot/channel-names";
 import { normalizeActiveTopConfig } from "../bot/active-top";
-import { MAX_TRANSLATE_CATEGORIES, MAX_TRANSLATE_CHANNELS, normalizeAutoTranslateConfig, saveAutoTranslateConfig as saveAutoTranslateSettingsAndCache } from "../bot/auto-translate";
-import { loadAutoTranslateSettings } from "../bot/db";
 import { loadActiveTopSettings, saveActiveTopSettings } from "../bot/db";
 import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
-import { allowedReturnUrl, createCronicaToken } from "../directory/auth";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
 import { buildMemberProfile, buildOtherMemberProfile, isGuildMember, searchProfiles, topProfiles } from "./member-profile";
 import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from "./appeal-auth";
 import { answerClarification, appealStatus, submitAppeal } from "./appeals";
 import { resumeOracle, stopOracle } from "../bot/oracle";
 import { startOracleCouncilScheduler, stopOracleCouncilScheduler } from "../bot/oracle-council";
+import {
+  getTranslationChannel,
+  getTranslationUsage,
+  MAX_DAILY_TRANSLATION_LIMIT,
+  MAX_TRANSLATION_INPUT_LENGTH,
+  reserveTranslationUsage,
+  saveTranslationChannel,
+  saveTranslationDailyLimit,
+  translateText,
+} from "../bot/translator";
 
 
 import 
@@ -231,19 +239,12 @@ import
 import 
 {
 
- saveGuildGameplayConfig, getGameplayConfig, initGameplayConfig, isGameplayPaused, setGameplayPaused
+ saveGuildGameplayConfig, getGameplayConfig, initGameplayConfig
 }
 
  from "../bot/gameplay-store"
 ;
 
-
-import 
-{
- startGuildScheduler, stopGuildScheduler 
-}
- from "../bot/scheduler"
-;
 
 import 
 {
@@ -270,6 +271,7 @@ import
 
   DEFAULT_VERIFICATION_CONFIG,
   VerificationPanelPersistenceError,
+  VerificationRoleConfirmationError,
   normalizeVerificationConfig,
   publishVerificationPanel,
   verifyMember,
@@ -281,6 +283,7 @@ import
   VERIFICATION_PAGE_LIMITS,
   VERIFICATION_ELEVATED_PERMISSIONS,
   consumeVerificationLinkToken,
+  restoreVerificationLinkToken,
   createVerificationLinkToken,
   createVerificationIdentityToken,
   parseVerificationIdentityToken,
@@ -456,7 +459,6 @@ const provisionChannelsSchema = z.object(
 {
 
   categories: z.array(z.enum([
-    "gameplay",
     "admin",
     "filtered",
     "links",
@@ -530,6 +532,8 @@ const DEFAULT_DAILY_STATS_EMBED_CONFIG =
   imageUrl: "",
   thumbnailUrl: "",
   chart: true,
+  intervalDays: 1,
+  inviteTop: true,
   metricLabels: 
 {
 
@@ -624,22 +628,6 @@ const supportTicketsSchema = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["staffRoleIds"], message: "Alege rolul staff-ului care vede tichetele." });
   }
 });
-
-/** The automatic translation into Romanian (bot/auto-translate.ts), read and saved like the other bot settings. */
-async function autoTranslateForResponse(guildId: string) {
-  try {
-    const load = optionalExport(() => loadAutoTranslateSettings);
-    return normalizeAutoTranslateConfig(load ? await load(guildId) : null);
-  } catch (error) {
-    logger.warn({ error, guildId }, "Could not read the automatic translation settings");
-    return undefined;
-  }
-}
-
-async function saveAutoTranslate(guildId: string, value: unknown) {
-  const save = optionalExport(() => saveAutoTranslateSettingsAndCache);
-  return save ? await save(guildId, value) : normalizeAutoTranslateConfig(value);
-}
 
 async function saveActiveTopConfig(guildId: string, value: unknown) {
   const config = normalizeActiveTopConfig(value);
@@ -835,21 +823,6 @@ export const botControlSchema = z.object(
   dailyStats: dailyStatsEmbedConfigSchema,
   // Optional: pages that do not know the bot's own tickets keep them unchanged.
   supportTickets: supportTicketsSchema.optional(),
-  // Optional: pages that do not know the automatic translation keep it unchanged.
-  autoTranslate: z.object({
-    enabled: z.boolean(),
-    channelIds: z.array(snowflake).max(MAX_TRANSLATE_CHANNELS),
-    categoryIds: z.array(snowflake).max(MAX_TRANSLATE_CATEGORIES),
-    minLength: z.number().int().min(1).max(200),
-    hourlyLimit: z.number().int().min(10).max(2_000),
-    color: z.string().trim().regex(/^#[0-9a-f]{6}$/i),
-    includeBots: z.boolean(),
-    targetChannelId: snowflake.or(z.literal("")),
-  }).strict().superRefine((value, ctx) => {
-    if (value.enabled && !value.channelIds.length && !value.categoryIds.length) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["channelIds"], message: "Alege cel puțin un canal sau o categorie pentru traducere." });
-    }
-  }).optional(),
   // Optional: pages that do not know the top of the most active members keep it unchanged.
   activeTop: z.object({
     enabled: z.boolean(),
@@ -1016,7 +989,7 @@ export const botControlSchema = z.object(
 ).strict().default(
 {
 
-      gamePaused: "⏸️ Jocul este oprit momentan. Un administrator îl poate reporni cu `/startjoc`.",
+      gamePaused: "Funcționalitatea RPG nu mai este disponibilă.",
       oraclePaused: "🛑 Oracle AI este oprit momentan. Un administrator îl poate reporni cu `/startai`.",
       gamePausedImageUrl: "",
       gamePausedThumbnailUrl: "",
@@ -1151,7 +1124,7 @@ export const botControlSchema = z.object(
 }
 
 ).strict(),
-  verification: verificationConfigSchema.default(DEFAULT_VERIFICATION_CONFIG),
+  verification: verificationConfigSchema.prefault(DEFAULT_VERIFICATION_CONFIG),
 }
 
 ).strict()
@@ -2105,15 +2078,23 @@ async function finishAppealOAuth(req: Request, res: Response, guildId: string | 
   }
 }
 
-/** Întoarcere pe Cronica Cenușii: jetonul merge în fragment (#), ca să nu ajungă în jurnale sau în Referer. */
 async function finishCronicaOAuth(req: Request, res: Response, returnTo: string | undefined): Promise<void> {
   const target = allowedReturnUrl(returnTo);
-  if (!target) { res.status(400).send("Adresa de întoarcere nu e permisă."); return; }
+  if (!target) {
+    res.status(400).send("Adresa de întoarcere nu e permisă.");
+    return;
+  }
   const back = (fragment: string) => res.redirect(`${target}#${fragment}`);
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined;
-  if (oauthError === "access_denied") { back("autherr=cancelled"); return; }
+  if (oauthError === "access_denied") {
+    back("autherr=cancelled");
+    return;
+  }
   const code = typeof req.query.code === "string" ? req.query.code : undefined;
-  if (!code || oauthError) { back("autherr=failed"); return; }
+  if (!code || oauthError) {
+    back("autherr=failed");
+    return;
+  }
   try {
     const user = await fetchDiscordOAuthUser(await exchangeDiscordOAuthCode(code));
     back(`auth=${createCronicaToken({ userId: user.id, name: user.name, username: user.username, avatar: user.avatar })}`);
@@ -2278,7 +2259,10 @@ router.get("/oauth/discord", (req, res) =>
 ;
     if (req.query.cronica === "1") {
       const returnTo = allowedReturnUrl(req.query.returnTo);
-      if (!returnTo) { res.status(400).send("Adresa de întoarcere nu e permisă."); return; }
+      if (!returnTo) {
+        res.status(400).send("Adresa de întoarcere nu e permisă.");
+        return;
+      }
       res.redirect(beginCronicaOAuth(res, returnTo));
       return;
     }
@@ -2376,8 +2360,11 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 {
 
 
-    oauthFailure(res, "state_mismatch")
-;
+    logger.warn({
+      stage: "state_validation",
+      reason: "missing_or_mismatched_state",
+    }, "Discord moderation OAuth callback rejected");
+    oauthFailure(res, "state_mismatch");
 
 
     return
@@ -2439,8 +2426,11 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 ;
 
 
-  if (!code || oauthError) 
-{
+  if (!code || oauthError) {
+    logger.warn({
+      stage: "provider_response",
+      reason: oauthError === "access_denied" ? "access_denied" : oauthError ? "provider_error" : "missing_code",
+    }, "Discord moderation OAuth callback did not include an authorization code");
 
 
     if (pendingState.purpose === "verification") 
@@ -2470,7 +2460,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 }
 
 
-  let failureStage: "token_exchange" | "identity" | "guild_access" | "session" = "token_exchange"
+  let failureStage: "token_exchange" | "identity" | "guild_access" | "session_create" | "session_revoke" | "session_cookie" = "token_exchange"
 ;
 
 
@@ -2574,7 +2564,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 }
 
 
-    failureStage = "session"
+    failureStage = "session_create"
 ;
 
 
@@ -2588,7 +2578,15 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 ;
 
 
+    failureStage = "session_revoke"
+;
+
+
     await revokeRequestSessionIfPresent(req)
+;
+
+
+    failureStage = "session_cookie"
 ;
 
 
@@ -2610,11 +2608,18 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
     // redirect.  OAuth tokens are held only in this stack frame and are never
     // logged or sent to the client.
     const discordError = discordOAuthDetails(error);
+    const candidateErrorCode = error && typeof error === "object" && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+    const errorCode = typeof candidateErrorCode === "string" && /^[A-Z0-9_]{2,16}$/.test(candidateErrorCode)
+      ? candidateErrorCode
+      : undefined;
     logger.warn({
       stage: failureStage,
       discordStage: discordError?.stage,
       discordStatus: discordError?.status,
       errorType: error instanceof Error ? error.name : typeof error,
+      ...(errorCode ? { errorCode } : {}),
     }, "Discord moderation OAuth callback failed");
     if (pendingState.purpose === "verification") {
       verificationFailure(res, pendingState.guildId, "oauth_failed");
@@ -3106,7 +3111,7 @@ router.get("/guilds/:guildId/channel-names", asyncRoute(async (req, res) => {
 
 const channelNamesSchema = z.object({
   theme: z.string().trim().max(MAX_THEME_LENGTH),
-  names: z.record(z.string().max(100)).refine(
+  names: z.record(z.string(), z.string().max(100)).refine(
     (names) => Object.keys(names).every((key) => CHANNEL_NAME_CATALOG.some((entry) => entry.key === key)),
     "Un canal din listă nu e cunoscut.",
   ),
@@ -3131,33 +3136,6 @@ router.post("/guilds/:guildId/channel-names/suggest", asyncRoute(async (req, res
     if (error instanceof ChannelNamesAiError) throw new ModerationAuthError(503, error.message);
     throw error;
   }
-}));
-
-router.get("/guilds/:guildId/gameplay-state", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config");
-  await initGameplayConfig(guildId);
-  res.set("Cache-Control", "no-store").json({ paused: isGameplayPaused(guildId) });
-}));
-
-router.put("/guilds/:guildId/gameplay-state", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config", true);
-  const { paused } = z.object({ paused: z.boolean() }).parse(req.body);
-  await initGameplayConfig(guildId);
-  const wasPaused = isGameplayPaused(guildId);
-  await setGameplayPaused(guildId, paused);
-
-  if (paused) {
-    stopGuildScheduler(guildId);
-  } else {
-    const client = getModerationClient();
-    if (client) {
-      await startGuildScheduler(client, guildId, { immediateActivities: wasPaused });
-    }
-  }
-
-  res.set("Cache-Control", "no-store").json({ paused });
 }));
 
 // The persisted config parser fills defaults and intentionally tolerates older
@@ -3252,12 +3230,53 @@ router.get("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
     dailyStats,
     supportTickets: await supportTicketsForResponse(guildId),
     activeTop: await activeTopForResponse(guildId),
-    autoTranslate: await autoTranslateForResponse(guildId),
     inviteTracking,
     provisioningPermissions: provisioningPermissionsSchema.parse(provisioningPermissions),
     discordLive: Boolean(getModerationClient()?.isReady()),
-    translationAiAvailable: Boolean(process.env.OPENAI_API_KEY),
   });
+}));
+
+router.get("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const [channelId, usage] = await Promise.all([
+    getTranslationChannel(guildId),
+    getTranslationUsage(guildId),
+  ]);
+  res.set("Cache-Control", "no-store").json({ channelId, ...usage });
+}));
+
+router.put("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const body = z.object({
+    channelId: snowflake.nullable(),
+    dailyLimit: z.number().int().min(1).max(MAX_DAILY_TRANSLATION_LIMIT),
+  }).strict().parse(req.body);
+  await Promise.all([
+    saveTranslationChannel(guildId, body.channelId),
+    saveTranslationDailyLimit(guildId, body.dailyLimit),
+  ]);
+  res.set("Cache-Control", "no-store").json({ channelId: body.channelId, ...await getTranslationUsage(guildId) });
+}));
+
+router.post("/guilds/:guildId/translate", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const body = z.object({
+    text: z.string().trim().min(1).max(MAX_TRANSLATION_INPUT_LENGTH),
+    targetLanguage: z.enum(["Romanian", "English", "French", "German", "Spanish"]),
+  }).strict().parse(req.body);
+  if (!(await reserveTranslationUsage(guildId))) {
+    throw new ModerationAuthError(429, "Limita zilnică de traduceri a serverului a fost atinsă. Încearcă din nou după resetarea de la miezul nopții UTC.");
+  }
+  try {
+    res.set("Cache-Control", "no-store").json({
+      translatedText: await translateText(body.text, body.targetLanguage),
+    });
+  } catch (err) {
+    throw new ModerationAuthError(503, err instanceof Error ? err.message : "Traducerea nu este disponibilă acum.");
+  }
 }));
 
 router.post("/guilds/:guildId/bot-control/leave", asyncRoute(async (req, res) => {
@@ -3332,128 +3351,102 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
 }));
 
-// ── Anunțuri din site ─────────────────────────────────────────────────────────
 router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
   const input = parse(z.object({
     channelId: snowflake,
     title: z.string().max(ANNOUNCEMENT_LIMITS.title),
-    body: z.string().trim().min(1, "Scrie textul anunțului.").max(ANNOUNCEMENT_LIMITS.body),
+    body: z.string().trim().min(1).max(ANNOUNCEMENT_LIMITS.body),
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    imageUrl: z.string().max(2_000).refine((v) => !v || /^https:\/\/\S+$/i.test(v), "Imaginea trebuie să fie un link https.").default(""),
-    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]).default(""),
-    design: z.boolean().default(true),
+    imageUrl: z.string().max(2_000).refine((value) => !value || /^https:\/\/\S+$/i.test(value), "Imaginea trebuie să fie un link HTTPS."),
+    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]),
+    design: z.boolean().optional(),
   }).strict(), req.body);
   const result = await sendAnnouncement(getModerationClient(), guildId, input);
   if (!result.ok) throw new ModerationAuthError(result.status, result.error);
   await moderationStore.writeAudit({
-    guildId, actorId: session.userId, eventType: "announcement.sent", targetType: "channel", targetId: input.channelId,
-    detail: { messageId: result.messageId, title: input.title.slice(0, 120), mention: input.mention || null },
+    guildId,
+    actorId: session.userId,
+    eventType: "announcement.published",
+    targetType: "channel",
+    targetId: input.channelId,
+    detail: { messageId: result.messageId },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json(result);
 }));
 
-// ── Daily XP ─────────────────────────────────────────────────────────────────
-// Setările sunt per server. Canalul se verifică la salvare; botul nu trimite
-// niciodată panoul în alt canal decât cel ales.
-const dailyXpSchema = z.object({
-  enabled: z.boolean(),
-  channelId: snowflake.or(z.literal("")),
-  baseXp: z.number().int().min(DAILY_XP_LIMITS.baseXp.min).max(DAILY_XP_LIMITS.baseXp.max),
-  cooldownHours: z.number().int().min(DAILY_XP_LIMITS.cooldownHours.min).max(DAILY_XP_LIMITS.cooldownHours.max),
-  streakEnabled: z.boolean(),
-  streakBonusXp: z.number().int().min(DAILY_XP_LIMITS.streakBonusXp.min).max(DAILY_XP_LIMITS.streakBonusXp.max),
-  streakMaxDays: z.number().int().min(DAILY_XP_LIMITS.streakMaxDays.min).max(DAILY_XP_LIMITS.streakMaxDays.max),
-  title: z.string().trim().min(1, "Titlul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.title),
-  description: z.string().trim().min(1, "Mesajul panoului nu poate fi gol.").max(DAILY_XP_LIMITS.description),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  messagesRequired: z.number().int().min(DAILY_XP_LIMITS.messagesRequired.min).max(DAILY_XP_LIMITS.messagesRequired.max).optional(),
-  announceStreaks: z.boolean().optional(),
-  announceChannelId: snowflake.or(z.literal("")).optional(),
-}).strict().refine((value) => !value.enabled || value.channelId, { message: "Alege canalul panoului înainte să pornești Daily XP.", path: ["channelId"] });
-
-async function dailyXpView(guildId: string) {
-  const config = await loadDailyXpConfig(guildId);
+async function dailyXpView(guildId: string, providedConfig?: Awaited<ReturnType<typeof loadDailyXpConfig>>) {
+  const config = providedConfig ?? await loadDailyXpConfig(guildId);
   const client = getModerationClient();
   const check = config.channelId ? await checkDailyXpChannel(client, guildId, config.channelId) : null;
-  let panelExists: boolean | null = null;
-  if (check?.ok && config.messageId) {
-    panelExists = Boolean(await check.channel.messages.fetch(config.messageId).catch(() => null));
-  } else if (!config.messageId) {
-    panelExists = false;
-  }
+  const channel = !check
+    ? null
+    : check.ok
+      ? { ok: true as const, name: check.channel.name }
+      : { ok: false as const, error: check.error };
+  const panelExists = check?.ok
+    ? Boolean(config.messageId && await check.channel.messages.fetch(config.messageId).catch(() => null))
+    : check ? false : null;
   return {
     config,
-    channel: check ? (check.ok ? { ok: true as const, name: check.channel.name } : { ok: false as const, error: check.error }) : null,
+    channel,
     panelExists,
-    claimsInPeriod: await countRecentDailyXpClaims(guildId, config).catch(() => 0),
+    claimsInPeriod: await countRecentDailyXpClaims(guildId, config),
   };
 }
 
 router.get("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");
-  const view = await dailyXpView(guildId);
-  const userId = typeof req.query.userId === "string" && req.query.userId ? parse(snowflake, req.query.userId) : null;
-  const member = userId ? await getDailyXpStatus(guildId, userId, view.config) : null;
-  res.set("Cache-Control", "no-store").json({ ...view, member });
+  res.set("Cache-Control", "no-store").json(await dailyXpView(guildId));
 }));
 
 router.put("/guilds/:guildId/daily-xp", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
-  const input = parse(dailyXpSchema, req.body);
-  if (input.channelId) {
-    const check = await checkDailyXpChannel(getModerationClient(), guildId, input.channelId);
-    if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, check.error);
-  }
-  if (input.announceChannelId) {
-    const check = await checkDailyXpChannel(getModerationClient(), guildId, input.announceChannelId);
-    if (!check.ok) throw new ModerationAuthError(check.code === "bot_offline" ? 503 : 400, `Canalul anunțurilor de streak: ${check.error}`);
-  }
+  const input = parse(z.object({
+    enabled: z.boolean(),
+    channelId: snowflake.or(z.literal("")),
+    baseXp: z.number().int().min(DAILY_XP_LIMITS.baseXp.min).max(DAILY_XP_LIMITS.baseXp.max),
+    cooldownHours: z.number().int().min(DAILY_XP_LIMITS.cooldownHours.min).max(DAILY_XP_LIMITS.cooldownHours.max),
+    streakEnabled: z.boolean(),
+    streakBonusXp: z.number().int().min(DAILY_XP_LIMITS.streakBonusXp.min).max(DAILY_XP_LIMITS.streakBonusXp.max),
+    streakMaxDays: z.number().int().min(DAILY_XP_LIMITS.streakMaxDays.min).max(DAILY_XP_LIMITS.streakMaxDays.max),
+    title: z.string().trim().min(1).max(DAILY_XP_LIMITS.title),
+    description: z.string().trim().min(1).max(DAILY_XP_LIMITS.description),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    messagesRequired: z.number().int().min(DAILY_XP_LIMITS.messagesRequired.min).max(DAILY_XP_LIMITS.messagesRequired.max),
+    announceStreaks: z.boolean(),
+    announceChannelId: snowflake.or(z.literal("")),
+  }).strict(), req.body);
   const current = await loadDailyXpConfig(guildId);
-  // Alt canal = alt mesaj; panoul vechi rămâne, dar butonul lui nu mai dă XP.
-  const messageId = input.channelId === current.channelId ? current.messageId : "";
-  // Clienții mai vechi nu trimit setările anunțurilor: rămân cele salvate.
-  await saveDailyXpConfig(guildId, {
+  const config = await saveDailyXpConfig(guildId, {
     ...input,
-    messagesRequired: input.messagesRequired ?? current.messagesRequired,
-    announceStreaks: input.announceStreaks ?? current.announceStreaks,
-    announceChannelId: input.announceChannelId ?? current.announceChannelId,
-    messageId,
+    messageId: input.channelId === current.channelId ? current.messageId : "",
   });
-  // Panoul deja publicat se actualizează pe loc (inclusiv „oprit”); unul nou se publică din buton.
-  const published = messageId ? await publishDailyXpPanel(getModerationClient(), guildId, { onlyIfMissing: false }) : null;
+  let panelUpdate: string | null = null;
+  if (config.channelId) {
+    const published = await publishDailyXpPanel(getModerationClient(), guildId);
+    if (!published.ok) panelUpdate = published.error;
+  }
   await moderationStore.writeAudit({
-    guildId, actorId: session.userId, eventType: "daily_xp.saved", targetType: "guild", targetId: guildId,
-    detail: { enabled: input.enabled, channelId: input.channelId, baseXp: input.baseXp, cooldownHours: input.cooldownHours },
+    guildId, actorId: session.userId, eventType: "daily_xp.config_saved", targetType: "guild", targetId: guildId,
+    detail: { enabled: config.enabled, channelId: config.channelId },
   }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json({ ...(await dailyXpView(guildId)), panelUpdate: published && !published.ok ? published.error : null });
+  res.set("Cache-Control", "no-store").json({ ...await dailyXpView(guildId, config), panelUpdate });
 }));
 
 router.post("/guilds/:guildId/daily-xp/publish", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
-  const config = await loadDailyXpConfig(guildId);
-  if (!config.enabled) throw new ModerationAuthError(400, "Pornește întâi Daily XP.");
   const result = await publishDailyXpPanel(getModerationClient(), guildId);
   if (!result.ok) throw new ModerationAuthError(400, result.error);
   await moderationStore.writeAudit({
-    guildId, actorId: session.userId, eventType: "daily_xp.panel_published", targetType: "channel", targetId: result.config.channelId, detail: { action: result.action },
+    guildId, actorId: session.userId, eventType: "daily_xp.panel_published", targetType: "channel",
+    targetId: result.config.channelId, detail: { action: result.action },
   }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json({ ...(await dailyXpView(guildId)), action: result.action });
-}));
-
-router.post("/guilds/:guildId/daily-xp/reset", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  const session = await sessionAndGuild(req, guildId, "config", true);
-  const { userId } = parse(z.object({ userId: snowflake.optional() }).strict(), req.body ?? {});
-  const removed = await resetDailyXpClaims(guildId, userId);
-  await moderationStore.writeAudit({
-    guildId, actorId: session.userId, eventType: "daily_xp.claims_reset", targetType: userId ? "user" : "guild", targetId: userId ?? guildId, detail: { removed },
-  }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json({ removed });
+  res.set("Cache-Control", "no-store").json({ ...await dailyXpView(guildId, result.config), action: result.action });
 }));
 
 router.get("/guilds/:guildId/activity-ranks", asyncRoute(async (req, res) => {
@@ -4013,7 +4006,6 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
   let savedVerification = verification;
   let savedSupportTickets: ReturnType<typeof normalizeSupportTicketsConfig> | null = null;
   let savedActiveTop: ReturnType<typeof normalizeActiveTopConfig> | null = null;
-  let savedAutoTranslate: ReturnType<typeof normalizeAutoTranslateConfig> | null = null;
   let verificationPanelPublished = false;
   let anyWriteSucceeded = false;
   if (verification.enabled && verificationRequested) {
@@ -4066,10 +4058,6 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
     savedActiveTop = await saveActiveTopConfig(guildId, value.activeTop);
     anyWriteSucceeded = true;
   }
-  if (value.autoTranslate) {
-    savedAutoTranslate = await saveAutoTranslate(guildId, value.autoTranslate);
-    anyWriteSucceeded = true;
-  }
   const saveInviteTracking = optionalExport(() => saveInviteTrackingConfig);
   if (saveInviteTracking) {
     await saveInviteTracking(guildId, inviteTracking);
@@ -4113,15 +4101,6 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
   if (client?.isReady() && inviteGuild) {
     await applyInviteTrackingConfig(client, inviteGuild, inviteTracking);
   }
-  const scheduleChanged =
-    previousGameplayConfig.paused !== gameplayConfig.paused ||
-    JSON.stringify(previousGameplayConfig.events) !== JSON.stringify(gameplayConfig.events);
-  if (scheduleChanged) {
-    stopGuildScheduler(guildId);
-    if (client?.isReady() && !gameplayConfig.paused) {
-      startGuildScheduler(client, guildId);
-    }
-  }
   } catch (error) {
     if (!anyWriteSucceeded) throw error;
     res.status(207).json({
@@ -4143,7 +4122,6 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
     dailyStats,
     supportTickets: savedSupportTickets ?? await supportTicketsForResponse(guildId),
     activeTop: savedActiveTop ?? await activeTopForResponse(guildId),
-    autoTranslate: savedAutoTranslate ?? await autoTranslateForResponse(guildId),
     inviteTracking,
     provisioningPermissions: value.provisioningPermissions,
     discordLive: Boolean(client?.isReady()),
@@ -4476,7 +4454,7 @@ router.get("/verification/recruitment", asyncRoute(async (req, res) => {
       .map((part) => part.trim())
       .find((part) => part.startsWith(`${verificationCookieName()}=`));
     const identity = parseVerificationIdentityToken(cookie?.slice(verificationCookieName().length + 1));
-    if (identity?.guildId === guildId && client?.isReady()) {
+    if (identity && identity.guildId === guildId && client?.isReady()) {
       const verification = normalizeVerificationConfig(await loadVerificationConfig(guildId));
       const guild = client.guilds.cache.get(guildId)
         ?? await client.guilds.fetch({ guild: guildId, force: true }).catch(() => null);
@@ -4532,6 +4510,21 @@ router.post("/verification/complete", asyncRoute(async (req, res) => {
   try {
     result = await verifyMember(client, ticket.guildId, ticket.userId);
   } catch (error) {
+    try {
+      await restoreVerificationLinkToken(parsed.data.ticket);
+    } catch (restoreError) {
+      logger.warn({ error: restoreError, guildId: ticket.guildId }, "Failed verification link could not be reopened for retry");
+    }
+    if (error instanceof VerificationRoleConfirmationError) {
+      logger.warn({
+        guildId: ticket.guildId,
+        missingRoleIds: error.missingRoleIds,
+      }, "Discord did not confirm all verification roles");
+      res.status(503).json({
+        error: "Discord nu a confirmat toate rolurile. Verificarea nu a fost finalizată; încearcă din nou. Dacă linkul a expirat, cere unul nou din Discord.",
+      });
+      return;
+    }
     const code = error && typeof error === "object" && "code" in error ? Number(error.code) : null;
     if (code === 50013 || code === 50001) {
       res.status(503).json({ error: "Botului îi lipsește permisiunea necesară pentru a acorda rolul." });
@@ -4558,6 +4551,14 @@ router.post("/verification/complete", asyncRoute(async (req, res) => {
   } catch (error) {
     logger.warn({ error, guildId: ticket.guildId }, "Verified referral reward will be retried when the member opens recruitment stats");
   }
+
+  res.cookie(verificationCookieName(), createVerificationIdentityToken(ticket.guildId, ticket.userId), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 30 * 24 * 60 * 60 * 1_000,
+  });
 
   res.set("Cache-Control", "no-store").json(CompleteWebsiteVerificationResponse.parse({
     verified: true,
@@ -5392,7 +5393,10 @@ registerVoiceAiRoutes(router, {
   asyncRoute, parse, snowflake, sessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),
   fail: (status, message) => new ModerationAuthError(status, message),
-  aiAvailable: () => Boolean(process.env.OPENAI_API_KEY),
+  aiAvailable: () => {
+    const integrationConfigured = Boolean(process.env.AI_INTEGRATIONS_OPENAI_API_KEY && process.env.AI_INTEGRATIONS_OPENAI_BASE_URL);
+    return integrationConfigured || Boolean(process.env.OPENAI_API_KEY);
+  },
   service: async () => (await import("../bot/voice-ai")).voiceAi,
   store: async () => (await import("../bot/voice-ai-store")).voiceAiStore,
 });
@@ -5436,17 +5440,27 @@ const ownerMainSessionAndGuild: typeof sessionAndGuild = async (req, guildId, pu
   }
   return sessionAndGuild(req, guildId, purpose, csrf);
 };
-registerDirectoryAdminRoutes(router, {
-  asyncRoute, parse, snowflake, sessionAndGuild: ownerMainSessionAndGuild,
-  audit: (entry) => moderationStore.writeAudit(entry),
-});
+
 registerPromoAdminRoutes(router, {
-  asyncRoute, parse, snowflake, sessionAndGuild: ownerMainSessionAndGuild,
+  asyncRoute,
+  parse,
+  snowflake,
+  sessionAndGuild: ownerMainSessionAndGuild,
   getClient: getModerationClient,
   messageContent: () => {
-    const mode = getOracleReplyMode();
-    return { ok: mode.mode === "full", reason: mode.reason };
+    const client = getModerationClient();
+    return client?.options.intents.has(GatewayIntentBits.MessageContent)
+      ? { ok: true as const, reason: "active" as const }
+      : { ok: false as const, reason: "disabled" as const };
   },
+  audit: (entry) => moderationStore.writeAudit(entry),
+});
+
+registerDirectoryAdminRoutes(router, {
+  asyncRoute,
+  parse,
+  snowflake,
+  sessionAndGuild: ownerMainSessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),
 });
 

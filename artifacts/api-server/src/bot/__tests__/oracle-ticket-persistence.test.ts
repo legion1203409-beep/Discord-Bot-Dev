@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ButtonInteraction } from "discord.js";
+import type { ButtonInteraction, ModalSubmitInteraction } from "discord.js";
 
 type StoredProgress = {
   currentStep: number;
@@ -78,6 +78,9 @@ vi.mock("../db", () => {
       channelId: string,
       applicantId: string,
       publicMessageId: string,
+      publicChannelId: string,
+      inviteExpiresAt: Date | null,
+      inviteExpiryChecked: boolean,
     ) => {
       const recordKey = key(channelId, applicantId);
       const current = persistence.records.get(recordKey);
@@ -87,6 +90,9 @@ vi.mock("../db", () => {
         alliancePosted: true,
         alliancePublishing: false,
         alliancePublicMessageId: publicMessageId,
+        alliancePublicChannelId: publicChannelId,
+        allianceInviteExpiresAt: inviteExpiresAt?.toISOString() ?? null,
+        allianceInviteExpiryChecked: inviteExpiryChecked,
       };
       persistence.records.set(recordKey, finished);
       return clone(finished);
@@ -219,6 +225,82 @@ describe("persistent alliance publication flow", () => {
       alliancePublicMessageId: "public-message-1",
     });
   }, 15_000);
+
+  it("publishes the completed partnership form automatically without a staff click", async () => {
+    const channelId = "automatic-partnership-ticket";
+    const applicantId = "909";
+    persistence.records.set(`${channelId}:${applicantId}`, {
+      ...completedDraft(),
+      currentStep: 5,
+      status: undefined,
+      alliancePosted: false,
+      alliancePublishing: false,
+    });
+    const { handleTicketModal } = await freshTicketUi();
+    const finalResponseEdit = vi.fn(async (_payload: unknown) => undefined);
+    const finalResponse = {
+      id: "response-1",
+      components: [],
+      edit: finalResponseEdit,
+    };
+    const responseEdit = vi.fn(async (_payload: unknown) => finalResponse);
+    const responseMessage = {
+      id: "response-1",
+      components: [],
+      edit: responseEdit,
+    };
+    const panelEdit = vi.fn(async () => undefined);
+    const panelMessage = { id: "panel-1", components: [], edit: panelEdit };
+    const ticketChannel = {
+      isTextBased: () => true,
+      send: vi.fn(async () => responseMessage),
+      messages: {
+        fetch: vi.fn(async (messageId: string) =>
+          messageId === "response-1" ? responseMessage : panelMessage),
+      },
+    };
+    const publicSend = vi.fn(async () => ({ id: "auto-public-message" }));
+    const publicChannel = {
+      id: ALLIANCE_PUBLIC_CHANNEL_ID,
+      guildId: "1382035307607883816",
+      isTextBased: () => true,
+      send: publicSend,
+    };
+    const interaction = {
+      customId: "ticket_form_partnership_details",
+      channelId,
+      guildId: "1382035307607883816",
+      user: { id: applicantId, username: "Steflex", globalName: "Steflex" },
+      fields: {
+        getTextInputValue: (field: string) => ({
+          partnership_motivation: "Vrem colaborare",
+          partnership_offer: "Promovare reciprocă",
+          partnership_terms: "Respectăm regulile",
+        })[field] ?? "",
+      },
+      channel: ticketChannel,
+      client: {
+        channels: { fetch: vi.fn(async () => publicChannel) },
+      },
+      deferReply: vi.fn(async () => undefined),
+      editReply: vi.fn(async () => undefined),
+      deleteReply: vi.fn(async () => undefined),
+    };
+
+    expect(await handleTicketModal(interaction as unknown as ModalSubmitInteraction)).toBe(true);
+
+    expect(publicSend).toHaveBeenCalledOnce();
+    expect(finalResponseEdit).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining("publicată automat"),
+      components: [],
+    }));
+    expect(persistence.records.get(`${channelId}:${applicantId}`)).toMatchObject({
+      status: "completed",
+      alliancePosted: true,
+      alliancePublishing: false,
+      alliancePublicMessageId: "auto-public-message",
+    });
+  });
 
   it("lets alliance staff refuse a completed pact and prevents publication", async () => {
     persistence.records.set("reject-ticket:404", completedDraft());

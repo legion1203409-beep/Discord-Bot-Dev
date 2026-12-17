@@ -1,11 +1,22 @@
+import { watchConnection } from "./connection-watchdog";
+import { stopActiveTopScheduler } from "./active-top";
+import { stopDailyProphecyScheduler } from "./oracle-daily";
+import { stopDailyQuestionScheduler } from "./oracle-question";
+import {
+  handleTranslateCommand,
+  handleTranslateMessageContext,
+  handleTranslationConfigCommand,
+  MAX_TRANSLATION_INPUT_LENGTH,
+  registerTranslationMessageHandler,
+} from "./translator";
 import {
   Client,
   TextChannel,
-  GatewayIntentBits,
   REST,
   Routes,
   Events,
   MessageFlags,
+  ChannelType,
   ButtonInteraction,
   type Message,
   StringSelectMenuBuilder,
@@ -22,26 +33,22 @@ import {
   PermissionFlagsBits,
   EmbedBuilder,
   AttachmentBuilder,
+  ContextMenuCommandBuilder,
+  ApplicationCommandType,
   type GuildMember,
+  type Interaction,
 } from "discord.js";
-import { TRANSLATE_COMMAND_NAME, attachAutoTranslate, handleTranslateContextMenu, translateMessageCommand } from "./auto-translate";
-import { attachExternalTicketRating } from "./external-ticket-rating";
 import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
-import { DAILY_XP_CLAIM_BUTTON_ID, DAILY_XP_ME_PREFIX, DAILY_XP_TOP_BUTTON_ID } from "./daily-xp-core";
-import { handleProfile } from "./profile-card";
-import { activityRoleAt, extrasLines, loadActivityExtras, renderLevelUpCard, roleText } from "./activity-flair";
-import { handleDailyXpButton, handleDailyXpTopButton, sendDailyXpPrompt, startDailyXpMaintenance, stopDailyXpMaintenance } from "./daily-xp-panel";
-import { getDailyXpConfigCached, getDailyXpStatus, recordDailyXpMessage } from "./daily-xp";
 import { handleBanEvasionButton } from "./moderation/ban-evasion";
 import { randomUUID } from "node:crypto";
 import { logger } from "../lib/logger";
 import { sendAlert, sendRecoveryAlert, DISCONNECT_ALERT_THRESHOLD_MS } from "./alert";
-import { startGuildScheduler, stopGuildScheduler, APPLICATION_ID, fireEvent, fireChest, fireChestForced, fireFinalBoss, fireLockedChest, fireKeyChest, recordGuildActivity, getGuildClaimedChests, getGuildActiveBossMap, clearGuildChestTracking, isGuildGameStopped, checkBossEligibility, checkBossHitCooldown, BOSS_HIT_COOLDOWN_MS, persistBossState, publishLeaderboardResult, guildStates, isGuildActive, ACTIVITY_WINDOW_MINUTES, CHEST_MSG_MILESTONE, type BossState, type BossPlayerStats } from "./scheduler";
-import { getChannel, getAllChannels, setChannel, initChannelConfig, EVENT_LABELS, type EventType } from "./channel-config";
-import { getGameplayConfig, initGameplayConfig, isGameplayPaused, setGameplayPaused } from "./gameplay-store";
+import { APPLICATION_ID, stopGuildScheduler, fireEvent, fireChest, fireChestForced, fireFinalBoss, fireLockedChest, fireKeyChest, getGuildClaimedChests, getGuildActiveBossMap, clearGuildChestTracking, checkBossEligibility, checkBossHitCooldown, BOSS_HIT_COOLDOWN_MS, persistBossState, publishLeaderboardResult, guildStates, isGuildActive, ACTIVITY_WINDOW_MINUTES, CHEST_MSG_MILESTONE, type BossState, type BossPlayerStats } from "./scheduler";
+import { getChannel, getAllChannels, setChannel, initChannelConfig } from "./channel-config";
+import { getGameplayConfig, initGameplayConfig } from "./gameplay-store";
 import { awardRareBossDailyQuest } from "./boss-daily-quest";
 import { questNotifications } from "./quest-notifications";
-import { sendAiMemberMessage } from "./member-messages";
+import { registerMemberLeaveHandler, registerMemberWelcomeHandler } from "./member-messages";
 import { messageWithImage } from "./message-media";
 import {
   recordMessage,
@@ -69,6 +76,7 @@ import {
   prophecyCooldownRemaining,
   reserveProphecy,
   getOracleTicketKindFromParentId,
+  isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
 import {
   handleTicketButton,
@@ -106,6 +114,10 @@ import {
 } from "./oracle-guard";
 import { moderationCommands, handleModerationCommand } from "./moderation/commands";
 import { attachModeration, getConfig as getModerationConfig, handleModerationMessage } from "./moderation/engine";
+import { attachExternalTicketRating } from "./external-ticket-rating";
+import { buildBotGatewayIntents } from "./gateway-intents";
+import { errorCommands, handleErrorCommand, handleErrorManagerButton } from "./error-commands";
+import { botErrorManager, errorUserMessage, isExpiredDiscordInteractionError } from "./error-manager";
 import { syncNativeAutoMod } from "./native-automod";
 import { setModerationClient } from "../moderation/auth";
 import { getVerificationWebsiteUrl } from "../moderation/oauth";
@@ -120,6 +132,8 @@ import {
   recordDailyVoiceMinutes,
   recordDailyVoicePeak,
   statsDay,
+  startDailyStatsScheduler,
+  stopDailyStatsScheduler,
 } from "./daily-stats";
 import {
   awardActivityXp,
@@ -128,9 +142,23 @@ import {
   getActivityRank,
   getActivityRankConfig,
   syncActivityMilestoneRole,
-  type ActivityRankConfig,
-  type ActivityXpAward,
 } from "./activity-ranks";
+import { activityRoleAt, extrasLines, loadActivityExtras, renderLevelUpCard, roleText } from "./activity-flair";
+import {
+  DAILY_XP_CLAIM_BUTTON_ID,
+  DAILY_XP_ME_PREFIX,
+  DAILY_XP_TOP_BUTTON_ID,
+} from "./daily-xp-core";
+import {
+  handleDailyXpButton,
+  handleDailyXpTopButton,
+  sendDailyXpPrompt,
+  startDailyXpMaintenance,
+  stopDailyXpMaintenance,
+} from "./daily-xp-panel";
+import { getDailyXpConfigCached, getDailyXpStatus, recordDailyXpMessage } from "./daily-xp";
+import { handleProfile } from "./profile-card";
+import { handleWebsiteProfileCommand, websiteProfileCommand } from "./website-profile-command";
 import {
   ACTIVITY_MAX_LEVEL,
   ACTIVITY_MAX_LEVEL_ROLE,
@@ -142,7 +170,13 @@ import {
 } from "./activity-ranks-core";
 import { publicMessageImageUrl } from "./message-media";
 import { fetchActivityRankBanner, renderActivityRankBanner } from "./activity-rank-card";
-import { loadInviteTrackingConfig } from "./db";
+import { claimBotInstance, getBotInstanceHolder, loadInviteTrackingConfig } from "./db";
+import {
+  parseLiveCountdownTarget,
+  publishLiveCountdown,
+  LiveCountdownPublishError,
+  LIVE_COUNTDOWN_TIME_ZONE,
+} from "./live-countdown";
 import {
   applyInviteTrackingConfig,
   queueInviteJoin,
@@ -150,8 +184,15 @@ import {
   recordDeletedInvite,
   stopInviteTracking,
 } from "./invite-stats";
+import {
+  applyPromoConfig,
+  initializePromoGuild,
+  registerPromoListeners,
+  startPromoService,
+  stopPromoService,
+} from "../promo/discord";
 import { startDirectoryMaintenance, stopDirectoryMaintenance } from "../directory/maintenance";
-import { applyPromoConfig, registerPromoListeners, startPromoService, stopPromoService } from "../promo/discord";
+import { startAllianceInviteExpiryMaintenance, stopAllianceInviteExpiryMaintenance } from "./alliance-invite-expiry";
 import {
   failRecruitmentInviteCreation,
   finishRecruitmentInviteCreation,
@@ -216,11 +257,11 @@ import {
   saveAllianceRecruitmentText,
   loadAllianceRecruitmentText,
   ensureBotStateTable,
+  loadLiveCountdownState,
+  saveLiveCountdownState,
   saveOracleTimeoutLock,
   deleteOracleTimeoutLock,
   loadOracleTimeoutLocks,
-  claimBotInstance,
-  getBotInstanceHolder,
   runMultiGuildMigrations,
   resetPlayer,
   resetAllPlayersInGuild,
@@ -248,6 +289,7 @@ import {
   getFinalBossKills,
   todayDateUTC,
   type KeyType,
+  clearLiveCountdownState,
 } from "./db";
 import {
   doCombat,
@@ -431,6 +473,7 @@ export async function destroyBotClientForShutdown(): Promise<void> {
   stopActivityVoiceTicker();
   stopPromoService();
   stopDirectoryMaintenance();
+  stopAllianceInviteExpiryMaintenance();
   stopDailyXpMaintenance();
   staffBoard.stop();
   if (c) await c.destroy();
@@ -480,7 +523,6 @@ const INTERACTION_DEDUP_TTL_MS = 17 * 60 * 1000;
 
 // ── Single-instance guard ─────────────────────────────────────────────────────
 // How often a running instance re-checks the bot_instance marker in the DB.
-const INSTANCE_WATCHDOG_INTERVAL_MS = 60_000;
 
 /**
  * True when the bot_instance marker in the DB belongs to ANOTHER process,
@@ -530,6 +572,10 @@ export function isBotOnline(): boolean {
   return botClient !== null && botClient.isReady();
 }
 
+export function isOracleAiReady(): boolean {
+  return isOracleAiConfigured();
+}
+
 export function getBotReadyAt(): Date | null {
   return botReadyAt;
 }
@@ -557,6 +603,7 @@ export function getBotClient(): Client | null {
 export { DEFAULT_GUILD_ID as GUILD_ID };
 
 const FATAL_CLOSE_CODES = new Set([4004, 4010, 4011, 4013, 4014]);
+const INSTANCE_WATCHDOG_INTERVAL_MS = 30_000;
 
 function isDisallowedIntentError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
@@ -567,12 +614,7 @@ function isDisallowedIntentError(err: unknown): boolean {
 }
 
 const slashCommands = [
-  new SlashCommandBuilder()
-    .setName("profil")
-    .setDescription("📜 Statisticile tale din Regatul Cenușii.")
-    .addUserOption((opt) =>
-      opt.setName("jucator").setDescription("Vezi profilul altui luptător (opțional).").setRequired(false),
-    ),
+  websiteProfileCommand,
   new SlashCommandBuilder()
     .setName("rank")
     .setDescription("✨ Vezi rangul tău permanent de activitate pe server.")
@@ -589,11 +631,51 @@ const slashCommands = [
     .setName("toplvl")
     .setDescription("🏆 Clasamentul lunar al rangurilor de activitate."),
   new SlashCommandBuilder()
+    .setName("ajutor")
+    .setDescription("❓ Ghidul comenzilor active ale botului."),
+  new SlashCommandBuilder()
     .setName("profetie")
     .setDescription("🔮 Primește o profeție personalizată de la Oracolul Cenușii."),
   new SlashCommandBuilder()
     .setName("server")
     .setDescription("🏰 Vezi invitația și starea serverului Regatul Cenușii."),
+  new SlashCommandBuilder()
+    .setName("tradu")
+    .setDescription("🌐 Tradu un text și primește rezultatul în acest canal.")
+    .addStringOption((option) => option
+      .setName("text")
+      .setDescription("Textul scris sau lipit pentru traducere.")
+      .setMaxLength(MAX_TRANSLATION_INPUT_LENGTH)
+      .setRequired(true))
+    .addStringOption((option) => option
+      .setName("limba")
+      .setDescription("Limba în care vrei traducerea.")
+      .addChoices(
+        { name: "Română", value: "Romanian" },
+        { name: "Engleză", value: "English" },
+        { name: "Franceză", value: "French" },
+        { name: "Germană", value: "German" },
+        { name: "Spaniolă", value: "Spanish" },
+      )
+      .setRequired(true)),
+  new ContextMenuCommandBuilder()
+    .setName("Tradu în română")
+    .setType(ApplicationCommandType.Message),
+  new SlashCommandBuilder()
+    .setName("traducere")
+    .setDescription("🌐 [Admin] Configurează traducerea automată publică în română.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addSubcommand((subcommand) => subcommand
+      .setName("canal")
+      .setDescription("Activează traducerea automată în canalul ales.")
+      .addChannelOption((option) => option
+        .setName("canal")
+        .setDescription("Canalul în care botul va răspunde cu traduceri publice.")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(true)))
+    .addSubcommand((subcommand) => subcommand
+      .setName("opreste")
+      .setDescription("Oprește traducerea automată pentru acest server.")),
   new SlashCommandBuilder()
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
@@ -612,7 +694,7 @@ const slashCommands = [
       .setRequired(true)),
   new SlashCommandBuilder()
     .setName("analizeaza-ticket")
-    .setDescription("🤖 Staff Copilot: problema, riscul, sancțiunile membrului și ce să faci (doar staff).")
+    .setDescription("🤖 Analiză publică în canal pentru staff: problema, riscul, sancțiunile și pașii următori.")
     .addUserOption((option) => option
       .setName("membru")
       .setDescription("Membrul tichetului (dacă nu e un tichet al botului)")),
@@ -653,94 +735,49 @@ const slashCommands = [
         { name: "De la început", value: "all" },
       )),
   new SlashCommandBuilder()
-    .setName("clasament")
-    .setDescription("👑 Clasamentele Regatelor Cenușii.")
-    .addSubcommand((sub) =>
-      sub.setName("server").setDescription("Top 10 luptători pe serverul curent."),
-    )
-    .addSubcommand((sub) =>
-      sub.setName("global").setDescription("Top 10 luptători din toate serverele."),
-    )
-    .addSubcommand((sub) =>
-      sub.setName("servere").setDescription("🏆 Clasamentul regatelor — cele mai puternice servere."),
-    ),
-  new SlashCommandBuilder().setName("magazin").setDescription("🏺 Forja Cenușii — îmbunătățiri permanente, mereu disponibilă."),
-  new SlashCommandBuilder().setName("inventar").setDescription("🎒 Vezi armele, armurile și materialele tale."),
-  new SlashCommandBuilder().setName("clasa").setDescription("🧬 Alege-ți clasa RPG (o poți reseta din /magazin)."),
-  new SlashCommandBuilder().setName("companion").setDescription("🐾 Vezi companionul tău (cumpără și fă îmbunătățiri din /magazin)."),
-  new SlashCommandBuilder().setName("ajutor").setDescription("❓ Ghidul comenzilor din Regatul Cenușii."),
-  new SlashCommandBuilder().setName("misiuni").setDescription("📜 Misiunile tale zilnice — progres și recompense."),
-  new SlashCommandBuilder().setName("misiune").setDescription("📜 Misiunile tale zilnice — progres și recompense."),
-  new SlashCommandBuilder().setName("cufarpersonal").setDescription("🕯️ Vezi și revendică Cufărul Vegherii Zilnice."),
-  new SlashCommandBuilder().setName("fratie").setDescription("🤝 Vezi votul curent al Chivotului Frăției."),
-  new SlashCommandBuilder()
-    .setName("licitatie")
-    .setDescription("⚒️ Vezi Târgul Negru și licitează pentru oferta curentă.")
-    .addIntegerOption((opt) =>
-      opt.setName("suma").setDescription("Oferta ta în Oboli (opțional)").setMinValue(1).setRequired(false),
-    ),
-  new SlashCommandBuilder()
-    .setName("posteazalicitatie")
-    .setDescription("📣 [Admin] Publică licitația curentă într-un canal.")
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-    .addChannelOption((opt) =>
-      opt.setName("canal")
-        .setDescription("Canalul text în care va fi publicată licitația")
-        .setRequired(true),
-    ),
-  new SlashCommandBuilder().setName("schimbrelicve").setDescription("💎 Schimbă două fragmente duplicate într-un fragment rar."),
-  new SlashCommandBuilder().setName("purificacheie").setDescription("🧪 Purifică Cheia Pângărită cu 3 Fragmente de Cenușă."),
-  new SlashCommandBuilder()
-    .setName("chei")
-    .setDescription("🗝️ Vezi cheile și forjează 3 chei într-una de nivel superior.")
-    .addStringOption((opt) =>
-      opt.setName("combina")
-        .setDescription("Forjează 3 chei de un nivel într-una de nivel superior")
-        .setRequired(false)
-        .addChoices(
-          { name: "3 Umbre Frânte → 1 Cenușii Regale", value: "rar" },
-          { name: "3 Cenușii Regale → 1 Nocturnă", value: "epic" },
-          { name: "3 Nocturne → 1 Oaselor Tăcute", value: "regal" },
-          { name: "3 Oaselor Tăcute → 1 Fum Înghețat", value: "oase" },
-          { name: "3 Fumuri Înghețate → 1 Cavaler Cenușiu", value: "fum" },
-        ),
-    ),
-  new SlashCommandBuilder()
     .setName("setcanal")
-    .setDescription("📺 [Admin] Alege canalul pentru fiecare tip de activitate.")
+    .setDescription("📺 [Admin] Configurează canalul Consiliului Umbrelor.")
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption((opt) =>
       opt.setName("tip")
-        .setDescription("Ce activitate va fi publicată în canal")
+        .setDescription("Activitatea publicată în canal")
         .setRequired(true)
         .addChoices(
-          { name: "Cufere", value: "main" },
-          { name: "Ora Umbrelor", value: "event" },
-          { name: "Dragonul Stins", value: "boss" },
-          { name: "Negustorul (Forja Cenușii)", value: "trader" },
-          { name: "Top Ora Umbrelor", value: "eventTop" },
-          { name: "Top Dragonul Stins", value: "bossTop" },
           { name: "Consiliul Umbrelor", value: "council" },
-          { name: "Chivotul Frăției", value: "fratia" },
-          { name: "Tributul Regatului", value: "tribut" },
         ),
     )
     .addChannelOption((opt) =>
       opt.setName("canal")
-        .setDescription("Canalul text în care va fi publicată activitatea")
+        .setDescription("Canalul text pentru Consiliul Umbrelor")
         .setRequired(true),
     ),
   new SlashCommandBuilder()
+    .setName("oralive")
+    .setDescription("🔴 [Admin] Setează un countdown pentru următorul live.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addStringOption((opt) =>
+      opt.setName("data")
+        .setDescription("Data live-ului în format AAAA-LL-ZZ.")
+        .setRequired(true),
+    )
+    .addStringOption((opt) =>
+      opt.setName("ora")
+        .setDescription("Ora locală din România, în format HH:MM.")
+        .setRequired(true),
+    )
+    .addChannelOption((opt) =>
+      opt.setName("canal")
+        .setDescription("Canalul pentru anunț (implicit: canalul curent sau cel deja configurat).")
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(false),
+    ),
+  new SlashCommandBuilder()
+    .setName("oraliveanuleaza")
+    .setDescription("🗑️ [Admin] Anulează countdown-ul pentru următorul live.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  new SlashCommandBuilder()
     .setName("setaliantatext")
     .setDescription("🤝 [Admin] Modifică textul publicat când este confirmată o alianță.")
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  new SlashCommandBuilder()
-    .setName("stopjoc")
-    .setDescription("⏸️ [Admin] Oprește toate activitățile automate ale jocului pe acest server.")
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
-  new SlashCommandBuilder()
-    .setName("startjoc")
-    .setDescription("▶️ [Admin] Repornește toate activitățile automate ale jocului pe acest server.")
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder()
     .setName("stopai")
@@ -927,8 +964,6 @@ export async function handleActivityRank(interaction: ChatInputCommandInteractio
       "Activity rank banner animation could not be rendered",
     );
   }
-  const extras = await loadActivityExtras(guildId, target.id).catch(() => null);
-  const extraText = extras ? extrasLines(config, progress.level, extras).join("\n") : "";
   const embed = addActivityRankBanner(
     new EmbedBuilder()
       .setColor(Number.parseInt(config.color.slice(1), 16))
@@ -940,10 +975,9 @@ export async function handleActivityRank(interaction: ChatInputCommandInteractio
           ? `**Progres:** Rangul maxim ${ACTIVITY_MAX_LEVEL} a fost atins. XP-ul continuă să se acumuleze, fără să crească nivelul.\n`
           : `**Progres:** ${progress.progressXp} / ${progress.requiredXp} XP până la rangul ${progress.level + 1}\n`) +
         (cardImage ? "" : `${bar} ${percentage}%`) +
-        (extraText ? `\n${extraText}` : "") +
         (cardImage ? "" : "\n\n*Animația barei nu a putut fi generată. Progresul numeric este disponibil mai sus.*"),
       )
-      .setFooter({ text: "Rang de activitate · progres permanent pe acest server · /card pentru cardul cu foc" })
+      .setFooter({ text: "Progres permanent de activitate pe acest server" })
       .setTimestamp(),
     cardImage ? "" : config.bannerImageUrl,
   );
@@ -998,23 +1032,24 @@ async function awardActivityToMember(
   await afterActivityAward(client, guildId, userId, award, member, config);
 }
 
-async function countDailyXpMessage(message: Message<true>): Promise<void> {
-  const config = await getDailyXpConfigCached(message.guildId);
-  const counted = await recordDailyXpMessage(message.guildId, message.author.id, config);
+async function countDailyXpMessage(message: Message): Promise<void> {
+  const guildId = message.guildId;
+  if (!guildId) return;
+  const config = await getDailyXpConfigCached(guildId);
+  const counted = await recordDailyXpMessage(guildId, message.author.id, config);
   if (!counted?.reached) return;
-  const status = await getDailyXpStatus(message.guildId, message.author.id, config);
-  if (!status.canClaim) return;
-  await sendDailyXpPrompt(message, config, status.nextReward);
+  const status = await getDailyXpStatus(guildId, message.author.id, config);
+  if (status.canClaim) await sendDailyXpPrompt(message as Message<true>, config, status.nextReward);
 }
 
-/** După ce XP-ul a intrat (mesaj, voce sau Daily XP): rol pe nivel și anunțul de nivel nou. */
+/** Folosește aceeași logică pentru XP din chat, voce și revendicarea Daily XP. */
 async function afterActivityAward(
   client: Client,
   guildId: string,
   userId: string,
-  award: ActivityXpAward,
+  award: { totalXp: number; previousXp: number },
   member: GuildMember | null,
-  config: ActivityRankConfig,
+  config: Awaited<ReturnType<typeof getActivityRankConfig>>,
 ): Promise<void> {
   const previousLevel = activityLevelForXp(award.previousXp);
   const level = activityLevelForXp(award.totalXp);
@@ -1062,10 +1097,9 @@ async function afterActivityAward(
     member?.user.username ||
     "Membru";
   const content = formatActivityRankUpMessage(config.rankUpMessage, username, level, guildName);
-  // Upgrade: cardul animat cu foc, rolul câștigat acum, următorul rol, locul lunii și streak-ul.
   const extras = await loadActivityExtras(guildId, userId).catch(() => null);
   const earned = activityRoleAt(config, level);
-  const lines = [
+  const description = [
     `**${username}** a urcat la **nivelul ${level}**! ⚔️`,
     earned ? `🎖️ Rol nou: ${roleText(earned)}` : null,
     `✨ ${award.totalXp.toLocaleString("ro-RO")} XP în total`,
@@ -1075,7 +1109,7 @@ async function afterActivityAward(
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
     .setTitle(`🔥 Nivel nou: ${level}`)
-    .setDescription(lines)
+    .setDescription(description)
     .setFooter({ text: "Rang de activitate · progres permanent pe acest server" })
     .setTimestamp();
   if (card) embed.setImage("attachment://nivel-nou.gif");
@@ -1452,16 +1486,7 @@ function buildHelpEmbed(category: HelpCategory) {
 }
 
 function helpComponents(category: HelpCategory): ActionRowBuilder<ButtonBuilder>[] {
-  const categories: HelpCategory[] = ["profil", "lupta", "economie", "cufere", "evenimente"];
-  const firstRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    ...categories.map((key) =>
-      new ButtonBuilder()
-        .setCustomId(`help_page_${key}`)
-        .setLabel(HELP_CATEGORY_LABELS[key])
-        .setStyle(key === category ? ButtonStyle.Primary : ButtonStyle.Secondary),
-    ),
-  );
-  const secondRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     ...(["oracol", "comenzi"] as HelpCategory[]).map((key) =>
       new ButtonBuilder()
         .setCustomId(`help_page_${key}`)
@@ -1477,27 +1502,22 @@ function helpComponents(category: HelpCategory): ActionRowBuilder<ButtonBuilder>
       .setLabel("⌂ Acasă")
       .setStyle(ButtonStyle.Secondary),
   );
-  return [firstRow, secondRow];
+  return [row];
 }
 
 function helpHomeEmbed() {
   return {
     color: THEME_COLOR,
-    title: "❓ Ghidul interactiv al Regatului Cenușii",
-    description:
-      "Alege o categorie ca să vezi explicațiile. Dacă nu găsești răspunsul, apasă **Întreabă Oracolul** și scrie întrebarea ta.",
+    title: "❓ Ghidul botului",
+    description: "Alege o categorie pentru informații despre Oracol și comenzile disponibile.",
     fields: [
       {
-        name: "De unde începi?",
-        value: "**/profil** pentru starea ta · **/magazin** pentru upgrade-uri · **/misiuni** pentru obiectivele zilei.",
+        name: "Comenzi utile",
+        value: "**/rank** și **/toplvl** arată rangurile de activitate; **/server** afișează informațiile serverului.",
       },
       {
-        name: "Întrebarea cea mai căutată",
-        value: "Pentru chei: intră la **Cufere**, apoi apasă **Întreabă Oracolul** și scrie „Cum obțin o cheie?”.",
-      },
-      {
-        name: "Oracolul te ghidează",
-        value: "Îl poți menționa în chat sau poți folosi întrebarea din această fereastră. Pentru orice mecanică, revino la **/ajutor**.",
+        name: "Ajutor",
+        value: "Folosește **/ajutor** și butonul **Întreabă Oracolul** pentru întrebări despre bot.",
       },
     ],
     footer: { text: BRAND_FOOTER },
@@ -1507,7 +1527,7 @@ function helpHomeEmbed() {
 async function handleAjutor(interaction: ChatInputCommandInteraction) {
   await interaction.reply({
     embeds: [helpHomeEmbed()],
-    components: helpComponents("profil"),
+    components: helpComponents("oracol"),
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -1515,33 +1535,20 @@ async function handleAjutor(interaction: ChatInputCommandInteraction) {
 function helpQuestionAnswer(question: string, category: HelpCategory): string {
   const normalized = question.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   if (/\b(cheie|chei|cufar|cufere|pangarita|fragment|relicv)/.test(normalized)) {
-    return (
-      "Cheile se obțin din cuferele de chei, din unele cufere normale, din lupte și din recompensa Dragonului. " +
-      "Trei chei de același nivel se forjează în **/chei**; Cheia Pângărită se purifică din **/purificacheie**. " +
-      "Pentru harta completă a cuferelelor, apasă categoria **Cufere** sau deschide **/ajutor**."
-    );
+    return "Jocul RPG nu mai este disponibil. Folosește **/ajutor** pentru comenzile care au rămas active.";
   }
   if (/\b(clasa|clase|companion|lup|corb|spirit|golem|magazin|upgrade|abilitat|talisman)/.test(normalized)) {
-    return (
-      "Clasele, companionii, abilitățile și talismanele se aleg sau se îmbunătățesc din **/magazin**. " +
-      "Clasa curentă o vezi în **/profil**, iar regulile pe scurt sunt în **/ajutor → Profil** și **/ajutor → Economie**."
-    );
+    return "Jocul RPG nu mai este disponibil. Folosește **/ajutor** pentru comenzile care au rămas active.";
   }
   if (/\b(lupt|atac|boss|dragon|hp|mana|viata|xp|obol)/.test(normalized)) {
-    return (
-      "Luptă când apare Ora Umbrelor, folosește butoanele de atac și abilitățile cu mană, apoi participă la Dragonul Stins pentru recompense de server. " +
-      "Detaliile sunt în **/ajutor → Luptă**; ghidul complet rămâne disponibil prin **/ajutor**."
-    );
+    return "Jocul RPG nu mai este disponibil. Folosește **/ajutor** pentru comenzile care au rămas active.";
   }
   if (/\b(misiun|fratie|licitat|oracol|profet|mesaj|activitat)/.test(normalized)) {
-    return (
-      "Pentru această mecanică, deschide categoria potrivită din **/ajutor**. " +
-      "Misiunile și activitatea se verifică din **/misiuni** și **/cufarpersonal**, iar Oracolul poate explica fiecare pas dacă îl menționezi."
-    );
+    return "Pentru informații despre Oracol și comenzile active, deschide **/ajutor** și alege categoria potrivită.";
   }
   return (
     `Cenușa îmi arată că întrebarea ta ține de categoria **${HELP_CATEGORY_LABELS[category]}**. ` +
-    "Deschide **/ajutor**, alege categoria și vei găsi pașii; dacă încă nu este limpede, întreabă-mă din nou cu mai multe detalii."
+    "Deschide **/ajutor** și alege categoria Oracol sau Comenzi; dacă încă nu este limpede, întreabă-mă din nou cu mai multe detalii."
   );
 }
 
@@ -1549,7 +1556,7 @@ async function handleHelpButton(interaction: ButtonInteraction) {
   const id = interaction.customId;
   if (id === "help_home") {
     await interaction.deferUpdate();
-    await interaction.editReply({ embeds: [helpHomeEmbed()], components: helpComponents("profil") });
+    await interaction.editReply({ embeds: [helpHomeEmbed()], components: helpComponents("oracol") });
     return;
   }
   if (id.startsWith("help_ask_")) {
@@ -1559,8 +1566,8 @@ async function handleHelpButton(interaction: ButtonInteraction) {
       .setTitle("Întreabă Oracolul");
     const input = new TextInputBuilder()
       .setCustomId("help_question_text")
-      .setLabel("Ce vrei să afli despre joc?")
-      .setPlaceholder("Ex.: Cum obțin o cheie?")
+      .setLabel("Ce vrei să afli despre bot?")
+      .setPlaceholder("Ex.: Ce comenzi sunt disponibile?")
       .setStyle(TextInputStyle.Paragraph)
       .setRequired(true)
       .setMinLength(3)
@@ -1571,7 +1578,13 @@ async function handleHelpButton(interaction: ButtonInteraction) {
   }
   if (id.startsWith("help_page_")) {
     const category = id.replace("help_page_", "") as HelpCategory;
-    if (!(category in HELP_CATEGORY_LABELS)) return;
+    if (category !== "oracol" && category !== "comenzi") {
+      await interaction.reply({
+        content: "Ghidul RPG nu mai este disponibil.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     await interaction.deferUpdate();
     await interaction.editReply({
       embeds: [buildHelpEmbed(category)],
@@ -1908,28 +1921,121 @@ async function isOwner(interaction: ChatInputCommandInteraction): Promise<boolea
   return false;
 }
 
-async function reconfigureTraderChannel(guildId: string, channel: TextChannel): Promise<void> {
-  const client = botClient;
-  const previousChannelId = getChannel("trader", guildId);
-  const previousMessageId = getTraderMessageId(guildId) ?? await loadTraderMessageId(guildId);
+async function handleOraLive(interaction: ChatInputCommandInteraction): Promise<void> {
+  if (!(await isOwner(interaction))) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  await setChannel(guildId, "trader", channel.id);
-
-  if (previousChannelId !== channel.id) {
-    setTraderMessageId(guildId, null);
-    await clearTraderMessageId(guildId).catch(() => null);
-
-    if (client && previousChannelId && previousMessageId) {
-      const previousChannel = await client.channels.fetch(previousChannelId).catch(() => null);
-      if (previousChannel instanceof TextChannel) {
-        const previousMessage = await previousChannel.messages.fetch(previousMessageId).catch(() => null);
-        await previousMessage?.delete().catch(() => null);
-      }
-    }
+  const guildId = interaction.guildId!;
+  const date = interaction.options.getString("data", true);
+  const time = interaction.options.getString("ora", true);
+  const targetTimestamp = parseLiveCountdownTarget(date, time);
+  if (!targetTimestamp) {
+    await interaction.editReply(
+      `❌ Data sau ora nu este validă. Folosește AAAA-LL-ZZ și HH:MM (${LIVE_COUNTDOWN_TIME_ZONE}); alege un moment viitor, în următoarele 365 de zile.`,
+    );
+    return;
   }
 
-  if (!client) throw new Error("Discord bot client is not available");
-  await setupTrader(client, guildId);
+  try {
+    const previous = await loadLiveCountdownState(guildId);
+    const selectedChannel = interaction.options.getChannel("canal");
+    const currentChannel = interaction.channel;
+    const isCountdownChannel = (channel: unknown): channel is TextChannel =>
+      Boolean(
+        channel &&
+        typeof channel === "object" &&
+        "guildId" in channel &&
+        "send" in channel &&
+        "messages" in channel &&
+        "permissionsFor" in channel,
+      );
+    if (
+      (selectedChannel && !isCountdownChannel(selectedChannel)) ||
+      (selectedChannel && "guildId" in selectedChannel && selectedChannel.guildId !== guildId) ||
+      (!selectedChannel && !previous && !isCountdownChannel(currentChannel))
+    ) {
+      await interaction.editReply("❌ Alege un canal text din acest server sau folosește comanda într-un canal text.");
+      return;
+    }
+
+    const guild = interaction.guild ?? await interaction.client.guilds.fetch({ guild: guildId, force: true });
+    const botMember = guild.members.me ?? await guild.members.fetchMe();
+    const published = await publishLiveCountdown({
+      guildId,
+      targetTimestamp,
+      selectedChannel: isCountdownChannel(selectedChannel) ? selectedChannel : null,
+      currentChannel: isCountdownChannel(currentChannel) ? currentChannel : null,
+      previous,
+      fetchChannel: async (channelId) => {
+        try {
+          const channel = await interaction.client.channels.fetch(channelId);
+          return isCountdownChannel(channel) ? channel : null;
+        } catch {
+          return null;
+        }
+      },
+      botMember,
+      saveState: (state) => saveLiveCountdownState(guildId, state),
+    });
+    const notice = published.oldAnnouncementCouldNotBeRemoved
+      ? `\n⚠️ Nu am putut șterge anunțul vechi din <#${previous!.channelId}>. Îl poți elimina manual.`
+      : "";
+    await interaction.editReply(
+      `✅ Countdown-ul pentru live a fost setat în <#${published.state.channelId}>: <t:${Math.floor(targetTimestamp / 1000)}:F>. Ora este în fusul ${LIVE_COUNTDOWN_TIME_ZONE}.${notice}`,
+    );
+  } catch (err) {
+    logger.error({ err, guildId }, "Failed to set live countdown");
+    await interaction.editReply(err instanceof LiveCountdownPublishError
+      ? `❌ ${err.message}`
+      : "❌ Nu am putut actualiza countdown-ul. Verifică permisiunile botului și încearcă din nou.");
+  }
+}
+
+async function handleOraLiveCancel(interaction: ChatInputCommandInteraction): Promise<void> {
+  if (!(await isOwner(interaction))) return;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const guildId = interaction.guildId;
+  if (!guildId) {
+    await interaction.editReply("Folosește această comandă într-un server Discord.");
+    return;
+  }
+
+  try {
+    const state = await loadLiveCountdownState(guildId);
+    if (!state) {
+      await interaction.editReply("ℹ️ Nu există un countdown activ pentru live pe acest server.");
+      return;
+    }
+
+    try {
+      const channel = await interaction.client.channels.fetch(state.channelId);
+      if (channel) {
+        if (!("messages" in channel) || !("guildId" in channel) || channel.guildId !== guildId) {
+          throw new Error("Saved live countdown channel is not a text channel in this server");
+        }
+        const message = await channel.messages.fetch(state.messageId);
+        await message.delete();
+      }
+    } catch (err) {
+      const errorCode =
+        err && typeof err === "object" && "code" in err
+          ? (err as { code?: unknown }).code
+          : undefined;
+      if (errorCode !== 10003 && errorCode !== 10008) {
+        throw err;
+      }
+      // The saved channel or announcement is already gone, so there is nothing left to delete.
+    }
+
+    await clearLiveCountdownState(guildId);
+    await interaction.editReply("✅ Countdown-ul pentru live a fost anulat, iar anunțul a fost șters.");
+  } catch (err) {
+    logger.error({ err, guildId }, "Failed to cancel live countdown");
+    await interaction.editReply(
+      "❌ Nu am putut anula countdown-ul. Verifică dacă botul poate accesa și șterge anunțul, apoi încearcă din nou.",
+    );
+  }
 }
 
 async function handleSetCanal(interaction: ChatInputCommandInteraction) {
@@ -1945,114 +2051,30 @@ async function handleSetCanal(interaction: ChatInputCommandInteraction) {
   }
 
   const type = interaction.options.getString("tip", true);
+  if (type !== "council") {
+    await interaction.editReply({ content: "❌ Configurarea canalelor RPG nu mai este disponibilă." });
+    return;
+  }
 
   try {
-    if (type === "tribut") {
-      const config = await saveTributeConfig(interaction.guildId!, channel.id);
-      if (botClient) {
-        await restartTributeScheduler(botClient, interaction.guildId!);
-        await fireTribute(botClient, interaction.guildId!);
-      }
-      await interaction.editReply({
-        content:
-          `✅ **Tributul Regatului** va fi publicat în <#${channel.id}>.\n` +
-          `Evenimentul rămâne deschis **24 de ore**, apoi urmează **24 de ore pauză**.`,
-      });
-      logger.info(
-        { channelId: channel.id, intervalMinutes: config.intervalMinutes, userId: interaction.user.id, guildId: interaction.guildId },
-        "Tribute channel configured via /setcanal",
-      );
-      return;
-    }
-
-    const eventKey = type as EventType;
-    if (!(eventKey in EVENT_LABELS)) {
-      await interaction.editReply({ content: "❌ Tipul de activitate ales nu este valid." });
-      return;
-    }
-    if (eventKey === "trader") {
-      await reconfigureTraderChannel(interaction.guildId!, channel);
-    } else {
-      await setChannel(interaction.guildId!, eventKey, channel.id);
-      if (eventKey === "council" && botClient) {
-        stopOracleCouncilScheduler(interaction.guildId!);
-        startOracleCouncilScheduler(botClient, interaction.guildId!, channel.id);
-      }
+    await setChannel(interaction.guildId!, "council", channel.id);
+    if (botClient) {
+      stopOracleCouncilScheduler(interaction.guildId!);
+      startOracleCouncilScheduler(botClient, interaction.guildId!, channel.id);
     }
     await interaction.editReply({
-      content: `✅ **${EVENT_LABELS[eventKey]}** va fi publicat în <#${channel.id}>.`,
+      content: `✅ **Consiliul Umbrelor** va fi publicat în <#${channel.id}>.`,
     });
     logger.info(
-      { eventKey, channelId: channel.id, userId: interaction.user.id, guildId: interaction.guildId },
+      { channelId: channel.id, userId: interaction.user.id, guildId: interaction.guildId },
       "Channel configured via /setcanal",
     );
   } catch (err) {
-    logger.error({ err, guildId: interaction.guildId, type }, "Failed to configure channel via /setcanal");
+    logger.error({ err, guildId: interaction.guildId }, "Failed to configure Council channel via /setcanal");
     await interaction.editReply({
       content: "❌ Nu am putut salva canalul. Verifică permisiunile botului și încearcă din nou.",
     });
   }
-}
-
-async function announceGameState(
-  interaction: ChatInputCommandInteraction,
-  content: string,
-): Promise<void> {
-  const configuredChannelId = getChannel("main", interaction.guildId!);
-  const channel = configuredChannelId
-    ? await interaction.client.channels.fetch(configuredChannelId).catch(() => null)
-    : interaction.channel;
-
-  if (!channel || !channel.isTextBased() || channel.isDMBased()) {
-    logger.warn({ guildId: interaction.guildId }, "Could not publish game state announcement: no public main channel");
-    return;
-  }
-
-  await channel.send({
-    content,
-    allowedMentions: { parse: [] },
-  }).catch((err) => {
-    logger.warn({ err, guildId: interaction.guildId }, "Failed to publish game state announcement");
-  });
-}
-
-async function handleStopGame(interaction: ChatInputCommandInteraction): Promise<void> {
-  if (!(await isOwner(interaction))) return;
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  await setGameplayPaused(interaction.guildId!, true);
-  stopGuildScheduler(interaction.guildId!);
-  await announceGameState(
-    interaction,
-    "⏸️ **Jocul a fost oprit.** Activitățile automate ale Regatului sunt suspendate până la repornire.",
-  );
-  await interaction.editReply({
-    content:
-      "⏸️ **Jocul a fost oprit pe acest server.**\n" +
-      "Nu se mai pornesc evenimente, cufere, boss-i, tributuri sau alte activități automate. " +
-      "Folosește `/startjoc` pentru repornire.",
-  });
-}
-
-async function handleStartGame(interaction: ChatInputCommandInteraction): Promise<void> {
-  if (!(await isOwner(interaction))) return;
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  if (!botClient) {
-    await interaction.editReply({ content: "❌ Botul Discord nu este disponibil momentan." });
-    return;
-  }
-  const guildId = interaction.guildId!;
-  await initGameplayConfig(guildId);
-  const wasPaused = isGameplayPaused(guildId);
-  await setGameplayPaused(guildId, false);
-  await startGuildScheduler(botClient, guildId, { immediateActivities: wasPaused });
-  await announceGameState(
-    interaction,
-    "▶️ **Jocul a fost repornit.** Activitățile automate ale Regatului sunt din nou active.",
-  );
-  await interaction.editReply({
-    content:
-      "▶️ **Jocul a fost repornit pe acest server.** Postările de start au fost lansate unde nu exista deja o activitate activă; programul normal continuă.",
-  });
 }
 
 async function handleStopAI(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -4735,14 +4757,6 @@ async function handleTributeModal(interaction: ModalSubmitInteraction) {
 async function handleButton(interaction: ButtonInteraction) {
   const id = interaction.customId;
 
-  if (id === "verification_start") {
-    return handleVerificationButton(interaction, getVerificationWebsiteUrl(interaction.guildId!));
-  }
-
-  if (id === RECRUITMENT_PANEL_BUTTON_ID) {
-    return handleRecruitmentInvite(interaction);
-  }
-
   if (id === DAILY_XP_TOP_BUTTON_ID) {
     return handleDailyXpTopButton(interaction);
   }
@@ -4751,13 +4765,23 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleDailyXpButton(interaction, {
       totalXp: async (guildId, userId) => (await getActivityRank(guildId, userId)).totalXp,
       afterAward: async (award) => {
-        const config = await getActivityRankConfig(interaction.guildId!);
-        // Nivelurile oprite: XP-ul rămâne strâns, dar fără roluri și anunțuri, ca la mesaje și voce.
+        const guildId = interaction.guildId!;
+        const config = await getActivityRankConfig(guildId);
         if (!config.enabled) return;
-        const member = interaction.member && "displayName" in interaction.member ? interaction.member as GuildMember : null;
-        await afterActivityAward(interaction.client, interaction.guildId!, interaction.user.id, award, member, config);
+        const member = interaction.member && "displayName" in interaction.member
+          ? interaction.member as GuildMember
+          : null;
+        await afterActivityAward(interaction.client, guildId, interaction.user.id, award, member, config);
       },
     });
+  }
+
+  if (id === "verification_start") {
+    return handleVerificationButton(interaction, getVerificationWebsiteUrl(interaction.guildId!));
+  }
+
+  if (id === RECRUITMENT_PANEL_BUTTON_ID) {
+    return handleRecruitmentInvite(interaction);
   }
 
   if (id.startsWith("tichet_")) {
@@ -5059,6 +5083,28 @@ async function maybeRecordOracleToxicityRelationship(message: Message) {
   }
 }
 
+async function replyWithInteractionError(
+  interaction: Interaction,
+  errorId: string,
+  label: string,
+  ageMs: number,
+): Promise<void> {
+  if (!interaction.isRepliable()) return;
+  const content = errorUserMessage({ errorId });
+  try {
+    if (interaction.deferred) {
+      await interaction.editReply({ content });
+    } else if (interaction.replied) {
+      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+    } else {
+      await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+    }
+  } catch (error) {
+    if (isExpiredDiscordInteractionError(error)) return;
+    logger.warn({ err: error, label, ageMs, errorId, component: "interaction-reply" }, "Could not deliver the error code to the interaction");
+  }
+}
+
 export async function startBot(onReady?: () => void): Promise<void> {
   const token = process.env["DISCORD_TOKEN"];
   if (!token) {
@@ -5066,36 +5112,29 @@ export async function startBot(onReady?: () => void): Promise<void> {
     return;
   }
 
-  const intents = [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.AutoModerationExecution,
-    GatewayIntentBits.GuildVoiceStates,
-    GatewayIntentBits.GuildInvites,
-    // Bans and unbans (not privileged): the ban evasion check remembers banned accounts.
-    GatewayIntentBits.GuildModeration,
-    // Emoji adăugate, redenumite sau șterse, pentru jurnalul de canale (nu e privilegiat).
-    GatewayIntentBits.GuildExpressions,
-  ];
-  // GuildMembers, GuildPresences and MessageContent are all privileged. Keep the
-  // bot online when the portal toggles are absent rather than requesting any one
-  // of them unconditionally and receiving gateway 4014.
+  const wantsGuildMembersIntent = process.env.DISCORD_GUILD_MEMBERS_INTENT_ENABLED === "true";
+
   const privilegedGatewayEnabled = process.env.DISCORD_PRIVILEGED_INTENTS_ENABLED === "true";
   const wantsMessageContent = process.env.ORACLE_MESSAGE_CONTENT_ENABLED === "true";
-  const requestsPrivilegedIntents = (privilegedGatewayEnabled || wantsMessageContent) && !privilegedIntentFellBack;
-  if (requestsPrivilegedIntents) {
-    if (privilegedGatewayEnabled) {
-      intents.push(GatewayIntentBits.GuildPresences, GatewayIntentBits.GuildMembers);
-    }
-    if (wantsMessageContent) intents.push(GatewayIntentBits.MessageContent);
-  } else if ((privilegedGatewayEnabled || wantsMessageContent) && privilegedIntentFellBack) {
+  const { intents, requestsPrivilegedIntents } = buildBotGatewayIntents({
+    privilegedGatewayEnabled,
+    guildMembersEnabled: wantsGuildMembersIntent,
+    messageContentEnabled: wantsMessageContent,
+    previouslyFellBack: privilegedIntentFellBack,
+  });
+  if (!wantsGuildMembersIntent && !privilegedGatewayEnabled && !privilegedIntentFellBack) {
+    logger.warn(
+      "GuildMembers intent is disabled; Discord will not deliver member join/leave events. " +
+        "Enable Server Members Intent in the Developer Portal and set DISCORD_GUILD_MEMBERS_INTENT_ENABLED=true.",
+    );
+  }
+  if (!requestsPrivilegedIntents && (privilegedGatewayEnabled || wantsGuildMembersIntent || wantsMessageContent) && privilegedIntentFellBack) {
     logger.warn(
       "A privileged Discord intent was rejected (code 4014) on a prior attempt — booting WITHOUT privileged intents. " +
         "Enable the required toggles in the Discord Developer Portal, then restart the bot.",
     );
   }
   const client = new Client({ intents });
-  // Codurile de activare: pe serverele fără cod botul rămâne, dar e blocat (bot/license.ts).
   installLicenseGate(client, {
     onLock: (guildId) => {
       stopGuildScheduler(guildId, { stopOracle: true });
@@ -5111,6 +5150,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     }
   };
   await retryLicenses();
+  botErrorManager.setClient(client);
 
   function scheduleTicketPanel(channel: unknown): void {
     if (!channel || typeof channel !== "object") return;
@@ -5146,23 +5186,24 @@ export async function startBot(onReady?: () => void): Promise<void> {
     scheduleTicketPanel(channel);
   });
   attachExternalTicketRating(client);
-  attachAutoTranslate(client);
   client.on(Events.ChannelUpdate, (_oldChannel, channel) => {
     scheduleTicketPanel(channel);
   });
 
   // Event-loop lag monitor: if the loop is blocked, interactions pile up and
   // expire (10062). A tick scheduled every second should fire ~on time.
+  let lagTimer: ReturnType<typeof setInterval>;
   {
     let lastTick = Date.now();
-    setInterval(() => {
+    lagTimer = setInterval(() => {
       const now = Date.now();
       const lagMs = now - lastTick - 1000;
       lastTick = now;
       if (lagMs > 500) {
         logger.warn({ lagMs }, "Event loop lag detected — something is blocking the process");
       }
-    }, 1000).unref?.();
+    }, 1000);
+    lagTimer.unref?.();
   }
 
   let rejectTerminated!: (err: Error) => void;
@@ -5171,13 +5212,21 @@ export async function startBot(onReady?: () => void): Promise<void> {
     resolveTerminated = resolve;
     rejectTerminated = reject;
   });
+  // A gateway failure can occur while login/command registration is still pending.
+  void terminated.catch(() => {});
 
   // Set when a newer bot instance claims leadership in the DB and this one
   // shuts itself down — suppresses disconnect alerts caused by our own destroy().
   let yieldedLeadership = false;
+  const stopConnectionWatchdog = watchConnection(
+    () => client.isReady(),
+    () => rejectTerminated(new Error("Discord gateway did not recover within 120 seconds")),
+  );
 
   client.once(Events.ClientReady, async (c) => {
+    if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
+    void botErrorManager.markComponentRecovered("discord-gateway");
     botClient = client;
     setModerationClient(client);
     attachModeration(client);
@@ -5198,6 +5247,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         remove: deleteOracleTimeoutLock,
       });
       const oracleTimeoutLocks = await loadOracleTimeoutLocks();
+      if (yieldedLeadership) return;
       restoreOracleTimeouts(oracleTimeoutLocks);
       logger.info({ count: oracleTimeoutLocks.length }, "Restored Oracle timeout locks");
     } catch (err) {
@@ -5212,19 +5262,16 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
     // Initialize each guild the bot is in
     const guilds = c.guilds.cache;
-    logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild scheduler");
-    // Promovarea: postările din canalul ales apar pe site (src/promo).
+    logger.info({ guildCount: guilds.size }, "Bot is in guilds — initializing per-guild services");
     void startPromoService(client);
-    void startDirectoryMaintenance(client);
-    // Daily XP: recreează panoul dacă a fost șters (fără duplicate).
+    startDirectoryMaintenance(client);
+    startAllianceInviteExpiryMaintenance(client);
     startDailyXpMaintenance(client);
-    // Staff Hall: panoul cu statusul live al staff-ului (bot/staff-board.ts).
     void staffBoard.start(client).catch((err) => logger.warn({ err }, "Staff board start failed"));
-    // AI Voice Assistant: închide sesiunile rămase deschise și pornește retenția (bot/voice-ai.ts).
     void voiceAi.startup(client).catch((err) => logger.warn({ err }, "Voice AI startup failed"));
 
     for (const [guildId, guild] of guilds) {
-      // Server blocat (fără cod): nu pornim nimic acolo până se activează.
+      if (yieldedLeadership) return;
       if (!isGuildLicensed(guildId)) continue;
       await initChannelConfig(guildId).catch((err) =>
         logger.error({ err, guildId }, "Failed to load channel config for guild"),
@@ -5235,13 +5282,11 @@ export async function startBot(onReady?: () => void): Promise<void> {
       await initOracleSettings(guildId).catch((err) =>
         logger.error({ err, guildId }, "Failed to load Oracle settings for guild"),
       );
-      await initGameplayConfig(guildId).catch((err) =>
-        logger.error({ err, guildId }, "Failed to load gameplay config for guild"),
-      );
       const inviteTracking = await loadInviteTrackingConfig(guildId).catch((err) => {
         logger.warn({ err, guildId }, "Failed to load invite statistics settings");
         return null;
       });
+      if (yieldedLeadership) return;
       if (inviteTracking) {
         await applyInviteTrackingConfig(client, guild, inviteTracking).catch((err) =>
           logger.warn({ err, guildId }, "Failed to initialize invite statistics"),
@@ -5250,13 +5295,16 @@ export async function startBot(onReady?: () => void): Promise<void> {
       await syncNativeAutoMod(client, guildId, await getModerationConfig(guildId)).catch((err) =>
         logger.warn({ err, guildId }, "Native Discord AutoMod synchronization failed"),
       );
-      startGuildScheduler(client, guildId);
-      void setupTrader(client, guildId);
+      if (yieldedLeadership) return;
+      startDailyStatsScheduler(client, guildId);
+      const councilChannelId = getChannel("council", guildId);
+      if (councilChannelId) startOracleCouncilScheduler(client, guildId, councilChannelId);
       for (const channel of guild.channels.cache.values()) {
         scheduleTicketPanel(channel);
       }
     }
 
+    if (yieldedLeadership) return;
     logOracleChatStatus();
     startDailyProphecyScheduler(client);
     startActiveTopScheduler(client);
@@ -5296,8 +5344,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
           botClient = null;
           setModerationClient(null);
           stopActivityVoiceTicker();
+          stopDailyXpMaintenance();
           for (const [guildId] of client.guilds.cache) {
-            stopGuildScheduler(guildId, { stopOracle: true });
+            stopDailyStatsScheduler(guildId);
+            stopOracleCouncilScheduler(guildId);
             stopInviteTracking(guildId);
           }
           void sendAlert(
@@ -5313,9 +5363,12 @@ export async function startBot(onReady?: () => void): Promise<void> {
     watchdog.unref?.();
   });
 
-  // When the bot joins a new guild, start the scheduler for it
+  // Start non-game services when the bot joins a new guild.
   client.on(Events.GuildCreate, async (guild) => {
     logger.info({ guildId: guild.id, guildName: guild.name }, "Bot joined new guild");
+    void initializePromoGuild(guild.id).catch((err) =>
+      logger.warn({ err, guildId: guild.id }, "Failed to load promotion settings for new guild"),
+    );
     // Clear any guild-specific commands so only global commands show (prevents duplicates)
     void new REST().setToken(token!).put(
       Routes.applicationGuildCommands(APPLICATION_ID, guild.id),
@@ -5330,9 +5383,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
     await initOracleSettings(guild.id).catch((err) =>
       logger.error({ err, guildId: guild.id }, "Failed to init Oracle settings for new guild"),
     );
-    await initGameplayConfig(guild.id).catch((err) =>
-      logger.error({ err, guildId: guild.id }, "Failed to init gameplay config for new guild"),
-    );
     const inviteTracking = await loadInviteTrackingConfig(guild.id).catch((err) => {
       logger.warn({ err, guildId: guild.id }, "Failed to load invite statistics settings for new guild");
       return null;
@@ -5345,28 +5395,38 @@ export async function startBot(onReady?: () => void): Promise<void> {
     await syncNativeAutoMod(client, guild.id, await getModerationConfig(guild.id)).catch((err) =>
       logger.warn({ err, guildId: guild.id }, "Native Discord AutoMod synchronization failed"),
     );
-    startGuildScheduler(client, guild.id);
-    void setupTrader(client, guild.id);
+    startDailyStatsScheduler(client, guild.id);
+    const councilChannelId = getChannel("council", guild.id);
+    if (councilChannelId) startOracleCouncilScheduler(client, guild.id, councilChannelId);
   });
 
-  // When the bot leaves a guild, clean up in-memory state
+  // When the bot leaves a guild, stop its non-game services.
   client.on(Events.GuildDelete, (guild) => {
-    logger.info({ guildId: guild.id, guildName: guild.name }, "Bot left guild — cleaning up scheduler state");
-    stopGuildScheduler(guild.id, { stopOracle: true });
+    logger.info({ guildId: guild.id, guildName: guild.name }, "Bot left guild — cleaning up service state");
+    stopDailyStatsScheduler(guild.id);
+    stopOracleCouncilScheduler(guild.id);
     stopInviteTracking(guild.id);
-    applyPromoConfig(guild.id, { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true });
-    traderMessageIds.delete(guild.id);
-    traderSetupInProgress.delete(guild.id);
+    applyPromoConfig(guild.id, {
+      enabled: false,
+      channelIds: [],
+      requireInvite: true,
+      replyWithSiteLink: true,
+      sweepChannelIds: [],
+    });
   });
-
-  registerPromoListeners(client);
 
   client.on(Events.Error, (err) => {
     logger.error({ err }, "Discord client error");
   });
 
+  registerPromoListeners(client);
+  registerTranslationMessageHandler(client);
+
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void countDailyXpMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Daily XP message count failed"),
+    );
     if (
       !message.webhookId &&
       isEligibleActivityMessage(message.content ?? "")
@@ -5375,10 +5435,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
         .catch((err) =>
           logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Chat activity XP update failed"),
         );
-      // Daily XP: la al N-lea mesaj din fereastră, botul îi arată butonul de claim.
-      if (message.inGuild()) void countDailyXpMessage(message).catch((err) =>
-        logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Daily XP message count failed"),
-      );
     }
     const channelName = "name" in message.channel && typeof message.channel.name === "string"
       ? message.channel.name
@@ -5405,19 +5461,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
     } catch (err) {
       logger.error({ err }, "Oracle messageCreate handler failed");
     }
-    // Only messages in the configured main channel count toward the activity
-    // gate and milestone trigger — prevents unrelated channels from keeping
-    // chest spawns alive or triggering bonus chests.
-    const mainChannelId = getChannel("main", message.guildId);
-    if (mainChannelId && message.channelId === mainChannelId) {
-      recordGuildActivity(client, message.guildId);
-    }
-    void recordPersonalActivity(message.author.id, message.guildId, "messages").catch((err) =>
-      logger.warn({ err, discordId: message.author.id, guildId: message.guildId }, "Personal message activity update failed"),
-    );
-    void maybeHandleOracleClue(client, message).catch((err) =>
-      logger.warn({ err, guildId: message.guildId }, "Oracle clue handler failed"),
-    );
     void handleModerationMessage(client, message).then((moderationHandled) => {
       // When AutoMod actually performed an action, do not also invoke the
       // Oracle's legacy toxicity timeout for this same message.
@@ -5435,14 +5478,13 @@ export async function startBot(onReady?: () => void): Promise<void> {
     });
   });
 
+  registerMemberWelcomeHandler(client);
+  registerMemberLeaveHandler(client);
   client.on(Events.GuildMemberAdd, (member) => {
     void recordDailyJoin(member.guild.id).catch((err) =>
       logger.warn({ err, guildId: member.guild.id }, "Daily join statistics update failed"),
     );
     queueInviteJoin(member.guild, member);
-    void sendAiMemberMessage(member, "welcome").catch((err) =>
-      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI welcome message could not be sent"),
-    );
   });
 
   client.on(Events.InviteCreate, (invite) => {
@@ -5460,9 +5502,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.GuildMemberRemove, (member) => {
     void recordDailyLeave(member.guild.id).catch((err) =>
       logger.warn({ err, guildId: member.guild.id }, "Daily leave statistics update failed"),
-    );
-    void sendAiMemberMessage(member, "leave").catch((err) =>
-      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI departure message could not be sent"),
     );
   });
 
@@ -5530,24 +5569,29 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.ShardDisconnect, (event, shardId) => {
     // Deliberate self-shutdown after losing instance leadership — not an outage.
     if (yieldedLeadership) return;
-    if (event.code === 4014 && wantsMessageContent) {
+    if (event.code === 4014 && requestsPrivilegedIntents) {
+      const rejectedIntents = [
+        wantsMessageContent ? "Message Content" : null,
+        wantsGuildMembersIntent || privilegedGatewayEnabled ? "Server Members" : null,
+        privilegedGatewayEnabled ? "Presence" : null,
+      ].filter(Boolean);
       logger.error(
-        { shardId },
-        "Discord rejected the MessageContent intent (code 4014) — it is not enabled in the Developer Portal. " +
-          "Restarting WITHOUT it; the Oracle will only answer @mentions and ping-on replies until the toggle is enabled.",
+        { shardId, rejectedIntents },
+        "Discord rejected a requested privileged intent (code 4014); restarting without privileged intents.",
       );
       privilegedIntentFellBack = true;
-      void markOracleFellBack();
+      if (wantsMessageContent) void markOracleFellBack();
       botClient = null;
       setModerationClient(null);
       stopActivityVoiceTicker();
+      stopPromoService();
       shardStatus = "fatal_disconnect";
       client.destroy();
       void sendAlert(
-        "⚠️ **Oracolul nu a putut activa intenția \u201eMessage Content\u201d.**\nIntenția privilegiată nu este activată în Discord Developer Portal. " +
-          "Botul repornește fără ea — răspunde doar la @mention și la reply-uri cu ping. Activează comutatorul în portal, apoi repornește botul.",
+        `⚠️ **Discord a refuzat o intenție privilegiată (${rejectedIntents.join(", ")}).**\n` +
+          "Botul repornește fără intențiile privilegiate. Activează comutatoarele necesare în Discord Developer Portal, apoi repornește botul.",
       );
-      rejectTerminated(new Error("Disallowed MessageContent intent (4014) — falling back without it"));
+      rejectTerminated(new Error(`Disallowed privileged intent (4014): ${rejectedIntents.join(", ")}`));
       return;
     }
     if (FATAL_CLOSE_CODES.has(event.code)) {
@@ -5576,11 +5620,13 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   client.on(Events.ShardReconnecting, (shardId) => {
+    if (yieldedLeadership) return;
     logger.info({ shardId }, "Discord shard reconnecting…");
     shardStatus = "reconnecting";
   });
 
   client.on(Events.ShardResume, (shardId, replayedEvents) => {
+    if (yieldedLeadership) return;
     clearDisconnectAlert("ShardResume");
     shardStatus = "ready";
     botReadyAt = new Date();
@@ -5589,20 +5635,17 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   client.on(Events.ShardReady, (shardId) => {
+    if (yieldedLeadership) return;
     clearDisconnectAlert("ShardReady");
     shardStatus = "ready";
     botReadyAt = new Date();
     botSessionStartedAt ??= botReadyAt;
     applyServerPresence(client);
-    // Re-setup trader for all known guilds on reconnect
-    for (const [guildId] of client.guilds.cache) {
-      if (!isGuildLicensed(guildId)) continue;
-      void setupTrader(client, guildId);
-    }
     logger.info({ shardId }, "Discord shard ready (fresh identify)");
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
+    if (yieldedLeadership) return;
     if (seenInteractionIds.has(interaction.id)) {
       logger.warn({ interactionId: interaction.id }, "Duplicate interaction delivery — skipping");
       return;
@@ -5638,105 +5681,43 @@ export async function startBot(onReady?: () => void): Promise<void> {
           }
         },
         (err) => {
-          logger.error({ err, label, ageMs, durationMs: Date.now() - startedAt }, "Interaction error");
-          if (interaction.isRepliable() && !interaction.deferred && !interaction.replied) {
-            void interaction.reply({
-              content: "❌ Acțiunea nu a putut fi procesată. Încearcă din nou.",
-              flags: MessageFlags.Ephemeral,
-            }).catch((replyErr) => {
-              logger.warn({ err: replyErr, label, ageMs }, "Interaction fallback reply failed");
-            });
-          }
+          const errorRecord = botErrorManager.report(err, {
+            component: `interaction:${label}`,
+            guildId: interaction.guildId,
+            channelId: interaction.channelId,
+            userId: interaction.user.id,
+          });
+          void replyWithInteractionError(interaction, errorRecord.errorId, label, ageMs);
         },
       );
     }
 
-    // Apps → „Traduce în română”: works on any message, also while the game is stopped.
-    if (interaction.isMessageContextMenuCommand?.() && interaction.commandName === TRANSLATE_COMMAND_NAME) {
-      dispatch(handleTranslateContextMenu(interaction));
-      return;
-    }
-
-    if (interaction.guildId && isGuildGameStopped(interaction.guildId)) {
-      let allowedWhileStopped = false;
-      if (interaction.isChatInputCommand()) {
-        allowedWhileStopped = [
-          "rank",
-          "card",
-          "toplvl",
-          "server",
-          "invita",
-          "topstaff",
-          "analizeaza-ticket",
-          "topinvitatii",
-          "topactivi",
-          "stopjoc",
-          "startjoc",
-          "stopai",
-          "startai",
-          "ajutor",
-           "profetie",
-          "setcanal",
-          "setaliantatext",
-          "moderare",
-          "warn",
-          "mute",
-          "unmute",
-          "kick",
-          "ban",
-          "purge",
-          "slowmode",
-          "lock",
-          "unlock",
-          "nick",
-          "role",
-        ].includes(interaction.commandName);
-      } else if (interaction.isButton()) {
-        allowedWhileStopped =
-          interaction.customId.startsWith("ticket_") ||
-          interaction.customId.startsWith("tichet_") ||
-          interaction.customId.startsWith("help_") ||
-          interaction.customId.startsWith("council_") ||
-          interaction.customId.startsWith("verification_") ||
-          interaction.customId === RECRUITMENT_PANEL_BUTTON_ID ||
-          interaction.customId === DAILY_XP_CLAIM_BUTTON_ID ||
-          interaction.customId === DAILY_XP_TOP_BUTTON_ID ||
-          interaction.customId.startsWith(DAILY_XP_ME_PREFIX);
-      } else if (interaction.isStringSelectMenu()) {
-        allowedWhileStopped = interaction.customId.startsWith("ticket_questions_") || interaction.customId === "tichet_open";
-      } else if (interaction.isModalSubmit()) {
-        allowedWhileStopped =
-          interaction.customId.startsWith("ticket_") ||
-          interaction.customId.startsWith("tichet_") ||
-          interaction.customId.startsWith("help_question_");
-      }
-
-      if (!allowedWhileStopped) {
-        if (interaction.isRepliable()) {
-          dispatch(
-            interaction.reply({
-              ...messageWithImage(
-                getGameplayConfig(interaction.guildId ?? "").messages.gamePaused,
-                getGameplayConfig(interaction.guildId ?? "").messages.gamePausedImageUrl,
-                getGameplayConfig(interaction.guildId ?? "").messages.gamePausedThumbnailUrl,
-              ),
-              flags: MessageFlags.Ephemeral,
-            }),
-          );
-        }
+    if (interaction.isChatInputCommand()) {
+      if (interaction.commandName === "errors") {
+        dispatch(handleErrorCommand(interaction as ChatInputCommandInteraction));
         return;
       }
-    }
-
-    if (interaction.isChatInputCommand()) {
-      if (await handleModerationCommand(interaction as ChatInputCommandInteraction)) return;
-      if (interaction.commandName === "profil") dispatch(handleProfil(interaction));
+      try {
+        if (await handleModerationCommand(interaction as ChatInputCommandInteraction)) return;
+      } catch (error) {
+        const errorRecord = botErrorManager.report(error, {
+          component: `interaction:${label}`,
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          userId: interaction.user.id,
+        });
+        await replyWithInteractionError(interaction, errorRecord.errorId, label, ageMs);
+        return;
+      }
       if (interaction.commandName === "rank") dispatch(handleActivityRank(interaction));
-      if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
+      if (interaction.commandName === "profil") dispatch(handleWebsiteProfileCommand(interaction));
       if (interaction.commandName === "card") dispatch(handleProfile(interaction));
+      if (interaction.commandName === "toplvl") dispatch(handleActivityLeaderboard(interaction));
       if (interaction.commandName === "staffboard") dispatch(handleStaffBoardCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "voiceai") dispatch(handleVoiceAiCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "server") dispatch(handleServer(interaction));
+      if (interaction.commandName === "tradu") dispatch(handleTranslateCommand(interaction));
+      if (interaction.commandName === "traducere") dispatch(handleTranslationConfigCommand(interaction));
       if (interaction.commandName === "invita") dispatch(handleRecruitmentInvite(interaction));
       if (interaction.commandName === "topstaff") dispatch(handleTopStaffCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
@@ -5744,39 +5725,50 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
-      if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));
       if (interaction.commandName === "profetie") dispatch(handleProfetie(interaction));
-      if (interaction.commandName === "clasament") dispatch(handleClasament(interaction));
-      if (interaction.commandName === "magazin") dispatch(handleMagazin(interaction));
-      if (interaction.commandName === "clasa") dispatch(handleClasa(interaction));
-      if (interaction.commandName === "companion") dispatch(handleCompanion(interaction));
       if (interaction.commandName === "ajutor") dispatch(handleAjutor(interaction));
-      if (interaction.commandName === "misiuni" || interaction.commandName === "misiune") dispatch(handleMisiune(interaction));
-      if (interaction.commandName === "cufarpersonal") dispatch(handlePersonalChest(interaction));
-      if (interaction.commandName === "fratie") dispatch(handleFratia(interaction));
-      if (interaction.commandName === "licitatie") dispatch(handleLicitatie(interaction));
-      if (interaction.commandName === "posteazalicitatie") dispatch(handlePosteazaLicitatie(interaction));
-      if (interaction.commandName === "schimbrelicve") dispatch(handleSchimbRelicve(interaction));
-      if (interaction.commandName === "purificacheie") dispatch(handlePurificaCheie(interaction));
-      if (interaction.commandName === "chei") dispatch(handleChei(interaction));
       if (interaction.commandName === "setcanal") dispatch(handleSetCanal(interaction));
       if (interaction.commandName === "setaliantatext") dispatch(handleSetAliantaText(interaction));
-      if (interaction.commandName === "stopjoc") dispatch(handleStopGame(interaction));
-      if (interaction.commandName === "startjoc") dispatch(handleStartGame(interaction));
+      if (interaction.commandName === "oralive") dispatch(handleOraLive(interaction));
+      if (interaction.commandName === "oraliveanuleaza") dispatch(handleOraLiveCancel(interaction));
       if (interaction.commandName === "stopai") dispatch(handleStopAI(interaction));
       if (interaction.commandName === "startai") dispatch(handleStartAI(interaction));
+    } else if (interaction.isMessageContextMenuCommand()) {
+      if (interaction.commandName === "Tradu în română") {
+        dispatch(handleTranslateMessageContext(interaction));
+      }
     } else if (interaction.isButton()) {
-      if ([CONSENT_YES, CONSENT_NO, STOP_BUTTON].includes(interaction.customId)) {
+      const customId = interaction.customId;
+      if ([CONSENT_YES, CONSENT_NO, STOP_BUTTON].includes(customId)) {
         dispatch(voiceAi.handleButton(interaction as ButtonInteraction, () => isVoiceManager(interaction as ButtonInteraction)));
-      } else {
+        return;
+      }
+      if (customId.startsWith("errors:clear:")) {
+        dispatch(handleErrorManagerButton(interaction));
+        return;
+      }
+      if (
+        customId.startsWith("tichet_") ||
+        customId.startsWith("verification_") ||
+        customId.startsWith("ticket_") ||
+        customId.startsWith("evasion_") ||
+        customId.startsWith("help_") ||
+        customId.startsWith("council_") ||
+        customId.startsWith("staffrank_") ||
+        customId === RECRUITMENT_PANEL_BUTTON_ID ||
+        customId === DAILY_XP_CLAIM_BUTTON_ID ||
+        customId === DAILY_XP_TOP_BUTTON_ID ||
+        customId.startsWith(DAILY_XP_ME_PREFIX)
+      ) {
         dispatch(handleButton(interaction as ButtonInteraction));
+      } else {
+        dispatch(interaction.reply({
+          content: "Funcționalitatea RPG nu mai este disponibilă.",
+          flags: MessageFlags.Ephemeral,
+        }));
       }
     } else if (interaction.isStringSelectMenu()) {
       let handled = false;
-      if (interaction.customId === "leaderboard_profile_select") {
-        handled = true;
-        dispatch(handleClasamentSelect(interaction));
-      }
       if (interaction.customId.startsWith("ticket_questions_")) {
         handled = true;
         dispatch(handleTicketQuestionSelect(interaction as StringSelectMenuInteraction));
@@ -5832,19 +5824,27 @@ export async function startBot(onReady?: () => void): Promise<void> {
   });
 
   try {
+  const connect = async () => {
+  try {
     await client.login(token);
+    if (yieldedLeadership) return;
   } catch (err) {
     if (requestsPrivilegedIntents && isDisallowedIntentError(err)) {
+      const rejectedIntents = [
+        wantsMessageContent ? "Message Content" : null,
+        wantsGuildMembersIntent || privilegedGatewayEnabled ? "Server Members" : null,
+        privilegedGatewayEnabled ? "Presence" : null,
+      ].filter(Boolean);
       logger.error(
-        { err },
+        { err, rejectedIntents },
         "Login rejected for privileged Discord intents — restarting WITHOUT all privileged intents. " +
           "Enable the required Discord Developer Portal toggles.",
       );
       privilegedIntentFellBack = true;
-      void markOracleFellBack();
+      if (wantsMessageContent) void markOracleFellBack();
       void sendAlert(
-        "⚠️ **Oracolul nu a putut activa intenția \u201eMessage Content\u201d.**\nIntenția privilegiată nu este activată în Discord Developer Portal. " +
-          "Botul repornește fără ea — răspunde doar la @mention și la reply-uri cu ping. Activează comutatorul în portal, apoi repornește botul.",
+        `⚠️ **Discord a refuzat o intenție privilegiată (${rejectedIntents.join(", ")}).**\n` +
+          "Botul repornește fără intențiile privilegiate. Activează comutatoarele necesare în Discord Developer Portal, apoi repornește botul.",
       );
     }
     throw err;
@@ -5852,7 +5852,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
-  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, translateMessageCommand, activateCommand.toJSON(), staffBoardCommand.toJSON(), voiceAiCommand.toJSON()];
+  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, activateCommand.toJSON(), staffBoardCommand.toJSON(), voiceAiCommand.toJSON()];
+  body.push(...errorCommands);
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
 
@@ -5867,7 +5868,34 @@ export async function startBot(onReady?: () => void): Promise<void> {
   await Promise.all([...client.guilds.cache.keys()].map(clearGuildCommands));
   logger.info({ count: client.guilds.cache.size }, "Cleared guild-specific commands for all guilds");
 
-  await terminated;
+  };
+  await Promise.race([connect().then(() => terminated), terminated]);
+  } finally {
+    yieldedLeadership = true;
+    clearInterval(lagTimer);
+    stopConnectionWatchdog();
+    if (disconnectAlertTimer) clearTimeout(disconnectAlertTimer);
+    disconnectAlertTimer = null;
+    disconnectStartedAt = null;
+    botClient = null;
+    botErrorManager.setClient(null);
+    setModerationClient(null);
+    stopActivityVoiceTicker();
+    staffBoard.stop();
+    stopPromoService();
+    stopDirectoryMaintenance();
+    stopDailyXpMaintenance();
+    stopAllianceInviteExpiryMaintenance();
+    stopActiveTopScheduler();
+    stopDailyProphecyScheduler();
+    stopDailyQuestionScheduler();
+    for (const [guildId] of client.guilds.cache) {
+      stopDailyStatsScheduler(guildId);
+      stopOracleCouncilScheduler(guildId);
+      stopInviteTracking(guildId);
+    }
+    await client.destroy();
+  }
 }
 /*
 export async function startBot(onReady?: () => void): Promise<void> {
@@ -5931,7 +5959,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
     scheduleTicketPanel(channel);
   });
   attachExternalTicketRating(client);
-  attachAutoTranslate(client);
   client.on(Events.ChannelUpdate, (_oldChannel, channel) => {
     scheduleTicketPanel(channel);
   });
@@ -6237,6 +6264,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     botReadyAt = new Date();
     // Re-setup trader for all known guilds on reconnect
     for (const [guildId] of client.guilds.cache) {
+      if (!isGuildLicensed(guildId)) continue;
       void setupTrader(client, guildId);
     }
     logger.info({ shardId }, "Discord shard ready (fresh identify)");
@@ -6291,12 +6319,6 @@ export async function startBot(onReady?: () => void): Promise<void> {
       );
     }
 
-    // Apps → „Traduce în română”: works on any message, also while the game is stopped.
-    if (interaction.isMessageContextMenuCommand?.() && interaction.commandName === TRANSLATE_COMMAND_NAME) {
-      dispatch(handleTranslateContextMenu(interaction));
-      return;
-    }
-
     if (interaction.guildId && isGuildGameStopped(interaction.guildId)) {
       let allowedWhileStopped = false;
       if (interaction.isChatInputCommand()) {
@@ -6306,10 +6328,13 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "stopai",
           "startai",
           "ajutor",
+          "card",
            "profetie",
           "invita",
           "topstaff",
           "analizeaza-ticket",
+          "analiza",
+          "realizari",
           "topinvitatii",
           "topactivi",
           "setcanal",
@@ -6333,6 +6358,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("tichet_") ||
           interaction.customId.startsWith("help_") ||
           interaction.customId.startsWith("council_") ||
+          interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;
       } else if (interaction.isStringSelectMenu()) {
@@ -6475,7 +6501,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   // Register commands globally so they appear on every server
   const rest = new REST().setToken(token);
-  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands, translateMessageCommand];
+  const body = [...slashCommands.map((c) => c.toJSON()), ...moderationCommands];
   await rest.put(Routes.applicationCommands(APPLICATION_ID), { body });
   logger.info("Commands registered globally");
 

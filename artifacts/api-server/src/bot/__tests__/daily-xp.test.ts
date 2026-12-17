@@ -25,7 +25,7 @@ vi.mock("@workspace/db", () => ({ pool: { query: queryMock, connect: connectMock
 vi.mock("../db", () => ({ ensureBotStateTable: vi.fn() }));
 vi.mock("../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { claimDailyXp, dailyStreaksFor, getDailyXpMessages, recordDailyXpMessage, getDailyXpStatus, loadDailyXpConfig, resetDailyXpClaims, saveDailyXpConfig, ensureDailyXpTable, topDailyStreaks } = await import("../daily-xp");
+const { claimDailyXp, dailyStreaksFor, getDailyXpMessages, recordDailyXpMessage, getDailyXpStatus, loadDailyXpConfig, saveDailyXpConfig, ensureDailyXpTable, topDailyStreaks } = await import("../daily-xp");
 const { awardActivityXp, getActivityMonthlyPlace, getActivityRank } = await import("../activity-ranks");
 
 // Postgres real, izolat într-o schemă aleatoare (ca în activity-ranks-awards.test.ts).
@@ -196,15 +196,6 @@ describe("revendicarea Daily XP în PostgreSQL", () => {
     expect(activityLevelForXp(result.award.totalXp)).toBe(2);
   });
 
-  it("resetarea de admin permite o nouă revendicare, doar pentru membrul ales", async () => {
-    await claimDailyXp("guild-a", "member-a", config, t0);
-    await claimDailyXp("guild-a", "member-b", config, t0);
-    expect(await resetDailyXpClaims("guild-a", "member-a")).toBe(1);
-    expect((await claimDailyXp("guild-a", "member-a", config, hours(1))).ok).toBe(true);
-    expect((await claimDailyXp("guild-a", "member-b", config, hours(1))).ok).toBe(false);
-    expect((await getDailyXpStatus("guild-a", "member-b", config, hours(1))).canClaim).toBe(false);
-  });
-
   it("topul streak-urilor arată doar streak-urile active, cele mai lungi primele", async () => {
     await claimDailyXp("guild-a", "a", config, t0);
     await claimDailyXp("guild-a", "a", config, hours(25));
@@ -260,17 +251,6 @@ describe("revendicarea Daily XP în PostgreSQL", () => {
   });
 });
 
-describe("culoarea focului", () => {
-  it("se schimbă la fiecare 7 zile, iar de la 35 rămâne legendar", () => {
-    expect([1, 6, 7, 13, 14, 20, 21, 27, 28, 34, 35, 365].map((d) => fireTier(d).name)).toEqual([
-      "portocaliu", "portocaliu", "auriu", "auriu", "albastru", "albastru", "violet", "violet", "smarald", "smarald", "legendar", "legendar",
-    ]);
-    expect([7, 14, 21, 28, 35].every(isFireTierStart)).toBe(true);
-    expect(isFireTierStart(42)).toBe(false);
-    expect(isFireTierStart(8)).toBe(false);
-  });
-});
-
 describe("fereastra de mesaje", () => {
   it("pornește când recompensa se redeschide și se mută din 24 în 24 h", () => {
     expect(dailyXpWindowStart(t0, 24, hours(10))).toBeNull();
@@ -280,5 +260,16 @@ describe("fereastra de mesaje", () => {
 
   it("scrie numărul de mesaje corect", () => {
     expect([1, 7, 19, 20, 50, 100, 101].map((n) => countWord(n, "mesaj", "mesaje"))).toEqual(["1 mesaj", "7 mesaje", "19 mesaje", "20 de mesaje", "50 de mesaje", "100 de mesaje", "101 mesaje"]);
+  });
+});
+
+describe("culoarea focului", () => {
+  it("se schimbă la fiecare 7 zile, iar de la 35 rămâne legendar", () => {
+    expect([1, 6, 7, 13, 14, 20, 21, 27, 28, 34, 35, 365].map((d) => fireTier(d).name)).toEqual([
+      "portocaliu", "portocaliu", "auriu", "auriu", "albastru", "albastru", "violet", "violet", "smarald", "smarald", "legendar", "legendar",
+    ]);
+    expect([7, 14, 21, 28, 35].every(isFireTierStart)).toBe(true);
+    expect(isFireTierStart(42)).toBe(false);
+    expect(isFireTierStart(8)).toBe(false);
   });
 });

@@ -42,7 +42,7 @@ type ChannelTarget = {
   category: ProvisioningCategoryKey;
 };
 
-export type ProvisioningCategoryKey = "gameplay" | "admin" | "filtered" | "links" | "security" | "verification" | "reports";
+export type ProvisioningCategoryKey = "admin" | "filtered" | "links" | "security" | "verification" | "reports";
 export type ActivityLogProvisionResult = {
   activityLog: ModerationConfig["activityLog"];
   created: ProvisionedChannel[];
@@ -68,7 +68,6 @@ type ProvisioningCategoryTarget = {
 };
 
 const CATEGORY_TARGETS: ProvisioningCategoryTarget[] = [
-  { key: "gameplay", names: ["🎮・JOC ȘI EVENIMENTE", "joc si evenimente", "gameplay", "joc"] },
   { key: "admin", names: ["🛠️・ADMINISTRAȚIE", "administratie", "admin", "operatiuni"] },
   { key: "filtered", names: ["🧹・MESAJE FILTRATE", "mesaje filtrate", "moderare", "anti-spam"] },
   { key: "links", names: ["🔗・LINKURI", "linkuri", "filtrare linkuri", "anti-link"] },
@@ -78,7 +77,6 @@ const CATEGORY_TARGETS: ProvisioningCategoryTarget[] = [
 ];
 
 export const PROVISIONING_CATEGORY_KEYS: ProvisioningCategoryKey[] = [
-  "gameplay",
   "admin",
   "filtered",
   "links",
@@ -87,16 +85,8 @@ export const PROVISIONING_CATEGORY_KEYS: ProvisioningCategoryKey[] = [
   "reports",
 ];
 
-const GAMEPLAY_TARGETS: Array<Omit<ChannelTarget, "currentId"> & { key: keyof ChannelConfig }> = [
-  // Keep the legacy name as a reuse alias, but new channels are created as #cufere.
-  { key: "main", type: "text", category: "gameplay", names: ["cufere", "cufere-si-oracol"] },
-  { key: "event", type: "text", category: "gameplay", names: ["ora-umbrelor"] },
-  { key: "boss", type: "text", category: "gameplay", names: ["dragonul-stins"] },
-  { key: "trader", type: "text", category: "gameplay", names: ["negustorul"] },
-  { key: "eventTop", type: "text", category: "gameplay", names: ["top-ora-umbrelor"] },
-  { key: "bossTop", type: "text", category: "gameplay", names: ["top-dragonul-stins"] },
+const ADMIN_CHANNEL_TARGETS: Array<Omit<ChannelTarget, "currentId"> & { key: keyof ChannelConfig }> = [
   { key: "council", type: "text", category: "admin", names: ["consiliul-umbrelor"] },
-  { key: "fratia", type: "text", category: "admin", names: ["chivotul-fratiei", "fratia"] },
 ];
 
 const DAILY_STATS_TARGET: Omit<ChannelTarget, "currentId"> = {
@@ -187,14 +177,9 @@ function named(overrides: ChannelNameOverrides, key: string, defaults: readonly 
 export type ChannelNameEntry = { key: string; kind: "category" | "text"; group: string; defaultName: string; purpose: string };
 
 const CATEGORY_PURPOSE: Record<ProvisioningCategoryKey, string> = {
-  gameplay: "categoria jocului și a evenimentelor", admin: "categoria administrației și a tichetelor", filtered: "categoria jurnalelor de moderare automată",
+  admin: "categoria administrației și a tichetelor", filtered: "categoria jurnalelor de moderare automată",
   links: "categoria filtrării linkurilor", security: "categoria alertelor de securitate", verification: "categoria verificării membrilor noi",
   reports: "categoria rapoartelor și statisticilor",
-};
-const GAMEPLAY_PURPOSE: Record<string, string> = {
-  main: "canalul principal al jocului, cu cufere și Oracolul", event: "evenimentul Ora Umbrelor", boss: "lupta cu boss-ul (dragonul)",
-  trader: "negustorul jocului", eventTop: "topul evenimentului", bossTop: "topul luptei cu boss-ul", council: "consiliul staff-ului",
-  fratia: "frăția (cufărul comun)",
 };
 const MODERATION_PURPOSE: Record<string, string> = {
   "autoMod.logChannelId": "jurnalul AutoMod", "antiFlood.logChannelId": "jurnalul anti-flood", "antiRaid.alertChannelId": "alertele anti-raid",
@@ -214,7 +199,6 @@ const TICKET_PURPOSE: Record<string, string> = {
 /** Every channel and category the panel can create, with its built-in name and what it is for (for the panel and the AI). */
 export const CHANNEL_NAME_CATALOG: readonly ChannelNameEntry[] = [
   ...CATEGORY_TARGETS.map((target) => ({ key: `category.${target.key}`, kind: "category" as const, group: "Categorii", defaultName: target.names[0]!, purpose: CATEGORY_PURPOSE[target.key] })),
-  ...GAMEPLAY_TARGETS.map((target) => ({ key: target.key, kind: "text" as const, group: target.category === "admin" ? "Administrație" : "Joc", defaultName: target.names[0]!, purpose: GAMEPLAY_PURPOSE[target.key] ?? target.key })),
   ...TICKET_TARGETS.map((target) => ({ key: `tickets.categories.${target.key}`, kind: "category" as const, group: "Tichete", defaultName: target.names[0]!, purpose: TICKET_PURPOSE[target.key] ?? target.key })),
   ...CONFIG_MODERATION_TARGETS.map((target) => ({ key: `moderation.${target.key}`, kind: "text" as const, group: "Moderare", defaultName: target.names[0]!, purpose: MODERATION_PURPOSE[target.key] ?? target.key })),
   { key: "verification.channelId", kind: "text", group: "Verificare", defaultName: "verificare", purpose: "canalul cu butonul de verificare" },
@@ -459,7 +443,7 @@ async function provisionGuildChannelsUnlocked(
   };
 
   const channelConfig: ChannelConfig = { ...input.channelConfig };
-  for (const target of GAMEPLAY_TARGETS.filter((target) => selectedCategories.has(target.category))) {
+  for (const target of ADMIN_CHANNEL_TARGETS.filter((target) => selectedCategories.has(target.category))) {
     channelConfig[target.key] = await resolve({
       ...target,
       currentId: input.channelConfig[target.key],

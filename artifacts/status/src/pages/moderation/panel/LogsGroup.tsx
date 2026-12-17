@@ -15,6 +15,7 @@ import {
   logsDraftError, logsModuleForRoute, type LogsModuleId,
 } from "./logs-model";
 import { LOGS_VIEWS } from "./logs";
+import { NotificationChannelIssues } from "./NotificationChannelIssues";
 
 const MODULE_ICONS: Record<LogsModuleId, IconName> = { cases: "folder", audit: "scroll", activity: "list" };
 
@@ -76,6 +77,7 @@ export function LogsGroupPage() {
   return (
     <PanelContext.Provider value={api}>
       <div className="pn" data-testid="logs-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+        <NotificationChannelIssues config={current} channels={api.channels} />
         <PageHead
           icon={<Ico name="folder" />} guildName={draft.guildName} title="Cazuri și jurnale"
           lede="Cât se păstrează cazurile și ce poate face staff-ul cu ele, auditul și unde scrie fiecare modul, plus jurnalele de activitate din Discord."

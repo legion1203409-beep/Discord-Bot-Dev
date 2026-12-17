@@ -48,7 +48,9 @@ describe("numele pe care Discord le acceptă", () => {
   it("catalogul are fiecare canal o singură dată, cu numele de bază și rolul lui", () => {
     const keys = CHANNEL_NAME_CATALOG.map((entry) => entry.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toEqual(expect.arrayContaining(["category.gameplay", "main", "tickets.categories.staff", "moderation.audit.channelId", "verification.channelId", "dailyStats.channelId", "activityLog.category", "activityLog.messages"]));
+    expect(keys).toEqual(expect.arrayContaining(["category.admin", "tickets.categories.staff", "moderation.audit.channelId", "verification.channelId", "dailyStats.channelId", "activityLog.category", "activityLog.messages"]));
+    expect(keys).not.toContain("category.gameplay");
+    expect(keys).not.toContain("main");
     expect(CHANNEL_NAME_CATALOG.every((entry) => entry.defaultName && entry.purpose)).toBe(true);
   });
 });

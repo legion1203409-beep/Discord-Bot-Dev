@@ -1,4 +1,5 @@
 export interface OracleHealthAlertInput {
+  reachable?: boolean;
   alertsConfigured: boolean;
   alertThresholdMs: number;
 }
@@ -15,6 +16,14 @@ export function computeAlertCard(health: OracleHealthAlertInput | null): AlertCa
       tone: "loading",
       label: "Se verifică…",
       detail: "Se interoghează /api/healthz.",
+    };
+  }
+
+  if (health.reachable === false) {
+    return {
+      tone: "danger",
+      label: "Stare indisponibilă",
+      detail: "API-ul nu răspunde. Configurarea alertelor nu poate fi verificată.",
     };
   }
 

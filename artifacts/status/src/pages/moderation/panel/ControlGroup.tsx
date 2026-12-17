@@ -1,7 +1,7 @@
 /**
  * Pagina Control bot: Invitații, Recrutare, Raport zilnic, Canale și acces și
  * Botul pe server, cu meniul modulelor în stânga și o singură ciornă. Canalele
- * jocului și mesajul pentru jocul oprit rămân în pagina veche până la RPG.
+ * iar configurarea Consiliului Umbrelor și a rapoartelor este disponibilă aici.
  */
 import "./panel.css";
 import React from "react";

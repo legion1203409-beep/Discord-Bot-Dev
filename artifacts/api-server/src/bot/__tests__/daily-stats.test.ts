@@ -295,7 +295,7 @@ describe("posting the upgraded report", () => {
     vi.mocked(getChannel).mockReturnValue("main-channel");
     const query = vi.spyOn(pool, "query").mockImplementation(async (sql, params) => {
       const text = String(sql);
-      const days = Array.isArray(params) ? params[1] : undefined;
+      const days = (params as unknown as unknown[] | undefined)?.[1];
       const current = Array.isArray(days) ? days.includes("2026-10-29") : days === "2026-10-29";
       if (text.includes("SELECT report_message_id")) return { rows: [] } as never;
       if (text.includes("discord_invite_daily")) return { rows: [] } as never;

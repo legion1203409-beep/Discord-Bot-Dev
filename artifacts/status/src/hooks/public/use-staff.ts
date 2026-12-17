@@ -6,14 +6,7 @@ export interface PublicStaffMember { name: string; avatarUrl: string | null; sta
 export interface PublicStaffCategory { name: string; icon: string; color: string; online: number; members: PublicStaffMember[] }
 export type PublicStaffResponse =
   | { visible: false }
-  | {
-      visible: true;
-      title: string;
-      availability: string;
-      totals: { online: number; idle: number; dnd: number; offline: number; unknown: number; present: number; all: number };
-      categories: PublicStaffCategory[];
-      updatedAt: string;
-    };
+  | { visible: true; title: string; availability: string; totals: { online: number; idle: number; dnd: number; offline: number; unknown: number; present: number; all: number }; categories: PublicStaffCategory[]; updatedAt: string };
 
 /** Staff-ul serverului și statusul lui; se reîmprospătează la 30 de secunde. */
 export function useStaff() {

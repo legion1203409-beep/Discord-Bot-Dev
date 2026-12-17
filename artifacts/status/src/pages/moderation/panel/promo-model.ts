@@ -1,8 +1,4 @@
-/**
- * Pagina „Promovare” din panou, fără React: forma datelor de la server și
- * mici funcții pentru ce se arată (progresul importului, starea invitației).
- */
-
+/** Contractul și etichetele pentru setările paginii publice Cronica. */
 export type PromoInviteStatus = "valid" | "invalid" | "blocked" | "unknown";
 export type PromoFilter = "all" | "visible" | "hidden" | "dead";
 
@@ -11,14 +7,27 @@ export interface PromoConfig {
   channelIds: string[];
   requireInvite: boolean;
   replyWithSiteLink: boolean;
-  /** Alte canale curățate de butonul „Șterge acum invitațiile moarte”. */
   sweepChannelIds?: string[];
 }
 
 export const PROMO_MAX_CHANNELS = 5;
-
-export const DEFAULT_PROMO_CONFIG: PromoConfig = { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
 export const PROMO_MAX_SWEEP_CHANNELS = 25;
+
+export const DEFAULT_PROMO_CONFIG: PromoConfig = {
+  enabled: false,
+  channelIds: [],
+  requireInvite: true,
+  replyWithSiteLink: true,
+  sweepChannelIds: [],
+};
+
+/** Setările salvate separat de acțiunea de curățare nu intră în corpul PUT. */
+export const promoConfigBody = (config: PromoConfig) => ({
+  enabled: config.enabled,
+  channelIds: config.channelIds,
+  requireInvite: config.requireInvite,
+  replyWithSiteLink: config.replyWithSiteLink,
+});
 
 export interface PromoImportProgress {
   state: "idle" | "running" | "done" | "error";
@@ -41,26 +50,49 @@ export interface PromoOverview {
   readsMessages: { ok: true } | { ok: false; reason: string };
   siteOrigin: string | null;
   import: PromoImportProgress;
-  /** Curățenia invitațiilor moarte, pornită din panou. */
   purge?: PromoPurgeProgress;
-  /** Canalele în care botul nu poate șterge mesaje (îi lipsește Manage Messages). */
-  cannotDeleteIn?: string[];
 }
 
 export type PromoPurgeProgress = {
-  state: "idle" | "running" | "done"; phase?: "history" | "listings" | "done"; scanned?: number;
-  checked: number; total: number; removed: number; cannotDelete: number; finishedAt: string | null;
+  state: "idle" | "running" | "done" | "error";
+  phase: "history" | "listings" | "done";
+  scanned: number;
+  checked: number;
+  total: number;
+  hidden: number;
+  removed: number;
+  cannotDelete: number;
+  failed: number;
+  currentChannelId: string | null;
+  lastError: string | null;
+  finishedAt: string | null;
 };
 
-export function purgeSummary(p: PromoPurgeProgress): string {
-  if (p.state === "running" && p.phase === "history") return `Citesc mesajele vechi din canale: ${p.scanned ?? 0} citite, ${p.removed} șterse până acum…`;
-  if (p.state === "running") return `Verific invitațiile de pe site: ${p.checked} din ${p.total}…`;
-  if (p.state !== "done") return "";
-  if (!p.total && !p.scanned) return "Nu e nicio postare cu invitație de verificat.";
-  const removed = p.removed === 1 ? "1 mesaj cu invitație moartă a fost șters" : `${p.removed} mesaje cu invitații moarte au fost șterse`;
-  const blocked = p.cannotDelete ? ` ${p.cannotDelete} n-au putut fi șterse: botului îi lipsește „Manage Messages”.` : "";
-  const read = p.scanned ? `${p.scanned} mesaje citite, ` : "";
-  return `Gata: ${read}${p.removed ? removed : "nicio invitație moartă"}.${blocked}`;
+export function purgeSummary(progress: PromoPurgeProgress): string {
+  if (progress.state === "running" && progress.phase === "history") {
+    return `Citesc istoricul: ${progress.scanned.toLocaleString("ro-RO")} mesaje. ${progress.removed.toLocaleString("ro-RO")} șterse după confirmarea invitațiilor invalide.`;
+  }
+  if (progress.state === "running") {
+    return `Verific invitațiile: ${progress.checked} din ${progress.total}; ${progress.removed.toLocaleString("ro-RO")} mesaje șterse…`;
+  }
+  if (progress.state === "error") {
+    return `Verificarea s-a oprit: ${progress.lastError ?? "a apărut o eroare."}`;
+  }
+  if (progress.state !== "done") return "";
+  if (!progress.scanned && !progress.total && !progress.failed) return "Nu am găsit mesaje cu invitații de verificat.";
+  const messages = progress.removed
+    ? `${progress.removed.toLocaleString("ro-RO")} ${progress.removed === 1 ? "mesaj cu invitație confirmată invalidă a fost șters" : "mesaje cu invitații confirmate invalide au fost șterse"}`
+    : "niciun mesaj nu a fost șters";
+  const blocked = progress.cannotDelete
+    ? ` ${progress.cannotDelete.toLocaleString("ro-RO")} nu au putut fi șterse: botului îi lipsește permisiunea „Manage Messages”.`
+    : "";
+  const hidden = progress.hidden
+    ? ` ${progress.hidden.toLocaleString("ro-RO")} ${progress.hidden === 1 ? "postare de pe site a fost ascunsă" : "postări de pe site au fost ascunse"}; istoricul a fost păstrat.`
+    : "";
+  const failed = progress.failed
+    ? ` ${progress.failed.toLocaleString("ro-RO")} verificări nu au putut fi încheiate sau nu au confirmat ștergerea. ${progress.lastError ?? ""}`
+    : "";
+  return `Gata: ${progress.scanned.toLocaleString("ro-RO")} mesaje citite; ${messages}.${blocked}${hidden}${failed}`;
 }
 
 export interface PromoAdminListing {
@@ -83,10 +115,9 @@ export const PROMO_FILTERS: ReadonlyArray<readonly [PromoFilter, string]> = [
   ["all", "Toate"],
   ["visible", "Pe site"],
   ["hidden", "Ascunse"],
-  ["dead", "Invitație moartă"],
+  ["dead", "Invitație expirată"],
 ];
 
-/** Ce înseamnă pentru oameni starea unei invitații. */
 export function inviteStatusLabel(status: PromoInviteStatus): { text: string; tone: "ok" | "bad" | "warn" } {
   switch (status) {
     case "valid": return { text: "Invitație bună", tone: "ok" };
@@ -96,21 +127,21 @@ export function inviteStatusLabel(status: PromoInviteStatus): { text: string; to
   }
 }
 
-/** De ce nu poate citi botul textul postărilor, în cuvinte. */
 export function readsMessagesProblem(reason: string): string {
-  if (reason === "disabled") return "Botul nu citește textul mesajelor: ORACLE_MESSAGE_CONTENT_ENABLED nu e „true”.";
-  if (reason === "portal_toggle_missing") return "Botul nu citește textul mesajelor: „Message Content Intent” nu e pornit în Discord Developer Portal.";
+  if (reason === "disabled") return "Botul nu citește textul mesajelor: ORACLE_MESSAGE_CONTENT_ENABLED nu este activ.";
+  if (reason === "portal_toggle_missing") return "Botul nu citește textul mesajelor: „Message Content Intent” nu este activat în Discord Developer Portal.";
   return "Botul nu poate citi textul mesajelor acum.";
 }
 
-/** „3 din 5 canale”, apoi „42 de postări citite” — o singură linie pentru bara de progres. */
 export function importSummary(progress: PromoImportProgress): string {
-  const read = `${progress.scanned.toLocaleString("ro-RO")} mesaje citite, ${progress.saved.toLocaleString("ro-RO")} postări de server găsite`;
+  const read = `${progress.scanned.toLocaleString("ro-RO")} mesaje citite, ${progress.saved.toLocaleString("ro-RO")} postări găsite`;
   if (progress.state === "running") {
-    return progress.channelsTotal > 1 ? `Canalul ${Math.min(progress.channelsDone + 1, progress.channelsTotal)} din ${progress.channelsTotal}: ${read}.` : `${read}…`;
+    return progress.channelsTotal > 1
+      ? `Canalul ${Math.min(progress.channelsDone + 1, progress.channelsTotal)} din ${progress.channelsTotal}: ${read}.`
+      : `${read}…`;
   }
   if (progress.state === "done") {
-    const tail = progress.stoppedBy === "limit" ? " Am oprit la limita de mesaje; alege o dată mai nouă ca să iei și restul." : "";
+    const tail = progress.stoppedBy === "limit" ? " Importul s-a oprit la limita de mesaje; alege o dată mai nouă ca să continui." : "";
     const removed = progress.removed > 0 ? ` ${progress.removed.toLocaleString("ro-RO")} postări șterse pe Discord au dispărut și de pe site.` : "";
     return `Gata: ${read}.${removed}${tail}`;
   }
@@ -118,7 +149,6 @@ export function importSummary(progress: PromoImportProgress): string {
   return "";
 }
 
-/** Data din `<input type="date">` e bună dacă e o zi reală, nu în viitor. */
 export function validSinceDate(value: string, now: number = Date.now()): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const time = Date.parse(`${value}T00:00:00Z`);
@@ -127,5 +157,8 @@ export function validSinceDate(value: string, now: number = Date.now()): boolean
 }
 
 export const promoConfigChanged = (a: PromoConfig, b: PromoConfig) =>
-  a.enabled !== b.enabled || a.requireInvite !== b.requireInvite || a.replyWithSiteLink !== b.replyWithSiteLink ||
-  a.channelIds.length !== b.channelIds.length || a.channelIds.some((id, index) => id !== b.channelIds[index]);
+  a.enabled !== b.enabled ||
+  a.requireInvite !== b.requireInvite ||
+  a.replyWithSiteLink !== b.replyWithSiteLink ||
+  a.channelIds.length !== b.channelIds.length ||
+  a.channelIds.some((id, index) => id !== b.channelIds[index]);

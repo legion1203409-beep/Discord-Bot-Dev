@@ -82,7 +82,7 @@ export function VoiceAiPage() {
             : "Oracolul nu e în niciun canal vocal. Îl chemi cu /voiceai join, apoi /voiceai start."}
         </span>
       </div>
-      {!overview.aiAvailable ? <Note tone="warn">AI-ul nu e disponibil: lipsește <code>OPENAI_API_KEY</code>. Fără el, Oracolul nu poate transcrie, răspunde sau rezuma.</Note> : null}
+      {!overview.aiAvailable ? <Note tone="warn">Integrarea OpenAI Replit sau cheia OpenAI nu este configurată. Fără ea, Oracolul nu poate transcrie, răspunde sau rezuma.</Note> : null}
       {note ? <Note tone={note.tone} role={note.tone === "bad" ? "alert" : "status"}>{note.text}</Note> : null}
 
       <div className="va-grid">
@@ -127,7 +127,7 @@ export function VoiceAiPage() {
               <NumField label="Păstrare" hint="Rezumatele, notițele și (dacă e pornit) transcrierile se șterg singure după atâtea zile." value={draft.retentionDays} onChange={(v) => set("retentionDays", v ?? 14)} min={VOICE_LIMITS.retentionMin} max={VOICE_LIMITS.retentionMax} unit="zile" />
               <IdPicker label="Roluri autorizate" hint="Pe lângă owner și administratori, pot folosi /voiceai." kind="role" options={roles} selected={draft.authorizedRoleIds} max={15} onChange={(v) => set("authorizedRoleIds", v)} testId="voice-ai-roles" />
             </Fields>
-            <p className="pn-fh va-privacy">Audio nu se salvează niciodată. Tokenurile, parolele, emailurile și numerele de telefon sau card sunt ascunse din text. Membrii își retrag acordul cu un buton și își șterg datele cu <code>/voiceai sterge-datele-mele</code>.</p>
+            <p className="pn-fh va-privacy">Audio nu se salvează niciodată. Tokenurile, parolele, emailurile și numerele de telefon sau card sunt ascunse din text. Membrii își retrag acordul cu un buton și își șterg datele din baza de date cu <code>/voiceai sterge-datele-mele</code>. Mesajele deja trimise în Discord trebuie șterse de staff.</p>
           </SectionCard>
         </div>
 
@@ -208,7 +208,7 @@ function TestCard({ guildId, disabled }: { guildId: string; disabled: boolean })
         <label className="va-check"><input type="checkbox" checked={withVoice} onChange={(e) => setWithVoice(e.target.checked)} /> și pe voce</label>
         <button type="button" className="pn-btn" disabled={disabled || busy || question.trim().length < 2} onClick={() => void run()} data-testid="voice-ai-test">{busy ? <Spinner /> : <Ico name="orb" />}Întreabă</button>
       </div>
-      {disabled ? <p className="pn-fh">{"Salvează setările (și verifică cheia AI) ca să-l poți testa."}</p> : null}
+      {disabled ? <p className="pn-fh">Salvează setările și verifică integrarea OpenAI ca să-l poți testa.</p> : null}
       {error ? <Note tone="bad" role="alert">{error}</Note> : null}
       {result ? (
         <div className="va-answer" role="status">

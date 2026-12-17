@@ -1,15 +1,13 @@
 /**
- * Legătura dintre postările de promovare și discord.js: ascultă canalul ales,
- * răspunde la postare cu butonul „Vezi pe site”, citește invitațiile și
- * mesajele, și pornește întreținerea de fundal.
- *
- * Logica e în service.ts; aici e doar ce atinge Discord.
+ * Integrarea Discord pentru fluxul de promovare: citește mesajele din canalele
+ * alese, verifică invitațiile și ține actualizate intrările publice.
  */
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
   Events,
+  GatewayIntentBits,
   type Client,
   type Message,
 } from "discord.js";
@@ -19,6 +17,7 @@ import {
   PromoChannelError,
   activeGuildIds,
   catchUpGuild,
+  clearActiveConfigs,
   forgetMessages,
   getActiveConfig,
   ingestMessage,
@@ -37,7 +36,8 @@ import {
 import { promoStore, type PromoConfig, type PromoListing } from "./store";
 import { isGuildLicensed } from "../bot/license-state";
 
-/** Codurile de eroare Discord care contează aici. */
+let promoClient: Client | null = null;
+
 const UNKNOWN_CHANNEL = 10003;
 const UNKNOWN_MESSAGE = 10008;
 const UNKNOWN_INVITE = 10006;
@@ -45,19 +45,18 @@ const MISSING_ACCESS = 50001;
 const MISSING_PERMISSIONS = 50013;
 
 const errorCode = (error: unknown): number | null =>
-  error && typeof error === "object" && "code" in error && typeof (error as { code: unknown }).code === "number" ? (error as { code: number }).code : null;
+  error && typeof error === "object" && "code" in error && typeof (error as { code: unknown }).code === "number"
+    ? (error as { code: number }).code
+    : null;
 const errorStatus = (error: unknown): number | null =>
-  error && typeof error === "object" && "status" in error && typeof (error as { status: unknown }).status === "number" ? (error as { status: number }).status : null;
-
-/* ------------------------------------------------------------------ */
-/* Invitații                                                           */
-/* ------------------------------------------------------------------ */
+  error && typeof error === "object" && "status" in error && typeof (error as { status: unknown }).status === "number"
+    ? (error as { status: number }).status
+    : null;
 
 const INVITE_CACHE_MS = 10 * 60_000;
 const INVITE_CACHE_MAX = 500;
 const inviteCache = new Map<string, { at: number; result: ResolvedInvite }>();
 
-/** GuildNSFWLevel.Explicit și GuildNSFWLevel.AgeRestricted. */
 const isAdultGuild = (level: number | null | undefined) => level === 1 || level === 3;
 
 export function createInviteResolver(client: Client): InviteResolver {
@@ -72,7 +71,6 @@ export function createInviteResolver(client: Client): InviteResolver {
         const invite = await client.fetchInvite(code);
         const guild = invite.guild;
         if (!guild) {
-          // Invitațiile de grup privat nu duc la un server.
           result = { status: "invalid" };
         } else {
           result = {
@@ -82,6 +80,7 @@ export function createInviteResolver(client: Client): InviteResolver {
             guildIcon: guild.iconURL({ size: 128 }) ?? null,
             memberCount: invite.memberCount ?? null,
             onlineCount: invite.presenceCount ?? null,
+            expiresAt: invite.expiresAt ?? null,
           };
         }
       } catch (error) {
@@ -97,10 +96,6 @@ export function createInviteResolver(client: Client): InviteResolver {
     },
   };
 }
-
-/* ------------------------------------------------------------------ */
-/* Canale și mesaje                                                    */
-/* ------------------------------------------------------------------ */
 
 const byNewest = (a: Message, b: Message) => (BigInt(b.id) > BigInt(a.id) ? 1 : BigInt(b.id) < BigInt(a.id) ? -1 : 0);
 
@@ -161,31 +156,56 @@ export function createPromoDeps(client: Client): PromoDeps {
   return { store: promoStore, invites: createInviteResolver(client), gateway: createGateway(client), log: logger };
 }
 
-/* ------------------------------------------------------------------ */
-/* Legătura înapoi: de pe Discord pe site                              */
-/* ------------------------------------------------------------------ */
-
-/** Adresa site-ului, doar dacă e configurată (altfel n-avem un link bun de pus). */
+/** Rădăcina adresei publice folosite de site-ul de contestații. */
 export function siteOrigin(): string | null {
-  const url = getAppealWebsiteUrl("0");
-  return /^https?:\/\//i.test(url) ? new URL(url).origin : null;
+  const configuredUrl = getAppealWebsiteUrl("0");
+  if (!/^https?:\/\//i.test(configuredUrl)) return null;
+  try {
+    return new URL(configuredUrl).origin;
+  } catch {
+    return null;
+  }
 }
 
-export const listingSiteUrl = (origin: string, listing: Pick<PromoListing, "id">) => `${origin}/promovare/${listing.id}`;
+export const listingSiteUrl = (origin: string, listing: Pick<PromoListing, "id">) =>
+  `${origin.replace(/\/+$/, "")}/cronica-cenusii/#/${listing.id}`;
 
 async function replyWithSiteLink(message: Message, listing: PromoListing): Promise<void> {
   const origin = siteOrigin();
-  if (!origin) return;
+  if (!origin) throw new Error("MODERATION_WEB_ORIGIN is required to link a promo listing.");
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Vezi pe site").setURL(listingSiteUrl(origin, listing)),
+    new ButtonBuilder()
+      .setStyle(ButtonStyle.Link)
+      .setLabel("Vezi pe site")
+      .setURL(listingSiteUrl(origin, listing)),
   );
-  // Fără ping: nici pentru cel care a postat, nici pentru mențiuni.
-  await message.reply({ content: "📣 Postarea ta e acum și pe site.", components: [row], allowedMentions: { parse: [], repliedUser: false } });
+  await message.reply({
+    content: "Postarea ta este acum și pe site.",
+    components: [row],
+    allowedMentions: { parse: [], repliedUser: false },
+  });
 }
 
-/* ------------------------------------------------------------------ */
-/* Ascultători                                                         */
-/* ------------------------------------------------------------------ */
+const repliedPromoMessageIds = new Set<string>();
+const promoReplyInFlight = new Map<string, Promise<void>>();
+const MAX_REMEMBERED_PROMO_REPLIES = 5_000;
+
+function replyWithSiteLinkOnce(message: Message, listing: PromoListing): Promise<void> {
+  if (repliedPromoMessageIds.has(message.id)) return Promise.resolve();
+  const existing = promoReplyInFlight.get(message.id);
+  if (existing) return existing;
+
+  const attempt = replyWithSiteLink(message, listing)
+    .then(() => {
+      repliedPromoMessageIds.add(message.id);
+      if (repliedPromoMessageIds.size > MAX_REMEMBERED_PROMO_REPLIES) {
+        repliedPromoMessageIds.delete(repliedPromoMessageIds.values().next().value!);
+      }
+    })
+    .finally(() => promoReplyInFlight.delete(message.id));
+  promoReplyInFlight.set(message.id, attempt);
+  return attempt;
+}
 
 interface RawPacket {
   t?: string | null;
@@ -193,6 +213,7 @@ interface RawPacket {
 }
 
 export function registerPromoListeners(client: Client): void {
+  promoClient = client;
   const deps = createPromoDeps(client);
 
   client.on(Events.MessageCreate, (message) => {
@@ -200,15 +221,13 @@ export function registerPromoListeners(client: Client): void {
     const config = getActiveConfig(message.guildId!)!;
     void (async () => {
       const result = await ingestMessage(deps, message, config);
-      if (result.kind === "saved" && result.created && config.replyWithSiteLink && isShownOnSite(result.listing)) {
-        await replyWithSiteLink(message, result.listing).catch((error) =>
-          logger.debug({ error, channelId: message.channelId }, "Promo reply with site link failed"));
+      if (result.kind === "saved" && config.replyWithSiteLink && isShownOnSite(result.listing)) {
+        await replyWithSiteLinkOnce(message, result.listing);
       }
-    })().catch((error) => logger.warn({ error, guildId: message.guildId, messageId: message.id }, "Promo message ingest failed"));
+    })().catch((error) =>
+      logger.warn({ error, guildId: message.guildId, channelId: message.channelId, messageId: message.id }, "Promo message ingest or site-link reply failed"));
   });
 
-  // Editările și ștergerile vin și pentru mesaje pe care botul nu le ține în memorie
-  // (după o repornire); evenimentele obișnuite ale discord.js nu le dau, cele brute da.
   client.on(Events.Raw, (packet: RawPacket) => {
     const type = packet?.t;
     if (type !== "MESSAGE_UPDATE" && type !== "MESSAGE_DELETE" && type !== "MESSAGE_DELETE_BULK") return;
@@ -217,24 +236,26 @@ export function registerPromoListeners(client: Client): void {
     const { guild_id: guildId, channel_id: channelId } = data;
 
     if (type === "MESSAGE_DELETE" && data.id) {
-      void forgetMessages(guildId, channelId, [data.id], promoStore).catch((error) => logger.warn({ error }, "Promo message delete failed"));
+      void forgetMessages(guildId, channelId, [data.id], promoStore).catch((error) =>
+        logger.warn({ error }, "Promo message delete failed"));
     } else if (type === "MESSAGE_DELETE_BULK" && data.ids) {
-      void forgetMessages(guildId, channelId, data.ids, promoStore).catch((error) => logger.warn({ error }, "Promo bulk delete failed"));
+      void forgetMessages(guildId, channelId, data.ids, promoStore).catch((error) =>
+        logger.warn({ error }, "Promo bulk delete failed"));
     } else if (type === "MESSAGE_UPDATE" && data.id && data.edited_timestamp) {
-      // Doar editările adevărate: când Discord adaugă o previzualizare, nu vine edited_timestamp.
-      void refreshMessage(deps, guildId, channelId, data.id).catch((error) => logger.warn({ error, messageId: data.id }, "Promo message update failed"));
+      void refreshMessage(deps, guildId, channelId, data.id).catch((error) =>
+        logger.warn({ error, messageId: data.id }, "Promo message update failed"));
     }
   });
 }
 
-/** Cheamă asta când se schimbă setările din panou, ca ascultătorii să le știe pe loc. */
 export function applyPromoConfig(guildId: string, config: PromoConfig): void {
-  setActiveConfig(guildId, config);
+  const contentAvailable = promoClient?.options.intents.has(GatewayIntentBits.MessageContent) ?? true;
+  setActiveConfig(guildId, contentAvailable ? config : { ...config, enabled: false });
 }
 
-/* ------------------------------------------------------------------ */
-/* Pornire și întreținere                                              */
-/* ------------------------------------------------------------------ */
+export async function initializePromoGuild(guildId: string): Promise<void> {
+  applyPromoConfig(guildId, await promoStore.loadConfig(guildId));
+}
 
 const MAINTENANCE_FIRST_MS = 60_000;
 const MAINTENANCE_EVERY_MS = 5 * 60_000;
@@ -255,27 +276,35 @@ async function maintenanceTick(deps: PromoDeps): Promise<void> {
 }
 
 export function stopPromoService(): void {
-  if (!maintenanceTimers) return;
-  clearTimeout(maintenanceTimers.first);
-  clearInterval(maintenanceTimers.every);
-  maintenanceTimers = null;
+  if (maintenanceTimers) {
+    clearTimeout(maintenanceTimers.first);
+    clearInterval(maintenanceTimers.every);
+    maintenanceTimers = null;
+  }
+  clearActiveConfigs();
+  promoClient = null;
+  repliedPromoMessageIds.clear();
+  promoReplyInFlight.clear();
 }
 
-/**
- * La pornirea botului: citește setările fiecărui server, recuperează ce s-a
- * postat cât botul era oprit și pornește verificările periodice. Nu oprește
- * niciodată pornirea botului dacă ceva nu merge.
- */
 export async function startPromoService(client: Client): Promise<void> {
+  stopPromoService();
+  promoClient = client;
+  if (!client.options.intents.has(GatewayIntentBits.MessageContent)) {
+    logger.warn("Promo feed is disabled because Discord Message Content intent is not available");
+    return;
+  }
   try {
     const deps = createPromoDeps(client);
     for (const guild of client.guilds.cache.values()) {
       if (!isGuildLicensed(guild.id)) continue;
       setActiveConfig(guild.id, await promoStore.loadConfig(guild.id));
     }
-    stopPromoService();
     const tick = () => void maintenanceTick(deps);
-    maintenanceTimers = { first: setTimeout(tick, MAINTENANCE_FIRST_MS), every: setInterval(tick, MAINTENANCE_EVERY_MS) };
+    maintenanceTimers = {
+      first: setTimeout(tick, MAINTENANCE_FIRST_MS),
+      every: setInterval(tick, MAINTENANCE_EVERY_MS),
+    };
     maintenanceTimers.first.unref?.();
     maintenanceTimers.every.unref?.();
     void (async () => {
@@ -286,6 +315,7 @@ export async function startPromoService(client: Client): Promise<void> {
     })().catch((error) => logger.warn({ error }, "Promo catch-up failed"));
     logger.info({ guilds: activeGuildIds().length }, "Promo feed ready");
   } catch (error) {
+    clearActiveConfigs();
     logger.warn({ error }, "Promo feed could not start");
   }
 }

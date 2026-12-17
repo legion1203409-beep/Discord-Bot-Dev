@@ -8,7 +8,7 @@ const ROLE = "300000000000000003";
 const base: AnnouncementInput = { channelId: CHANNEL, title: "🔥 Update nou", body: "Daily XP e aici!", color: "#e2b467", imageUrl: "", mention: "", design: false };
 
 function client(opts: { type?: ChannelType; missing?: bigint[]; mentionable?: boolean } = {}) {
-  const send = vi.fn(async () => ({ id: "900000000000000009", url: "https://discord.com/channels/x/y/z" }));
+  const send = vi.fn(async (_payload: unknown) => ({ id: "900000000000000009", url: "https://discord.com/channels/x/y/z" }));
   const channel = { id: CHANNEL, name: "anunturi", guildId: GUILD, type: opts.type ?? ChannelType.GuildText, permissionsFor: () => ({ has: (f: bigint) => !(opts.missing ?? []).includes(f) }), send };
   const guild = {
     name: "Regatul Cenușii", iconURL: () => null,

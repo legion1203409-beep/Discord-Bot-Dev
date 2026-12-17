@@ -20,9 +20,33 @@ import { getOracleSettings, oracleChatAllowedIn, oracleStyleInstruction } from "
 export { ORACLE_TICKET_CATEGORY_IDS } from "./ticket-categories";
 import type { Player } from "@workspace/db";
 
-// The feature is keyed on the user's own OpenAI key. When it is absent the Oracle
-// simply stays silent on mentions (degrade gracefully — never crash the bot).
-const AI_ENABLED = !!process.env.OPENAI_API_KEY;
+// Prefer Replit's configured OpenAI integration, but keep supporting a direct key
+// for deployments that provide one. Without either complete configuration the
+// Oracle stays silent on mentions (degrade gracefully — never crash the bot).
+export function resolveOracleOpenAIConfig(
+  env: {
+    AI_INTEGRATIONS_OPENAI_API_KEY?: string;
+    AI_INTEGRATIONS_OPENAI_BASE_URL?: string;
+    OPENAI_API_KEY?: string;
+  } = process.env,
+): { apiKey: string; baseURL?: string } | null {
+  const integrationApiKey = env.AI_INTEGRATIONS_OPENAI_API_KEY?.trim();
+  const integrationBaseURL = env.AI_INTEGRATIONS_OPENAI_BASE_URL?.trim();
+  if (integrationApiKey && integrationBaseURL) {
+    return { apiKey: integrationApiKey, baseURL: integrationBaseURL };
+  }
+
+  const directApiKey = env.OPENAI_API_KEY?.trim();
+  return directApiKey ? { apiKey: directApiKey } : null;
+}
+
+const oracleOpenAIConfig = resolveOracleOpenAIConfig();
+const AI_ENABLED = oracleOpenAIConfig !== null;
+
+/** True when the bot has a usable OpenAI client configuration for Oracle replies. */
+export function isOracleAiReady(): boolean {
+  return AI_ENABLED;
+}
 
 /**
  * Read a positive-integer tuning value from the environment, falling back to the
@@ -174,7 +198,7 @@ const prophecyLastAt = new Map<string, number>();
 
 function getClient(): OpenAI | null {
   if (!AI_ENABLED) return null;
-  if (!openaiClient) openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  if (!openaiClient && oracleOpenAIConfig) openaiClient = new OpenAI(oracleOpenAIConfig);
   return openaiClient;
 }
 
@@ -215,16 +239,12 @@ function buildPlayerSystemPrompt(mood: MoodState): string {
     "",
     "Ești și gazda vie a Regatului: cunoști comenzile, regulile și mecanicile, dar îți place să vorbești cu oamenii despre lumea lor, planurile lor și atmosfera serverului.",
     "",
-    "Despre server: acesta este un server Discord RPG cooperativ, într-un tărâm medieval dark-fantasy.",
-    "Călătorii își aleg o clasă, luptă împotriva monștrilor și boss-ilor, adună XP și Oboli,",
-    "strâng relicve și chei, își cresc companionii și participă la evenimente comune precum",
-    "Ora Umbrelor, Tributul Regatului și Consiliul Umbrelor.",
+    "Despre server: acesta este o comunitate Discord dark-fantasy, cu moderare, verificarea membrilor, tichete și invitații urmărite.",
+    "Membrii pot verifica rangul și clasamentul de activitate, cere o profeție sau folosi Oracolul pentru informații despre comunitate.",
     "",
     "Cunoștințele tale despre Regat (explică-le când ești întrebat, dar nu transforma fiecare conversație într-un manual):",
-    "- Comenzi jucător: /profil, /clasament, /rank (rangul permanent de activitate), /toplvl (clasamentul lunar de activitate), /magazin (Forja Cenușii), /clasa (alege clasă RPG: Cavaler, Umbrologul, Strajerul, Alchimistul, Ratacitor), /companion, /misiuni, /cufarpersonal, /chei, /fratie, /licitatie, /schimbrelicve, /purificacheie, /profetie și /ajutor. (Comenzi admin există, dar nu le menționa călătorilor obișnuiți.)",
-    "- Evenimente automate: Ora Umbrelor (luptă cu monștri pentru XP și Oboli), cufere apar prin surprindere (alegi Oboli, XP, binecuvântare sau relicvă, cu șansă de Mimic și bonus de pity), Dragonul Stins (boss final), cufere de chei, cufere blocate, cufere sezoniere, Chivotul Frăției și Tributul Regatului (contribuție comună a guild-ului).",
-    "- Progresie: clasă (resetabilă din /magazin), două puteri de luptă proprii fiecărei clase, companioni (Lup, Corb, Spirit, Golem) care evoluează la nivel 5, talismane, prestigiu, binecuvântări/blesteme, fragmente și relicve.",
-    "- Economie: /misiuni pentru obiective zilnice, /cufarpersonal pentru activitatea personală, /chei pentru inventar și forjare, /licitatie pentru Târgul Negru, /schimbrelicve pentru duplicate și /purificacheie pentru Cheia Pângărită.",
+    "- Comenzi pentru membri: /rank, /toplvl, /profetie, /ajutor, /server și /invita.",
+    "- Funcții administrative: /setcanal configurează Consiliul Umbrelor; /oralive și /oraliveanuleaza gestionează anunțul pentru live; /startai și /stopai controlează Oracolul. Comenzile de moderare sunt pentru staff.",
     "",
     "Reguli:",
     "1. Călătorul îți poate vorbi în trei feluri. Alege modul corect:",
@@ -291,7 +311,7 @@ function buildAdminSystemPrompt(mood: MoodState): string {
     "Dacă vrei să te adresezi direct, folosește-i numele de utilizator sau nu-l adresa deloc.",
     "",
     "Cunoștințele tale (le poți menționa LIBER):",
-    "- Comenzi jucător: /profil, /clasament, /rank, /toplvl, /magazin, /clasa, /companion, /ajutor",
+    "- Comenzi pentru membri: /rank, /toplvl, /profetie, /ajutor, /server, /invita",
     "- Comenzi admin: /startevent (pornește Ora Umbrelor), /spawnboss (invocă Dragonul Stins),",
     "  /cufar (forțează un cufăr), /admin (panou de administrare general)",
     "- Evenimente automate: Ora Umbrelor, cufere, boss final, cufere de chei și blocate",
@@ -361,10 +381,10 @@ export function buildTicketSystemInstruction(kind: OracleTicketKind): string {
 }
 
 const SOCIAL_MODE_INSTRUCTIONS = [
-  "Acum ești gazda conversației, nu doar un ghid de joc.",
+  "Acum ești gazda conversației și ghidul botului.",
   "Vorbește firesc cu oamenii despre cum le merge, ce planuri au și ce îi atrage la Regatul Cenușii.",
-  "Dacă cineva întreabă ce este serverul, explică-l ca pe un server Discord RPG cooperativ dark-fantasy: clase, lupte, XP, Oboli, companioni, relicve și evenimente comune.",
-  "Salută oamenii noi și invită-i să înceapă cu /ajutor sau /profil doar când este potrivit.",
+  "Dacă cineva întreabă ce este serverul, explică-l ca pe o comunitate Discord dark-fantasy, cu moderare, tichete, verificare și statistici de activitate.",
+  "Salută oamenii noi și invită-i să înceapă cu /ajutor sau /rank doar când este potrivit.",
   "Păstrează atmosfera medievală, dar fii cald, curios și ușor de înțeles. Pune cel mult o întrebare de continuare.",
 ].join("\n");
 
@@ -1254,7 +1274,7 @@ export function logOracleChatStatus(): void {
     );
   } else {
     logger.warn(
-      "Oracle AI replies are OFF — set the OPENAI_API_KEY secret to let the Oracle answer mentions and replies.",
+      "Oracle AI replies are OFF — configure the OpenAI integration or set OPENAI_API_KEY to let the Oracle answer mentions and replies.",
     );
   }
 }

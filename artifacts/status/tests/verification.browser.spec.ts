@@ -81,10 +81,15 @@ test.describe("public member verification slider", () => {
     await expect(completeButton).toBeDisabled();
     expect(submittedBodies).toEqual([]);
 
-    const thumbX = x + 24 + (width - 48) * partialValue / 1000;
-    await page.mouse.move(thumbX, centerY);
+    const currentBounds = await slider.boundingBox();
+    const markerBounds = await page.locator(".vx-marker").boundingBox();
+    expect(currentBounds).not.toBeNull();
+    expect(markerBounds).not.toBeNull();
+    const currentCenterY = currentBounds!.y + currentBounds!.height / 2;
+    const thumbX = markerBounds!.x + markerBounds!.width / 2;
+    await page.mouse.move(thumbX, currentCenterY);
     await page.mouse.down();
-    await page.mouse.move(x + width - 24, centerY, { steps: 12 });
+    await page.mouse.move(currentBounds!.x + currentBounds!.width - 24, currentCenterY, { steps: 12 });
     await page.mouse.up();
 
     await expect(slider).toHaveValue("1000");

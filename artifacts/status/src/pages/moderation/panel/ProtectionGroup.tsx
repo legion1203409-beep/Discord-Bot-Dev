@@ -18,6 +18,7 @@ import {
   MODULES, PROTECTION_SECTIONS, moduleForRoute, moduleNavSummary, moduleStatus, protectionDraftError, type ModuleId,
 } from "./model";
 import { MODULE_VIEWS } from "./modules";
+import { NotificationChannelIssues } from "./NotificationChannelIssues";
 
 const MODULE_ICONS: Record<ModuleId, IconName> = {
   automod: "filter",
@@ -50,6 +51,7 @@ export function ProtectionGroupPage() {
   return (
     <PanelContext.Provider value={api}>
       <div className="pn" data-testid="protection-page">
+        <NotificationChannelIssues config={current} channels={api.channels} />
         <PageHead
           icon={<Ico name="shield" />} guildName={draft.guildName} title="Protecție"
           lede={<>

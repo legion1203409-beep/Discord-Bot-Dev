@@ -174,34 +174,8 @@ export type SupportTicketRow = {
   closed_by: string | null; rating: number | null; rating_comment: string | null; rated_staff_id: string | null;
 };
 
-let tablesReady: Promise<void> | null = null;
-export function ensureSupportTicketTables(): Promise<void> {
-  tablesReady ??= pool.query(`
-    CREATE TABLE IF NOT EXISTS support_tickets (
-      id serial PRIMARY KEY,
-      guild_id text NOT NULL,
-      channel_id text NOT NULL UNIQUE,
-      opener_id text NOT NULL,
-      category_id text NOT NULL,
-      category_label text NOT NULL,
-      reason text,
-      status text NOT NULL DEFAULT 'open',
-      claimed_by text,
-      opened_at timestamptz NOT NULL DEFAULT now(),
-      closed_at timestamptz,
-      closed_by text,
-      rating integer,
-      rating_comment text,
-      rated_staff_id text,
-      rated_at timestamptz
-    );
-    CREATE INDEX IF NOT EXISTS support_tickets_open_idx ON support_tickets (guild_id, opener_id) WHERE status = 'open';
-    CREATE INDEX IF NOT EXISTS support_tickets_rated_idx ON support_tickets (guild_id, rated_staff_id) WHERE rating IS NOT NULL;
-  `).then(() => undefined).catch((error) => {
-    tablesReady = null;
-    throw error;
-  });
-  return tablesReady;
+export async function ensureSupportTicketTables(): Promise<void> {
+  // Schema creation is handled by @workspace/db and Publish, not at runtime.
 }
 
 async function ticketById(id: number): Promise<SupportTicketRow | null> {
@@ -389,6 +363,47 @@ async function logChannelOf(guild: Guild, config: SupportTicketsConfig): Promise
   return channel?.isTextBased() && "send" in channel ? channel as TextChannel : null;
 }
 
+function ticketReviewEmbed(row: SupportTicketRow, value: number): EmbedBuilder {
+  return new EmbedBuilder()
+    .setColor(value >= 4 ? 0x36a878 : value === 3 ? 0xd8a964 : 0xd95050)
+    .setTitle(`${stars(value)} · Recenzie tichet #${row.id}`)
+    .setDescription(`<@${row.opener_id}> a evaluat ajutorul lui <@${row.rated_staff_id}>.`)
+    .addFields(
+      { name: "Categorie", value: row.category_label, inline: true },
+      { name: "Evaluare", value: `${value}/5`, inline: true },
+    )
+    .setTimestamp();
+}
+
+function ticketReviewCommentEmbed(row: SupportTicketRow, comment: string): EmbedBuilder {
+  return new EmbedBuilder()
+    .setColor(row.rating !== null && row.rating >= 4 ? 0x36a878 : row.rating === 3 ? 0xd8a964 : 0xd95050)
+    .setTitle(`💬 Comentariu · tichet #${row.id}`)
+    .setDescription(`<@${row.opener_id}> a adăugat un comentariu la evaluarea pentru <@${row.rated_staff_id}>.`)
+    .addFields(
+      { name: "Evaluare", value: `${stars(row.rating ?? 0)} (${row.rating}/5)`, inline: true },
+      { name: "Comentariu", value: comment.trim().slice(0, 1_024) },
+    )
+    .setTimestamp();
+}
+
+async function postTicketReview(
+  client: Client,
+  row: SupportTicketRow,
+  value: number,
+  comment?: string,
+): Promise<boolean> {
+  const guild = client.guilds.cache.get(row.guild_id);
+  if (!guild) return false;
+  const fetched = await guild.channels.fetch(row.channel_id).catch(() => null);
+  if (!fetched?.isTextBased() || !("send" in fetched)) return false;
+  await (fetched as TextChannel).send({
+    embeds: [comment ? ticketReviewCommentEmbed(row, comment) : ticketReviewEmbed(row, value)],
+    allowedMentions: { parse: [] },
+  });
+  return true;
+}
+
 async function closeTicket(interaction: ButtonInteraction, config: SupportTicketsConfig, ticket: SupportTicketRow): Promise<void> {
   const guild = interaction.guild!;
   const closed = await pool.query<SupportTicketRow>(
@@ -426,14 +441,14 @@ async function closeTicket(interaction: ButtonInteraction, config: SupportTicket
     allowedMentions: { parse: [] },
   }).catch((error) => logger.warn({ error, guildId: guild.id }, "Ticket transcript could not be posted"));
 
-  let ratingInChannel = false;
+  let ratingRequested = false;
   if (config.rating.enabled && helper && helper !== row.opener_id) {
     const where = await askForRating(interaction.client, config, row, helper, guild.name, channel);
-    ratingInChannel = where === "ticket";
+    ratingRequested = where !== null;
   }
-  const delay = ratingInChannel ? 10 * 60_000 : 10_000;
+  const delay = ratingRequested ? 10 * 60_000 : 10_000;
   await interaction.editReply(config.deleteAfterClose
-    ? `🔒 Tichet închis. Canalul se șterge ${ratingInChannel ? "în 10 minute (până atunci membrul poate evalua aici)" : "în câteva secunde"}; transcrierea rămâne în jurnal.`
+    ? `🔒 Tichet închis. Canalul se șterge ${ratingRequested ? "în 10 minute, ca evaluarea și comentariul să poată apărea aici" : "în câteva secunde"}; transcrierea rămâne în jurnal.`
     : "🔒 Tichet închis. Transcrierea e în jurnal.");
   if (config.deleteAfterClose) {
     setTimeout(() => { void channel.delete(`Tichet #${row.id} închis`).catch(() => undefined); }, delay).unref?.();
@@ -501,12 +516,18 @@ async function recordRating(interaction: ButtonInteraction, id: number, value: n
     return;
   }
   await interaction.update({
-    embeds: [new EmbedBuilder().setColor(0x36a878).setTitle("Mulțumim pentru evaluare!").setDescription(`${stars(value)} pentru <@${row.rated_staff_id}>.`)],
+    embeds: [ticketReviewEmbed(row, value)],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`tichet_comment_${id}`).setStyle(ButtonStyle.Secondary).setLabel("Adaugă un comentariu").setEmoji("💬"),
     )],
   });
   const client = interaction.client;
+  if (interaction.channelId !== row.channel_id) {
+    await postTicketReview(client, row, value).catch((error) => {
+      logger.warn({ error, guildId: row.guild_id, channelId: row.channel_id, ticketId: row.id }, "Ticket review could not be posted in its ticket channel");
+      return false;
+    });
+  }
   const guild = client.guilds.cache.get(row.guild_id);
   if (guild) {
     const config = await loadSupportTicketsConfig(row.guild_id);
@@ -646,11 +667,18 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
     const commentForm = id.match(/^tichet_commentform_(\d+)$/);
     if (commentForm && interaction.isModalSubmit()) {
       const value = interaction.fields.getTextInputValue("text").trim().slice(0, 500);
-      const saved = await pool.query(
-        `UPDATE support_tickets SET rating_comment = $3 WHERE id = $1 AND opener_id = $2 AND rating IS NOT NULL AND rating_comment IS NULL RETURNING id`,
+      const saved = await pool.query<SupportTicketRow>(
+        `UPDATE support_tickets SET rating_comment = $3 WHERE id = $1 AND opener_id = $2 AND rating IS NOT NULL AND rating_comment IS NULL RETURNING *`,
         [Number(commentForm[1]), interaction.user.id, value],
       );
-      await reply(interaction, saved.rowCount ? "💬 Mulțumim, comentariul a ajuns la staff." : "Comentariul a fost deja trimis.");
+      const row = saved.rows[0];
+      await reply(interaction, row ? "💬 Mulțumim, comentariul a ajuns la staff și apare în canalul ticketului." : "Comentariul a fost deja trimis.");
+      if (row?.rating !== null && row?.rating !== undefined) {
+        await postTicketReview(interaction.client, row, row.rating, value).catch((error) => {
+          logger.warn({ error, guildId: row.guild_id, channelId: row.channel_id, ticketId: row.id }, "Ticket review comment could not be posted in its ticket channel");
+          return false;
+        });
+      }
       return true;
     }
 

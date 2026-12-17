@@ -12,7 +12,7 @@ describe("propunerile AI pentru numele canalelor", () => {
       "activityLog.messages": "📜・Cronica Scrisorilor", "category.gameplay": "⚔️・ARENA REGATULUI", "inventat": "x", "main": "@everyone",
     } }) } }] });
     const names = await suggestChannelNames("regat medieval, cenușă și foc");
-    expect(names).toEqual({ "activityLog.messages": "📜・cronica-scrisorilor", "category.gameplay": "⚔️・ARENA REGATULUI", main: "everyone" });
+    expect(names).toEqual({ "activityLog.messages": "📜・cronica-scrisorilor" });
     const request = create.mock.calls[0]![0];
     expect(request.response_format).toEqual({ type: "json_object" });
     const user = JSON.parse(request.messages[1].content);

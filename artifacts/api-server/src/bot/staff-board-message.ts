@@ -71,7 +71,7 @@ function header(view: BoardView, options: BoardMessageOptions): Component {
   return { type: 17, accent_color: 0xe2b467, components: inner };
 }
 
-const footer = (updatedAt: Date): Component =>
+const footer = (updatedAt: Date) =>
   text(`-# ✦ ${STAFF_BOARD_MARKER} · actualizat la <t:${Math.floor(+updatedAt / 1000)}:T>`);
 
 export type BoardMessageOptions = { guildName: string; iconUrl: string | null; banner: boolean; updatedAt: Date };

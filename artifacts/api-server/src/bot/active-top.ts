@@ -174,22 +174,6 @@ export function buildActiveTopEmbed(input: {
 /* Raportul programat                                                   */
 /* ------------------------------------------------------------------ */
 
-let tablesReady: Promise<void> | null = null;
-function ensureReportTable(): Promise<void> {
-  tablesReady ??= pool.query(`
-    CREATE TABLE IF NOT EXISTS discord_active_top_reports (
-      guild_id text NOT NULL,
-      end_day text NOT NULL,
-      message_id text,
-      claimed_at timestamptz NOT NULL DEFAULT now(),
-      PRIMARY KEY (guild_id, end_day)
-    )`).then(() => undefined).catch((error) => {
-    tablesReady = null;
-    throw error;
-  });
-  return tablesReady;
-}
-
 async function claimReport(guildId: string, endDay: string): Promise<boolean> {
   // A claim older than 10 minutes without a message is a failed attempt and may be taken again.
   const result = await pool.query(
@@ -212,7 +196,6 @@ function memberAvatar(guild: Guild, userId: string | undefined): string | null {
 export async function publishActiveTopReport(client: Client, guildId: string, endDay: string): Promise<boolean> {
   const config = await loadActiveTopConfig(guildId);
   if (!config.enabled || !config.channelId || !isReportEndDay(endDay, config.intervalDays)) return false;
-  await ensureReportTable();
   const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
   if (!guild) return false;
   if (!await claimReport(guildId, endDay)) return false;
@@ -241,6 +224,11 @@ export async function publishActiveTopReport(client: Client, guildId: string, en
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
+
+export function stopActiveTopScheduler(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
 
 /** Once a minute: after midnight, every server whose period ended yesterday gets its report. */
 export function startActiveTopScheduler(client: Client): void {

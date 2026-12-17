@@ -86,7 +86,6 @@ export function ServerSetupPage() {
   const [pendingPreset, setPendingPreset] = useState<SetupPresetKey | null>(null);
   const [guideStep, setGuideStep] = useState(0);
   const [guidePreset, setGuidePreset] = useState<SetupPresetKey>("community");
-  const [guideStartGame, setGuideStartGame] = useState(false);
   const [guideBusy, setGuideBusy] = useState(false);
   const [guideNotice, setGuideNotice] = useState<string | null>(null);
   const [guideError, setGuideError] = useState<string | null>(null);
@@ -385,22 +384,14 @@ export function ServerSetupPage() {
     setGuideError(null);
     setGuideNotice(null);
     try {
-      if (guideStartGame) {
-        await apiFetchWithMeta<{ paused: boolean }>(`/guilds/${targetGuildId}/gameplay-state`, {
-          method: "PUT",
-          body: JSON.stringify({ paused: false }),
-        });
-      }
       if (activeGuildId.current !== targetGuildId) return;
       setDraft(getSetupPreset(guidePreset));
       setSuggestion(null);
       setGuideStep(0);
-      setGuideNotice(guideStartGame
-        ? `Draftul a fost pregătit pentru ${targetGuildName}, iar jocul a fost pornit doar pe acest server. Resursele Discord încă nu au fost aplicate.`
-        : `Draftul a fost pregătit pentru ${targetGuildName}. Jocul nu a fost pornit, iar Discord nu a fost modificat.`);
+      setGuideNotice(`Draftul a fost pregătit pentru ${targetGuildName}. Discord nu a fost modificat.`);
     } catch (e) {
       if (activeGuildId.current === targetGuildId)
-        setGuideError(`Setarea jocului nu a putut fi salvată: ${msg(e)}. Draftul nu a fost înlocuit.`);
+        setGuideError(`Draftul nu a putut fi pregătit: ${msg(e)}.`);
     } finally {
       setGuideBusy(false);
     }
@@ -509,7 +500,7 @@ export function ServerSetupPage() {
           </div>
 
           <div className="rounded-xl border border-border/50 bg-background/30 p-4" data-testid="panel-guided-setup">
-            <h3 className="text-sm font-medium text-foreground">Configurare ghidată · pasul {guideStep + 1} din 3</h3>
+            <h3 className="text-sm font-medium text-foreground">Configurare ghidată · pasul {guideStep + 1} din 2</h3>
             {guideStep === 0 && <>
               <p className="mt-1 text-xs text-muted-foreground">1. Alege structura potrivită pentru comunitate.</p>
               <div className="mt-3 grid gap-2">
@@ -524,25 +515,18 @@ export function ServerSetupPage() {
               </div>
             </>}
             {guideStep === 1 && <>
-              <p className="mt-1 text-xs text-muted-foreground">2. Alege dacă jocul trebuie pornit acum pe serverul selectat.</p>
-              <label className="mt-4 flex items-start gap-2 rounded-lg border border-border/50 p-3 text-sm">
-                <input type="checkbox" checked={guideStartGame} onChange={event => setGuideStartGame(event.target.checked)} data-testid="check-guided-start-game" />
-                <span>Pornesc jocul pe {guildName}<span className="mt-1 block text-xs text-muted-foreground">Dacă nu bifezi, starea actuală rămâne neschimbată. Această alegere afectează doar serverul selectat.</span></span>
-              </label>
-            </>}
-            {guideStep === 2 && <>
-              <p className="mt-1 text-xs text-muted-foreground">3. Revizuiește ce va face ghidul înainte să pregătească draftul.</p>
+              <p className="mt-1 text-xs text-muted-foreground">2. Revizuiește ce va face ghidul înainte să pregătească draftul.</p>
               <div className="mt-3 rounded-lg border border-border/50 p-3 text-sm">
                 <p className="text-foreground">{setupPresets.find(preset => preset.key === guidePreset)?.name}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {getSetupPreset(guidePreset).roles.length} roluri și {getSetupPreset(guidePreset).categories.length} categorii vor fi pregătite ca draft.
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">{guideStartGame ? "Jocul va fi pornit pe serverul selectat." : "Starea actuală a jocului va fi păstrată."} Aplicarea canalelor și rolurilor rămâne un pas separat.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Aplicarea canalelor și rolurilor rămâne un pas separat.</p>
               </div>
             </>}
             <div className="mt-4 flex flex-wrap gap-2">
               {guideStep > 0 && <Button size="sm" variant="ghost" disabled={guideBusy} onClick={() => setGuideStep(step => step - 1)} data-testid="button-guided-back">Înapoi</Button>}
-              {guideStep < 2
+              {guideStep < 1
                 ? <Button size="sm" disabled={guideBusy} onClick={() => setGuideStep(step => step + 1)} data-testid="button-guided-next">Continuă</Button>
                 : <Button size="sm" disabled={guideBusy || busy} onClick={() => void finishGuide()} data-testid="button-guided-finish">{guideBusy ? "Se pregătește..." : "Pregătește draftul"}</Button>}
               {guideStep > 0 && <Button size="sm" variant="ghost" disabled={guideBusy} onClick={() => setGuideStep(0)} data-testid="button-guided-reset">Reia ghidul</Button>}

@@ -300,10 +300,10 @@ test.describe("authenticated moderation console", () => {
     await expect(failure).toHaveCount(0);
   });
 
-  test("keeps all eleven dock destinations reachable on mobile and desktop", async ({ page }) => {
+  test("keeps all twelve dock destinations reachable on mobile and desktop", async ({ page }) => {
     test.setTimeout(45_000);
     const dockIds = [
-      "overview", "protection", "judge", "sanctions", "cases",
+      "overview", "translator", "protection", "judge", "sanctions", "cases",
       "verification", "tickets", "rpg", "oracle", "settings", "assistant",
     ] as const;
 
@@ -313,7 +313,7 @@ test.describe("authenticated moderation console", () => {
 
     const dock = page.getByRole("navigation", { name: "Navigare rapidă" });
     const dockItems = dock.locator(".oracle-dock-items");
-    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(10);
+    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(12);
     await expect(dock).toBeVisible();
     const mobileMetrics = await dockItems.evaluate((element) => ({
       clientWidth: element.clientWidth,
@@ -361,6 +361,65 @@ test.describe("authenticated moderation console", () => {
     await page.getByTestId("dock-assistant").scrollIntoViewIfNeeded();
     await page.getByTestId("dock-assistant").click();
     await expect(page.getByTestId("dock-assistant")).toHaveAttribute("aria-current", "page");
+  });
+
+  test("keeps the active server selector readable at phone widths", async ({ page }) => {
+    await page.goto("/moderare");
+    await chooseFirstGuild(page);
+
+    const trigger = page.getByTestId("select-active-guild");
+    const serverName = trigger.locator(".oracle-guild-copy b");
+    const subtitle = trigger.locator(".oracle-guild-copy small");
+    const chevron = trigger.locator("svg").last();
+
+    for (const width of [390, 520]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(trigger).toBeVisible();
+      await expect(serverName).toHaveText(guilds[0].name);
+      await expect(serverName).toBeInViewport();
+      await expect(chevron).toBeVisible();
+      await expect(subtitle).toBeVisible();
+
+      // Force the real subtitle element into its overflow state so both widths
+      // verify ellipsis behavior, while leaving production auth and markup intact.
+      await subtitle.evaluate((element) => {
+        element.textContent = "Setări separate pentru server — ".repeat(6);
+      });
+      const metrics = await page.evaluate(() => {
+        const header = document.querySelector(".oracle-top")!;
+        const copy = document.querySelector(".oracle-guild-copy")!;
+        const name = copy.querySelector("b")!;
+        const small = copy.querySelector("small")!;
+        const nameStyle = getComputedStyle(name);
+        const subtitleStyle = getComputedStyle(small);
+        return {
+          viewportWidth: window.innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          headerWidth: header.clientWidth,
+          headerScrollWidth: header.scrollWidth,
+          nameWidth: name.clientWidth,
+          nameOverflow: nameStyle.overflowX,
+          nameTextOverflow: nameStyle.textOverflow,
+          nameWhiteSpace: nameStyle.whiteSpace,
+          subtitleWidth: small.clientWidth,
+          subtitleScrollWidth: small.scrollWidth,
+          subtitleOverflow: subtitleStyle.overflowX,
+          subtitleTextOverflow: subtitleStyle.textOverflow,
+          subtitleWhiteSpace: subtitleStyle.whiteSpace,
+        };
+      });
+
+      expect(metrics.documentWidth).toBeLessThanOrEqual(width);
+      expect(metrics.headerScrollWidth).toBeLessThanOrEqual(metrics.headerWidth);
+      expect(metrics.nameWidth).toBeGreaterThan(0);
+      expect(metrics.nameOverflow).toBe("hidden");
+      expect(metrics.nameTextOverflow).toBe("ellipsis");
+      expect(metrics.nameWhiteSpace).toBe("nowrap");
+      expect(metrics.subtitleScrollWidth).toBeGreaterThan(metrics.subtitleWidth);
+      expect(metrics.subtitleOverflow).toBe("hidden");
+      expect(metrics.subtitleTextOverflow).toBe("ellipsis");
+      expect(metrics.subtitleWhiteSpace).toBe("nowrap");
+    }
   });
 
   test("keeps search results and bot tabs synchronized with query-only navigation", async ({ page }) => {
@@ -417,7 +476,7 @@ test.describe("authenticated moderation console", () => {
     expect(await animationMilliseconds()).toBeLessThanOrEqual(0.02);
     await page.keyboard.press("Escape");
     await expect(dock).toBeVisible();
-    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(10);
+    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(12);
     await expect(page.locator(".oracle-page-view")).toBeVisible();
     await page.screenshot({ path: "/tmp/moderation-panel-mobile-reduced-motion.png" });
 
@@ -436,7 +495,7 @@ test.describe("authenticated moderation console", () => {
     await expect(page.locator("html")).toHaveAttribute("data-motion", "full");
     expect(await animationMilliseconds()).toBeLessThanOrEqual(0.02);
     await expect(dock).toBeVisible();
-    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(10);
+    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(12);
   });
 
   test("keeps staff questions and member answers visible after switching cases and reloading", async ({ page }) => {
@@ -1445,6 +1504,47 @@ test.describe("authenticated moderation console", () => {
     expect(savedConfigs.get("111111111")!.permissions.allowManageGuild).not.toBe(false);
   });
 
+  test("rechecks notification channel issues against the newly selected server", async ({ page }) => {
+    savedConfigs.get(guilds[0].id)!.audit.channelId = "555555555";
+    savedConfigs.get(guilds[1].id)!.audit.channelId = "666666666";
+    const metadataRequests: string[] = [];
+    await page.route("**/api/moderation/guilds/*/metadata", async (route) => {
+      const guildId = route.request().url().match(/guilds\/(\d+)\/metadata/)?.[1] ?? guilds[0].id;
+      metadataRequests.push(guildId);
+      await route.fulfill({
+        json: {
+          guild: {
+            id: guildId,
+            name: guilds.find((guild) => guild.id === guildId)?.name ?? guilds[0].name,
+            ownerId: "999999999",
+          },
+          roles: [],
+          channels: guildId === guilds[0].id
+            ? [{ id: "444444444", name: "audit", type: 0 }]
+            : [{ id: "666666666", name: "moderation-log", type: 0 }],
+          emojis: [],
+          botCapabilities: { online: true, messageContent: true, guildMembers: true },
+        },
+      });
+    });
+
+    await page.goto("/moderare/jurnale/audit");
+    await chooseFirstGuild(page);
+
+    const issues = page.getByTestId("notification-channel-issues");
+    await expect(issues).toBeVisible();
+    await expect(issues).toContainText("Canal de audit: 555555555");
+    await expect.poll(() => metadataRequests).toContain(guilds[0].id);
+
+    await page.getByTestId("select-active-guild").click();
+    await page.getByRole("option", { name: guilds[1].name }).click();
+    await expect(page.getByTestId("select-active-guild")).toContainText(guilds[1].name);
+
+    await expect(page.getByTestId("notification-channel-issues")).toHaveCount(0);
+    await expect.poll(() => metadataRequests).toContain(guilds[1].id);
+    expect(configRequests.some(({ guildId, method }) => guildId === guilds[1].id && method === "GET")).toBe(true);
+  });
+
   test("shows when a saved moderation destination is unavailable and lets the operator replace it", async ({ page }) => {
     savedConfigs.get(guilds[0].id)!.audit.channelId = "555555555";
     await page.goto("/moderare/jurnale/audit");
@@ -1456,6 +1556,74 @@ test.describe("authenticated moderation console", () => {
     await expect(unavailableWarning).toBeVisible();
     await page.getByLabel(/ID fallback/).first().fill("444444444");
     await expect(unavailableWarning).toHaveCount(0);
+  });
+
+  test("repairs linked notification destinations and keeps both choices after reload", async ({ page }) => {
+    savedConfigs.get(guilds[0].id)!.audit.channelId = "555555555";
+    savedConfigs.get(guilds[0].id)!.activityLog.channelIds.messages = "666666666";
+    await page.route("**/api/moderation/guilds/*/metadata", async (route) => {
+      const guildId = route.request().url().match(/guilds\/(\d+)\/metadata/)?.[1] ?? guilds[0].id;
+      await route.fulfill({
+        json: {
+          guild: { id: guildId, name: guilds[0].name, ownerId: "999999999" },
+          roles: [],
+          channels: [
+            { id: "444444444", name: "audit-valid", type: 0 },
+            { id: "777777777", name: "activity-valid", type: 0 },
+          ],
+          emojis: [],
+          botCapabilities: { online: true, messageContent: true, guildMembers: true },
+        },
+      });
+    });
+
+    await page.goto("/moderare/jurnale/audit");
+    await chooseFirstGuild(page);
+
+    const issues = page.getByTestId("notification-channel-issues");
+    await expect(issues).toContainText("Canal de audit: 555555555");
+    await expect(issues).toContainText("Canal Mesaje: 666666666");
+
+    // Follow the warning's direct link, choose a valid ordinary destination,
+    // save it, then reload before moving on to the activity category.
+    await issues.getByRole("link", { name: /Corectează în Audit/ }).click();
+    await expect(page).toHaveURL(/\/moderare\/jurnale\/audit#notification-channel-audit-channelId$/);
+    const auditSelector = page.locator("#notification-channel-audit-channelId");
+    await auditSelector.selectOption("444444444");
+    await expect(issues).not.toContainText("Canal de audit: 555555555");
+    await expect(issues).toContainText("Canal Mesaje: 666666666");
+
+    const auditSave = page.waitForResponse((response) =>
+      response.url().includes("/api/moderation/guilds/111111111/config")
+      && response.request().method() === "PUT");
+    await page.getByTestId("button-save-logs").click();
+    await expect((await auditSave).ok()).toBeTruthy();
+    expect(savedConfigs.get(guilds[0].id)?.audit.channelId).toBe("444444444");
+
+    await page.reload();
+    await expect(page.locator("#notification-channel-audit-channelId")).toHaveValue("444444444");
+    await expect(page.getByTestId("notification-channel-issues")).toContainText("Canal Mesaje: 666666666");
+    await expect(page.getByTestId("notification-channel-issues")).not.toContainText("Canal de audit: 555555555");
+
+    // The activity destination was originally unavailable; its warning link
+    // must open the specific category before the valid channel can be saved.
+    const remainingIssues = page.getByTestId("notification-channel-issues");
+    await remainingIssues.getByRole("link", { name: /Corectează în Jurnale de activitate/ }).click();
+    await expect(page).toHaveURL(/\/moderare\/jurnale\/activitate#notification-channel-activityLog-channelIds-messages$/);
+    const activitySelector = page.locator("#notification-channel-activityLog-channelIds-messages");
+    await activitySelector.selectOption("777777777");
+    await expect(page.getByTestId("notification-channel-issues")).toHaveCount(0);
+
+    const activitySave = page.waitForResponse((response) =>
+      response.url().includes("/api/moderation/guilds/111111111/config")
+      && response.request().method() === "PUT");
+    await page.getByTestId("button-save-logs").click();
+    await expect((await activitySave).ok()).toBeTruthy();
+    expect(savedConfigs.get(guilds[0].id)?.activityLog.channelIds.messages).toBe("777777777");
+
+    await page.reload();
+    await expect(page.locator("#notification-channel-activityLog-channelIds-messages")).toHaveValue("777777777");
+    await expect(page.getByTestId("notification-channel-issues")).toHaveCount(0);
   });
 
   test("configuration overview shows status and sends module changes to the dedicated editor", async ({ page }) => {
@@ -3276,7 +3444,7 @@ test.describe("bot control page", () => {
   test("tracks invitations with a weekly report and saves the daily report's channel", async ({ page }) => {
     const { putBodies } = await openControl(page);
     await expect(page.getByRole("heading", { name: "Invitații", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Modulele controlului" }).getByRole("link")).toHaveCount(7);
+    await expect(page.getByRole("navigation", { name: "Modulele controlului" }).getByRole("link")).toHaveCount(6);
     await page.getByTestId("control-invites-switch").click();
     await page.getByTestId("control-invites-report-switch").click();
     await page.getByRole("combobox", { name: "Canalul raportului de invitații" }).selectOption("444444444");
@@ -3403,28 +3571,6 @@ test.describe("bot control page", () => {
     await expect.poll(() => putBodies.get(guilds[0].id)?.length).toBe(1);
     expect(putBodies.get(guilds[0].id)![0].inviteTracking.recruitment).toMatchObject({
       enabled: true, inviteChannelId: "444444444", rewardPoints: 40, milestones: [{ requiredInvites: 1 }, { requiredInvites: 5 }, { requiredInvites: 10, roleId: "666666666" }],
-    });
-  });
-
-  test("translates announcements into Romanian: where, whose, and where the translation goes", async ({ page }) => {
-    const { putBodies } = await openControl(page, "/moderare/control/traducere");
-    await expect(page.getByTestId("control-translate-off")).toBeVisible();
-    await page.getByTestId("control-translate-switch").click();
-    await expect(page.getByText("Alege cel puțin un canal sau o categorie.").first()).toBeVisible();
-    await page.getByTestId("button-save-control").click();
-    expect(putBodies.size).toBe(0);
-
-    await page.getByTestId("control-translate-channels").getByRole("checkbox", { name: "#cufere" }).click();
-    await expect(page.getByTestId("control-translate-preview")).toContainText("răspuns la");
-    await page.getByTestId("control-translate-bots").click();
-    await page.getByTestId("control-translate-mode").getByRole("radio", { name: "Într-un canal ales" }).click();
-    await page.getByRole("combobox", { name: "Canalul traducerilor" }).selectOption("444444444");
-    await expect(page.getByTestId("control-translate-preview")).toContainText("Mesajul original");
-    await page.getByTestId("control-translate-hourly").getByRole("radio", { name: "100", exact: true }).click();
-    await page.getByTestId("button-save-control").click();
-    await expect.poll(() => putBodies.get(guilds[0].id)?.length).toBe(1);
-    expect(putBodies.get(guilds[0].id)![0].autoTranslate).toEqual({
-      enabled: true, channelIds: ["777777777"], categoryIds: [], minLength: 4, hourlyLimit: 100, color: "#4f8bd6", includeBots: false, targetChannelId: "444444444",
     });
   });
 

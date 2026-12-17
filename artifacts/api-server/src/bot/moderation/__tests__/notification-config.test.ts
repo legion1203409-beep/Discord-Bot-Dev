@@ -1,14 +1,22 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Guild } from "discord.js";
 import { defaultModerationConfig } from "../../../moderation/config";
+import { logger } from "../../../lib/logger";
 import { automaticLogDestination, notify, sharesActivityLogDestination } from "../engine";
+
+vi.mock("../../../lib/logger", () => ({ logger: { warn: vi.fn() } }));
+
+beforeEach(() => {
+  vi.mocked(logger.warn).mockClear();
+});
 
 describe("saved moderation notification settings", () => {
   const guildId = "123456789012345678";
-  function fixture(destinationGuildId = guildId) {
+  function fixture(destinationGuildId = guildId, channelExists = true) {
     const send = vi.fn(async (_payload: unknown) => undefined);
-    const channel = { guildId: destinationGuildId, isTextBased: () => true, send };
+    const channel = channelExists ? { guildId: destinationGuildId, isTextBased: () => true, send } : null;
     const fetch = vi.fn(async () => channel);
+    let canSendMessages = true;
     const guild = {
       id: guildId,
       name: "Regatul Cenușii",
@@ -17,13 +25,16 @@ describe("saved moderation notification settings", () => {
         fetch,
       },
       members: {
+        me: {
+          permissionsIn: () => ({ has: () => canSendMessages }),
+        },
         cache: new Map([
           ["123456789012345678", { id: "123456789012345678", displayName: "Adina", user: { username: "adina" } }],
           ["234567890123456789", { id: "234567890123456789", displayName: "Moderator", user: { username: "mod" } }],
         ]),
       },
     } as unknown as Guild;
-    return { guild, send, fetch };
+    return { guild, send, fetch, setCanSendMessages: (value: boolean) => { canSendMessages = value; } };
   }
 
   it("routes AutoMod and Anti-Flood rules to their dedicated log destinations", () => {
@@ -213,6 +224,93 @@ describe("saved moderation notification settings", () => {
     const { guild, send } = fixture("another-guild");
     await notify(config, guild, "AI", "Flag", "987654321098765432");
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("sends to a valid text destination", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send } = fixture();
+
+    await notify(config, guild, "AI", "Flag", "valid-notification-channel");
+
+    expect(send).toHaveBeenCalledOnce();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("logs a missing destination once until it becomes valid", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send, fetch } = fixture(guildId, false);
+
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    expect(send).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledOnce();
+
+    const restoredChannel = { guildId, isTextBased: () => true, send };
+    fetch.mockResolvedValue(restoredChannel);
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    expect(send).toHaveBeenCalledOnce();
+
+    fetch.mockResolvedValue(null);
+    await notify(config, guild, "AI", "Flag", "missing-notification-channel");
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs an other-server destination only once", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send } = fixture("another-guild");
+
+    await notify(config, guild, "AI", "Flag", "cross-server-notification-channel");
+    await notify(config, guild, "AI", "Flag", "cross-server-notification-channel");
+
+    expect(send).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledOnce();
+  });
+
+  it("reports missing Send Messages separately and only once until the permission is restored", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send, setCanSendMessages } = fixture();
+    setCanSendMessages(false);
+
+    await notify(config, guild, "AI", "Flag", "permission-denied-channel");
+    await notify(config, guild, "AI", "Flag", "permission-denied-channel");
+
+    expect(send).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        guildId,
+        channelId: "permission-denied-channel",
+        requiredPermission: "Send Messages",
+      }),
+      expect.stringContaining("Send Messages"),
+    );
+
+    setCanSendMessages(true);
+    await notify(config, guild, "AI", "Flag", "permission-denied-channel");
+    expect(send).toHaveBeenCalledOnce();
+    expect(logger.warn).toHaveBeenCalledOnce();
+
+    setCanSendMessages(false);
+    await notify(config, guild, "AI", "Flag", "permission-denied-channel");
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("recognizes a Discord missing-permission response and deduplicates it", async () => {
+    const config = structuredClone(defaultModerationConfig);
+    const { guild, send } = fixture();
+    send.mockRejectedValue(Object.assign(new Error("Missing Permissions"), { code: 50013 }));
+
+    await notify(config, guild, "AI", "Flag", "api-denied-channel");
+    await notify(config, guild, "AI", "Flag", "api-denied-channel");
+
+    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channelId: "api-denied-channel",
+        permissionHint: "Send Messages; Embed Links when sending embeds",
+      }),
+      expect.stringContaining("Send Messages"),
+    );
   });
 
   describe("alerting the staff", () => {

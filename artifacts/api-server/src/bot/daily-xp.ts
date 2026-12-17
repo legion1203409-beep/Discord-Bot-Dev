@@ -176,17 +176,6 @@ export async function claimDailyXp(guildId: string, discordId: string, config: D
   }
 }
 
-/** Doar pentru administratori: șterge revendicările (și streak-ul) unui membru sau ale întregului server. */
-export async function resetDailyXpClaims(guildId: string, discordId?: string): Promise<number> {
-  await ensureDailyXpTable();
-  const result = discordId
-    ? await pool.query("DELETE FROM daily_xp_claims WHERE guild_id = $1 AND discord_id = $2", [guildId, discordId])
-    : await pool.query("DELETE FROM daily_xp_claims WHERE guild_id = $1", [guildId]);
-  if (discordId) await pool.query("DELETE FROM daily_xp_progress WHERE guild_id = $1 AND discord_id = $2", [guildId, discordId]);
-  else await pool.query("DELETE FROM daily_xp_progress WHERE guild_id = $1", [guildId]);
-  return result.rowCount ?? 0;
-}
-
 /** Câte revendicări au fost în ultima perioadă: pentru statusul din site. */
 export async function countRecentDailyXpClaims(guildId: string, config: DailyXpConfig, now = new Date()): Promise<number> {
   await ensureDailyXpTable();

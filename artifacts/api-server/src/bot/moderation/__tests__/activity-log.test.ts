@@ -24,6 +24,7 @@ function testGuild() {
   }
   const guild = {
     id: "123456789012345678",
+    name: "Regatul de test",
     channels: {
       cache: channels,
       fetch: vi.fn(async (id: string) => channels.get(id) ?? null),

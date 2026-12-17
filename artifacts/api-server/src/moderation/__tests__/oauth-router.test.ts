@@ -15,12 +15,16 @@ const mocks = vi.hoisted(() => ({
   configured: vi.fn(),
   invite: vi.fn(),
   beginVerification: vi.fn(),
+  beginCronica: vi.fn(),
+  allowedReturnUrl: vi.fn(),
+  createCronicaToken: vi.fn(),
   verificationWebsiteUrl: vi.fn(),
   createTicket: vi.fn(),
   consumeTicket: vi.fn(),
   loadVerificationConfig: vi.fn(),
   snapshot: vi.fn(),
   verifyMember: vi.fn(),
+  restoreVerificationLinkToken: vi.fn(),
   requireSession: vi.fn(),
   access: vi.fn(),
   csrf: vi.fn(),
@@ -71,6 +75,12 @@ vi.mock("../oauth", () => ({
   fetchDiscordOAuthUser: mocks.appealUser,
   getAppealWebsiteUrl: mocks.appealUrl,
   beginAppealOAuth: mocks.beginAppeal,
+  beginCronicaOAuth: mocks.beginCronica,
+}));
+
+vi.mock("../../directory/auth", () => ({
+  allowedReturnUrl: mocks.allowedReturnUrl,
+  createCronicaToken: mocks.createCronicaToken,
 }));
 
 vi.mock("../appeals", () => ({
@@ -88,9 +98,38 @@ vi.mock("../../bot/verification", () => ({
   publishVerificationPanel: vi.fn(),
   verificationCookieName: vi.fn(() => "verification_identity"),
   verifyMember: mocks.verifyMember,
+  VerificationRoleConfirmationError: class VerificationRoleConfirmationError extends Error {
+    constructor(public missingRoleIds: string[]) {
+      super("Discord nu a confirmat toate rolurile de verificare.");
+    }
+  },
+  restoreVerificationLinkToken: mocks.restoreVerificationLinkToken,
   grantVerificationRoles: vi.fn(),
   extraRoleProblem: vi.fn(() => null),
   DEFAULT_VERIFICATION_CONFIG: {},
+  DEFAULT_VERIFICATION_PAGE: {
+    title: "Verifică-ți accesul",
+    lead: "Glisează marcajul până la capăt.",
+    sliderLabel: "Aprinde flacăra",
+    ctaLabel: "Finalizează verificarea",
+    successTitle: "Verificarea a fost finalizată.",
+    successText: "Poți reveni acum în Discord.",
+    welcomeLabel: "Bun venit în Regatul Cenușii",
+    runesEnabled: true,
+    runesTitle: "Trage-ți runa",
+    runesText: "Alege o carte.",
+  },
+  VERIFICATION_PAGE_LIMITS: {
+    title: 80,
+    lead: 500,
+    sliderLabel: 40,
+    ctaLabel: 40,
+    successTitle: 120,
+    successText: 300,
+    welcomeLabel: 60,
+    runesTitle: 60,
+    runesText: 200,
+  },
   MAX_MANUAL_VERIFICATION_MEMBERS: 25,
   MAX_VERIFICATION_EXTRA_ROLES: 10,
   VERIFICATION_ELEVATED_PERMISSIONS: [],
@@ -121,6 +160,7 @@ vi.mock("../store", () => ({
 vi.mock("../../bot/moderation/engine", () => ({ executeModerationAction: mocks.execute }));
 
 import router from "../router";
+import { VerificationRoleConfirmationError } from "../../bot/verification";
 
 describe("Discord OAuth moderation routes", () => {
   let server: Server;
@@ -157,6 +197,9 @@ describe("Discord OAuth moderation routes", () => {
       session: { userId: "987654321", csrfToken: "csrf", expiresAt: new Date("2030-01-01T00:00:00.000Z") },
     });
     mocks.beginVerification.mockReturnValue("https://discord.com/oauth2/authorize?state=verification-state");
+    mocks.beginCronica.mockReturnValue("https://discord.com/oauth2/authorize?state=cronica-state");
+    mocks.allowedReturnUrl.mockImplementation((value: unknown) => value === "https://codelinked.app/cronica-cenusii/" ? value : null);
+    mocks.createCronicaToken.mockReturnValue("signed-cronica-token");
     mocks.verificationWebsiteUrl.mockImplementation((guildId: string) => `https://codelinked.app/verificare?guildId=${encodeURIComponent(guildId)}`);
     mocks.createTicket.mockResolvedValue("a".repeat(43));
     mocks.consumeTicket.mockResolvedValue({ guildId: "123456789", userId: "987654321" });
@@ -180,6 +223,33 @@ describe("Discord OAuth moderation routes", () => {
       bot: null,
     });
     expect(mocks.invite).toHaveBeenCalledWith();
+  });
+
+  it("starts Cronica sign-in only for an allowlisted return address", async () => {
+    const denied = await fetch(`${base}/oauth/discord?cronica=1&returnTo=https%3A%2F%2Fevil.example%2F`, { redirect: "manual" });
+    expect(denied.status).toBe(400);
+    expect(mocks.beginCronica).not.toHaveBeenCalled();
+
+    const allowed = await fetch(`${base}/oauth/discord?cronica=1&returnTo=https%3A%2F%2Fcodelinked.app%2Fcronica-cenusii%2F`, { redirect: "manual" });
+    expect(allowed.status).toBe(302);
+    expect(allowed.headers.get("location")).toBe("https://discord.com/oauth2/authorize?state=cronica-state");
+    expect(mocks.beginCronica).toHaveBeenCalledWith(expect.anything(), "https://codelinked.app/cronica-cenusii/");
+  });
+
+  it("returns a signed Cronica identity in the URL fragment without a panel session", async () => {
+    mocks.consumeRequest.mockReturnValue({
+      purpose: "cronica",
+      returnTo: "https://codelinked.app/cronica-cenusii/",
+      expiresAt: Date.now() + 60_000,
+    });
+    mocks.appealUser.mockResolvedValue({ id: "987654321", name: "Ana", username: "ana", avatar: null });
+
+    const response = await fetch(`${base}/oauth/discord/callback?state=valid&code=one-time-code`, { redirect: "manual" });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://codelinked.app/cronica-cenusii/#auth=signed-cronica-token");
+    expect(mocks.createCronicaToken).toHaveBeenCalledWith({ userId: "987654321", name: "Ana", username: "ana", avatar: null });
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(response.headers.get("set-cookie")).toBeNull();
   });
 
   it("does not offer a dead invitation when the application ID is unavailable", async () => {
@@ -276,6 +346,25 @@ describe("Discord OAuth moderation routes", () => {
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("verification_identity=signed-verification-token");
     expect(cookie.toLowerCase()).toContain("httponly");
+  });
+
+  it("does not report success when Discord cannot confirm roles and keeps the ticket retryable", async () => {
+    const client = { isReady: () => true };
+    mocks.client.mockReturnValue(client);
+    mocks.verifyMember.mockRejectedValue(new VerificationRoleConfirmationError(["555555555"]));
+
+    const response = await fetch(`${base}/verification/complete`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ticket: "a".repeat(43), sliderCompleted: true }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/nu a confirmat toate rolurile.*încearcă din nou/i),
+    });
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(mocks.restoreVerificationLinkToken).toHaveBeenCalledWith("a".repeat(43));
   });
 
   it("rejects a login with no bot-eligible guild", async () => {

@@ -60,7 +60,6 @@ export interface GateConnectionInput {
 /** Tot ce primește pagina cu cele două uși de la autentificarea reală. */
 export interface GateConnection {
   botName: string | null;
-  /** Poza botului din Discord; fără ea rămâne emblema regatului. */
   botAvatar: string | null;
   botInviteUrl: string | null;
   authError: string | null;

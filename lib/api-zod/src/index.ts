@@ -1,4 +1,10 @@
 export * from "./generated/api";
+// Prefer the runtime schemas over identically named generated request types.
+export {
+  ModerationSuggestServerSetupBody,
+  ModerationPreviewServerSetupBody,
+  ModerationApplyServerSetupBody,
+} from "./generated/api";
 export type { HealthStatus } from "./generated/types/healthStatus";
 export type { HealthStatusOracleReplyMode } from "./generated/types/healthStatusOracleReplyMode";
 export type { HealthStatusOracleReplyReason } from "./generated/types/healthStatusOracleReplyReason";
@@ -10,3 +16,4 @@ export type { ModerationLogPage } from "./generated/types/moderationLogPage";
 export type { ModerationSession } from "./generated/types/moderationSession";
 export type { ModerationSessionGuildsItem } from "./generated/types/moderationSessionGuildsItem";
 export type { ModerationSessionGuildsItemAccess } from "./generated/types/moderationSessionGuildsItemAccess";
+export * from './generated/types';

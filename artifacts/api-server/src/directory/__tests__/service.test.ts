@@ -4,7 +4,7 @@ import { createSubmitLimiters, submitServer, type SubmitDeps } from "../service"
 import type { DirectoryStore } from "../store";
 
 const body = { invite: "discord.gg/regat", category: "gaming", description: "O comunitate prietenoasă de oameni care joacă împreună.", tags: "fun" };
-const valid: ResolvedInvite = { status: "valid", guildId: "400000000000000001", guildName: "Regatul Cenușii", guildIcon: "https://cdn.discordapp.com/icons/1/x.png", memberCount: 120, onlineCount: 30 };
+const valid: ResolvedInvite = { status: "valid", guildId: "400000000000000001", guildName: "Regatul Cenușii", guildIcon: "https://cdn.discordapp.com/icons/1/x.png", memberCount: 120, onlineCount: 30, expiresAt: new Date("2027-01-01T00:00:00.000Z") };
 
 function setup(invite: ResolvedInvite | null, submit: DirectoryStore["submit"] = async () => ({ created: true, status: "pending" })) {
   const store = { categorySlugs: vi.fn(async () => new Set(["gaming"])), submit: vi.fn(submit) } as unknown as DirectoryStore;
@@ -19,7 +19,7 @@ describe("trimiterea unui server", () => {
     const out = await submitServer(deps, "1.1.1.1", { ...body, name: "Nume fals", memberCount: 999999 });
     expect(out).toEqual({ status: 201, body: { ok: true, state: "pending", name: "Regatul Cenușii", alreadyListed: false } });
     expect(resolve).toHaveBeenCalledWith("regat", { fresh: true });
-    expect(store.submit).toHaveBeenCalledWith(expect.objectContaining({ guildId: "400000000000000001", name: "Regatul Cenușii", memberCount: 120, categorySlug: "gaming", tags: ["fun"] }));
+    expect(store.submit).toHaveBeenCalledWith(expect.objectContaining({ guildId: "400000000000000001", name: "Regatul Cenușii", memberCount: 120, categorySlug: "gaming", tags: ["fun"], inviteExpiresAt: valid.expiresAt }));
     const saved = (store.submit as any).mock.calls[0][0];
     expect(JSON.stringify(saved)).not.toContain("Nume fals");
   });

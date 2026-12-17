@@ -25,8 +25,8 @@ export type VoiceSessionDetail = {
 
 export const VOICE_LIMITS = { minutesMin: 5, minutesMax: 240, retentionMin: 1, retentionMax: 90, knowledge: 50, title: 80, text: 1500, prompt: 1000 } as const;
 export const VOICES = [
-  { id: "onyx", name: "Onyx — grav, calm" }, { id: "ash", name: "Ash — clar" }, { id: "sage", name: "Sage — blând" },
-  { id: "verse", name: "Verse — expresiv" }, { id: "ballad", name: "Ballad — povestitor" }, { id: "coral", name: "Coral — cald" },
+  { id: "alloy", name: "Alloy — echilibrat" }, { id: "echo", name: "Echo — clar" }, { id: "fable", name: "Fable — povestitor" },
+  { id: "onyx", name: "Onyx — grav" }, { id: "nova", name: "Nova — cald" }, { id: "shimmer", name: "Shimmer — expresiv" },
 ] as const;
 
 export function voiceProblem(s: VoiceSettings): string | null {

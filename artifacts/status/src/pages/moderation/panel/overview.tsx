@@ -7,9 +7,9 @@
  * Comutatoarele se salvează pe loc, fiecare separat (protection-toggle);
  * schimbarea se vede imediat și revine dacă serverul o refuză.
  */
-import { ModuleHall } from "./hub";
 import "./panel.css";
-import React, { useEffect, useState } from "react";
+import { ModuleHall } from "./hub";
+import React, { useState } from "react";
 import { Link } from "wouter";
 import {
   useActiveGuild, useBotControl, useModerationConfig, useModerationMetadata,
@@ -20,7 +20,7 @@ import { CountSummary, PageHead } from "./draft";
 import { Ico, Note, Spinner, Switch, cx } from "./fields";
 import { countLabel, isDiscordId } from "./model";
 import {
-  PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, protectionOn, withToggle, type ToggleKey,
+  PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, pageMap, protectionOn, withToggle, type ToggleKey,
 } from "./overview-model";
 import { AUDIT_CATEGORY_ICONS, auditCategory, clockTime, fullTime, relativeTime } from "./records-model";
 import { errorText, useAuditPage, useCaseCountsState, useLedger, usePeople } from "./records-data";
@@ -35,7 +35,6 @@ export function OverviewPage() {
   const guild = guilds.find((item) => item.id === guildId);
   return <Overview key={guildId} guildId={guildId} guildName={guild?.name || "Serverul selectat"} guildIcon={guild?.icon ?? null} />;
 }
-
 function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildName: string; guildIcon: string | null }) {
   const config = useModerationConfig(guildId);
   const metadata = useModerationMetadata(guildId);
@@ -76,14 +75,14 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
   return (
     <div className="pn" data-testid="overview-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
       <PageHead
-        icon={<Ico name="eye" />} guildName="Panoul botului" title={guildName}
-        lede="Toate setările botului, pe categorii. Mai jos vezi ce face acum pe server și ce trebuie verificat."
+        icon={<Ico name="eye" />} guildName="Privire generală" title={guildName}
+        lede="Ce face botul acum pe server, ce trebuie verificat și drumul scurt spre fiecare setare."
         summary={shown ? <CountSummary on={activeCards(shown)} total={PROTECTION_CARDS.length} label={<>module de<br />protecție active</>} testId="overview-summary" /> : null}
       />
 
       <ModuleHall />
-
       <h2 className="pn-ov-state-t">Starea serverului</h2>
+
       <div className="pn-ov-top pn-rv" style={{ "--i": 3 } as React.CSSProperties}>
         <section className="pn-card pn-ov-att" aria-labelledby="ov-att" data-testid="overview-attention">
           <h2 className="pn-card-t" id="ov-att">De verificat acum<small>{config.data ? (attention.length ? countLabel(attention.length, "lucru", "lucruri") : "nimic") : ""}</small></h2>
@@ -218,6 +217,27 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
         </section>
       </div>
 
+      <section className="pn-ov-map" aria-labelledby="ov-map" data-testid="dashboard-capability-directory">
+        <div className="pn-ov-sh"><h2 id="ov-map">Toate paginile</h2></div>
+        <div className="pn-ov-groups">
+          {pageMap(config.data, bot.data).map((group) => (
+            <section key={group.key} className="pn-card pn-ov-group" aria-label={group.title} data-testid={`directory-group-${group.key}`}>
+              <h3 className="pn-card-t"><span className="pn-ov-gi" aria-hidden="true"><Ico name={group.icon} /></span>{group.title}</h3>
+              <ul>
+                {group.links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className="pn-ov-link">
+                      <span>{link.title}</span>
+                      <em className={`is-${link.tone}`}>{link.state}</em>
+                      <Ico name="arrow" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

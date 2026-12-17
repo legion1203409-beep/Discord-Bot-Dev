@@ -12,4 +12,3 @@
 }
 .mod-jump button:hover, .mod-jump button:focus-visible { color: #fff6e6; background: rgba(226, 180, 103, .1); outline: none; }
 .mod-jump button[aria-current="true"] { color: #170904; background: linear-gradient(180deg, #f3d08e, #e2b467); border-color: #e2b467; }
-

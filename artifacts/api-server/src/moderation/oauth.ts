@@ -22,7 +22,6 @@ export interface PendingOAuthState {
   expiresAt: number;
   purpose: "moderation" | "verification" | "appeal" | "cronica" | "profile";
   guildId?: string;
-  /** Pentru purpose "cronica": pagina de unde a plecat omul, deja verificată. */
   returnTo?: string;
 }
 

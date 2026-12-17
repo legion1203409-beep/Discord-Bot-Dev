@@ -192,7 +192,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
             <span className="rune rune2" aria-hidden="true" />
             <span className="rune" aria-hidden="true" />
             <span className="flash" aria-hidden="true" />
-            <img src={botAvatar || crest} alt={botAvatar ? `Poza botului ${botName || "Oracolul Cenușii"}` : "Emblema Oracolul Cenușii"} width="124" height="124" className={botAvatar ? "is-bot" : undefined} onError={(event) => { if (event.currentTarget.src !== crest) event.currentTarget.src = crest; }} />
+            <img src={botAvatar || crest} alt={botAvatar ? `Poza botului ${botName || "Oracolul Cenușii"}` : "Emblema Oracolul Cenușii"} width="124" height="124" className={botAvatar ? "is-bot" : undefined} onError={(event) => { if (event.currentTarget.dataset.fallback !== "true") { event.currentTarget.dataset.fallback = "true"; event.currentTarget.src = crest; } }} />
           </div>
 
           <div className="intro">

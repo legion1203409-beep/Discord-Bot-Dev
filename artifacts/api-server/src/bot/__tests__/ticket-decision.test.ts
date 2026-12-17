@@ -49,7 +49,9 @@ describe("butoanele de decizie de pe ticket", () => {
     const modal = ticketRejectReasonModal("staff", "585841275765522442").toJSON();
     expect(modal.custom_id).toBe("ticket_form_decide_staff_585841275765522442");
     expect(modal.custom_id).toMatch(/^ticket_form_decide_(staff|help_report)_(\d{5,25})$/);
-    const input = modal.components[0]!.components[0]!;
+    const row = modal.components[0]!;
+    if (!("components" in row)) throw new Error("Expected a modal action row");
+    const input = row.components[0]!;
     expect(input).toMatchObject({ custom_id: "decision_reason", required: false, style: 2 });
   });
 });

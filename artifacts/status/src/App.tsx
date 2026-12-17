@@ -1,51 +1,51 @@
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, Redirect, useSearch } from "wouter";
 import "./index.css";
 import { AmbientSound } from "./components/AmbientSound";
-import { ModerationLayout } from "./pages/moderation/ModerationLayout";
-import { OverviewPage } from "./pages/moderation/panel/overview";
-import { ConfigOverviewPage } from "./pages/moderation/ConfigOverview";
-import { ProtectionGroupPage } from "./pages/moderation/panel/ProtectionGroup";
-import { JudgePage } from "./pages/moderation/panel/JudgePage";
-import { SanctionsGroupPage } from "./pages/moderation/panel/SanctionsGroup";
-import { LogsGroupPage } from "./pages/moderation/panel/LogsGroup";
-import { RecordsGroupPage } from "./pages/moderation/panel/RecordsGroup";
-import { CommandsPanelPage } from "./pages/moderation/panel/commands";
-import { BotControlPage } from "./pages/moderation/BotControl";
-import { VerificationGroupPage } from "./pages/moderation/panel/VerificationGroup";
-import { TicketsGroupPage } from "./pages/moderation/panel/TicketsGroup";
-import { OracleGroupPage } from "./pages/moderation/panel/OracleGroup";
-import { SettingsGroupPage } from "./pages/moderation/panel/SettingsGroup";
-import { ControlGroupPage } from "./pages/moderation/panel/ControlGroup";
-import { MessagesGroupPage } from "./pages/moderation/panel/MessagesGroup";
-import { ServerSetupPage } from "./pages/moderation/ServerSetup";
-import { XpPage } from "./pages/moderation/panel/xp";
-import { AnnouncePage } from "./pages/moderation/panel/announce";
-import { LicensesPage } from "./pages/moderation/panel/licenses";
-import { BotHealthPage } from "./pages/moderation/panel/bot-health";
-import { AchievementsPage } from "./pages/moderation/panel/achievements";
-import { StaffActivityPage } from "./pages/moderation/panel/staff-activity";
-import { AssistantPage } from "./pages/moderation/panel/assistant";
-import { StaffBoardPage } from "./pages/moderation/panel/staff-board";
-import { VoiceAiPage } from "./pages/moderation/panel/voice-ai";
-import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
-import { DirectorPage as DirectorPanelPage } from "./pages/moderation/panel/director";
-import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
 import { ClawCursor } from "./components/ClawCursor";
 import { ButtonFx } from "./components/ButtonFx";
-
-// Public pages
 import { PublicLayout } from "./components/public/PublicLayout";
-import { HomePage } from "./pages/public/home/HomePage";
 import { StartPage } from "./pages/public/StartPage";
-import { OperatorHealthPage } from "./pages/public/OperatorHealthPage";
-import { VerificationPage } from "./pages/public/VerificationPage";
-import { AppealPage } from "./pages/public/AppealPage";
-import { ProfilePage } from "./pages/public/ProfilePage";
-import { DailyStatsPage } from "./pages/public/DailyStatsPage";
-import { PromoPage, PromoDetailPage } from "./pages/public/PromoPage";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+
+const ModerationLayout = lazy(() => import("./pages/moderation/ModerationLayout").then((module) => ({ default: module.ModerationLayout })));
+const OverviewPage = lazy(() => import("./pages/moderation/panel/overview").then((module) => ({ default: module.OverviewPage })));
+const ConfigOverviewPage = lazy(() => import("./pages/moderation/ConfigOverview").then((module) => ({ default: module.ConfigOverviewPage })));
+const ProtectionGroupPage = lazy(() => import("./pages/moderation/panel/ProtectionGroup").then((module) => ({ default: module.ProtectionGroupPage })));
+const JudgePage = lazy(() => import("./pages/moderation/panel/JudgePage").then((module) => ({ default: module.JudgePage })));
+const SanctionsGroupPage = lazy(() => import("./pages/moderation/panel/SanctionsGroup").then((module) => ({ default: module.SanctionsGroupPage })));
+const LogsGroupPage = lazy(() => import("./pages/moderation/panel/LogsGroup").then((module) => ({ default: module.LogsGroupPage })));
+const RecordsGroupPage = lazy(() => import("./pages/moderation/panel/RecordsGroup").then((module) => ({ default: module.RecordsGroupPage })));
+const CommandsPanelPage = lazy(() => import("./pages/moderation/panel/commands").then((module) => ({ default: module.CommandsPanelPage })));
+const VerificationGroupPage = lazy(() => import("./pages/moderation/panel/VerificationGroup").then((module) => ({ default: module.VerificationGroupPage })));
+const TicketsGroupPage = lazy(() => import("./pages/moderation/panel/TicketsGroup").then((module) => ({ default: module.TicketsGroupPage })));
+const OracleGroupPage = lazy(() => import("./pages/moderation/panel/OracleGroup").then((module) => ({ default: module.OracleGroupPage })));
+const SettingsGroupPage = lazy(() => import("./pages/moderation/panel/SettingsGroup").then((module) => ({ default: module.SettingsGroupPage })));
+const ControlGroupPage = lazy(() => import("./pages/moderation/panel/ControlGroup").then((module) => ({ default: module.ControlGroupPage })));
+const MessagesGroupPage = lazy(() => import("./pages/moderation/panel/MessagesGroup").then((module) => ({ default: module.MessagesGroupPage })));
+const ServerSetupPage = lazy(() => import("./pages/moderation/ServerSetup").then((module) => ({ default: module.ServerSetupPage })));
+const XpPage = lazy(() => import("./pages/moderation/panel/xp").then((module) => ({ default: module.XpPage })));
+const PromoPanelPage = lazy(() => import("./pages/moderation/panel/promo").then((module) => ({ default: module.PromoPage })));
+const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director").then((module) => ({ default: module.DirectorPage })));
+const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
+const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then((module) => ({ default: module.LicensesPage })));
+const AchievementsPage = lazy(() => import("./pages/moderation/panel/achievements").then((module) => ({ default: module.AchievementsPage })));
+const StaffActivityPage = lazy(() => import("./pages/moderation/panel/staff-activity").then((module) => ({ default: module.StaffActivityPage })));
+const AssistantPage = lazy(() => import("./pages/moderation/panel/assistant").then((module) => ({ default: module.AssistantPage })));
+const BotHealthPage = lazy(() => import("./pages/moderation/panel/bot-health").then((module) => ({ default: module.BotHealthPage })));
+const StaffBoardPage = lazy(() => import("./pages/moderation/panel/staff-board").then((module) => ({ default: module.StaffBoardPage })));
+const VoiceAiPage = lazy(() => import("./pages/moderation/panel/voice-ai").then((module) => ({ default: module.VoiceAiPage })));
+const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant").then((module) => ({ default: module.OfflineAssistant })));
+const TranslatorPage = lazy(() => import("./pages/moderation/TranslatorPage").then((module) => ({ default: module.TranslatorPage })));
+const HomePage = lazy(() => import("./pages/public/home/HomePage").then((module) => ({ default: module.HomePage })));
+const OperatorHealthPage = lazy(() => import("./pages/public/OperatorHealthPage").then((module) => ({ default: module.OperatorHealthPage })));
+const VerificationPage = lazy(() => import("./pages/public/VerificationPage").then((module) => ({ default: module.VerificationPage })));
+const AppealPage = lazy(() => import("./pages/public/AppealPage").then((module) => ({ default: module.AppealPage })));
+const DailyStatsPage = lazy(() => import("./pages/public/DailyStatsPage").then((module) => ({ default: module.DailyStatsPage })));
+const PromoPage = lazy(() => import("./pages/public/PromoPage").then((module) => ({ default: module.PromoPage })));
+const PromoDetailPage = lazy(() => import("./pages/public/PromoPage").then((module) => ({ default: module.PromoDetailPage })));
+const ProfilePage = lazy(() => import("./pages/public/ProfilePage").then((module) => ({ default: module.ProfilePage })));
 
 function ScrollAnimations() {
   useEffect(() => {
@@ -90,8 +90,10 @@ function HomeApp() {
   
   useEffect(() => {
     const handleHash = () => setHash(window.location.hash);
-    window.addEventListener("hashchange", handleHash);
-    return () => window.removeEventListener("hashchange", handleHash);
+    // Wouter emits history events for client-side navigation as well as popstate.
+    const events = ["hashchange", "popstate", "pushState", "replaceState"];
+    events.forEach((event) => window.addEventListener(event, handleHash));
+    return () => events.forEach((event) => window.removeEventListener(event, handleHash));
   }, []);
 
   if (hash === "#ops" || hash === "#status") {
@@ -144,9 +146,9 @@ function ModerationApp() {
           <Route path="/config/mesaje/alianta" component={MessagesGroupPage} />
           <Route path="/config/avansat" component={() => <Redirect to="/setari/acces" replace />} />
           <Route path="/config/embeduri" component={() => <Redirect to="/setari/notificari" replace />} />
-          <Route path="/canale" component={() => <BotControlPage channelsOnly />} />
+          <Route path="/canale" component={() => <Redirect to="/control/canale" replace />} />
           <Route path="/provisioning" component={() => <Redirect to="/control/canale" replace />} />
-          <Route path="/bot" component={() => <BotControlPage />} />
+          <Route path="/bot" component={LegacyBotRedirect} />
           <Route path="/verificare" component={VerificationGroupPage} />
           <Route path="/verificare/setari" component={VerificationGroupPage} />
           <Route path="/verificare/mesaje" component={VerificationGroupPage} />
@@ -166,6 +168,7 @@ function ModerationApp() {
           <Route path="/oracol/profetii" component={OracleGroupPage} />
           <Route path="/oracol/comunitate" component={OracleGroupPage} />
           <Route path="/setari" component={SettingsGroupPage} />
+          <Route path="/traducator" component={TranslatorPage} />
           <Route path="/setari/acces" component={SettingsGroupPage} />
           <Route path="/setari/notificari" component={SettingsGroupPage} />
           <Route path="/setari/privat" component={SettingsGroupPage} />
@@ -175,7 +178,6 @@ function ModerationApp() {
           <Route path="/control/recrutare" component={ControlGroupPage} />
           <Route path="/control/raport" component={ControlGroupPage} />
           <Route path="/control/top-activi" component={ControlGroupPage} />
-          <Route path="/control/traducere" component={ControlGroupPage} />
           <Route path="/control/canale" component={ControlGroupPage} />
           <Route path="/control/bot" component={ControlGroupPage} />
           <Route path="/pornire-server" component={ServerSetupPage} />
@@ -198,6 +200,12 @@ function ModerationApp() {
   );
 }
 
+function LegacyBotRedirect() {
+  const search = useSearch();
+  const tab = new URLSearchParams(search).get("tab");
+  return <Redirect to={tab === "roles" ? "/control/canale" : "/control"} replace />;
+}
+
 function NotFound() {
   return (
     <div className="public-not-found flex min-h-[100dvh] items-center justify-center p-6">
@@ -214,24 +222,28 @@ export default function App() {
   return (
     <>
       <ScrollAnimations />
-      <Switch>
-        <Route path="/" component={HomeApp} />
-        <Route path="/server" component={HomePage} />
-        <Route path="/joc" component={() => <Redirect to="/server" replace />} />
-        <Route path="/verificare" component={VerificationPage} />
-        <Route path="/contestatie" component={AppealPage} />
-        <Route path="/profil" component={ProfilePage} />
-        <Route path="/profil/:userId" component={ProfilePage} />
-        <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
-        <Route path="/promovare" component={() => <PublicLayout><PromoPage /></PublicLayout>} />
-        <Route path="/promovare/:id">
-          {(params) => <PublicLayout><PromoDetailPage id={params.id} /></PublicLayout>}
-        </Route>
-        <Route path="/moderare" nest>
-          <ModerationApp />
-        </Route>
-        <Route component={NotFound} />
-      </Switch>
+      <Suspense fallback={<div className="grid min-h-[40vh] place-items-center p-8 text-center text-sm text-muted-foreground" role="status">Se încarcă pagina...</div>}>
+        <Switch>
+          <Route path="/" component={HomeApp} />
+          <Route path="/server" component={HomePage} />
+          <Route path="/joc" component={() => <Redirect to="/server" replace />} />
+          <Route path="/verificare" component={VerificationPage} />
+          <Route path="/contestatie" component={AppealPage} />
+          <Route path="/profil" component={ProfilePage} />
+          <Route path="/profil/:userId" component={ProfilePage} />
+          <Route path="/statistici" component={() => <PublicLayout><DailyStatsPage /></PublicLayout>} />
+          <Route path="/promovare">
+            {() => <PublicLayout><PromoPage /></PublicLayout>}
+          </Route>
+          <Route path="/promovare/:id">
+            {(params) => <PublicLayout><PromoDetailPage id={params.id} /></PublicLayout>}
+          </Route>
+          <Route path="/moderare" nest>
+            <ModerationApp />
+          </Route>
+          <Route component={NotFound} />
+        </Switch>
+      </Suspense>
       <Toaster />
       <ButtonFx />
       <ClawCursor />

@@ -133,7 +133,9 @@ async function getRestGuildAccess(guildId: string, userId: string): Promise<Guil
 
 export async function assertGuildAccess(guildId: string, userId: string, purpose: GuildAccessPurpose): Promise<GuildAccess> {
   // Pe un server blocat (fără cod de activare) panoul e închis; doar proprietarul botului intră.
-  if (!isGuildLicensed(guildId) && userId !== SUPER_ADMIN_ID) throw new ModerationAuthError(403, "Botul e blocat pe acest server. Activează-l cu /activare și codul primit de la proprietarul botului.");
+  if (!isGuildLicensed(guildId) && userId !== SUPER_ADMIN_ID) {
+    throw new ModerationAuthError(403, "Botul e blocat pe acest server. Activează-l cu /activare și codul primit de la proprietarul botului.");
+  }
   const access = await getGuildAccess(guildId, userId);
   if (!access) throw new ModerationAuthError(403, "You no longer have moderation access in this guild");
   if (purpose === "operations") return access;

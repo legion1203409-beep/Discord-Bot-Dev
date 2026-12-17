@@ -16,6 +16,7 @@ import {
 } from "./ai-model";
 import { describeTicks, readTicks, withTickFields, type ModuleHeadDef } from "./model";
 import { ChannelRow, MessagesCard, ModuleNotes, ModuleView, StaffAlertNote } from "./rules";
+import { NotificationChannelIssues } from "./NotificationChannelIssues";
 
 const JUDGE_MODULE: ModuleHeadDef = {
   id: "judge",
@@ -184,6 +185,7 @@ export function JudgePage() {
   return (
     <PanelContext.Provider value={api}>
       <div className="pn" data-testid="judge-page" style={{ "--tc": "#C79BFF" } as React.CSSProperties}>
+        <NotificationChannelIssues config={config} channels={api.channels} />
         <PageHead
           icon={<Ico name="gavel" />} guildName={draft.guildName} title="Oracolul Judecător"
           lede="Moderare cu AI pe categorii: pentru fiecare alegi cât de sigur trebuie să fie Oracolul și ce face botul când găsește ceva."

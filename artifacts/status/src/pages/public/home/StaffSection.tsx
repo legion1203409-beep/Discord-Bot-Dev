@@ -45,23 +45,16 @@ export function StaffSection() {
           </div>
         ) : null}
       </div>
-
       <div style={{ marginTop: "clamp(28px,4vw,44px)" }}>
         {error && !data ? (
           <StateCard tone="error" title="Lista staff-ului nu este disponibilă." detail={error} action={{ label: "Încearcă din nou", onClick: () => void retry(), testId: "button-retry-staff" }} />
         ) : !data ? (
-          <div className="st-grid" role="status" aria-label="Se încarcă staff-ul">
-            {[0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 200 }} />)}
-          </div>
+          <div className="st-grid" role="status" aria-label="Se încarcă staff-ul">{[0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 200 }} />)}</div>
         ) : data.visible && data.categories.length ? (
           <div className="st-grid">
             {data.categories.map((category) => (
               <article key={category.name} className="st-cat rv" style={{ "--cc": category.color } as CSSProperties}>
-                <header>
-                  <span className="st-ic" aria-hidden="true">{category.icon}</span>
-                  <h3>{category.name}</h3>
-                  <span className="st-on" style={{ fontFamily: MONO }}>{category.online}/{category.members.length}</span>
-                </header>
+                <header><span className="st-ic" aria-hidden="true">{category.icon}</span><h3>{category.name}</h3><span className="st-on" style={{ fontFamily: MONO }}>{category.online}/{category.members.length}</span></header>
                 <ul>{category.members.map((member) => <Member key={`${category.name}-${member.name}-${member.line}`} member={member} />)}</ul>
               </article>
             ))}

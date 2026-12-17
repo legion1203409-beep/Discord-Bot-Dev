@@ -38,7 +38,6 @@ export function LicensesPage() {
   }, []);
   useEffect(() => { if (session?.isBotOwner) void load(); }, [load, session?.isBotOwner]);
 
-  // Pentru oricine altcineva pagina nu există: îl ducem la start, fără niciun mesaj.
   if (!session?.isBotOwner) return <Redirect to="/" replace />;
 
   const run = async (action: () => Promise<void>) => {
@@ -67,11 +66,8 @@ export function LicensesPage() {
 
   return (
     <div className="pn lc" style={{ "--tc": "#E2B467" } as React.CSSProperties} data-testid="licenses-page">
-      <PageHead
-        icon={<Ico name="key" />} guildName="Doar pentru tine" title="Coduri de activare"
-        lede="Botul merge doar pe serverul principal și pe serverele activate cu un cod. Pe celelalte rămâne, dar e blocat până primește codul cu /activare."
-      />
-
+      <PageHead icon={<Ico name="key" />} guildName="Doar pentru tine" title="Coduri de activare"
+        lede="Botul merge doar pe serverul principal și pe serverele activate cu un cod. Pe celelalte rămâne, dar e blocat până primește codul cu /activare." />
       {error ? <Note tone="bad" role="alert">{error}</Note> : null}
       {status ? <Note role="status">{status}</Note> : null}
 
@@ -103,10 +99,7 @@ export function LicensesPage() {
               const state = codeStatus(code);
               return (
                 <li key={code.code} className="lc-row">
-                  <div className="lc-main">
-                    <code>{code.code}</code>
-                    <span className={cx("lc-tag", `is-${state.tone}`)}>{state.label}</span>
-                  </div>
+                  <div className="lc-main"><code>{code.code}</code><span className={cx("lc-tag", `is-${state.tone}`)}>{state.label}</span></div>
                   <div className="lc-meta">
                     {code.note ? <span>{code.note}</span> : null}
                     <span>Făcut {when(code.createdAt)}</span>
@@ -151,8 +144,7 @@ export function LicensesPage() {
                 </div>
                 <div className="lc-acts">
                   {guild.main ? null : pending?.kind === "leave" && pending.guild.id === guild.id ? (
-                    <span className="lc-confirm">
-                      Botul iese de pe server. Sigur?
+                    <span className="lc-confirm">Botul iese de pe server. Sigur?
                       <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setPending(null)}>Nu</button>
                       <button type="button" className="pn-btn pn-btn-sm lc-danger" disabled={busy} onClick={() => void leave(guild)}>{busy ? <Spinner /> : null}Da, scoate-l</button>
                     </span>

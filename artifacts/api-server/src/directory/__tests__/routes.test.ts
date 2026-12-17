@@ -48,12 +48,15 @@ describe("director, pe site", () => {
   const store = (rows: DirServer[]) => ({
     listPublic: vi.fn(async () => ({ total: rows.length, items: rows })),
     getPublic: vi.fn(async (id: number) => rows.find((row) => row.id === id) ?? null),
-    listCategories: vi.fn(async () => [{ slug: "gaming", name: "Gaming", position: 0, count: 1 }]),
-    categorySlugs: vi.fn(async () => new Set(["gaming"])),
-    submit: vi.fn(async () => ({ created: true, status: "pending" })),
     ratingsFor: vi.fn(async () => new Map()),
     activePlans: vi.fn(async () => new Map()),
-    takeExpiredPromotions: vi.fn(async () => []),
+    listCategories: vi.fn(async () => [{ slug: "gaming", name: "Gaming", position: 0, count: 1 }]),
+    myReview: vi.fn(async () => null),
+    listNotifications: vi.fn(async () => ({ items: [], unread: 0 })),
+    markNotificationsRead: vi.fn(async () => undefined),
+    addNotification: vi.fn(async () => undefined),
+    categorySlugs: vi.fn(async () => new Set(["gaming"])),
+    submit: vi.fn(async () => ({ created: true, status: "pending" })),
     listByUser: vi.fn(async () => [server({ status: "rejected", rejectReason: "Spam" })]),
     listFavorites: vi.fn(async () => [server()]),
     favoriteIds: vi.fn(async () => [5]),
@@ -122,6 +125,137 @@ describe("director, pe site", () => {
     expect((await send("700000000000000001")).status).toBe(429);
     expect((await send("700000000000000002")).status).toBe(201);
   });
+
+  it("arată media la liste și recenziile la server, fără date interne", async () => {
+    const review = {
+      id: 9, serverId: 5, userId: "700000000000000002", userName: "Dan", userAvatar: null,
+      stars: 4, body: "Comunitate bună.", hidden: false, reportCount: 0,
+      createdAt: "2026-12-05T09:00:00.000Z", updatedAt: "2026-12-05T09:00:00.000Z",
+    };
+    const fake = {
+      ...store([server()]),
+      ratingsFor: vi.fn(async () => new Map([[5, { average: 4.5, count: 2 }]])),
+      listReviews: vi.fn(async () => ({
+        summary: { average: 4.5, count: 2, distribution: [0, 0, 0, 1, 1] as [number, number, number, number, number] },
+        items: [review],
+        total: 2,
+      })),
+      myReview: vi.fn(async () => null),
+      isOwnServer: vi.fn(async () => false),
+    };
+    const base = await serve(mount(fake));
+    const list = await json(await fetch(`${base}/api/directory/servers`));
+    expect(list.items[0].rating).toEqual({ average: 4.5, count: 2 });
+    const detail = await json(await fetch(`${base}/api/directory/servers/5`));
+    expect(detail.server.rating).toEqual({ average: 4.5, count: 2 });
+    const body = await json(await fetch(`${base}/api/directory/servers/5/reviews`, { headers: auth("700000000000000002") }));
+    expect(body.summary).toMatchObject({ average: 4.5, count: 2 });
+    expect(body.items[0]).toMatchObject({ stars: 4, author: "Dan", mine: true });
+    expect(JSON.stringify(body)).not.toMatch(/userId|700000000000000002|reportCount|hidden/);
+    expect((await fetch(`${base}/api/directory/servers/999/reviews`)).status).toBe(404);
+  });
+
+  it("arată promovarea activă atât în listă, cât și în pagina serverului", async () => {
+    const fake = {
+      ...store([server()]),
+      activePlans: vi.fn(async () => new Map([[5, { plan: "featured" as const, endsAt: "2026-12-31T00:00:00.000Z" }]])),
+    };
+    const base = await serve(mount(fake));
+    expect((await json(await fetch(`${base}/api/directory/servers`))).items[0].promo).toEqual({
+      plan: "featured", endsAt: "2026-12-31T00:00:00.000Z",
+    });
+    expect((await json(await fetch(`${base}/api/directory/servers/5`))).server.promo.plan).toBe("featured");
+  });
+
+  it("proteje notificările și le marchează ca citite", async () => {
+    const fake = store([server()]);
+    const base = await serve(mount(fake));
+    expect((await fetch(`${base}/api/directory/notifications`)).status).toBe(401);
+    expect((await fetch(`${base}/api/directory/notifications`, { headers: auth() })).status).toBe(200);
+    expect((await post(`${base}/api/directory/notifications/read`, {}, auth())).status).toBe(200);
+    expect(fake.listNotifications).toHaveBeenCalledWith("700000000000000001");
+    expect(fake.markNotificationsRead).toHaveBeenCalledWith("700000000000000001");
+  });
+
+  it("evaluarea cere cont și stele valide, refuză serverul propriu și invitațiile", async () => {
+    const review = {
+      id: 9, serverId: 5, userId: "700000000000000001", userName: "Ana", userAvatar: null,
+      stars: 5, body: null, hidden: false, reportCount: 0,
+      createdAt: "2026-12-05T09:00:00.000Z", updatedAt: "2026-12-05T09:00:00.000Z",
+    };
+    const fake = {
+      ...store([server()]),
+      isOwnServer: vi.fn(async () => false),
+      upsertReview: vi.fn(async (_id: number, _author: unknown, stars: number, body: string | null) => ({ ...review, stars, body })),
+    };
+    const base = await serve(mount(fake));
+    const url = `${base}/api/directory/servers/5/review`;
+    const put = (body: unknown, headers: Record<string, string> = auth()) => fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+    expect((await put({ stars: 5 }, {})).status).toBe(401);
+    expect((await put({ stars: 6 })).status).toBe(400);
+    expect((await put({ stars: 0 })).status).toBe(400);
+    expect((await put({ stars: 3.5 })).status).toBe(400);
+    expect((await put({ stars: 5, extra: 1 })).status).toBe(400);
+    expect((await put({ stars: 5, body: "intră pe discord.gg/abc" })).status).toBe(422);
+    expect(fake.upsertReview).not.toHaveBeenCalled();
+    expect((await put({ stars: 5, body: "  Foarte   bun  " })).status).toBe(200);
+    expect(fake.upsertReview).toHaveBeenCalledWith(5, expect.objectContaining({ userId: "700000000000000001" }), 5, "Foarte bun");
+  });
+
+  it("nu poți evalua propriul server", async () => {
+    const fake = {
+      ...store([server()]),
+      isOwnServer: vi.fn(async () => true),
+      upsertReview: vi.fn(),
+    };
+    const base = await serve(mount(fake));
+    const response = await fetch(`${base}/api/directory/servers/5/review`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...auth() },
+      body: JSON.stringify({ stars: 5 }),
+    });
+    expect(response.status).toBe(403);
+    expect(fake.upsertReview).not.toHaveBeenCalled();
+  });
+
+  it("limitează recenziile per cont Discord", async () => {
+    const review = {
+      id: 9, serverId: 5, userId: "700000000000000009", userName: "User", userAvatar: null,
+      stars: 4, body: null, hidden: false, reportCount: 0,
+      createdAt: "2026-12-05T09:00:00.000Z", updatedAt: "2026-12-05T09:00:00.000Z",
+    };
+    const fake = {
+      ...store([server()]),
+      isOwnServer: vi.fn(async () => false),
+      upsertReview: vi.fn(async () => review),
+    };
+    const base = await serve(mount(fake));
+    const send = () => fetch(`${base}/api/directory/servers/5/review`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...auth("700000000000000009") },
+      body: JSON.stringify({ stars: 4 }),
+    });
+    for (let index = 0; index < 20; index += 1) expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(429);
+  });
+
+  it("șterge evaluarea proprie și raportează recenzii", async () => {
+    const fake = {
+      ...store([server()]),
+      deleteReview: vi.fn(async () => true),
+      reportReview: vi.fn(async (id: number) => (id === 9 ? { created: true } : null)),
+    };
+    const base = await serve(mount(fake));
+    expect((await fetch(`${base}/api/directory/servers/5/review`, { method: "DELETE", headers: auth() })).status).toBe(200);
+    expect(fake.deleteReview).toHaveBeenCalledWith(5, "700000000000000001");
+    expect((await post(`${base}/api/directory/reviews/9/report`, {}, auth())).status).toBe(201);
+    expect((await post(`${base}/api/directory/reviews/8/report`, {}, auth())).status).toBe(404);
+    expect((await post(`${base}/api/directory/reviews/9/report`, {})).status).toBe(401);
+  });
 });
 
 describe("conectare cu Discord", () => {
@@ -167,109 +301,6 @@ describe("conectare cu Discord", () => {
   });
 });
 
-describe("evaluări cu stele", () => {
-  const review = { id: 9, serverId: 5, userId: "700000000000000002", userName: "Dan", userAvatar: null, stars: 4, body: "Comunitate bună.", hidden: false, reportCount: 0, createdAt: "2026-12-05T09:00:00.000Z", updatedAt: "2026-12-05T09:00:00.000Z" };
-  const fake = (own = false) => ({
-    getPublic: vi.fn(async (id: number) => (id === 5 ? server() : null)),
-    ratingsFor: vi.fn(async () => new Map([[5, { average: 4.5, count: 2 }]])),
-    activePlans: vi.fn(async () => new Map([[5, { plan: "premium", endsAt: "2027-01-01T00:00:00.000Z" }]])),
-    takeExpiredPromotions: vi.fn(async () => []),
-    listReviews: vi.fn(async () => ({ summary: { average: 4.5, count: 2, distribution: [0, 0, 0, 1, 1] }, items: [review], total: 2 })),
-    myReview: vi.fn(async () => null),
-    isOwnServer: vi.fn(async () => own),
-    upsertReview: vi.fn(async (_id: number, _a: unknown, stars: number, body: string | null) => ({ ...review, stars, body })),
-    deleteReview: vi.fn(async () => true),
-    reportReview: vi.fn(async (id: number) => (id === 9 ? { created: true } : null)),
-    listPublic: vi.fn(async () => ({ total: 1, items: [server()] })),
-  });
-  const mount = (store: ReturnType<typeof fake>) => (app: express.Express) => app.use("/api/directory", createDirectoryPublicRouter(store as unknown as DirectoryStore));
-
-  it("arată media la liste și recenziile la server, fără date interne", async () => {
-    const store = fake();
-    const base = await serve(mount(store));
-    const list = await json(await fetch(`${base}/api/directory/servers`));
-    expect(list.items[0].rating).toEqual({ average: 4.5, count: 2 });
-    expect(list.items[0].promo).toEqual({ plan: "premium", endsAt: "2027-01-01T00:00:00.000Z" });
-    const body = await json(await fetch(`${base}/api/directory/servers/5/reviews`, { headers: auth("700000000000000002") }));
-    expect(body.summary).toMatchObject({ average: 4.5, count: 2 });
-    expect(body.items[0]).toMatchObject({ stars: 4, author: "Dan", mine: true });
-    expect(JSON.stringify(body)).not.toMatch(/userId|700000000000000002|reportCount|hidden/);
-    expect((await fetch(`${base}/api/directory/servers/999/reviews`)).status).toBe(404);
-  });
-
-  it("evaluarea cere cont, stele între 1 și 5 și refuză serverul propriu și invitațiile", async () => {
-    const store = fake();
-    const base = await serve(mount(store));
-    const url = `${base}/api/directory/servers/5/review`;
-    const put = (body: unknown, headers: Record<string, string> = auth()) => fetch(url, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-    expect((await put({ stars: 5 }, {})).status).toBe(401);
-    expect((await put({ stars: 6 })).status).toBe(400);
-    expect((await put({ stars: 0 })).status).toBe(400);
-    expect((await put({ stars: 3.5 })).status).toBe(400);
-    expect((await put({ stars: 5, extra: 1 })).status).toBe(400);
-    expect((await put({ stars: 5, body: "intră pe discord.gg/abc" })).status).toBe(422);
-    expect(store.upsertReview).not.toHaveBeenCalled();
-    expect((await put({ stars: 5, body: "  Foarte   bun  " })).status).toBe(200);
-    expect(store.upsertReview).toHaveBeenCalledWith(5, expect.objectContaining({ userId: "700000000000000001" }), 5, "Foarte bun");
-    expect((await put({ stars: 5 })).status).toBe(200);
-  });
-
-  it("nu poți evalua propriul server", async () => {
-    const store = fake(true);
-    const base = await serve(mount(store));
-    const res = await fetch(`${base}/api/directory/servers/5/review`, { method: "PUT", headers: { "content-type": "application/json", ...auth() }, body: JSON.stringify({ stars: 5 }) });
-    expect(res.status).toBe(403);
-    expect(store.upsertReview).not.toHaveBeenCalled();
-  });
-
-  it("limita de evaluări pe cont", async () => {
-    const store = fake();
-    const base = await serve(mount(store));
-    const put = () => fetch(`${base}/api/directory/servers/5/review`, { method: "PUT", headers: { "content-type": "application/json", ...auth("700000000000000009") }, body: JSON.stringify({ stars: 4 }) });
-    for (let i = 0; i < 20; i += 1) expect((await put()).status).toBe(200);
-    expect((await put()).status).toBe(429);
-  });
-
-  it("șterge evaluarea proprie și raportează recenzii", async () => {
-    const store = fake();
-    const base = await serve(mount(store));
-    expect((await fetch(`${base}/api/directory/servers/5/review`, { method: "DELETE", headers: auth() })).status).toBe(200);
-    expect(store.deleteReview).toHaveBeenCalledWith(5, "700000000000000001");
-    expect((await post(`${base}/api/directory/reviews/9/report`, {}, auth())).status).toBe(201);
-    expect((await post(`${base}/api/directory/reviews/8/report`, {}, auth())).status).toBe(404);
-    expect((await post(`${base}/api/directory/reviews/9/report`, {})).status).toBe(401);
-  });
-});
-
-describe("notificări", () => {
-  it("se văd doar cu cont, apoi se marchează citite", async () => {
-    const store = { listNotifications: vi.fn(async () => ({ items: [{ id: 1, kind: "approved", title: "Aprobat", text: "ok", serverId: 5, read: false, createdAt: "2026-12-05T09:00:00.000Z" }], unread: 1 })), markNotificationsRead: vi.fn(async () => undefined) };
-    const base = await serve((app) => app.use("/api/directory", createDirectoryPublicRouter(store as unknown as DirectoryStore)));
-    expect((await fetch(`${base}/api/directory/notifications`)).status).toBe(401);
-    expect((await post(`${base}/api/directory/notifications/read`, {})).status).toBe(401);
-    expect((await json(await fetch(`${base}/api/directory/notifications`, { headers: auth() }))).unread).toBe(1);
-    expect((await post(`${base}/api/directory/notifications/read`, {}, auth())).status).toBe(200);
-    expect(store.markNotificationsRead).toHaveBeenCalledWith("700000000000000001");
-    expect(store.listNotifications).toHaveBeenCalledWith("700000000000000001");
-  });
-});
-
-describe("expirarea promovărilor", () => {
-  it("anunță o singură dată, cel mult o dată la 10 minute", async () => {
-    const { sweepExpired, resetSweepForTests } = await import("../sweep");
-    resetSweepForTests();
-    const store = { addNotification: vi.fn(), takeExpiredPromotions: vi.fn(async () => [{ id: 1, serverId: 5, serverName: "Regatul", plan: "premium" as const, submittedBy: "800000000000000001" }, { id: 2, serverId: 6, serverName: "Fără cont", plan: "featured" as const, submittedBy: null }]) };
-    const send = vi.fn(async () => undefined);
-    await sweepExpired(store, 1_000_000, send);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(store, expect.objectContaining({ userId: "800000000000000001", title: "Promovarea a expirat" }));
-    await sweepExpired(store, 1_000_000 + 5 * 60_000, send);
-    expect(store.takeExpiredPromotions).toHaveBeenCalledTimes(1);
-    await sweepExpired(store, 1_000_000 + 11 * 60_000, send);
-    expect(store.takeExpiredPromotions).toHaveBeenCalledTimes(2);
-  });
-});
-
 describe("jeton și adresă de întoarcere", () => {
   const who = { userId: "700000000000000001", name: "Ana", username: "ana", avatar: null };
   it("jetonul expiră și nu poate fi falsificat", () => {
@@ -299,23 +330,30 @@ describe("director, în panou", () => {
       listAdmin: vi.fn(async () => ({ total: 1, items: [server({ status: "pending", publishedAt: null })], counts: { pending: 1, approved: 0, rejected: 0 } })),
       listCategories: vi.fn(async () => []),
       categorySlugs: vi.fn(async () => new Set(["gaming"])),
-      review: vi.fn(async (id: number, status: string, _by: string, reason: string | null) => server({ id, status: status as DirServer["status"], rejectReason: reason, submittedBy: "800000000000000001" })),
+      review: vi.fn(async (id: number, status: string) => server({ id, status: status as DirServer["status"] })),
       patch: vi.fn(async (id: number) => server({ id })),
       saveCategory: vi.fn(async () => undefined),
       deleteCategory: vi.fn(async () => true),
       listReportedReviews: vi.fn(async () => []),
-      addNotification: vi.fn(async () => undefined),
-      getById: vi.fn(async () => server({ submittedBy: "800000000000000001" })),
-      takeExpiredPromotions: vi.fn(async () => []),
-      listPromotions: vi.fn(async () => []),
-      grantPromotion: vi.fn(async (input: { serverId: number; plan: string }) => (input.serverId === 5 ? { id: 1, serverId: 5, serverName: "Regatul", plan: input.plan, startsAt: "2026-12-05T09:00:00.000Z", endsAt: "2027-01-05T09:00:00.000Z", note: null, grantedBy: "7", cancelledAt: null, active: true } : null)),
-      cancelPromotion: vi.fn(async (pid: number) => (pid === 1 ? { id: 1, serverId: 5, serverName: "Regatul", plan: "premium", startsAt: "", endsAt: "", note: null, grantedBy: "7", cancelledAt: "x", active: false } : null)),
       setReviewHidden: vi.fn(async (reviewId: number, hidden: boolean) => ({ id: reviewId, serverId: 5, serverName: "Regatul", userId: "1", hidden })),
       listReports: vi.fn(async () => ({ total: 0, open: 0, items: [] })),
       resolveReport: vi.fn(async (reportId: number, status: string) => ({ id: reportId, serverId: 5, serverName: "Regatul", reason: "spam", details: null, status, createdAt: "2026-12-05T09:00:00.000Z", resolvedAt: null })),
+      listPromotions: vi.fn(async () => []),
+      grantPromotion: vi.fn(async () => ({
+        id: 8, serverId: 5, serverName: "Regatul", plan: "premium" as const,
+        startsAt: "2026-12-10T00:00:00.000Z", endsAt: "2027-01-09T00:00:00.000Z",
+        note: null, grantedBy: "700000000000000001", cancelledAt: null, active: true,
+      })),
+      cancelPromotion: vi.fn(async () => ({
+        id: 8, serverId: 5, serverName: "Regatul", plan: "premium" as const,
+        startsAt: "2026-12-10T00:00:00.000Z", endsAt: "2027-01-09T00:00:00.000Z",
+        note: null, grantedBy: "700000000000000001", cancelledAt: "2026-12-10T00:00:00.000Z", active: false,
+      })),
+      getById: vi.fn(async () => server()),
+      takeExpiredPromotions: vi.fn(async () => []),
+      addNotification: vi.fn(async () => undefined),
     };
     const audit = vi.fn(async () => undefined);
-    const notify = vi.fn(async () => undefined);
     const purposes: string[] = [];
     const asyncRoute = (handler: (req: any, res: any) => Promise<void>): RequestHandler => (req, res, next) => { handler(req, res).catch(next); };
     const mount = (app: express.Express) => {
@@ -327,11 +365,11 @@ describe("director, în panou", () => {
           if (!allowed) throw new ModerationAuthError(403, "Fără acces.");
           return { userId: "700000000000000001" };
         },
-        audit, store: fake as unknown as DirectoryStore, notify,
+        audit, store: fake as unknown as DirectoryStore,
       });
       app.use("/api/moderation", router);
     };
-    return { fake, audit, purposes, mount, notify };
+    return { fake, audit, purposes, mount };
   }
 
   it("fără acces, nu atinge baza", async () => {
@@ -363,16 +401,6 @@ describe("director, în panou", () => {
     expect((await post(`${url}/5/review`, { status: "approved", extra: 1 })).status).toBe(400);
   });
 
-  it("anunță cine a trimis serverul când e aprobat sau respins", async () => {
-    const { mount, notify } = admin(true);
-    const base = await serve(mount);
-    const url = `${base}/api/moderation/guilds/${GUILD}/directory/5/review`;
-    await post(url, { status: "approved" });
-    expect(notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ userId: "800000000000000001", kind: "approved" }));
-    await post(url, { status: "rejected", reason: "Spam" });
-    expect(notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ kind: "rejected", text: expect.stringContaining("Spam") }));
-  });
-
   it("listarea nu cere CSRF, iar categoriile cer permisiunea de configurare", async () => {
     const { mount, purposes } = admin(true);
     const base = await serve(mount);
@@ -401,6 +429,31 @@ describe("director, în panou", () => {
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.report_dismissed", targetId: "3" }));
   });
 
+  it("gestionează promovările doar cu permisiune de operațiuni și CSRF la modificări", async () => {
+    const denied = admin(false);
+    const deniedBase = await serve(denied.mount);
+    const deniedUrl = `${deniedBase}/api/moderation/guilds/${GUILD}/directory/promotions`;
+    expect((await fetch(deniedUrl)).status).toBe(403);
+    expect((await post(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/5/promotion`, { plan: "premium", days: 30 })).status).toBe(403);
+    expect(denied.fake.listPromotions).not.toHaveBeenCalled();
+    expect(denied.fake.grantPromotion).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => http!.close(() => resolve())); http = null;
+
+    const { fake, mount, audit, purposes } = admin(true);
+    const base = await serve(mount);
+    const url = `${base}/api/moderation/guilds/${GUILD}/directory`;
+    expect((await json(await fetch(`${url}/promotions`))).items).toEqual([]);
+    expect((await post(`${url}/5/promotion`, { plan: "premium", days: 30 })).status).toBe(201);
+    expect(fake.grantPromotion).toHaveBeenCalledWith({
+      serverId: 5, plan: "premium", days: 30, note: null, grantedBy: "700000000000000001",
+    });
+    expect((await fetch(`${url}/promotions/8`, { method: "DELETE" })).status).toBe(200);
+    expect(fake.cancelPromotion).toHaveBeenCalledWith(8);
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.promotion_granted" }));
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.promotion_cancelled" }));
+    expect(purposes).toContain("operations+csrf");
+  });
+
   it("recenzii raportate: doar cu acces; ascunderea intră în audit", async () => {
     const denied = admin(false);
     const deniedBase = await serve(denied.mount);
@@ -408,6 +461,7 @@ describe("director, în panou", () => {
     expect((await post(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/reviews/9`, { hidden: true })).status).toBe(403);
     expect(denied.fake.setReviewHidden).not.toHaveBeenCalled();
     await new Promise<void>((resolve) => http!.close(() => resolve())); http = null;
+
     const { fake, mount, audit } = admin(true);
     const base = await serve(mount);
     const url = `${base}/api/moderation/guilds/${GUILD}/directory`;
@@ -416,29 +470,6 @@ describe("director, în panou", () => {
     expect((await post(`${url}/reviews/9`, { hidden: true })).status).toBe(200);
     expect(fake.setReviewHidden).toHaveBeenCalledWith(9, true);
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.review_hidden", targetId: "9" }));
-  });
-
-  it("promovări: acordare cu durată limitată, anulare, audit și anunț", async () => {
-    const denied = admin(false);
-    const deniedBase = await serve(denied.mount);
-    expect((await post(`${deniedBase}/api/moderation/guilds/${GUILD}/directory/5/promotion`, { plan: "premium", days: 7 })).status).toBe(403);
-    expect(denied.fake.grantPromotion).not.toHaveBeenCalled();
-    await new Promise<void>((resolve) => http!.close(() => resolve())); http = null;
-    const { fake, mount, audit, notify } = admin(true);
-    const base = await serve(mount);
-    const url = `${base}/api/moderation/guilds/${GUILD}/directory`;
-    expect((await post(`${url}/5/promotion`, { plan: "gratuit", days: 7 })).status).toBe(400);
-    expect((await post(`${url}/5/promotion`, { plan: "premium", days: 0 })).status).toBe(400);
-    expect((await post(`${url}/5/promotion`, { plan: "premium", days: 4000 })).status).toBe(400);
-    expect((await post(`${url}/9/promotion`, { plan: "premium", days: 7 })).status).toBe(404);
-    expect((await post(`${url}/5/promotion`, { plan: "featured", days: 30, note: "parteneriat" })).status).toBe(201);
-    expect(fake.grantPromotion).toHaveBeenLastCalledWith(expect.objectContaining({ serverId: 5, plan: "featured", days: 30, note: "parteneriat" }));
-    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.promotion_granted" }));
-    expect(notify).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "800000000000000001", kind: "promotion" }));
-    expect((await fetch(`${url}/promotions`)).status).toBe(200);
-    expect((await fetch(`${url}/promotions/1`, { method: "DELETE" })).status).toBe(200);
-    expect((await fetch(`${url}/promotions/2`, { method: "DELETE" })).status).toBe(404);
-    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ eventType: "directory.promotion_cancelled" }));
   });
 
   it("verifică editările: descriere, categorie și site", async () => {

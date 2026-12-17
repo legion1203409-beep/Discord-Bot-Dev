@@ -10,7 +10,7 @@ describe("the member in the activity log", () => {
   });
 
   it("uses it in the leave message", () => {
-    const presentation = buildActivityLogPresentation("discord.member_leave", "member", "123456789012345678", { memberDisplayName: "AX0" }, "<@1>", null);
+    const presentation = buildActivityLogPresentation("discord.member_leave", "member", "123456789012345678", { memberDisplayName: "AX0" }, "<@1>", "—");
     expect(presentation.fields.find((field) => field.name === "Membru")?.value).toContain("https://discord.com/users/123456789012345678");
   });
 });
@@ -24,7 +24,7 @@ describe("the voice log", () => {
 
   it("shows the change without raw fields", () => {
     const presentation = buildActivityLogPresentation("discord.voice_state_update", "member", "123456789012345678",
-      { voiceChange: "🎙️ și-a oprit microfonul", channelName: "#General", memberDisplayName: "Ana" }, "<@1>", null);
+      { voiceChange: "🎙️ și-a oprit microfonul", channelName: "#General", memberDisplayName: "Ana" }, "<@1>", "#General");
     const text = presentation.fields.map((field) => `${field.name}: ${field.value}`).join("\n");
     expect(text).toContain("Ce s-a schimbat:** 🎙️ și-a oprit microfonul");
     expect(text).not.toMatch(/SelfMute|ChannelChanged|Streaming/);

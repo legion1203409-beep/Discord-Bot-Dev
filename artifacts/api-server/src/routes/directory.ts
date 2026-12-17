@@ -61,7 +61,10 @@ export function createDirectoryPublicRouter(
       void sweepExpired(store);
       const ids = items.map((item) => item.id);
       const [ratings, plans] = await Promise.all([store.ratingsFor(ids), store.activePlans(ids)]);
-      res.set("Cache-Control", "public, max-age=30").json({ total, page: query.page, pageSize: query.pageSize, items: items.map((item) => ({ ...toPublicServer(item), rating: ratings.get(item.id) ?? null, promo: plans.get(item.id) ?? null })) });
+      res.set("Cache-Control", "public, max-age=30").json({
+        total, page: query.page, pageSize: query.pageSize,
+        items: items.map((item) => ({ ...toPublicServer(item), rating: ratings.get(item.id) ?? null, promo: plans.get(item.id) ?? null })),
+      });
     } catch (error) { next(error); }
   });
 
@@ -93,6 +96,20 @@ export function createDirectoryPublicRouter(
     } catch (error) { next(error); }
   });
 
+  router.get("/notifications", async (req, res, next) => {
+    try {
+      const who = identity(req, res); if (!who) return;
+      res.set("Cache-Control", "no-store").json(await store.listNotifications(who.userId));
+    } catch (error) { next(error); }
+  });
+  router.post("/notifications/read", async (req, res, next) => {
+    try {
+      const who = identity(req, res); if (!who) return;
+      await store.markNotificationsRead(who.userId);
+      res.set("Cache-Control", "no-store").json({ ok: true });
+    } catch (error) { next(error); }
+  });
+
   router.get("/mine", async (req, res, next) => {
     try {
       const who = identity(req, res); if (!who) return;
@@ -120,39 +137,31 @@ export function createDirectoryPublicRouter(
     });
   }
 
-  router.get("/notifications", async (req, res, next) => {
-    try {
-      const who = identity(req, res); if (!who) return;
-      res.set("Cache-Control", "no-store").json(await store.listNotifications(who.userId));
-    } catch (error) { next(error); }
-  });
-  router.post("/notifications/read", async (req, res, next) => {
-    try {
-      const who = identity(req, res); if (!who) return;
-      await store.markNotificationsRead(who.userId);
-      res.set("Cache-Control", "no-store").json({ ok: true });
-    } catch (error) { next(error); }
-  });
-
-  // --- evaluări: stele 1-5 și, opțional, o recenzie. Un cont, o evaluare pe server. ---
   const reviewBody = z.object({ stars: z.number().int().min(1).max(5), body: z.string().max(600).optional() }).strict();
   const reviewLimit = new RateLimiter(20, 60 * 60_000);
-  const reviewOut = (item: { id: number; stars: number; body: string | null; userId: string; userName: string; userAvatar: string | null; createdAt: string; updatedAt: string }, me: string | null) => ({
+  const reviewOut = (item: { id: number; stars: number; body: string | null; userId: string; userName: string; userAvatar: string | null; updatedAt: string }, me: string | null) => ({
     id: item.id, stars: item.stars, body: item.body, author: item.userName,
-    avatarUrl: avatarUrl({ userId: item.userId, avatar: item.userAvatar }), updatedAt: item.updatedAt, mine: me === item.userId,
+    avatarUrl: avatarUrl({ userId: item.userId, avatar: item.userAvatar }),
+    updatedAt: item.updatedAt,
+    mine: me === item.userId,
   });
 
   router.get("/servers/:id/reviews", async (req, res, next) => {
     try {
       const id = Number(req.params.id);
-      if (!Number.isSafeInteger(id) || id < 1 || !(await store.getPublic(id))) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
+      if (!Number.isSafeInteger(id) || id < 1 || !(await store.getPublic(id))) {
+        res.status(404).json({ error: "Serverul nu e în listă." });
+        return;
+      }
       const who = cronicaIdentityFromRequest(req);
       const page = Math.min(Math.max(Number(req.query.page) || 1, 1), 100);
       const { summary, items } = await store.listReviews(id, page, 10);
       const mine = who ? await store.myReview(id, who.userId) : null;
       res.set("Cache-Control", "no-store").json({
-        summary, items: items.map((item) => reviewOut(item, who?.userId ?? null)),
-        mine: mine ? { stars: mine.stars, body: mine.body } : null, canReview: Boolean(who) && !(who && (await store.isOwnServer(id, who.userId))),
+        summary,
+        items: items.map((item) => reviewOut(item, who?.userId ?? null)),
+        mine: mine ? { stars: mine.stars, body: mine.body } : null,
+        canReview: Boolean(who) && !(who && (await store.isOwnServer(id, who.userId))),
       });
     } catch (error) { next(error); }
   });
@@ -160,27 +169,34 @@ export function createDirectoryPublicRouter(
   router.put("/servers/:id/review", async (req, res, next) => {
     try {
       res.set("Cache-Control", "no-store");
-      const who = identity(req, res); if (!who) return;
+      const who = identity(req, res);
+      if (!who) return;
       const id = Number(req.params.id);
       const body = reviewBody.safeParse(req.body);
       if (!Number.isSafeInteger(id) || id < 1) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
       if (!body.success) { res.status(400).json({ error: "Alege de la 1 la 5 stele; textul poate avea cel mult 600 de caractere." }); return; }
       if (await store.isOwnServer(id, who.userId)) { res.status(403).json({ error: "Nu poți evalua propriul server." }); return; }
       const text = body.data.body ? cleanText(body.data.body, 600) : "";
-      if (/discord(?:app)?\.com\/invite|discord\.gg\//i.test(text)) { res.status(422).json({ error: "Recenziile nu pot conține invitații Discord." }); return; }
+      if (/discord(?:app)?\.com\/invite|discord\.gg\//i.test(text)) {
+        res.status(422).json({ error: "Recenziile nu pot conține invitații Discord." });
+        return;
+      }
       if (!reviewLimit.take(who.userId)) { res.status(429).json({ error: "Prea multe evaluări într-o oră. Încearcă mai târziu." }); return; }
       const had = await store.myReview(id, who.userId);
       const saved = await store.upsertReview(id, { userId: who.userId, name: who.name, avatar: who.avatar }, body.data.stars, text || null);
       if (!saved) { res.status(404).json({ error: "Serverul nu e în listă." }); return; }
       const server = await store.getPublic(id);
-      if (!had && server?.submittedBy && server.submittedBy !== who.userId) void notify(store, reviewNotice(server.submittedBy, id, server.name, body.data.stars));
+      if (!had && server?.submittedBy && server.submittedBy !== who.userId) {
+        void notify(store, reviewNotice(server.submittedBy, id, server.name, body.data.stars));
+      }
       res.json({ ok: true, review: reviewOut(saved, who.userId) });
     } catch (error) { next(error); }
   });
 
   router.delete("/servers/:id/review", async (req, res, next) => {
     try {
-      const who = identity(req, res); if (!who) return;
+      const who = identity(req, res);
+      if (!who) return;
       const id = Number(req.params.id);
       const removed = Number.isSafeInteger(id) && id > 0 ? await store.deleteReview(id, who.userId) : false;
       res.set("Cache-Control", "no-store").status(removed ? 200 : 404).json(removed ? { ok: true } : { error: "Nu ai nicio evaluare aici." });
@@ -190,7 +206,8 @@ export function createDirectoryPublicRouter(
   router.post("/reviews/:reviewId/report", async (req, res, next) => {
     try {
       res.set("Cache-Control", "no-store");
-      const who = identity(req, res); if (!who) return;
+      const who = identity(req, res);
+      if (!who) return;
       const id = Number(req.params.reviewId);
       const result = Number.isSafeInteger(id) && id > 0 ? await store.reportReview(id, who.userId) : null;
       if (!result) { res.status(404).json({ error: "Recenzia nu există." }); return; }

@@ -65,6 +65,54 @@ export function useConfigDraft({ sections, validate }: {
   const update = useCallback((path: Path, change: (value: any) => any) => {
     if (latest.current) editDraft(setAt(latest.current, path, change(getAt(latest.current, path))));
   }, [editDraft]);
+  const removeNotificationDestination = useCallback(async (path: Path) => {
+    if (saving || !editorKey || !data || !current) return;
+
+    const section = [...sections]
+      .sort((a, b) => b.key.split(".").length - a.key.split(".").length)
+      .find((item) => {
+        const parts = item.key.split(".");
+        return parts.length <= path.length && parts.every((part, index) => part === String(path[index]));
+      });
+    if (!section) {
+      toast({ variant: "destructive", title: "Destinația nu a putut fi eliminată", description: "Setarea nu aparține acestei pagini." });
+      return;
+    }
+
+    const submitted = setAt(structuredClone(data), path, null);
+    const problem = validate?.(submitted, [section.key]) ?? null;
+    if (problem) {
+      toast({ variant: "destructive", title: "Setarea nu poate fi salvată", description: problem });
+      return;
+    }
+
+    const savingKey = editorKey;
+    const baseData = data;
+    setSaving(true);
+    try {
+      const result = await updateSection([section.key], submitted);
+      if (initialized.current !== savingKey) return;
+
+      const canonical = structuredClone(result.config);
+      const latestWithRemoval = setAt(latest.current ?? submitted, path, null);
+      const next = rebaseDraftChanges(canonical, baseData, latestWithRemoval);
+      latest.current = next;
+      setDraft(next);
+      toast({
+        title: "Destinația eliminată",
+        description: "Canalul nu mai este configurat. Celelalte modificări nesalvate au rămas în ciornă.",
+      });
+    } catch (removeError: any) {
+      if (initialized.current !== savingKey) return;
+      toast({
+        variant: "destructive",
+        title: "Eliminarea a eșuat",
+        description: removeError?.message || "Canalul nu a fost eliminat din configurație.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }, [current, data, editorKey, saving, sections, toast, updateSection, validate]);
 
   // @everyone is every member: protecting, ignoring or granting commands to it
   // would cover the whole server, so the panel never offers it as a role.
@@ -102,6 +150,7 @@ export function useConfigDraft({ sections, validate }: {
     saved: data,
     set,
     update,
+    removeNotificationDestination,
     channels: metadata?.channels,
     roles,
     createChannel: (destination, path) => { if (!creating) void handleCreateChannel(destination, path); },
@@ -110,7 +159,7 @@ export function useConfigDraft({ sections, validate }: {
     capabilities,
     isOpen: (key) => openCards[key] === true,
     toggleOpen: (key) => setOpenCards((open) => ({ ...open, [key]: !open[key] })),
-  } : null, [current, data, set, update, metadata?.channels, roles, creating, createDisabled, capabilities, handleCreateChannel, openCards]);
+  } : null, [current, data, set, update, removeNotificationDestination, metadata?.channels, roles, creating, createDisabled, capabilities, handleCreateChannel, openCards]);
 
   const changed = current && data ? changedSectionsOf(sections, data, current) : [];
 

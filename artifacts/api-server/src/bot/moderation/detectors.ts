@@ -188,8 +188,13 @@ export function longestSymbolRun(content: string): number {
 /** Mențiunile din mesaj; rolurile din `ignoredRoleIds` nu se numără. */
 export function countMentions(content: string, ignoredRoleIds: readonly string[] = []): number {
   const ignored = new Set(ignoredRoleIds);
-  return (content.match(/<@!?\d+>|<@&\d+>|@everyone|@here/g) ?? [])
-    .filter((mention) => !(mention.startsWith("<@&") && ignored.has(mention.slice(3, -1)))).length;
+  const mentions: string[] = content.match(/<@!?\d+>|<@&\d+>|@everyone|@here/g) ?? [];
+  let count = 0;
+  for (const mention of mentions) {
+    if (mention.startsWith("<@&") && ignored.has(mention.slice(3, -1))) continue;
+    count += 1;
+  }
+  return count;
 }
 
 export function detectContent(

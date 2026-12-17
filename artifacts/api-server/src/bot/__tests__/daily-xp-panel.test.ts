@@ -25,7 +25,7 @@ const LEVEL = "500000000000000005";
 function setup(opts: { channelType?: ChannelType; missing?: bigint[]; noChannel?: boolean } = {}) {
   const messages = new Map<string, { id: string; author: { id: string }; edit: ReturnType<typeof vi.fn> }>();
   let next = 900;
-  const send = vi.fn(async () => {
+  const send = vi.fn(async (_payload: unknown) => {
     await new Promise((r) => setTimeout(r, 5));
     const id = String(next++).padStart(18, "5");
     const message = { id, author: { id: BOT }, edit: vi.fn(async () => message) };
@@ -52,6 +52,7 @@ beforeEach(() => {
   store.configs.clear();
   store.configs.set(GUILD, { ...enabled });
   claimMock.mockReset();
+  rankConfig.notificationChannelId = "";
 });
 
 describe("validarea canalului Daily XP", () => {
@@ -189,6 +190,5 @@ describe("anunțurile de streak", () => {
     expect(await announceStreak(client, GUILD, enabled, "400000000000000004", "Andrei", 14)).toBe(true);
     const guild = await fetch();
     expect(guild.channels.fetch).toHaveBeenCalledWith(LEVEL);
-    rankConfig.notificationChannelId = "";
   });
 });

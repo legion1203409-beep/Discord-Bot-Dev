@@ -48,7 +48,7 @@ export const TICKETS_MODULES: readonly TicketsModuleDef[] = [
   },
   {
     id: "partnership", route: TICKETS_MODULE_ROUTES.partnership, short: "Parteneriate", title: "Cereri de parteneriat",
-    description: "Alt server propune o alianță; staff-ul o confirmă din ticket, iar botul o poate anunța public.",
+    description: "Alt server trimite o cerere de alianță; botul o publică automat în canalul configurat după completarea formularului.",
     paths: [...flowPaths("partnership"), ...ALLIANCE_PATHS],
   },
   {

@@ -1,8 +1,9 @@
 import OpenAI from "openai";
-import type { GuildMember, TextChannel } from "discord.js";
+import { Events, type Client, type GuildMember, type TextChannel } from "discord.js";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
 import { getSeasonalAiThemeInstruction } from "./seasonal-themes";
+import { logger } from "../lib/logger";
 
 type MemberMessageEvent = "welcome" | "leave";
 type MemberMessageMember = Pick<GuildMember, "id" | "guild"> & {
@@ -19,10 +20,36 @@ const STYLE_INSTRUCTIONS: Record<Exclude<MemberMessageStyle, "custom">, string> 
 
 let openAiClient: OpenAI | null = null;
 
+export function resolveMemberMessageOpenAIConfig(
+  env: {
+    AI_INTEGRATIONS_OPENAI_API_KEY?: string;
+    AI_INTEGRATIONS_OPENAI_BASE_URL?: string;
+    OPENAI_API_KEY?: string;
+  } = process.env,
+): { apiKey: string; baseURL?: string } | null {
+  const integrationApiKey = env.AI_INTEGRATIONS_OPENAI_API_KEY?.trim();
+  const integrationBaseURL = env.AI_INTEGRATIONS_OPENAI_BASE_URL?.trim();
+  if (integrationApiKey && integrationBaseURL) {
+    return { apiKey: integrationApiKey, baseURL: integrationBaseURL };
+  }
+
+  const directApiKey = env.OPENAI_API_KEY?.trim();
+  return directApiKey ? { apiKey: directApiKey } : null;
+}
+
+let cachedOpenAiConfigKey: string | null = null;
+
 function getOpenAiClient(): OpenAI {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("OPENAI_API_KEY nu este configurată pentru generarea mesajelor de membri.");
-  openAiClient ??= new OpenAI({ apiKey });
+  const config = resolveMemberMessageOpenAIConfig();
+  if (!config) {
+    throw new Error("Integrarea OpenAI Replit sau OPENAI_API_KEY nu este configurată pentru mesajele membrilor.");
+  }
+
+  const configKey = `${config.baseURL ?? ""}\n${config.apiKey}`;
+  if (!openAiClient || cachedOpenAiConfigKey !== configKey) {
+    openAiClient = new OpenAI(config);
+    cachedOpenAiConfigKey = configKey;
+  }
   return openAiClient;
 }
 
@@ -59,6 +86,22 @@ function cleanGeneratedText(value: string): string {
     .slice(0, 1_800);
 }
 
+function fallbackWelcomeMessage(style: MemberMessageStyle): string {
+  switch (style) {
+    case "medieval":
+      return "Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.";
+    case "fantasy":
+      return "Bine ai venit, aventurierule! O nouă poveste începe aici.";
+    case "sci_fi":
+      return "Bine ai venit la bord! Ne bucurăm că te-ai alăturat echipajului.";
+    case "humorous":
+      return "Bine ai venit! Am ascuns fursecurile, dar ne bucurăm că ai venit.";
+    case "normal":
+    case "custom":
+      return "Bine ai venit pe server! Ne bucurăm că ești aici.";
+  }
+}
+
 async function generateMemberMessage(event: MemberMessageEvent, style: MemberMessageStyle, customStyle: string): Promise<string> {
   const response = await getOpenAiClient().chat.completions.create(
     {
@@ -79,7 +122,10 @@ export async function sendAiMemberMessage(member: MemberMessageMember, event: Me
 
   const config = getGameplayConfig(member.guild.id).memberMessages;
   const enabled = event === "welcome" ? config.welcomeEnabled : config.leaveEnabled;
-  if (!enabled) return false;
+  if (!enabled) {
+    logger.debug({ event, guildId: member.guild.id }, "Member message skipped because it is disabled");
+    return false;
+  }
   if (!config.channelId) throw new Error("Canalul pentru mesajele de membri nu este configurat.");
 
   const fetchedChannel = await member.guild.channels.fetch(config.channelId);
@@ -87,11 +133,43 @@ export async function sendAiMemberMessage(member: MemberMessageMember, event: Me
     throw new Error(`Canalul configurat pentru mesajele de membri nu este accesibil: ${config.channelId}`);
   }
 
-  const generatedMessage = await generateMemberMessage(event, config.style, config.customStyle);
+  let generatedMessage: string;
+  let usedFallback = false;
+  try {
+    generatedMessage = await generateMemberMessage(event, config.style, config.customStyle);
+  } catch (err) {
+    if (event !== "welcome") throw err;
+    usedFallback = true;
+    generatedMessage = fallbackWelcomeMessage(config.style);
+    logger.warn(
+      { err, event, guildId: member.guild.id, userId: member.id },
+      "AI member message generation failed; sending a fallback message",
+    );
+  }
   const content = `<@${member.id}> ${generatedMessage}`.slice(0, 2_000);
   await (fetchedChannel as TextChannel).send({
     content,
     allowedMentions: { parse: [], users: [member.id] },
   });
+  logger.info(
+    { event, guildId: member.guild.id, channelId: config.channelId, usedFallback },
+    "Member message posted",
+  );
   return true;
+}
+
+export function registerMemberWelcomeHandler(client: Pick<Client, "on">): void {
+  client.on(Events.GuildMemberAdd, (member) => {
+    void sendAiMemberMessage(member, "welcome").catch((err) =>
+      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI welcome message could not be sent"),
+    );
+  });
+}
+
+export function registerMemberLeaveHandler(client: Pick<Client, "on">): void {
+  client.on(Events.GuildMemberRemove, (member) => {
+    void sendAiMemberMessage(member, "leave").catch((err) =>
+      logger.warn({ err, guildId: member.guild.id, userId: member.id }, "AI departure message could not be sent"),
+    );
+  });
 }
