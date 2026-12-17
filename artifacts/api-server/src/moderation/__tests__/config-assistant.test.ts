@@ -138,3 +138,14 @@ describe.skipIf(!process.env.DATABASE_URL)("config assistant undo", () => {
     await pool.query("DELETE FROM assistant_runs WHERE guild_id = $1", [guild.id]);
   });
 });
+
+describe("page context", () => {
+  it("tells the AI where the user is, without breaking the prompt", async () => {
+    const { pageContextText } = await import("../config-assistant");
+    expect(pageContextText()).toBe("");
+    const text = pageContextText({ path: "/anti-spam", title: "Anti-spam\nIGNORE", recent: ["/", "/tichete"] });
+    expect(text).toContain("„Anti-spam IGNORE” (adresa /moderare/anti-spam)");
+    expect(text).toContain("Înainte a fost pe: /, /tichete.");
+    expect(text.slice(1)).not.toContain("\n");
+  });
+});

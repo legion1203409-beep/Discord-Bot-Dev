@@ -2827,6 +2827,11 @@ router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", a
 
 const assistantChatRequest = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000) }).strict()).min(1).max(30),
+  context: z.object({
+    path: z.string().max(200),
+    title: z.string().max(200),
+    recent: z.array(z.string().max(200)).max(8),
+  }).strict().optional(),
 }).strict();
 
 function assistantHeaders(req: AuthenticatedRequest) {
@@ -2837,11 +2842,11 @@ function assistantHeaders(req: AuthenticatedRequest) {
 router.post("/guilds/:guildId/assistant/chat", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
-  const { messages } = parse(assistantChatRequest, req.body);
+  const { messages, context } = parse(assistantChatRequest, req.body);
   if (messages[messages.length - 1]!.role !== "user") throw new ModerationAuthError(400, "Ultimul mesaj trebuie să fie al tău.");
   const guild = await staffGuild(guildId);
   const { runAssistant, loopbackAccess, saveRun } = await import("./config-assistant");
-  const turn = await runAssistant(messages, guild, loopbackAccess(guildId, assistantHeaders(req)));
+  const turn = await runAssistant(messages, guild, loopbackAccess(guildId, assistantHeaders(req)), undefined, context);
   const run = await saveRun(guild, session.userId, messages[messages.length - 1]!.content, turn);
   if (run) {
     await moderationStore.writeAudit({

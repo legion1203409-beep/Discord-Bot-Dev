@@ -6,6 +6,7 @@ import {
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
   Trophy, Upload, BadgeCheck, Users, KeyRound, Award, TrendingUp, Wand2,
 } from "lucide-react";
+import { AssistantEye } from "./AssistantEye";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
@@ -551,6 +552,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
         <footer className="oracle-footer"><span>CONSOLĂ DE MODERARE</span><span>{activePrimary.label} · {activeGuild?.name || "Server neselectat"}</span></footer>
       </main>
 
+      <AssistantEye />
       <div className="oracle-dock-wrap">
         <nav className="oracle-dock" aria-label="Navigare rapidă">
           <div className="oracle-dock-items">

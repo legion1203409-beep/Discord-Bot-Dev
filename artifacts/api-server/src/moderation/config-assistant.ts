@@ -176,9 +176,21 @@ function openAiCaller(): AiCaller {
 export type AssistantTurn = { reply: string; changes: AssistantChange[]; createdRoles: { id: string; name: string }[] };
 
 /** Bucla: AI-ul cere unelte, noi le rulăm, până răspunde cu text (max 12 pași). */
-export async function runAssistant(history: ChatMessage[], guild: Guild, access: StoreAccess, ai: AiCaller = openAiCaller()): Promise<AssistantTurn> {
+export type PageContext = { path: string; title: string; recent: string[] };
+
+/** Unde e omul în panou: ca AI-ul să înțeleagă „pagina asta”. */
+export function pageContextText(context?: PageContext): string {
+  if (!context) return "";
+  const clean = (value: string) => value.replace(/[\r\n`]/g, " ").trim().slice(0, 120);
+  const recent = context.recent.map(clean).filter(Boolean).slice(0, 5);
+  return `\nOmul e acum în panou pe pagina „${clean(context.title) || "fără titlu"}” (adresa /moderare${clean(context.path)}).`
+    + (recent.length ? ` Înainte a fost pe: ${recent.join(", ")}.` : "")
+    + " Când spune „aici”, „pagina asta” sau „asta”, se referă la pagina asta; alege setările care țin de ea.";
+}
+
+export async function runAssistant(history: ChatMessage[], guild: Guild, access: StoreAccess, ai: AiCaller = openAiCaller(), context?: PageContext): Promise<AssistantTurn> {
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    { role: "system", content: SYSTEM },
+    { role: "system", content: SYSTEM + pageContextText(context) },
     ...history.slice(-16).map((message) => ({ role: message.role, content: message.content.slice(0, 4000) })),
   ];
   const changes: AssistantChange[] = [];

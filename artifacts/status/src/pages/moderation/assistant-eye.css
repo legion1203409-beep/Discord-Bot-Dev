@@ -1,0 +1,35 @@
+/* Ochiul Oracolului: asistentul AI din colțul fiecărei pagini. */
+.oracle-seer-wrap { position: fixed; right: 18px; bottom: 104px; z-index: 70; display: grid; justify-items: end; gap: 10px; pointer-events: none; }
+.oracle-seer-wrap > * { pointer-events: auto; }
+.oracle-seer { width: 64px; height: 64px; padding: 10px 6px; border-radius: 50%; border: 1px solid rgba(240, 160, 60, .45); background: radial-gradient(circle at 50% 40%, #2a1608, #0e0805 70%); box-shadow: 0 0 0 4px rgba(240, 160, 60, .08), 0 10px 30px rgba(0, 0, 0, .55), 0 0 26px rgba(240, 140, 40, .25); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+.oracle-seer:hover { transform: scale(1.06); box-shadow: 0 0 0 4px rgba(240, 160, 60, .16), 0 10px 30px rgba(0, 0, 0, .55), 0 0 34px rgba(240, 140, 40, .45); }
+.oracle-seer:focus-visible { outline: 2px solid #ffd38a; outline-offset: 3px; }
+.oracle-seer svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.oracle-seer-white { fill: #f3e4c8; }
+.oracle-seer-rim { fill: none; stroke: #f0a03c; stroke-width: 2; }
+.oracle-seer-look { transition: transform .12s ease-out; }
+.oracle-seer-lid { fill: #1a0d06; transform-origin: 32px 0; transform: scaleY(0); animation: oracle-seer-blink 7s infinite; }
+@keyframes oracle-seer-blink { 0%, 94%, 100% { transform: scaleY(0); } 96.5% { transform: scaleY(1); } }
+.oracle-seer.is-thinking { animation: oracle-seer-think 1.6s ease-in-out infinite; }
+@keyframes oracle-seer-think { 50% { box-shadow: 0 0 0 6px rgba(143, 211, 200, .18), 0 10px 30px rgba(0, 0, 0, .55), 0 0 40px rgba(143, 211, 200, .55); } }
+.oracle-seer.has-news::after { content: ""; position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: #8fd3c8; box-shadow: 0 0 0 2px #0e0805; }
+.oracle-seer { position: relative; }
+
+.oracle-seer-panel { width: min(400px, calc(100vw - 24px)); max-height: min(72vh, 640px); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; border: 1px solid rgba(240, 160, 60, .35); background: rgba(14, 9, 6, .96); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); backdrop-filter: blur(10px); animation: oracle-seer-open .18s ease-out; }
+@keyframes oracle-seer-open { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.oracle-seer-head { display: flex; align-items: center; gap: 10px; }
+.oracle-seer-head > div { flex: 1; min-width: 0; display: grid; }
+.oracle-seer-head b { color: #f0c75e; font-size: 15px; }
+.oracle-seer-head small { color: var(--pn-ink-3, #a99); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oracle-seer-link { font-size: 12.5px; color: var(--pn-ink-2, #ccc); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.oracle-seer-close { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--pn-line, #333); background: transparent; color: var(--pn-ink-2, #ccc); cursor: pointer; }
+.oracle-seer-stale { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--pn-ink, #eee); background: rgba(143, 211, 200, .1); border: 1px solid rgba(143, 211, 200, .35); }
+.as-wrap.is-compact { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.as-wrap.is-compact .as-chat { flex: 1; min-height: 120px; max-height: none; padding: 10px; }
+.as-wrap.is-compact .as-msg { max-width: 94%; }
+.as-wrap.is-compact .as-bubble { font-size: 14px; padding: 8px 11px; }
+.as-wrap.is-compact .as-ask { margin-top: 8px; padding: 8px; }
+.as-wrap.is-compact .as-input { min-height: 44px; font-size: 14px; }
+@media (max-width: 600px) { .oracle-seer-wrap { right: 10px; bottom: 92px; } .oracle-seer { width: 54px; height: 54px; } }
+@media (prefers-reduced-motion: reduce) { .oracle-seer-lid, .oracle-seer.is-thinking, .oracle-seer-panel { animation: none; } }
+:root[data-dock="left"] .oracle-seer-wrap { bottom: 18px; }
