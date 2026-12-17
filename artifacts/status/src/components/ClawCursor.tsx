@@ -1,131 +1,330 @@
 import { useEffect, useRef } from "react";
+import { CLAW_SVG } from "./claw-art";
 import "./claw-cursor.css";
 
 /**
- * Cursorul site-ului: o gheară de dragon cu vârfurile încinse. Vârful
- * ghearei mari e chiar punctul de click. Peste butoane și linkuri se
- * încordează; la click zgârie (trei urme roșii care se sting).
+ * Cursorul site-ului: o gheară de dragon de obsidian, cu crăpături de lavă și
+ * gheare încinse. Vârful ghearei mari e punctul de click.
+ * - când o miști, lasă în urmă jar și scântei și se apleacă după mișcare;
+ * - peste butoane și linkuri își desface ghearele și arde mai tare;
+ * - la click se strânge, zgârie (trei tăieturi arse care se răcesc) și
+ *   împroașcă scântei.
+ * Pe ecrane tactile nu apare; cine a cerut mai puțină mișcare o vede fără
+ * scântei și fără animații.
  */
 const TEXT_ENTRY_SELECTOR =
-  'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], [role="textbox"]';
-const CLICKABLE_SELECTOR = 'a[href], button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, label, input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"]';
-const MAX_SCRATCHES = 6;
+  'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"], [role="textbox"]';
+const CLICKABLE_SELECTOR =
+  'a[href], button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], summary, label, input[type="checkbox"], input[type="radio"], input[type="button"], input[type="submit"], input[type="range"], .cursor-pointer, [data-clickable]';
 
-function scratch(x: number, y: number, calm: boolean) {
+const SIZE = 48;
+const UNIT = SIZE / 64;
+const TIP = 2 * UNIT; // vârful ghearei mari, în pixeli, față de colțul desenului
+const SIDE_TIPS: ReadonlyArray<readonly [number, number]> = [[23.1, 0.2], [0.2, 23.1]];
+const MAX_PARTICLES = 220;
+const MAX_GASHES = 6;
+
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; kind: 0 | 1 | 2; seed: number };
+
+const rand = (min: number, max: number) => min + Math.random() * (max - min);
+
+function glowSprite(color: string) {
+  const sprite = document.createElement("canvas");
+  sprite.width = sprite.height = 32;
+  const ctx = sprite.getContext("2d");
+  if (ctx) {
+    const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(0.35, color.replace(/[\d.]+\)$/, "0.45)"));
+    gradient.addColorStop(1, color.replace(/[\d.]+\)$/, "0)"));
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 32, 32);
+  }
+  return sprite;
+}
+
+/** O tăietură zimțată de-a lungul axei x, de la 0 la len, ușor curbată. */
+function gashPath(len: number, width: number) {
+  const steps = 12;
+  const top: string[] = [];
+  const bottom: string[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const x = len * t;
+    const bow = Math.sin(Math.PI * t) * len * 0.07;
+    const half = (width * Math.pow(Math.sin(Math.PI * t), 0.65) * rand(0.8, 1.2)) / 2;
+    top.push(`${x.toFixed(1)} ${(bow - half).toFixed(2)}`);
+    bottom.push(`${x.toFixed(1)} ${(bow + half).toFixed(2)}`);
+  }
+  return `M${top.join(" L")} L${bottom.reverse().join(" L")}Z`;
+}
+
+function gash(x: number, y: number, calm: boolean) {
+  const angle = 45 + rand(-14, 10);
+  const marks = [
+    { offset: -13, start: -5, len: rand(48, 58), width: 3.8 },
+    { offset: 0, start: -10, len: rand(60, 70), width: 4.8 },
+    { offset: 13, start: -3, len: rand(44, 52), width: 3.6 },
+  ];
   const layer = document.createElement("div");
-  layer.className = "claw-scratch";
+  layer.className = `claw-gash${calm ? " is-calm" : ""}`;
   layer.style.left = `${x}px`;
   layer.style.top = `${y}px`;
-  layer.style.setProperty("--tilt", `${-28 + Math.random() * 22}deg`);
-  layer.innerHTML = `<svg viewBox="0 0 60 60" aria-hidden="true">
-    <path d="M10 6 C16 22 22 36 30 52" />
-    <path d="M22 4 C27 20 32 34 40 50" />
-    <path d="M34 6 C38 20 42 32 50 46" />
-  </svg>`;
+  layer.innerHTML = `<svg viewBox="0 0 130 130" aria-hidden="true"><g transform="translate(24 24) rotate(${angle.toFixed(1)})">${marks
+    .map((mark, index) => `<g transform="translate(${mark.start} ${mark.offset})"><g class="claw-gash-mark" style="animation-delay:${index * 45}ms">
+      <path class="is-char" d="${gashPath(mark.len, mark.width * 2.3)}"/>
+      <path class="is-molten" d="${gashPath(mark.len, mark.width * 1.25)}"/>
+      <path class="is-hot" d="${gashPath(mark.len * 0.96, mark.width * 0.75)}" style="animation-delay:${index * 45}ms"/>
+      <path class="is-core" d="${gashPath(mark.len * 0.9, mark.width * 0.32)}" style="animation-delay:${index * 45}ms"/>
+    </g></g>`)
+    .join("")}</g></svg>`;
   document.body.appendChild(layer);
-  const old = document.querySelectorAll(".claw-scratch");
-  if (old.length > MAX_SCRATCHES) old[0]?.remove();
-  window.setTimeout(() => layer.remove(), calm ? 500 : 1100);
+  const all = document.querySelectorAll(".claw-gash");
+  if (all.length > MAX_GASHES) all[0]?.remove();
+  window.setTimeout(() => layer.remove(), calm ? 700 : 1800);
 }
 
 export function ClawCursor() {
   const cursorRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
-    if (!finePointer.matches) return;
+    const cursor = cursorRef.current;
+    const tiltEl = tiltRef.current;
+    const body = bodyRef.current;
+    const canvas = canvasRef.current;
+    if (!finePointer.matches || !cursor || !tiltEl || !body || !canvas) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const root = document.documentElement;
-    const cursor = cursorRef.current;
     root.classList.add("claw-cursor-enabled");
+    if (!calm) canvas.classList.add("is-on");
 
-    let x = 0;
-    let y = 0;
-    let frame = 0;
+    /* ---------- jarul și scânteile (un singur canvas, desenat doar cât e nevoie) ---------- */
+    const ctx = calm ? null : canvas.getContext("2d");
+    const sprites = [glowSprite("rgba(255,240,190,1)"), glowSprite("rgba(255,150,50,1)"), glowSprite("rgba(230,50,15,1)")];
+    const cores = ["#fff4cf", "#ffae4a", "#ff4a16"];
+    const particles: Particle[] = [];
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
+    };
+    if (ctx) resize();
+
+    let loop = 0;
+    let lastFrame = 0;
+    let dirty: [number, number, number, number] | null = null;
+    let tilt = 0;
+    let tiltTarget = 0;
+
+    const emit = (particle: Omit<Particle, "seed">) => {
+      if (!ctx) return;
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      particles.push({ ...particle, seed: Math.random() * 1000 });
+      wake();
+    };
+
+    const frame = (now: number) => {
+      const dt = Math.min(40, now - (lastFrame || now));
+      lastFrame = now;
+      // aplecarea ghearei după mișcare, cu revenire lină
+      tiltTarget *= Math.pow(0.992, dt);
+      tilt += (tiltTarget - tilt) * Math.min(1, dt * 0.012);
+      if (Math.abs(tilt) < 0.05 && Math.abs(tiltTarget) < 0.05) tilt = 0;
+      tiltEl.style.transform = tilt ? `rotate(${tilt.toFixed(2)}deg)` : "";
+
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (dirty) ctx.clearRect(dirty[0] - 2, dirty[1] - 2, dirty[2] - dirty[0] + 4, dirty[3] - dirty[1] + 4);
+        dirty = null;
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = particles.length - 1; i >= 0; i -= 1) {
+          const p = particles[i]!;
+          p.life -= dt;
+          if (p.life <= 0) { particles.splice(i, 1); continue; }
+          if (p.kind === 0) {
+            const drag = Math.pow(0.996, dt);
+            p.vx = p.vx * drag + Math.sin((now + p.seed) * 0.006) * 0.0009 * dt;
+            p.vy = p.vy * drag - 0.00005 * dt;
+          } else if (p.kind === 1) {
+            p.vx *= Math.pow(0.997, dt);
+            p.vy += 0.0011 * dt;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          const t = p.life / p.max;
+          const tone = t > 0.62 ? 0 : t > 0.3 ? 1 : 2;
+          let reach: number;
+          if (p.kind === 2) {
+            const radius = 3 + (1 - t) * 30;
+            ctx.globalAlpha = t * 0.7;
+            ctx.strokeStyle = cores[tone]!;
+            ctx.lineWidth = 0.6 + t * 2.2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.stroke();
+            reach = radius + 3;
+          } else {
+            const glow = p.size * (p.kind === 1 ? 3.2 : 4.2);
+            ctx.globalAlpha = Math.min(1, t * 1.4) * 0.75;
+            ctx.drawImage(sprites[tone]!, p.x - glow, p.y - glow, glow * 2, glow * 2);
+            ctx.globalAlpha = Math.min(1, t * 1.6);
+            ctx.strokeStyle = cores[tone]!;
+            ctx.lineCap = "round";
+            ctx.lineWidth = p.size * (p.kind === 1 ? 0.8 : 1);
+            const trail = p.kind === 1 ? 14 : 5;
+            ctx.beginPath();
+            ctx.moveTo(p.x - p.vx * trail, p.y - p.vy * trail);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+            reach = glow + Math.abs(p.vx * trail) + Math.abs(p.vy * trail);
+          }
+          dirty = dirty
+            ? [Math.min(dirty[0], p.x - reach), Math.min(dirty[1], p.y - reach), Math.max(dirty[2], p.x + reach), Math.max(dirty[3], p.y + reach)]
+            : [p.x - reach, p.y - reach, p.x + reach, p.y + reach];
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+      }
+      loop = (particles.length || tilt || tiltTarget) && !document.hidden ? requestAnimationFrame(frame) : 0;
+      if (!loop && ctx && dirty) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, window.innerWidth, window.innerHeight); dirty = null; }
+    };
+    function wake() {
+      if (!loop && !document.hidden) { lastFrame = 0; loop = requestAnimationFrame(frame); }
+    }
+
+    /* ---------- cursorul ---------- */
+    let x = -100;
+    let y = -100;
+    let lastEvent = 0;
+    let distance = 0;
+    let lastMoveAt = 0;
+    let move = 0;
+    let lastTarget: EventTarget | null = null;
     let strikeTimer = 0;
 
     const isTextEntry = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(TEXT_ENTRY_SELECTOR));
     const isClickable = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest(CLICKABLE_SELECTOR));
-    const hide = () => cursor?.classList.remove("claw-cursor-visible");
+    const hide = () => cursor.classList.remove("is-visible");
 
     const handlePointerMove = (event: PointerEvent) => {
-      if (event.pointerType === "touch" || !cursor) return;
-      // Vârful ghearei (3,3 în desen) stă exact unde e mouse-ul.
-      x = event.clientX - 3;
-      y = event.clientY - 3;
-      cursor.classList.toggle("claw-cursor-hidden", isTextEntry(event.target));
-      cursor.classList.toggle("claw-cursor-ready", isClickable(event.target));
-      cursor.classList.add("claw-cursor-visible");
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        cursor.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        frame = 0;
-      });
+      if (event.pointerType === "touch") return;
+      const dx = event.clientX - x;
+      const dy = event.clientY - y;
+      const elapsed = Math.max(8, event.timeStamp - lastEvent);
+      const first = !cursor.classList.contains("is-visible");
+      x = event.clientX;
+      y = event.clientY;
+      lastEvent = event.timeStamp;
+      lastMoveAt = performance.now();
+      if (event.target !== lastTarget) {
+        lastTarget = event.target;
+        cursor.classList.toggle("is-hidden", isTextEntry(event.target));
+        cursor.classList.toggle("is-ready", isClickable(event.target));
+      }
+      cursor.classList.add("is-visible");
+      if (!move) {
+        move = requestAnimationFrame(() => {
+          cursor.style.transform = `translate3d(${(x - TIP).toFixed(1)}px, ${(y - TIP).toFixed(1)}px, 0)`;
+          move = 0;
+        });
+      }
+      if (calm || first) return;
+      const vx = dx / elapsed;
+      const vy = dy / elapsed;
+      // brațul rămâne puțin în urmă: gheara se apleacă invers mișcării
+      tiltTarget = Math.max(-16, Math.min(16, tiltTarget - vx * 3.2));
+      wake();
+      distance += Math.hypot(dx, dy);
+      let budget = 3;
+      while (distance > 9 && budget > 0) {
+        distance -= 9;
+        budget -= 1;
+        const side = Math.random() < 0.28 ? SIDE_TIPS[Math.random() < 0.5 ? 0 : 1]! : null;
+        const life = rand(380, 820);
+        emit({
+          x: x + (side ? side[0] : 0) + rand(-1.5, 1.5), y: y + (side ? side[1] : 0) + rand(-1.5, 1.5),
+          vx: -vx * 0.06 + rand(-0.025, 0.025), vy: -vy * 0.06 - rand(0.01, 0.05),
+          life, max: life, size: rand(0.9, 2), kind: 0,
+        });
+      }
     };
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.pointerType === "touch" || isTextEntry(event.target) || !cursor) return;
-      cursor.classList.remove("claw-cursor-strike");
-      void cursor.offsetWidth;
-      cursor.classList.add("claw-cursor-strike");
+      if (event.pointerType === "touch" || isTextEntry(event.target)) return;
+      cursor.classList.add("is-pressed");
+      body.classList.remove("is-striking");
+      void body.offsetWidth;
+      body.classList.add("is-striking");
       window.clearTimeout(strikeTimer);
-      strikeTimer = window.setTimeout(() => cursor.classList.remove("claw-cursor-strike"), 260);
-      scratch(event.clientX, event.clientY, calm);
+      strikeTimer = window.setTimeout(() => body.classList.remove("is-striking"), 320);
+      gash(event.clientX, event.clientY, calm);
+      if (calm) return;
+      emit({ x: event.clientX, y: event.clientY, vx: 0, vy: 0, life: 320, max: 320, size: 2, kind: 2 });
+      for (let i = 0; i < 24; i += 1) {
+        const angle = (45 + rand(-75, 75)) * (Math.PI / 180);
+        const speed = rand(0.12, 0.48);
+        const life = rand(300, 720);
+        emit({ x: event.clientX + rand(-3, 3), y: event.clientY + rand(-3, 3), vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.08, life, max: life, size: rand(0.8, 1.7), kind: 1 });
+      }
+      for (let i = 0; i < 7; i += 1) {
+        const life = rand(600, 1100);
+        emit({ x: event.clientX + rand(-6, 6), y: event.clientY + rand(-6, 6), vx: rand(-0.03, 0.03), vy: -rand(0.02, 0.07), life, max: life, size: rand(1, 2.2), kind: 0 });
+      }
     };
+    const handlePointerUp = () => cursor.classList.remove("is-pressed");
+    const handlePointerOut = (event: PointerEvent) => { if (!event.relatedTarget) hide(); };
 
-    const handlePointerOut = (event: PointerEvent) => {
-      if (!event.relatedTarget) hide();
-    };
+    // Când stai pe loc, ghearele mai scot din când în când câte un fir de jar (doar câteva secunde).
+    const smolder = calm ? 0 : window.setInterval(() => {
+      const idle = performance.now() - lastMoveAt;
+      if (document.hidden || !cursor.classList.contains("is-visible") || cursor.classList.contains("is-hidden") || idle < 150 || idle > 9000 || Math.random() > 0.4) return;
+      const tip = Math.random() < 0.5 ? null : SIDE_TIPS[Math.random() < 0.5 ? 0 : 1]!;
+      const life = rand(700, 1200);
+      emit({ x: x + (tip ? tip[0] : 0) + rand(-1, 1), y: y + (tip ? tip[1] : 0) + rand(-1, 1), vx: rand(-0.01, 0.01), vy: -rand(0.015, 0.04), life, max: life, size: rand(0.8, 1.5), kind: 0 });
+    }, 380);
 
+    const visible = () => { if (!document.hidden && (particles.length || tilt)) wake(); };
     document.addEventListener("pointermove", handlePointerMove, { passive: true });
     document.addEventListener("pointerdown", handlePointerDown, { passive: true });
+    document.addEventListener("pointerup", handlePointerUp, { passive: true });
+    document.addEventListener("pointercancel", handlePointerUp, { passive: true });
     document.addEventListener("pointerout", handlePointerOut);
+    document.addEventListener("visibilitychange", visible);
     window.addEventListener("blur", hide);
+    if (ctx) window.addEventListener("resize", resize);
+
     return () => {
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointercancel", handlePointerUp);
       document.removeEventListener("pointerout", handlePointerOut);
+      document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("blur", hide);
-      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
+      if (loop) cancelAnimationFrame(loop);
+      if (move) cancelAnimationFrame(move);
+      window.clearInterval(smolder);
       window.clearTimeout(strikeTimer);
-      document.querySelectorAll(".claw-scratch").forEach((item) => item.remove());
+      document.querySelectorAll(".claw-gash").forEach((item) => item.remove());
+      canvas.classList.remove("is-on");
       root.classList.remove("claw-cursor-enabled");
     };
   }, []);
 
   return (
-    <div ref={cursorRef} className="claw-cursor" aria-hidden="true">
-      <svg className="claw-cursor-shape" viewBox="0 0 48 48" fill="none">
-        <defs>
-          <linearGradient id="claw-talon" x1="3" y1="3" x2="30" y2="30" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#ffd27a" />
-            <stop offset=".09" stopColor="#ff4a1c" />
-            <stop offset=".3" stopColor="#7a1208" />
-            <stop offset=".62" stopColor="#1c0705" />
-            <stop offset="1" stopColor="#070202" />
-          </linearGradient>
-          <linearGradient id="claw-talon-small" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ff5a24" />
-            <stop offset=".25" stopColor="#5e0f07" />
-            <stop offset="1" stopColor="#070202" />
-          </linearGradient>
-          <radialGradient id="claw-palm" cx="40%" cy="35%" r="70%">
-            <stop offset="0" stopColor="#3b1410" />
-            <stop offset=".7" stopColor="#140605" />
-            <stop offset="1" stopColor="#050101" />
-          </radialGradient>
-        </defs>
-        {/* Laba cu solzi */}
-        <path className="claw-palm" d="M24 26 C30 21 40 23 44 31 C47 38 42 46 34 46 C27 46 21 40 21 34 C21 30 22 28 24 26Z" fill="url(#claw-palm)" />
-        <path className="claw-scales" d="M27 30 q3 -2 6 0 M31 35 q3 -2 6 0 M26 37 q3 -2 6 0 M35 40 q3 -2 6 0 M36 29 q3 -2 6 0" />
-        {/* Ghearele mici, pe lângă */}
-        <path className="claw-talon is-side" d="M15 6 C23 9 31 16 34 25 L29.5 27.5 C26.5 19.5 21 12.5 15 6Z" fill="url(#claw-talon-small)" />
-        <path className="claw-talon is-side" d="M5 16 C10 22 16 29 24 33 L21.5 37.5 C14 32 8 24.5 5 16Z" fill="url(#claw-talon-small)" />
-        {/* Gheara mare: vârful ei e punctul de click */}
-        <path className="claw-talon is-main" d="M3 3 C11 5 22 12 28.5 23.5 L23.5 28.5 C17 18.5 9 9.5 3 3Z" fill="url(#claw-talon)" />
-        <path className="claw-edge" d="M5.5 5 C12 8 20 14 25.5 22.5" />
-      </svg>
-      <span className="claw-cursor-ember" />
-    </div>
+    <>
+      <canvas ref={canvasRef} className="claw-sparks" aria-hidden="true" />
+      <div ref={cursorRef} className="claw-cursor" aria-hidden="true">
+        <div ref={tiltRef} className="claw-cursor-tilt">
+          <div ref={bodyRef} className="claw-cursor-body" dangerouslySetInnerHTML={{ __html: CLAW_SVG }} />
+        </div>
+      </div>
+    </>
   );
 }
