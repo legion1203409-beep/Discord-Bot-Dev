@@ -31,7 +31,13 @@ export function loopbackAccess(guildId: string, headers: { cookie?: string; csrf
       signal: AbortSignal.timeout(30_000),
     });
     const body = await response.json().catch(() => ({})) as Record<string, unknown>;
-    if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : `Salvarea a dat eroare ${response.status}.`);
+    if (!response.ok) {
+      const issues = Array.isArray(body.issues)
+        ? (body.issues as { path?: unknown; message?: unknown }[]).slice(0, 8).map((issue) => `${String(issue.path ?? "")}: ${String(issue.message ?? "")}`).join("; ")
+        : "";
+      const message = typeof body.error === "string" ? body.error : `Salvarea a dat eroare ${response.status}.`;
+      throw new Error(issues ? `${message} (${issues})` : message);
+    }
     return { body, etag: response.headers.get("etag")?.replace(/^W\//, "").replaceAll('"', "") };
   };
   return {

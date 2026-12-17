@@ -149,3 +149,36 @@ describe("page context", () => {
     expect(text.slice(1)).not.toContain("\n");
   });
 });
+
+describe("loopback access", () => {
+  it("forwards the session and passes the exact invalid fields back to the AI", async () => {
+    const http = await import("node:http");
+    const seen: { url?: string; cookie?: string; csrf?: string; ifMatch?: string; body?: string }[] = [];
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        seen.push({ url: req.url, cookie: req.headers.cookie, csrf: String(req.headers["x-csrf-token"]), ifMatch: String(req.headers["if-match"] ?? ""), body });
+        res.setHeader("content-type", "application/json");
+        if (req.method === "GET") { res.end(JSON.stringify({ config: { autoMod: { enabled: false } }, version: 7 })); return; }
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Invalid moderation request", issues: [{ path: "autoMod.enabled", message: "Expected boolean" }] }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const previous = process.env.PORT;
+    process.env.PORT = String((server.address() as { port: number }).port);
+    try {
+      const { loopbackAccess } = await import("../config-assistant");
+      const access = loopbackAccess("100000000000000000", { cookie: "moderation_session=abc", csrf: "tok" });
+      const read = await access.read("moderation");
+      expect(read).toEqual({ data: { autoMod: { enabled: false } }, version: "7" });
+      await expect(access.write("moderation", { autoMod: { enabled: "da" } }, read.version)).rejects.toThrow("Invalid moderation request (autoMod.enabled: Expected boolean)");
+      expect(seen[0]).toMatchObject({ url: "/api/moderation/guilds/100000000000000000/config", cookie: "moderation_session=abc", csrf: "tok" });
+      expect(seen[1]).toMatchObject({ ifMatch: "\"7\"" });
+    } finally {
+      process.env.PORT = previous;
+      server.close();
+    }
+  });
+});
