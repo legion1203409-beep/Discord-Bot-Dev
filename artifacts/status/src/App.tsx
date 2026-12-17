@@ -32,7 +32,7 @@ import { DirectorPage as DirectorPanelPage } from "./pages/moderation/panel/dire
 import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
-import { SwordCursor } from "./components/SwordCursor";
+import { ClawCursor } from "./components/ClawCursor";
 
 // Public pages
 import { PublicLayout } from "./components/public/PublicLayout";
@@ -232,7 +232,7 @@ export default function App() {
         <Route component={NotFound} />
       </Switch>
       <Toaster />
-      <SwordCursor />
+      <ClawCursor />
       <AmbientSound />
     </>
   );
