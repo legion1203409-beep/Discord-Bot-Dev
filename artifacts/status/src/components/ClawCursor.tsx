@@ -99,6 +99,8 @@ export function ClawCursor() {
     if (!finePointer.matches || !cursor || !tiltEl || !body || !canvas) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const root = document.documentElement;
+    // Panoul are și el un buton „mai puțină mișcare”, care se poate schimba oricând.
+    const reduced = () => calm || root.dataset.motion === "reduced";
     root.classList.add("claw-cursor-enabled");
     if (!calm) canvas.classList.add("is-on");
 
@@ -233,7 +235,7 @@ export function ClawCursor() {
           move = 0;
         });
       }
-      if (calm || first) return;
+      if (reduced() || first) return;
       const vx = dx / elapsed;
       const vy = dy / elapsed;
       // brațul rămâne puțin în urmă: gheara se apleacă invers mișcării
@@ -254,6 +256,20 @@ export function ClawCursor() {
       }
     };
 
+    const burst = (bx: number, by: number, sparks: number, spread: number, heading: number, ring: boolean) => {
+      if (ring) emit({ x: bx, y: by, vx: 0, vy: 0, life: 320, max: 320, size: 2, kind: 2 });
+      for (let i = 0; i < sparks; i += 1) {
+        const angle = (heading + rand(-spread, spread)) * (Math.PI / 180);
+        const speed = rand(0.12, 0.46);
+        const life = rand(300, 700);
+        emit({ x: bx + rand(-3, 3), y: by + rand(-3, 3), vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.08, life, max: life, size: rand(0.8, 1.7), kind: 1 });
+      }
+      for (let i = 0; i < Math.ceil(sparks / 4); i += 1) {
+        const life = rand(600, 1100);
+        emit({ x: bx + rand(-6, 6), y: by + rand(-6, 6), vx: rand(-0.03, 0.03), vy: -rand(0.02, 0.07), life, max: life, size: rand(1, 2.2), kind: 0 });
+      }
+    };
+
     const handlePointerDown = (event: PointerEvent) => {
       if (event.pointerType === "touch" || isTextEntry(event.target)) return;
       cursor.classList.add("is-pressed");
@@ -262,19 +278,18 @@ export function ClawCursor() {
       body.classList.add("is-striking");
       window.clearTimeout(strikeTimer);
       strikeTimer = window.setTimeout(() => body.classList.remove("is-striking"), 320);
-      gash(event.clientX, event.clientY, calm);
-      if (calm) return;
-      emit({ x: event.clientX, y: event.clientY, vx: 0, vy: 0, life: 320, max: 320, size: 2, kind: 2 });
-      for (let i = 0; i < 24; i += 1) {
-        const angle = (45 + rand(-75, 75)) * (Math.PI / 180);
-        const speed = rand(0.12, 0.48);
-        const life = rand(300, 720);
-        emit({ x: event.clientX + rand(-3, 3), y: event.clientY + rand(-3, 3), vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.08, life, max: life, size: rand(0.8, 1.7), kind: 1 });
-      }
-      for (let i = 0; i < 7; i += 1) {
-        const life = rand(600, 1100);
-        emit({ x: event.clientX + rand(-6, 6), y: event.clientY + rand(-6, 6), vx: rand(-0.03, 0.03), vy: -rand(0.02, 0.07), life, max: life, size: rand(1, 2.2), kind: 0 });
-      }
+      // Pe butoane și linkuri: doar scântei (butonul are valul lui de foc). În rest: zgârie.
+      const onButton = isClickable(event.target);
+      if (!onButton) gash(event.clientX, event.clientY, reduced());
+      if (reduced()) return;
+      if (onButton) burst(event.clientX, event.clientY, 10, 160, -90, false);
+      else burst(event.clientX, event.clientY, 24, 75, 45, true);
+    };
+    // Alte efecte (de ex. un comutator pornit) pot cere scântei.
+    const handleBurst = (event: Event) => {
+      const detail = (event as CustomEvent<{ x?: number; y?: number; size?: string }>).detail;
+      if (reduced() || typeof detail?.x !== "number" || typeof detail?.y !== "number") return;
+      burst(detail.x, detail.y, detail.size === "switch" ? 16 : 12, 180, -90, true);
     };
     const handlePointerUp = () => cursor.classList.remove("is-pressed");
     const handlePointerOut = (event: PointerEvent) => { if (!event.relatedTarget) hide(); };
@@ -282,7 +297,7 @@ export function ClawCursor() {
     // Când stai pe loc, ghearele mai scot din când în când câte un fir de jar (doar câteva secunde).
     const smolder = calm ? 0 : window.setInterval(() => {
       const idle = performance.now() - lastMoveAt;
-      if (document.hidden || !cursor.classList.contains("is-visible") || cursor.classList.contains("is-hidden") || idle < 150 || idle > 9000 || Math.random() > 0.4) return;
+      if (reduced() || document.hidden || !cursor.classList.contains("is-visible") || cursor.classList.contains("is-hidden") || idle < 150 || idle > 9000 || Math.random() > 0.4) return;
       const tip = Math.random() < 0.5 ? null : SIDE_TIPS[Math.random() < 0.5 ? 0 : 1]!;
       const life = rand(700, 1200);
       emit({ x: x + (tip ? tip[0] : 0) + rand(-1, 1), y: y + (tip ? tip[1] : 0) + rand(-1, 1), vx: rand(-0.01, 0.01), vy: -rand(0.015, 0.04), life, max: life, size: rand(0.8, 1.5), kind: 0 });
@@ -295,6 +310,7 @@ export function ClawCursor() {
     document.addEventListener("pointercancel", handlePointerUp, { passive: true });
     document.addEventListener("pointerout", handlePointerOut);
     document.addEventListener("visibilitychange", visible);
+    window.addEventListener("fx:burst", handleBurst);
     window.addEventListener("blur", hide);
     if (ctx) window.addEventListener("resize", resize);
 
@@ -305,6 +321,7 @@ export function ClawCursor() {
       document.removeEventListener("pointercancel", handlePointerUp);
       document.removeEventListener("pointerout", handlePointerOut);
       document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("fx:burst", handleBurst);
       window.removeEventListener("blur", hide);
       window.removeEventListener("resize", resize);
       if (loop) cancelAnimationFrame(loop);

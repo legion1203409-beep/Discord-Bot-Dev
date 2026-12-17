@@ -33,6 +33,7 @@ import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
 import { ClawCursor } from "./components/ClawCursor";
+import { ButtonFx } from "./components/ButtonFx";
 
 // Public pages
 import { PublicLayout } from "./components/public/PublicLayout";
@@ -232,6 +233,7 @@ export default function App() {
         <Route component={NotFound} />
       </Switch>
       <Toaster />
+      <ButtonFx />
       <ClawCursor />
       <AmbientSound />
     </>
