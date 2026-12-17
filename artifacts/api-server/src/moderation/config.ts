@@ -225,6 +225,35 @@ export const ModerationConfigSchema = z.object({
     allowStaffExport: z.boolean().default(false),
     retentionDays: z.number().int().min(1).max(3650).default(365),
   }).default({}),
+  // Gradele staffului: scara de roluri și cât trebuie să fie activ fiecare pe săptămână.
+  // Botul doar propune urcări și coborâri; le aprobă cineva cu drepturi de administrare.
+  staffRanks: z.object({
+    enabled: z.boolean().default(false),
+    /** Unde trimite botul propunerile de luni, cu butoane. Gol = doar pe site. */
+    reportChannelId: snowflake.nullable().default(null),
+    /** „any”: ajunge o singură cerință îndeplinită; „all”: le cere pe toate. */
+    mode: z.enum(["any", "all"]).default("any"),
+    /** După aprobare, botul anunță aici schimbarea și îi dă tag membrului. Gol = fără anunț. */
+    announceChannelId: snowflake.nullable().default(null),
+    promoteMessage: z.string().trim().max(1500).default("🎉 {membru} a urcat la **{grad}**! Felicitări pentru activitate."),
+    demoteMessage: z.string().trim().max(1500).default("{membru} a trecut de la **{gradVechi}** la **{grad}**, pentru că n-a îndeplinit cerințele săptămânii."),
+    /** De la cel mai mic grad la cel mai mare. */
+    ranks: z.array(z.object({
+      id: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/),
+      name: z.string().trim().min(1).max(60),
+      roleId: snowflake,
+      /** Ca să-și păstreze gradul, pe 7 zile. 0 = nu se cere. */
+      keepMessages: z.number().int().min(0).max(100_000).default(0),
+      keepVoiceMinutes: z.number().int().min(0).max(10_080).default(0),
+      keepActions: z.number().int().min(0).max(10_000).default(0),
+      /** Ca să urce la gradul următor, pe 7 zile. Toate 0 = nu urcă singur. */
+      promoteMessages: z.number().int().min(0).max(100_000).default(0),
+      promoteVoiceMinutes: z.number().int().min(0).max(10_080).default(0),
+      promoteActions: z.number().int().min(0).max(10_000).default(0),
+    })).max(10).default([])
+      .refine((ranks) => new Set(ranks.map((rank) => rank.id)).size === ranks.length, "Fiecare grad are un ID unic")
+      .refine((ranks) => new Set(ranks.map((rank) => rank.roleId)).size === ranks.length, "Fiecare grad are rolul lui"),
+  }).default({}),
   // Realizări: ce câștigă membrii și ce rol primesc pentru fiecare.
   achievements: z.object({
     enabled: z.boolean().default(false),

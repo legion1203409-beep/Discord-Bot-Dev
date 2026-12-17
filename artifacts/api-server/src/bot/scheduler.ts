@@ -264,6 +264,7 @@ export function stopGuildScheduler(
   stopTributeScheduler(guildId);
   stopDailyStatsScheduler(guildId);
   void import("./achievements").then(({ stopAchievementsSweep }) => stopAchievementsSweep(guildId)).catch(() => undefined);
+  void import("./staff-ranks").then(({ stopStaffRanksTimer }) => stopStaffRanksTimer(guildId)).catch(() => undefined);
   setTributeGamePaused(guildId, true);
   const gs = guildStates.get(guildId);
   if (gs) {
@@ -1724,6 +1725,8 @@ export function startGuildScheduler(
       startAchievementsSweep(guild);
       return sweepAchievements(guild);
     }).catch(() => undefined);
+    // Gradele staffului: verificarea de luni, din oră în oră.
+    void import("./staff-ranks").then(({ startStaffRanksTimer }) => startStaffRanksTimer(guild)).catch(() => undefined);
   }
   if (isGameplayPaused(guildId)) {
     gs.stopped = true;

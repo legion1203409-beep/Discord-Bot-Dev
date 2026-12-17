@@ -2758,6 +2758,73 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
  * Tichete deschise de Oracol: face categoria fluxului și canalul public cu panoul,
  * apoi salvează categoria în setări. Fiecare membru primește apoi canalul lui privat.
  */
+/** Gradele staffului: activitatea pe ultimele 7 zile încheiate și propunerile. */
+async function staffGuild(guildId: string) {
+  const client = getModerationClient();
+  if (!client?.isReady()) throw new ModerationAuthError(503, "Botul Discord nu este conectat.");
+  const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
+  if (!guild) throw new ModerationAuthError(503, "Botul Discord nu poate accesa serverul.");
+  return guild;
+}
+
+router.get("/guilds/:guildId/staff-activity", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const { config } = await moderationStore.getConfig(guildId);
+  const { staffActivity, listStaffProposals } = await import("../bot/staff-ranks");
+  const settings = config.staffRanks;
+  const proposals = await listStaffProposals(guildId);
+  if (!settings.ranks.length) {
+    res.set("Cache-Control", "no-store").json({ period: null, rows: [], proposals });
+    return;
+  }
+  const guild = await staffGuild(guildId);
+  const activity = await staffActivity(guild, settings);
+  const names = new Map(activity.rows.map((row) => [row.userId, row.name]));
+  res.set("Cache-Control", "no-store").json({
+    period: activity.period,
+    rows: activity.rows,
+    proposals: proposals.map((item) => ({
+      ...item,
+      name: names.get(item.userId) ?? guild.members.cache.get(item.userId)?.displayName ?? item.userId,
+      createdAt: item.createdAt.toISOString(),
+      decidedAt: item.decidedAt?.toISOString() ?? null,
+    })),
+  });
+}));
+
+router.post("/guilds/:guildId/staff-activity/check", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { config } = await moderationStore.getConfig(guildId);
+  if (!config.staffRanks.enabled) throw new ModerationAuthError(409, "Pornește întâi gradele staffului și salvează.");
+  if (!config.staffRanks.ranks.length) throw new ModerationAuthError(409, "Adaugă măcar un grad în scară și salvează.");
+  const guild = await staffGuild(guildId);
+  const { runWeeklyStaffCheck } = await import("../bot/staff-ranks");
+  const proposals = await runWeeklyStaffCheck(guild, { settings: config.staffRanks });
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "staff_ranks.checked_manually", targetType: "guild", targetId: guildId,
+    detail: { proposals: proposals.length },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ proposals: proposals.length });
+}));
+
+router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const proposalId = parse(z.string().regex(/^\d{1,18}$/), req.params.proposalId);
+  const decision = parse(z.enum(["approve", "reject"]), req.params.decision);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const guild = await staffGuild(guildId);
+  const { decideStaffProposal, StaffRankError } = await import("../bot/staff-ranks");
+  try {
+    const decided = await decideStaffProposal(guild, proposalId, decision === "approve", session.userId);
+    res.set("Cache-Control", "no-store").json({ status: decided.status });
+  } catch (error) {
+    if (error instanceof StaffRankError) throw new ModerationAuthError(409, error.message);
+    throw error;
+  }
+}));
+
 router.post("/guilds/:guildId/tickets/:kind/setup", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const kind = parse(z.enum(["staff", "partnership", "help_report", "appeal"]), req.params.kind);
