@@ -36,6 +36,8 @@ export const HUB_HALLS: readonly HubHall[] = [
   {
     id: "dreptate", title: "Sancțiuni și dosare", text: "Pedepsele, comenzile staff-ului și tot ce rămâne scris.", tint: "#E2B467",
     cards: [
+      { id: "config-ai", title: "Asistent AI", text: "Vorbești cu el și setează singur panoul: roluri, comenzi staff, module. Orice poți anula.", href: "/asistent-ai", icon: "quill",
+        keywords: "asistent ai configurare helper rol comenzi staff grad automat" },
       { id: "sanctions", title: "Sancțiuni", text: "Cum crește pedeapsa, ce comenzi are staff-ul și când.", href: "/sanctiuni", icon: "gavel",
         links: [{ label: "Escaladare", href: "/sanctiuni/escaladare" }, { label: "Comenzi staff", href: "/sanctiuni/comenzi" }, { label: "Roluri și canale", href: "/sanctiuni/roluri-canale" }, { label: "Program", href: "/sanctiuni/program" }, { label: "Contestații", href: "/sanctiuni/contestatii" }, { label: "Ocolire ban", href: "/sanctiuni/ocolire-ban" }],
         keywords: "warn mute kick ban escaladare politici" },
@@ -50,6 +52,10 @@ export const HUB_HALLS: readonly HubHall[] = [
     cards: [
       { id: "xp", title: "XP, niveluri și Daily XP", text: "Cardul /rank, rolurile pe nivel, focul și streak-ul zilnic.", href: "/ranguri-activitate", icon: "star",
         keywords: "xp nivel rank daily foc streak claim ranguri" },
+      { id: "staff-activity", title: "Activitatea staffului", text: "Mesaje și voice pe săptămână, cine urcă și cine coboară în grad.", href: "/activitate-staff", icon: "stairs",
+        keywords: "staff activitate grade grad helper moderator promovare retrogradare urcare coborare cerinte mesaje voice" },
+      { id: "achievements", title: "Realizări", text: "Ce câștigă membrii și ce rol primesc pentru fiecare.", href: "/realizari", icon: "star",
+        keywords: "realizari realizări achievements insigne roluri nivel mesaje voice streak podium trofee" },
       { id: "verification", title: "Verificare", text: "Rolurile primite, panoul și verificarea manuală.", href: "/verificare",
         icon: "verified", links: [{ label: "Mesajele verificării", href: "/verificare/mesaje" }, { label: "Membri verificați", href: "/verificare/membri" }], keywords: "verificare roluri membri" },
       { id: "tickets", title: "Tichete", text: "Aplicații, parteneriate, ajutor, contestații și reputație.", href: "/tichete", icon: "tag",

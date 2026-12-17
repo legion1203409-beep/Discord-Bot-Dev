@@ -3,7 +3,8 @@ import "./index.css";
 import { AmbientSound } from "./components/AmbientSound";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
-import { SwordCursor } from "./components/SwordCursor";
+import { ClawCursor } from "./components/ClawCursor";
+import { ButtonFx } from "./components/ButtonFx";
 import { PublicLayout } from "./components/public/PublicLayout";
 import { StartPage } from "./pages/public/StartPage";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -29,6 +30,9 @@ const PromoPanelPage = lazy(() => import("./pages/moderation/panel/promo").then(
 const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director").then((module) => ({ default: module.DirectorPage })));
 const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
 const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then((module) => ({ default: module.LicensesPage })));
+const AchievementsPage = lazy(() => import("./pages/moderation/panel/achievements").then((module) => ({ default: module.AchievementsPage })));
+const StaffActivityPage = lazy(() => import("./pages/moderation/panel/staff-activity").then((module) => ({ default: module.StaffActivityPage })));
+const AssistantPage = lazy(() => import("./pages/moderation/panel/assistant").then((module) => ({ default: module.AssistantPage })));
 const BotHealthPage = lazy(() => import("./pages/moderation/panel/bot-health").then((module) => ({ default: module.BotHealthPage })));
 const StaffBoardPage = lazy(() => import("./pages/moderation/panel/staff-board").then((module) => ({ default: module.StaffBoardPage })));
 const VoiceAiPage = lazy(() => import("./pages/moderation/panel/voice-ai").then((module) => ({ default: module.VoiceAiPage })));
@@ -181,6 +185,9 @@ function ModerationApp() {
           <Route path="/anunturi" component={AnnouncePage} />
           <Route path="/coduri" component={LicensesPage} />
           <Route path="/stare-bot" component={BotHealthPage} />
+          <Route path="/realizari" component={AchievementsPage} />
+          <Route path="/activitate-staff" component={StaffActivityPage} />
+          <Route path="/asistent-ai" component={AssistantPage} />
           <Route path="/staff" component={StaffBoardPage} />
           <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />
@@ -238,7 +245,8 @@ export default function App() {
         </Switch>
       </Suspense>
       <Toaster />
-      <SwordCursor />
+      <ButtonFx />
+      <ClawCursor />
       <AmbientSound />
     </>
   );

@@ -1,0 +1,142 @@
+/**
+ * Pagina „Activitatea staffului” (/activitate-staff), fără React: scara de
+ * grade, cerințele scrise pentru om și ce vine de la bot.
+ */
+export const STAFF_ACTIVITY_ROUTE = "/activitate-staff";
+export const STAFF_ACTIVITY_SECTIONS = [{ key: "staffRanks", label: "Gradele staffului" }] as const;
+
+export type StaffRank = {
+  id: string;
+  name: string;
+  roleId: string;
+  keepMessages: number;
+  keepVoiceMinutes: number;
+  keepActions: number;
+  promoteMessages: number;
+  promoteVoiceMinutes: number;
+  promoteActions: number;
+};
+
+export type StaffRanksSettings = {
+  enabled: boolean;
+  reportChannelId: string | null;
+  announceChannelId?: string | null;
+  promoteMessage?: string;
+  demoteMessage?: string;
+  mode: "any" | "all";
+  ranks: StaffRank[];
+};
+
+export type WeekStats = { messages: number; voiceMinutes: number; actions: number };
+export type Standing = "ok" | "below" | "promote";
+
+export type ActivityRow = {
+  userId: string; name: string; avatarUrl: string | null; rankId: string; rankIndex: number; stats: WeekStats; standing: Standing;
+};
+
+export type Proposal = {
+  id: string; userId: string; name: string; kind: "promote" | "demote"; fromRank: string; toRank: string | null;
+  period: string; stats: WeekStats; reason: string; status: "pending" | "approved" | "rejected" | "expired";
+  createdAt: string; decidedBy: string | null; decidedAt: string | null;
+};
+
+export type StaffActivityData = { period: string | null; rows: ActivityRow[]; proposals: Proposal[] };
+
+export const STANDING_LABEL: Record<Standing, string> = {
+  ok: "Își ține gradul",
+  below: "Sub cerințe",
+  promote: "Poate urca",
+};
+
+const fmt = (value: number) => value.toLocaleString("ro-RO");
+
+export function voiceText(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+/** „helper”, „moderator-sef”: ID-ul gradului din nume. */
+export function rankIdFrom(name: string, taken: readonly string[]): string {
+  const base = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "grad";
+  let id = base;
+  for (let n = 2; taken.includes(id); n += 1) id = `${base}-${n}`;
+  return id;
+}
+
+export function newRank(name: string, roleId: string, taken: readonly string[]): StaffRank {
+  return {
+    id: rankIdFrom(name, taken), name, roleId,
+    keepMessages: 50, keepVoiceMinutes: 120, keepActions: 0,
+    promoteMessages: 0, promoteVoiceMinutes: 0, promoteActions: 0,
+  };
+}
+
+/** Mută un grad în sus sau în jos în scară. */
+export function moveRank(ranks: readonly StaffRank[], index: number, delta: -1 | 1): StaffRank[] {
+  const target = index + delta;
+  if (target < 0 || target >= ranks.length) return [...ranks];
+  const next = [...ranks];
+  [next[index], next[target]] = [next[target]!, next[index]!];
+  return next;
+}
+
+export function requirementText(req: WeekStats, mode: "any" | "all"): string {
+  const pieces: string[] = [];
+  if (req.messages > 0) pieces.push(`${fmt(req.messages)} ${req.messages === 1 ? "mesaj" : "mesaje"}`);
+  if (req.voiceMinutes > 0) pieces.push(`${voiceText(req.voiceMinutes)} pe voice`);
+  if (req.actions > 0) pieces.push(`${fmt(req.actions)} ${req.actions === 1 ? "acțiune" : "acțiuni"} de moderare`);
+  if (!pieces.length) return "nicio cerință";
+  if (pieces.length === 1) return pieces[0]!;
+  return `${pieces.slice(0, -1).join(", ")}${mode === "all" ? " și " : " sau "}${pieces[pieces.length - 1]}`;
+}
+
+export function keepOf(rank: StaffRank): WeekStats {
+  return { messages: rank.keepMessages, voiceMinutes: rank.keepVoiceMinutes, actions: rank.keepActions };
+}
+
+export function promoteOf(rank: StaffRank): WeekStats {
+  return { messages: rank.promoteMessages, voiceMinutes: rank.promoteVoiceMinutes, actions: rank.promoteActions };
+}
+
+/** Cât din cerința de păstrare are (0–1), pe cea mai bună dintre cifre („sau”) sau pe cea mai slabă („și”). */
+export function keepProgress(stats: WeekStats, rank: StaffRank | undefined, mode: "any" | "all"): number {
+  if (!rank) return 1;
+  const req = keepOf(rank);
+  const ratios = (Object.keys(req) as Array<keyof WeekStats>).filter((key) => req[key] > 0).map((key) => Math.min(1, stats[key] / req[key]));
+  if (!ratios.length) return 1;
+  return mode === "all" ? Math.min(...ratios) : Math.max(...ratios);
+}
+
+/** Ce nu e în regulă în scară (gol = totul bine). */
+export function staffRanksProblem(settings: StaffRanksSettings | undefined): string {
+  if (!settings) return "";
+  const roles = new Set<string>();
+  for (const rank of settings.ranks ?? []) {
+    if (!rank.name.trim()) return "Fiecare grad are nevoie de un nume.";
+    if (!/^\d{5,25}$/.test(rank.roleId)) return `Alege rolul pentru gradul „${rank.name}”.`;
+    if (roles.has(rank.roleId)) return `Rolul de la „${rank.name}” e folosit și la alt grad.`;
+    roles.add(rank.roleId);
+  }
+  if (settings.enabled && !(settings.ranks ?? []).length) return "Adaugă măcar un grad ca să pornești verificarea.";
+  return "";
+}
+
+export function staffSummary(settings: StaffRanksSettings | undefined): string {
+  if (!settings?.enabled) return "Oprită. Botul nu verifică staffului.";
+  const count = settings.ranks?.length ?? 0;
+  return `Pornită: ${count} ${count === 1 ? "grad" : "grade"}, verificare în fiecare luni la 10. ${settings.reportChannelId ? "Propunerile vin și în Discord, cu butoane." : "Propunerile le vezi aici."}`;
+}
+
+/** „7 – 13 decembrie” */
+export function periodLabel(key: string | null): string {
+  if (!key) return "";
+  const [first, last] = key.split("_");
+  if (!first || !last) return key;
+  const format = (day: string, withMonth: boolean) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", ...(withMonth ? { month: "long" } : {}), timeZone: "UTC" })
+    .format(new Date(`${day}T12:00:00Z`));
+  return `${format(first, first.slice(0, 7) !== last.slice(0, 7))} – ${format(last, true)}`;
+}

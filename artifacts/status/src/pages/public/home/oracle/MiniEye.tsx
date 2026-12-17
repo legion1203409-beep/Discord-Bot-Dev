@@ -1,20 +1,11 @@
-/**
- * Ochiul mic din avatarul Oracolului. Gradientul irisului (`#oIrisS`) e definit
- * în ochiul mare, din `OracleEye`, și se folosește de aici prin id.
- */
+import { SeerEye } from "../../../moderation/SeerEye";
+
+/** Ochiul mic din avatarul Oracolului: același ochi ca cel mare, doar clipește. */
 export function MiniEye({ size }: { size: number }) {
   return (
-    <svg className="oMini" viewBox="-60 -60 120 120" width={size} height={size}>
-      <circle className="es-ring" r="55" />
-      <g className="es-lid">
-        <path className="es-alm" d="M-46 0C-27-30 27-30 46 0C27 30-27 30-46 0Z" />
-        <g className="es-iris">
-          <circle r="18" fill="url(#oIrisS)" />
-          <ellipse rx="4" ry="12" fill="#070506" />
-          <circle cx="-6" cy="-7" r="3" fill="#FFFFFF" opacity=".85" />
-        </g>
-      </g>
-    </svg>
+    <span className="oMini oMini-seer" style={{ width: `${size}px`, height: `${size}px` }}>
+      <SeerEye still />
+    </span>
   );
 }
 
