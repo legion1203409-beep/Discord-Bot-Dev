@@ -8,9 +8,9 @@ export type ChatActivity = {
   messageRank: number | null; voiceRank: number | null; activeDays: number; bestDay: ChatDay | null; since: string | null; days: ChatDay[];
 };
 
-export type ProfileBadge = { id: string; name: string; emoji: string; description: string; group?: string; earnedAt: string | null; image?: string; tier?: number };
+export type ProfileBadge = { id: string; name: string; emoji: string; description: string; group?: string; earnedAt: string | null; image?: string; tier?: number; secret?: boolean };
 
-export const BADGE_TIER_LABELS: Record<number, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar" };
+export const BADGE_TIER_LABELS: Record<number, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar", 6: "Secret" };
 
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
 
@@ -138,6 +138,7 @@ export const BADGE_GROUPS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "zilnic", label: "Zi de zi" },
   { id: "regat", label: "Regat" },
   { id: "recorduri", label: "Recorduri" },
+  { id: "secrete", label: "Secrete" },
 ];
 
 /** Realizările de arătat: cele luate primele (cele mai noi întâi), apoi cele încă neluate, în ordinea lor. */

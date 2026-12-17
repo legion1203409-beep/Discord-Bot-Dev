@@ -62,8 +62,8 @@ function AchievementRow({ item, duplicated }: { item: AchievementDef; duplicated
         <span className={cx("ach-tier", `is-t${item.tier}`)}>{custom ? "poza ta" : TIER_LABELS[item.tier]}</span>
       </button>
       <span className="ach-text">
-        <b>{item.emoji} {item.name}</b>
-        <small>{item.description}</small>
+        <b>{item.emoji} {item.name}{item.secret ? <em className="ach-secret">secret</em> : null}</b>
+        <small>{item.description}{item.secret && item.hint ? <> Membrii văd doar: „{item.hint}”</> : null}</small>
       </span>
       <span className="ach-role">
         <select className="pn-inp" aria-label={`Rolul pentru ${item.name}`} value={roleValue} onChange={(event) => changeRole(event.target.value)}>

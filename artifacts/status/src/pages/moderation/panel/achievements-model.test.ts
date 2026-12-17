@@ -47,7 +47,13 @@ describe("pozele realizărilor", () => {
     expect(achievementsProblem({ enabled: true, announceChannelId: null, dmMember: false, roles: {}, images: { nivel_5: "https://x.ro/p.png" } })).toBe("");
   });
 
-  it("fiecare realizare are o treaptă între 1 și 5", () => {
-    for (const item of ACHIEVEMENTS) expect([1, 2, 3, 4, 5]).toContain(item.tier);
+  it("fiecare realizare are o treaptă; secretele au treapta lor și un indiciu", () => {
+    for (const item of ACHIEVEMENTS) expect(item.secret ? [6] : [1, 2, 3, 4, 5]).toContain(item.tier);
+    const secrets = ACHIEVEMENTS.filter((item) => item.secret);
+    expect(secrets.length).toBe(8);
+    for (const item of secrets) {
+      expect(item.group).toBe("secrete");
+      expect(item.hint?.length).toBeGreaterThan(3);
+    }
   });
 });

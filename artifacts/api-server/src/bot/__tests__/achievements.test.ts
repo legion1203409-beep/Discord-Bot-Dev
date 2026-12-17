@@ -101,7 +101,7 @@ describe("mesajul cu realizări", () => {
     expect(embed.title).toContain("Legion");
     expect(embed.description).toContain(`din ${ACHIEVEMENTS.length}`);
     expect(embed.footer?.text).toContain("Urmează");
-    expect(embed.fields?.map((field) => field.name)).toEqual(["Niveluri", "Mesaje", "Pe voice", "Zi de zi", "Regat", "Recorduri"]);
+    expect(embed.fields?.map((field) => field.name)).toEqual(["Niveluri", "Mesaje", "Pe voice", "Zi de zi", "Regat", "Recorduri", "Secrete"]);
     expect(embed.fields?.every((field) => field.value.length <= 1024)).toBe(true);
   });
 
@@ -219,5 +219,63 @@ describe("insignele", () => {
       memberId: "1", memberName: "A", guildName: "R", fresh, totalEarned: 3, stats: stats(), roles: {}, holders: new Map(),
     });
     expect(content.fields.find((field) => field.name === "💠 Treapta")?.value).toContain("Legendar");
+  });
+});
+
+describe("realizările secrete", () => {
+  it("sunt 8, au indiciu și treapta Secret", async () => {
+    const { achievementTier, TIER_LABELS } = await import("../achievements-core");
+    const secrets = ACHIEVEMENTS.filter((item) => item.secret);
+    expect(secrets).toHaveLength(8);
+    for (const item of secrets) {
+      expect(item.hint?.length).toBeGreaterThan(3);
+      expect(TIER_LABELS[achievementTier(item.id)]).toBe("Secret");
+    }
+  });
+
+  it("ora și ziua în România deschid secretele potrivite", async () => {
+    const { secretsForMessage } = await import("../achievements-core");
+    const born = new Date("2025-06-04T15:00:00Z");
+    // 01:30 UTC iarna = 03:30 în România
+    expect(secretsForMessage(new Date("2026-02-10T01:30:00Z"), born)).toEqual(["secret_bufnita"]);
+    // 02:30 UTC vara = 05:30 în România
+    expect(secretsForMessage(new Date("2026-07-10T02:30:00Z"), born)).toEqual(["secret_zori"]);
+    expect(secretsForMessage(new Date("2026-12-31T22:20:00Z"), born)).toEqual(["secret_an_nou"]);
+    expect(secretsForMessage(new Date("2026-12-25T12:00:00Z"), born)).toEqual(["secret_craciun"]);
+    expect(secretsForMessage(new Date("2026-10-31T18:00:00Z"), born)).toEqual(["secret_halloween"]);
+    expect(secretsForMessage(new Date("2026-06-04T12:00:00Z"), born)).toEqual(["secret_ziua_regatului"]);
+    expect(secretsForMessage(new Date("2025-06-04T18:00:00Z"), born)).toEqual([]);
+    expect(secretsForMessage(new Date("2026-03-03T12:00:00Z"), born)).toEqual([]);
+    expect(secretsForMessage(new Date("2026-12-25T01:10:00Z"), null)).toEqual(["secret_bufnita", "secret_craciun"]);
+  });
+
+  it("cele cu ore și zile nu vin din cifre, iar maratonul și potopul da", () => {
+    const ids = earnedAchievements(MAXED).map((item) => item.id);
+    expect(ids).not.toContain("secret_bufnita");
+    expect(earnedAchievements(stats({ bestDayVoice: 720, bestDayMessages: 500 })).map((item) => item.id))
+      .toEqual(expect.arrayContaining(["secret_maraton", "secret_potop"]));
+  });
+
+  it("nu apar la „urmează” și nu-și arată numele în /realizari până nu le ai", () => {
+    const next = nextAchievement(stats({ bestDayVoice: 700 }));
+    expect(next?.achievement.secret).toBeFalsy();
+    const hidden = groupLines("secrete", stats(), new Set()).join("\n");
+    expect(hidden).toContain("???");
+    expect(hidden).toContain("Unii nu dorm niciodată.");
+    expect(hidden).not.toContain("Bufnița");
+    const shown = groupLines("secrete", stats(), new Set(["secret_bufnita"])).join("\n");
+    expect(shown).toContain("Bufnița");
+  });
+
+  it("anunțul spune că a descoperit un secret", async () => {
+    const { announcementContent } = await import("../achievements-core");
+    const content = announcementContent({
+      memberId: "1", memberName: "Andrei", guildName: "R", fresh: [achievementById("secret_bufnita")!],
+      totalEarned: 3, stats: stats(), roles: {}, holders: new Map([["secret_bufnita", 1]]),
+    });
+    expect(content.author).toBe("Andrei a descoperit o realizare secretă");
+    expect(content.title).toContain("🔓");
+    expect(content.description).toContain("secretă");
+    expect(content.fields.find((field) => field.name === "💠 Treapta")?.value).toBe("Secret");
   });
 });
