@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Languages, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, KeyRound, Award,
+  Trophy, Upload, BadgeCheck, Users, KeyRound, Award, TrendingUp,
 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -35,6 +35,7 @@ const primaryItems: NavigationItem[] = [
   { id: "verification", label: "Verificare", description: "Rolurile primite, panoul și verificarea manuală", href: "/verificare", icon: BadgeCheck, tint: "green", keywords: "verification verificare membri roluri manual" },
   { id: "tickets", label: "Tichete", description: "Aplicații, parteneriate, ajutor și contestații", href: "/tichete", icon: Ticket, tint: "violet", keywords: "tichete tickets aplicatii parteneriate ajutor raportari contestatii" },
   { id: "rpg", label: "XP", description: "Niveluri, ranguri și Daily XP", href: "/ranguri-activitate", icon: Trophy, tint: "gold", keywords: "ranguri activitate xp niveluri nivel rank daily foc streak" },
+  { id: "staff-activity", label: "Activitatea staffului", description: "Grade, cerințe și propuneri", href: "/activitate-staff", icon: TrendingUp, tint: "violet", keywords: "staff activitate grade helper moderator promovare retrogradare" },
   { id: "achievements", label: "Realizări", description: "Ce câștigă membrii și rolul primit", href: "/realizari", icon: Award, tint: "gold", keywords: "realizari realizări achievements insigne roluri trofee podium" },
   { id: "oracle", label: "Oracol", description: "Conversația AI, tonul și profețiile", href: "/oracol", icon: MessageCircle, tint: "violet", keywords: "oracol oracle ai chat conversatie ton profetie startai stopai" },
   { id: "settings", label: "Setări bot", description: "Acces staff, notificări și mesajele către membri", href: "/setari", icon: Settings2, tint: "ember", keywords: "setari config settings acces staff notificari embed privat dm bun venit plecare" },

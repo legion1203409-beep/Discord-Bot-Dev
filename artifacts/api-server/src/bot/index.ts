@@ -4772,6 +4772,11 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleBanEvasionButton(interaction);
   }
 
+  if (id.startsWith("staffrank_")) {
+    const { handleStaffRankButton } = await import("./staff-ranks");
+    return handleStaffRankButton(interaction);
+  }
+
   if (id.startsWith("help_")) {
     return handleHelpButton(interaction);
   }
