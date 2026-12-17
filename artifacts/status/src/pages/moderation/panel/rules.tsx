@@ -7,6 +7,7 @@ import React, { useId } from "react";
 import { Link } from "wouter";
 import { usePanel } from "./context";
 import { ActionTicks, ChannelField, Fields, Fld, Ico, Note, NoteRow, NumField, SectionCard, Seg, Switch, cx, type IconName } from "./fields";
+import { notificationChannelTargetId } from "./notification-destinations";
 import {
   actionsText, enabledRuleCount, getAt, isModuleEnabled, moduleStatus, readThreshold, readTicks, ruleSummary,
   staffAlertProblems, thresholdFields, withTickFields, writeThreshold, type ModuleDef, type ModuleHeadDef, type Path, type RuleDef, type RuleLike,
@@ -38,6 +39,7 @@ export function ChannelRow({ label, hint, destination, path }: { label: string; 
   return (
     <ChannelField
       label={label} hint={hint} value={getAt(config, path) ?? null} channels={channels}
+      targetId={notificationChannelTargetId(path)}
       onChange={(next) => set(path, next)}
       onCreate={createChannel ? () => createChannel(destination, path) : undefined}
       creating={creating === destination} createDisabled={createDisabled || (creating !== null && creating !== destination)}

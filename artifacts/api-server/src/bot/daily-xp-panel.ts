@@ -345,7 +345,6 @@ export async function announceStreak(client: Client, guildId: string, config: Da
     streak_text: streakDaysLabel(streak),
   });
   const embed = new EmbedBuilder()
-    .setColor(0xff6b3d)
     .setColor(TIER_COLORS[fireTier(streak).name] ?? 0xff6b3d)
     .setDescription(
       isFireTierStart(streak)

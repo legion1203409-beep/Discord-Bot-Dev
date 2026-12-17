@@ -3,7 +3,7 @@
  * Fiecare scrie direct în secțiunea ei din configurație (cases, audit,
  * activityLog); logica e în logs-model.ts.
  */
-import React, { useId } from "react";
+import React, { useEffect, useId } from "react";
 import { Link } from "wouter";
 import { usePanel } from "./context";
 import { Fields, Fld, Ico, Note, NoteRow, NumField, SectionCard, Seg, Switch, SwitchField, cx } from "./fields";
@@ -14,6 +14,7 @@ import {
   categoriesWithoutChannel, categoryChannel, describeRetention, enabledCategoryCount, isCategoryOn, moduleLogDestinations, retentionDays,
   retentionShrinks, staffRight, type ActivityCategory, type DetailLevel, type LogsModuleId,
 } from "./logs-model";
+import { notificationChannelTargetId } from "./notification-destinations";
 
 const MODULE: Record<LogsModuleId, (typeof LOGS_MODULES)[number]> = Object.fromEntries(
   LOGS_MODULES.map((module) => [module.id, module]),
@@ -215,7 +216,24 @@ function CategoryCard({ categoryKey, label, hint }: { categoryKey: ActivityCateg
 }
 
 export function ActivityModule() {
-  const { config, capabilities } = usePanel();
+  const { config, capabilities, isOpen, toggleOpen } = usePanel();
+  useEffect(() => {
+    const openTargetCategory = () => {
+      const targetId = decodeURIComponent(window.location.hash.slice(1));
+      const category = ACTIVITY_CATEGORIES.find(({ key }) =>
+        notificationChannelTargetId(["activityLog", "channelIds", key]) === targetId,
+      );
+      if (category && !isOpen(`activity.${category.key}`)) toggleOpen(`activity.${category.key}`);
+    };
+    openTargetCategory();
+    window.addEventListener("hashchange", openTargetCategory);
+    window.addEventListener("notification-channel-target-change", openTargetCategory);
+    return () => {
+      window.removeEventListener("hashchange", openTargetCategory);
+      window.removeEventListener("notification-channel-target-change", openTargetCategory);
+    };
+  }, [isOpen, toggleOpen]);
+
   const name = useChannelName();
   const log = config.activityLog ?? {};
   const missing = categoriesWithoutChannel(config);

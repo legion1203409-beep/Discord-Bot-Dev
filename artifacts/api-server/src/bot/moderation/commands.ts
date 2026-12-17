@@ -28,7 +28,7 @@ export const moderationCommands = [
     .setName("moderare")
     .setDescription("Acces securizat la panoul de moderare")
     .addSubcommand((sub) => sub.setName("login").setDescription("Deschide autentificarea Discord pentru site")),
-  new SlashCommandBuilder().setName("dosar").setDescription("Dosarul unui membru: sancțiuni, contestații și starea lui (doar staff)")
+  new SlashCommandBuilder().setName("dosar").setDescription("Dosar public în canal pentru staff: sancțiuni, contestații și starea membrului")
     .addUserOption((o) => o.setName("membru").setDescription("Membrul").setRequired(true)),
   new SlashCommandBuilder().setName("warn").setDescription("Avertizează un membru")
     .addUserOption((o) => o.setName("user").setDescription("Membrul").setRequired(true))

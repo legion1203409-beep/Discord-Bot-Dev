@@ -32,7 +32,7 @@ const base = (patch: Partial<MemberAnalysisInput> = {}): MemberAnalysisInput => 
 });
 
 const sanctions = (items: Array<{ actionType: string; days: number; reason?: string }>) =>
-  summarizeSanctions(items.map((item) => ({ actionType: item.actionType, reason: item.reason ?? null, createdAt: days(item.days), status: "closed" as const })), NOW);
+  summarizeSanctions(items.map((item) => ({ actionType: item.actionType, actorId: null, reason: item.reason ?? null, createdAt: days(item.days), status: "closed" as const })), NOW);
 
 describe("analiza membrului", () => {
   it("scrie pluralul românesc cu „de”", () => {

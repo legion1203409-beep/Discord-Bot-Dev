@@ -241,10 +241,10 @@ export function ActivityRanksPage() {
   return (
     <div className="max-w-5xl space-y-6 animate-stagger-1">
       <header className="space-y-2">
-        <p className="mod-eyebrow">PROGRES SEPARAT DE RPG</p>
+        <p className="mod-eyebrow">ACTIVITATEA COMUNITĂȚII</p>
         <h1 className="mod-heading text-4xl">Ranguri de activitate</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
-          Membrii primesc progres pentru conversații și timp petrecut în canale vocale. Rangul permanent și clasamentul lunar sunt separate de XP-ul, nivelurile și recompensele de luptă.
+          Membrii primesc progres pentru conversații și timp petrecut în canale vocale. Rangul permanent și clasamentul lunar urmăresc activitatea comunității.
         </p>
       </header>
 
@@ -273,7 +273,7 @@ export function ActivityRanksPage() {
               <p><strong>Nivel maxim:</strong> 100. XP-ul permanent și cel lunar continuă să crească. În modul automat, rolul final este „Legenda Cenușii”; în modul personalizat, alegi tu recompensele.</p>
             </div>
             <p className="text-xs text-muted-foreground">
-              Modificarea setărilor, inclusiv a pragurilor și rolurilor, nu șterge XP-ul sau nivelul de activitate acumulat. XP-ul RPG rămâne separat.
+              Modificarea setărilor, inclusiv a pragurilor și rolurilor, nu șterge XP-ul sau nivelul de activitate acumulat.
             </p>
             <p className="text-xs text-muted-foreground">
               XP-ul din chat necesită „Message Content” activ atât în configurația botului, cât și în Discord Developer Portal. Fără el, progresul vocal continuă normal.

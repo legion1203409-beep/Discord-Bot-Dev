@@ -73,7 +73,7 @@ export function registerLicenseRoutes(router: Router, deps: LicenseRouteDeps): v
     try {
       await guild.leave();
     } catch {
-      throw fail(502, "Discord nu a confirmat ieșirea botului de pe server.");
+      throw fail(502, "Discord nu a confirmat ieșirea botului de pe acest server.");
     }
     noStore(res).json({ left: true, guildId, guildName: name });
   }));

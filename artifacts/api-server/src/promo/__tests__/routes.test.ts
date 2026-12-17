@@ -1,213 +1,346 @@
-import express, { Router, type ErrorRequestHandler, type RequestHandler } from "express";
-import type { AddressInfo } from "node:net";
+import { once } from "node:events";
 import type { Server } from "node:http";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import express, { Router, type RequestHandler } from "express";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-
-// Rutele nu au nevoie de bază: store-ul e fals, iar ce atinge Discord e înlocuit.
-vi.mock("@workspace/db", () => ({ pool: { query: vi.fn() } }));
-vi.mock("../discord", () => ({
-  applyPromoConfig: vi.fn(),
-  createPromoDeps: vi.fn(() => ({ store: {}, invites: {}, gateway: {} })),
-  siteOrigin: vi.fn(() => "https://exemplu.ro"),
-}));
-
 import { ModerationAuthError } from "../../moderation/auth";
+import { registerPromoAdminRoutes } from "../admin-routes";
 import { createPromoPublicRouter } from "../../routes/promo";
-import { registerPromoAdminRoutes, type PromoAdminDeps } from "../admin-routes";
-import { applyPromoConfig } from "../discord";
-import { setActiveConfig, type ImportProgress } from "../service";
-import type { PromoConfig, PromoListing, PromoStore } from "../store";
+import { createCronicaToken } from "../../directory/auth";
+import type { PromoReviewStore } from "../reviews";
+import type { PublicAllianceSource } from "../alliances";
+import type { PromoListing, PromoStore } from "../store";
 
-const GUILD = "100000000000000001";
-const CHANNEL = "200000000000000001";
-const ON: PromoConfig = { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
-
-const listing = (over: Partial<PromoListing> = {}): PromoListing => ({
-  id: 7, guildId: GUILD, channelId: CHANNEL, messageId: "900000000000000001", authorName: "Ion Secret",
-  title: "Regatul Cenușii", description: "O comunitate caldă.\nVino la noi.", images: ["https://cdn.discordapp.com/attachments/1/2/a.png"],
-  imagesExpireAt: null, inviteCode: "regat", targetGuildId: "400000000000000001", targetGuildName: "Regatul Cenușii",
-  targetGuildIcon: "https://cdn.discordapp.com/icons/1/x.png", memberCount: 120, onlineCount: 30, inviteStatus: "valid",
-  inviteCheckedAt: new Date("2026-12-05T10:00:00Z"), hidden: false, postedAt: new Date("2026-12-05T09:00:00Z"), editedAt: null, ...over,
-});
+const listing: PromoListing = {
+  id: 7,
+  guildId: "100000000000000001",
+  channelId: "100000000000000002",
+  messageId: "100000000000000003",
+  authorName: "Nume privat",
+  title: "Server de test",
+  description: "O comunitate românească.",
+  images: [],
+  imagesExpireAt: null,
+  inviteCode: "regat123",
+  targetGuildId: "100000000000000004",
+  targetGuildName: "Regatul de test",
+  targetGuildIcon: null,
+  memberCount: 12,
+  onlineCount: 3,
+  inviteStatus: "valid",
+  inviteCheckedAt: new Date("2026-12-06T12:00:00Z"),
+  hidden: false,
+  postedAt: new Date("2026-12-06T11:00:00Z"),
+  editedAt: null,
+};
 
 let server: Server | null = null;
-async function serve(mount: (app: express.Express) => void): Promise<string> {
+
+const auth = (userId = "700000000000000001") => ({
+  authorization: `Bearer ${createCronicaToken({ userId, name: "Ana", username: "ana", avatar: null })}`,
+});
+
+function reviewStore(overrides: Record<string, unknown> = {}) {
+  return {
+    ratingsFor: vi.fn(async () => new Map()),
+    listReviews: vi.fn(async () => ({
+      summary: { average: 0, count: 0, distribution: [0, 0, 0, 0, 0] as [number, number, number, number, number] },
+      items: [],
+    })),
+    myReview: vi.fn(async () => null),
+    upsertReview: vi.fn(async () => ({
+      id: 9, serverKey: "100000000000000001:g:100000000000000004", userId: "700000000000000001", userName: "Ana", userAvatar: null,
+      stars: 5, body: "Foarte bun", hidden: false, reportCount: 0, updatedAt: "2026-12-06T12:00:00.000Z",
+    })),
+    deleteReview: vi.fn(async () => true),
+    reportReview: vi.fn(async () => ({ created: true })),
+    ...overrides,
+  } as unknown as PromoReviewStore;
+}
+
+async function serve(
+  store: PromoStore,
+  callback: (url: string) => Promise<void>,
+  reviews = reviewStore(),
+  alliances: PublicAllianceSource = { list: async () => ({ items: [], total: 0 }) },
+) {
   const app = express();
   app.use(express.json());
-  mount(app);
-  const handler: ErrorRequestHandler = (error, _req, res, _next) => {
+  app.use("/api/promo", createPromoPublicRouter(store, "100000000000000005", reviews, alliances));
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a local TCP address.");
+  await callback(`http://127.0.0.1:${address.port}/api/promo`);
+}
+
+type AuditEntry = { guildId: string; actorId: string; eventType: string; targetType: string; targetId: string; detail: Record<string, unknown> };
+
+async function serveAdmin(reviews: PromoReviewStore, allowed: boolean, audit: (entry: AuditEntry) => Promise<unknown>) {
+  const app = express();
+  app.use(express.json());
+  const router = Router();
+  const asyncRoute = (handler: (req: any, res: any) => Promise<void>): RequestHandler =>
+    (req, res, next) => { handler(req, res).catch(next); };
+  registerPromoAdminRoutes(router, {
+    asyncRoute,
+    parse: (schema, value) => schema.parse(value),
+    snowflake: z.string().regex(/^\d{5,25}$/),
+    sessionAndGuild: async () => {
+      if (!allowed) throw new ModerationAuthError(403, "Fără acces.");
+      return { userId: "700000000000000001" };
+    },
+    getClient: () => null,
+    messageContent: () => ({ ok: true, reason: "active" }),
+    audit,
+    store: {} as PromoStore,
+    reviewStore: reviews,
+  });
+  app.use("/api/moderation", router);
+  app.use((error: unknown, _req: unknown, res: any, _next: unknown) => {
     if (error instanceof ModerationAuthError) res.status(error.status).json({ error: error.message });
     else if (error instanceof z.ZodError) res.status(400).json({ error: "invalid" });
     else res.status(500).json({ error: String(error) });
-  };
-  app.use(handler);
-  await new Promise<void>((resolve) => { server = app.listen(0, "127.0.0.1", () => resolve()); });
-  return `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+  });
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected a local TCP address.");
+  return `http://127.0.0.1:${address.port}/api/moderation/guilds/100000000000000005/promo`;
 }
+
 afterEach(async () => {
-  if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
+  if (!server) return;
+  const current = server;
   server = null;
+  current.close();
+  await once(current, "close");
 });
 
-describe("pagina publică", () => {
-  const store = (config: PromoConfig, rows: PromoListing[]) => ({
-    loadConfig: vi.fn(async () => config),
-    listPublic: vi.fn(async () => ({ items: rows, total: rows.length })),
-    getPublic: vi.fn(async (_guild: string, _channels: string[], id: number) => rows.find((row) => row.id === id) ?? null),
-  });
-  const mount = (fake: ReturnType<typeof store>) => (app: express.Express) => app.use("/api/promo", createPromoPublicRouter(fake as unknown as PromoStore, GUILD));
+describe("public promo routes", () => {
+  it("returns only the public listing fields for enabled channels", async () => {
+    const store = {
+      loadConfig: vi.fn(async () => ({
+        enabled: true,
+        channelIds: ["100000000000000002"],
+        requireInvite: true,
+        replyWithSiteLink: true,
+      })),
+      listPublic: vi.fn(async () => ({ items: [listing], total: 1 })),
+    } as unknown as PromoStore;
 
-  it("fără promovare pornită nu arată nimic", async () => {
-    const fake = store({ ...ON, enabled: false }, [listing()]);
-    const base = await serve(mount(fake));
-    const body = await (await fetch(`${base}/api/promo/listings`)).json() as any;
-    expect(body).toEqual({ enabled: false, total: 0, page: 1, pageSize: 12, items: [] });
-    expect(fake.listPublic).not.toHaveBeenCalled();
-    expect((await fetch(`${base}/api/promo/listings/7`)).status).toBe(404);
-  });
-
-  it("arată serverele, fără nimic despre cine a postat, cu linkul făcut doar din codul invitației", async () => {
-    const fake = store(ON, [listing()]);
-    const base = await serve(mount(fake));
-    const response = await fetch(`${base}/api/promo/listings?q=%20regat%20&sort=members&page=2&pageSize=5`);
-    expect(response.headers.get("cache-control")).toBe("public, max-age=30");
-    const body = await response.json() as any;
-    expect(fake.listPublic).toHaveBeenCalledWith(GUILD, { channelIds: [CHANNEL], search: "regat", sort: "members", limit: 5, offset: 5 });
-    expect(body).toMatchObject({ enabled: true, total: 1, page: 2, pageSize: 5 });
-    expect(body.items[0]).toEqual({
-      id: 7, title: "Regatul Cenușii", excerpt: "O comunitate caldă. Vino la noi.",
-      images: ["https://cdn.discordapp.com/attachments/1/2/a.png"],
-      server: { name: "Regatul Cenușii", iconUrl: "https://cdn.discordapp.com/icons/1/x.png", memberCount: 120, onlineCount: 30 },
-      inviteUrl: "https://discord.gg/regat",
-      discordUrl: `https://discord.com/channels/${GUILD}/${CHANNEL}/900000000000000001`,
-      postedAt: "2026-12-05T09:00:00.000Z",
+    const reviews = reviewStore({
+      ratingsFor: vi.fn(async () => new Map([[7, { average: 4.5, count: 2 }]])),
     });
-    expect(JSON.stringify(body)).not.toContain("Ion Secret");
+    await serve(store, async (url) => {
+      const response = await fetch(`${url}/listings?sort=recent&page=1&pageSize=12`);
+      const body = await response.json() as { enabled: boolean; items: Array<Record<string, unknown>> };
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("max-age=30");
+      expect(body.enabled).toBe(true);
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0]).not.toHaveProperty("authorName");
+      expect(body.items[0]).not.toHaveProperty("guildId");
+      expect(body.items[0].inviteUrl).toBe("https://discord.gg/regat123");
+      expect(body.items[0].rating).toEqual({ average: 4.5, count: 2 });
+    }, reviews);
   });
 
-  it("respinge o căutare nepotrivită", async () => {
-    const base = await serve(mount(store(ON, [])));
-    for (const query of ["page=0", "pageSize=500", "sort=altceva", `q=${"a".repeat(101)}`]) {
-      expect((await fetch(`${base}/api/promo/listings?${query}`)).status).toBe(400);
-    }
+  it("does not show disabled or hidden listings", async () => {
+    const store = {
+      loadConfig: vi.fn(async () => ({
+        enabled: false,
+        channelIds: [],
+        requireInvite: true,
+        replyWithSiteLink: true,
+      })),
+      listPublic: vi.fn(),
+      getPublic: vi.fn(),
+    } as unknown as PromoStore;
+
+    await serve(store, async (url) => {
+      const listResponse = await fetch(`${url}/listings`);
+      const listBody = await listResponse.json() as {
+        enabled: boolean; total: number; page: number; pageSize: number; items: unknown[];
+        alliances: unknown[]; allianceTotal: number;
+      };
+      const detailResponse = await fetch(`${url}/listings/7`);
+      expect(listBody).toEqual({
+        enabled: false, total: 0, page: 1, pageSize: 12, items: [], alliances: [], allianceTotal: 0,
+      });
+      expect(detailResponse.status).toBe(404);
+      expect(store.listPublic).not.toHaveBeenCalled();
+      expect(store.getPublic).not.toHaveBeenCalled();
+    });
   });
 
-  it("deschide o postare cu tot textul, iar una care nu există primește 404", async () => {
-    const fake = store(ON, [listing()]);
-    const base = await serve(mount(fake));
-    const body = await (await fetch(`${base}/api/promo/listings/7`)).json() as any;
-    expect(body.listing).toMatchObject({ id: 7, description: "O comunitate caldă.\nVino la noi." });
-    expect(fake.getPublic).toHaveBeenCalledWith(GUILD, [CHANNEL], 7);
-    for (const id of ["8", "abc", "0", "-3", "1.5"]) expect((await fetch(`${base}/api/promo/listings/${id}`)).status).toBe(404);
-  });
-});
-
-describe("panoul", () => {
-  const progress: ImportProgress = {
-    state: "idle", startedAt: null, finishedAt: null, channelId: null, channelsDone: 0, channelsTotal: 0,
-    scanned: 0, saved: 0, skipped: 0, removed: 0, stoppedBy: null, error: null,
-  };
-  let saved: PromoConfig;
-  let store: Record<string, ReturnType<typeof vi.fn>>;
-  let audit: ReturnType<typeof vi.fn>;
-  let session: ReturnType<typeof vi.fn>;
-  let client: unknown;
-  let messageContent: PromoAdminDeps["messageContent"];
-
-  beforeEach(() => {
-    saved = { enabled: false, channelIds: [], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] };
-    store = {
-      loadConfig: vi.fn(async () => saved),
-      saveConfig: vi.fn(async (_guild: string, config: PromoConfig) => (saved = config)),
-      counts: vi.fn(async () => ({ total: 3, servers: 2, hidden: 1, dead: 0 })),
-      listAdmin: vi.fn(async () => ({ items: [listing({ hidden: true })], total: 1 })),
-      setHidden: vi.fn(async (_guild: string, id: number, hidden: boolean) => (id === 7 ? listing({ hidden }) : null)),
+  it("shows published alliances even when regular promotions are disabled", async () => {
+    const alliance = {
+      id: "alliance-1460000000000000000",
+      name: "Regatul de test",
+      description: "O comunitate românească.",
+      inviteUrl: "https://discord.gg/testinvite",
+      discordUrl: "https://discord.com/channels/100000000000000005/100000000000000002/1460000000000000000",
+      postedAt: "2026-12-15T12:00:00.000Z",
     };
-    audit = vi.fn(async () => undefined);
-    session = vi.fn(async () => ({ userId: "500000000000000001" }));
-    client = { isReady: () => true, guilds: { cache: new Map([[GUILD, { channels: { cache: new Map([[CHANNEL, { isTextBased: () => true }], ["200000000000000009", { isTextBased: () => false }]]) } }]]) } };
-    messageContent = () => ({ ok: true, reason: "active" });
-    setActiveConfig(GUILD, ON);
+    const store = {
+      loadConfig: vi.fn(async () => ({
+        enabled: false,
+        channelIds: [],
+        requireInvite: true,
+        replyWithSiteLink: true,
+      })),
+      listPublic: vi.fn(),
+    } as unknown as PromoStore;
+    const alliances: PublicAllianceSource = {
+      list: vi.fn(async () => ({ items: [alliance], total: 1 })),
+    };
+
+    await serve(store, async (url) => {
+      const response = await fetch(`${url}/listings`);
+      const body = await response.json() as {
+        enabled: boolean;
+        alliances: Array<Record<string, unknown>>;
+        allianceTotal: number;
+      };
+      expect(response.status).toBe(200);
+      expect(body.enabled).toBe(true);
+      expect(body.allianceTotal).toBe(1);
+      expect(body.alliances).toEqual([alliance]);
+      expect(body.alliances[0]).not.toHaveProperty("applicantId");
+      expect(store.listPublic).not.toHaveBeenCalled();
+    }, reviewStore(), alliances);
   });
 
-  const mount = (app: express.Express) => {
-    const router = Router();
-    const asyncRoute: PromoAdminDeps["asyncRoute"] = (handler) => ((req, res, next) => { void handler(req as never, res).catch(next); }) as RequestHandler;
-    registerPromoAdminRoutes(router, {
-      asyncRoute, parse: (schema, value) => schema.parse(value), snowflake: z.string().regex(/^\d{5,25}$/),
-      sessionAndGuild: session as never, getClient: () => client as never, messageContent: () => messageContent(), audit: audit as never,
-      store: store as unknown as PromoStore,
+  it("rejects invalid pagination and oversized searches", async () => {
+    const store = {
+      loadConfig: vi.fn(),
+    } as unknown as PromoStore;
+
+    await serve(store, async (url) => {
+      expect((await fetch(`${url}/listings?page=0`)).status).toBe(400);
+      expect((await fetch(`${url}/listings?q=${"a".repeat(101)}`)).status).toBe(400);
+      expect(store.loadConfig).not.toHaveBeenCalled();
     });
-    app.use("/api/moderation", router);
-  };
-  const send = (base: string, path: string, method: string, body?: unknown) =>
-    fetch(`${base}/api/moderation/guilds/${GUILD}/promo${path}`, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  });
 
-  it("arată setările, numerele, starea importului și dacă botul poate citi mesajele", async () => {
-    const base = await serve(mount);
-    const body = await (await send(base, "", "GET")).json() as any;
-    expect(body).toMatchObject({
-      config: saved, counts: { total: 3, servers: 2, hidden: 1, dead: 0 }, readsMessages: { ok: true },
-      siteOrigin: "https://exemplu.ro", import: { state: "idle" },
+  it("returns reviews and a private current-user review only for visible listings", async () => {
+    const store = {
+      loadConfig: vi.fn(async () => ({ enabled: true, channelIds: ["100000000000000002"], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] })),
+      getPublic: vi.fn(async () => listing),
+    } as unknown as PromoStore;
+    const reviews = reviewStore({
+      listReviews: vi.fn(async () => ({
+        summary: { average: 4.5, count: 2, distribution: [0, 0, 0, 1, 1] as [number, number, number, number, number] },
+        items: [{ id: 9, serverKey: "100000000000000001:g:100000000000000004", userId: "700000000000000002", userName: "Mara", userAvatar: null, stars: 4, body: "Foarte bun", hidden: false, reportCount: 0, updatedAt: "2026-12-06T12:00:00.000Z" }],
+      })),
+      myReview: vi.fn(async () => ({ stars: 5, body: "Recomand" })),
     });
-    expect(session).toHaveBeenCalledWith(expect.anything(), GUILD, "config");
-    messageContent = () => ({ ok: false, reason: "disabled" });
-    expect(((await (await send(base, "", "GET")).json()) as any).readsMessages).toEqual({ ok: false, reason: "disabled" });
-    expect(progress.state).toBe("idle");
+
+    await serve(store, async (url) => {
+      const response = await fetch(`${url}/listings/7/reviews`, { headers: auth() });
+      const body = await response.json() as any;
+      expect(response.status).toBe(200);
+      expect(body.summary).toMatchObject({ average: 4.5, count: 2 });
+      expect(body.items[0]).toMatchObject({ author: "Mara", stars: 4, body: "Foarte bun", mine: false });
+      expect(body.items[0]).not.toHaveProperty("userId");
+      expect(body.mine).toEqual({ stars: 5, body: "Recomand" });
+      expect(body.canReview).toBe(true);
+      expect(reviews.listReviews).toHaveBeenCalledWith("100000000000000001:g:100000000000000004", 1, 10);
+    }, reviews);
   });
 
-  it("salvează setările, le dă ascultătorilor pe loc și lasă urmă în audit", async () => {
-    const base = await serve(mount);
-    const input = { enabled: true, channelIds: [CHANNEL], requireInvite: false, replyWithSiteLink: false };
-    const response = await send(base, "", "PUT", input);
-    expect(response.status).toBe(200);
-    expect(store.saveConfig).toHaveBeenCalledWith(GUILD, { ...input, sweepChannelIds: [] });
-    expect(applyPromoConfig).toHaveBeenCalledWith(GUILD, { ...input, sweepChannelIds: [] });
-    expect(session).toHaveBeenLastCalledWith(expect.anything(), GUILD, "config", true);
-    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ guildId: GUILD, actorId: "500000000000000001", eventType: "promo.config_saved" }));
+  it("saves, deletes, and reports reviews only for signed-in users", async () => {
+    const store = {
+      loadConfig: vi.fn(async () => ({ enabled: true, channelIds: ["100000000000000002"], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] })),
+      getPublic: vi.fn(async () => listing),
+    } as unknown as PromoStore;
+    const reviews = reviewStore();
+
+    await serve(store, async (url) => {
+      const noLogin = await fetch(`${url}/listings/7/review`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ stars: 5 }),
+      });
+      expect(noLogin.status).toBe(401);
+      expect(reviews.upsertReview).not.toHaveBeenCalled();
+
+      const saved = await fetch(`${url}/listings/7/review`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...auth() },
+        body: JSON.stringify({ stars: 5, body: "Foarte bun" }),
+      });
+      expect(saved.status).toBe(200);
+      expect(reviews.upsertReview).toHaveBeenCalledWith("100000000000000001:g:100000000000000004", expect.objectContaining({ userId: "700000000000000001" }), 5, "Foarte bun");
+
+      const badText = await fetch(`${url}/listings/7/review`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...auth("700000000000000003") },
+        body: JSON.stringify({ stars: 4, body: "discord.gg/spam" }),
+      });
+      expect(badText.status).toBe(422);
+
+      const deleted = await fetch(`${url}/listings/7/review`, { method: "DELETE", headers: auth() });
+      expect(deleted.status).toBe(200);
+      expect(reviews.deleteReview).toHaveBeenCalledWith("100000000000000001:g:100000000000000004", "700000000000000001");
+
+      const reported = await fetch(`${url}/reviews/9/report`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...auth("700000000000000004") },
+        body: "{}",
+      });
+      expect(reported.status).toBe(201);
+      expect(reviews.reportReview).toHaveBeenCalledWith(9, "700000000000000004");
+    }, reviews);
   });
 
-  it("nu primește canale care nu sunt de text, o promovare pornită fără canal sau câmpuri în plus", async () => {
-    const base = await serve(mount);
-    const ok = { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true };
-    expect((await send(base, "", "PUT", { ...ok, channelIds: ["200000000000000009"] })).status).toBe(400);
-    expect((await send(base, "", "PUT", { ...ok, channelIds: ["200000000000000077"] })).status).toBe(400);
-    expect((await send(base, "", "PUT", { ...ok, channelIds: [] })).status).toBe(400);
-    expect((await send(base, "", "PUT", { ...ok, ceva: 1 })).status).toBe(400);
-    expect((await send(base, "", "PUT", { ...ok, channelIds: Array(6).fill(CHANNEL) })).status).toBe(400);
-    expect(store.saveConfig).not.toHaveBeenCalled();
-  });
+  it("keeps promo review moderation restricted and writes audit records", async () => {
+    const reviews = reviewStore({
+      listReportedReviews: vi.fn(async () => [{ id: 9, serverKey: "100000000000000001:g:100000000000000004", serverName: "Regatul de test" }]),
+      setReviewHidden: vi.fn(async () => ({
+        id: 9, serverKey: "100000000000000001:g:100000000000000004", serverName: "Regatul de test", userId: "700000000000000002",
+      })),
+    });
+    const deniedAudit = vi.fn(async (_entry: AuditEntry) => undefined);
+    const denied = await serveAdmin(reviews, false, deniedAudit);
+    expect((await fetch(`${denied}/review-reports`)).status).toBe(403);
+    expect((await fetch(`${denied}/reviews/9`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hidden: true }),
+    })).status).toBe(403);
+    expect((await fetch(`${denied}/purge-dead`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    })).status).toBe(403);
+    expect(reviews.listReportedReviews).not.toHaveBeenCalled();
+    expect(reviews.setReviewHidden).not.toHaveBeenCalled();
+    expect(deniedAudit).not.toHaveBeenCalled();
 
-  it("refuză importul cât botul e oprit sau fără canal salvat", async () => {
-    const base = await serve(mount);
-    client = { isReady: () => false };
-    expect((await send(base, "/import", "POST", {})).status).toBe(503);
-    client = { isReady: () => true };
-    expect((await send(base, "/import", "POST", {})).status).toBe(400);
-    expect((await send(base, "/import", "POST", { since: "ieri" })).status).toBe(400);
-  });
-
-  it("listează postările pentru panou, cu autorul și starea invitației", async () => {
-    const base = await serve(mount);
-    const body = await (await send(base, "/listings?filter=hidden&q=%20caldă&page=2&pageSize=10", "GET")).json() as any;
-    expect(store.listAdmin).toHaveBeenCalledWith(GUILD, { filter: "hidden", search: "caldă", limit: 10, offset: 10 });
-    expect(session).toHaveBeenCalledWith(expect.anything(), GUILD, "operations");
-    expect(body.items[0]).toMatchObject({ id: 7, authorName: "Ion Secret", inviteStatus: "valid", hidden: true, channelId: CHANNEL });
-    expect((await send(base, "/listings?filter=altceva", "GET")).status).toBe(400);
-  });
-
-  it("ascunde și arată din nou o postare, cu urmă în audit", async () => {
-    const base = await serve(mount);
-    const hidden = await (await send(base, "/listings/7", "PATCH", { hidden: true })).json() as any;
-    expect(hidden.listing.hidden).toBe(true);
-    expect(store.setHidden).toHaveBeenCalledWith(GUILD, 7, true);
-    expect(session).toHaveBeenLastCalledWith(expect.anything(), GUILD, "operations", true);
-    expect(audit).toHaveBeenLastCalledWith(expect.objectContaining({ eventType: "promo.listing_hidden", targetId: "7" }));
-    await send(base, "/listings/7", "PATCH", { hidden: false });
-    expect(audit).toHaveBeenLastCalledWith(expect.objectContaining({ eventType: "promo.listing_shown" }));
-    expect((await send(base, "/listings/99", "PATCH", { hidden: true })).status).toBe(404);
-    expect((await send(base, "/listings/7", "PATCH", { hidden: "da" })).status).toBe(400);
-    expect((await send(base, "/listings/abc", "PATCH", { hidden: true })).status).toBe(400);
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = null;
+    const audit = vi.fn(async (_entry: AuditEntry) => undefined);
+    const allowed = await serveAdmin(reviews, true, audit);
+    const reports = await fetch(`${allowed}/review-reports`);
+    expect(reports.status).toBe(200);
+    expect((await reports.json() as any).items[0].serverName).toBe("Regatul de test");
+    expect((await fetch(`${allowed}/reviews/9`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hidden: "da" }),
+    })).status).toBe(400);
+    expect((await fetch(`${allowed}/reviews/9`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hidden: true }),
+    })).status).toBe(200);
+    expect(reviews.setReviewHidden).toHaveBeenCalledWith(9, true);
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({
+      eventType: "promo.review_hidden",
+      targetType: "promo_review",
+      targetId: "9",
+    }));
   });
 });

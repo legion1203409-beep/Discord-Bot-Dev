@@ -9,17 +9,19 @@ export interface PublicPromoListing {
   id: number;
   title: string;
   excerpt: string;
-  /** Doar la o postare deschisă singură; în listă lipsește. */
   description?: string;
   images: string[];
   server: { name: string; iconUrl: string | null; memberCount: number | null; onlineCount: number | null };
-  /** Singurul link spre server: făcut din codul invitației, doar spre discord.gg. */
   inviteUrl: string | null;
   discordUrl: string;
   postedAt: string;
+  rating: { average: number; count: number } | null;
 }
 
-export function toPublicListing(listing: PromoListing, options: { full?: boolean } = {}): PublicPromoListing {
+export function toPublicListing(
+  listing: PromoListing,
+  options: { full?: boolean; rating?: { average: number; count: number } | null } = {},
+): PublicPromoListing {
   return {
     id: listing.id,
     title: listing.title,
@@ -35,6 +37,7 @@ export function toPublicListing(listing: PromoListing, options: { full?: boolean
     inviteUrl: listing.inviteCode ? inviteUrl(listing.inviteCode) : null,
     discordUrl: discordMessageUrl(listing.guildId, listing.channelId, listing.messageId),
     postedAt: listing.postedAt.toISOString(),
+    rating: options.rating ?? null,
   };
 }
 

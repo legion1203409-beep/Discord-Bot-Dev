@@ -30,6 +30,7 @@ export interface DirServer {
   rejectReason: string | null;
   featured: boolean;
   inviteStatus: DirInviteStatus;
+  inviteExpiresAt?: string | null;
   submittedAt: string;
   publishedAt: string | null;
   reviewedAt: string | null;
@@ -47,6 +48,7 @@ export interface DirServerInput {
   memberCount: number | null;
   onlineCount: number | null;
   submittedBy: string;
+  inviteExpiresAt?: Date | null;
 }
 
 export interface PublicQuery { q?: string; category?: string; tag?: string; sort: "recent" | "members" | "featured"; page: number; pageSize: number }
@@ -65,11 +67,14 @@ export interface DirReview {
   id: number; serverId: number; userId: string; userName: string; userAvatar: string | null;
   stars: number; body: string | null; hidden: boolean; reportCount: number; createdAt: string; updatedAt: string;
 }
-export interface RatingSummary { average: number; count: number; distribution: [number, number, number, number, number] }
+export interface RatingSummary {
+  average: number; count: number; distribution: [number, number, number, number, number];
+}
 export interface ReviewAuthor { userId: string; name: string; avatar: string | null }
-
-export interface DirNotification { id: number; kind: "approved" | "rejected" | "review" | "promotion" | "removed"; title: string; text: string; serverId: number | null; read: boolean; createdAt: string }
-
+export interface DirNotification {
+  id: number; kind: "approved" | "rejected" | "review" | "promotion" | "removed";
+  title: string; text: string; serverId: number | null; read: boolean; createdAt: string;
+}
 export type PromoPlan = "premium" | "featured";
 export interface DirPromotion {
   id: number; serverId: number; serverName: string; plan: PromoPlan; startsAt: string; endsAt: string;
@@ -81,18 +86,15 @@ export interface DirectoryStore {
   cancelPromotion(id: number): Promise<DirPromotion | null>;
   listPromotions(): Promise<DirPromotion[]>;
   activePlans(serverIds: number[]): Promise<Map<number, { plan: PromoPlan; endsAt: string }>>;
-  /** Promoțiile expirate despre care nu s-a anunțat încă; le marchează și le întoarce. */
   takeExpiredPromotions(): Promise<Array<{ id: number; serverId: number; serverName: string; plan: PromoPlan; submittedBy: string | null }>>;
   addNotification(input: { userId: string; kind: DirNotification["kind"]; title: string; text: string; serverId: number | null }): Promise<void>;
   listNotifications(userId: string): Promise<{ items: DirNotification[]; unread: number }>;
   markNotificationsRead(userId: string): Promise<void>;
-  /** null: serverul nu e aprobat. */
   upsertReview(serverId: number, author: ReviewAuthor, stars: number, body: string | null): Promise<DirReview | null>;
   deleteReview(serverId: number, userId: string): Promise<boolean>;
   listReviews(serverId: number, page: number, pageSize: number): Promise<{ summary: RatingSummary; items: DirReview[]; total: number }>;
   myReview(serverId: number, userId: string): Promise<DirReview | null>;
   ratingsFor(serverIds: number[]): Promise<Map<number, { average: number; count: number }>>;
-  /** created=false: ai raportat deja. null: recenzia nu există. */
   reportReview(reviewId: number, userId: string): Promise<{ created: boolean } | null>;
   listReportedReviews(): Promise<Array<DirReview & { serverName: string }>>;
   setReviewHidden(reviewId: number, hidden: boolean): Promise<(DirReview & { serverName: string }) | null>;
@@ -118,10 +120,10 @@ export interface DirectoryStore {
   getById(id: number): Promise<DirServer | null>;
   review(id: number, status: DirStatus, reviewer: string, reason: string | null): Promise<DirServer | null>;
   patch(id: number, patch: ServerPatch): Promise<DirServer | null>;
-  setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void>;
-  dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string }>>;
-  /** Șterge definitiv un server cu invitația moartă; întoarce numele și cine l-a trimis. */
-  removeDead(id: number): Promise<{ name: string; submittedBy: string | null } | null>;
+  setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }, inviteExpiresAt?: Date | null): Promise<void>;
+  dueForRevalidation(limit: number, olderThanMs: number): Promise<Array<{ id: number; inviteCode: string; inviteExpiresAt?: Date | null }>>;
+  /** Ascunde o listare cu invitație confirmată expirată; păstrează recenziile și istoricul. */
+  hideExpiredInvite(id: number, inviteCode: string): Promise<{ id: number; name: string; submittedBy: string | null } | null>;
 }
 
 export const DEFAULT_CATEGORIES: ReadonlyArray<readonly [string, string]> = [
@@ -131,56 +133,7 @@ export const DEFAULT_CATEGORIES: ReadonlyArray<readonly [string, string]> = [
   ["technology", "Technology"], ["education", "Education"], ["entertainment", "Entertainment"],
 ];
 
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS dir_categories (
-  slug TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  position INTEGER NOT NULL DEFAULT 0,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS dir_servers (
-  id BIGSERIAL PRIMARY KEY,
-  guild_id TEXT NOT NULL UNIQUE,
-  invite_code TEXT NOT NULL,
-  name TEXT NOT NULL,
-  icon_url TEXT,
-  description TEXT NOT NULL,
-  category_slug TEXT,
-  tags TEXT[] NOT NULL DEFAULT '{}',
-  website TEXT,
-  member_count INTEGER,
-  online_count INTEGER,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
-  reject_reason TEXT,
-  featured BOOLEAN NOT NULL DEFAULT false,
-  invite_status TEXT NOT NULL DEFAULT 'valid' CHECK (invite_status IN ('valid','invalid','unknown')),
-  invite_checked_at TIMESTAMPTZ,
-  submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  published_at TIMESTAMPTZ,
-  reviewed_at TIMESTAMPTZ,
-  reviewed_by TEXT
-);
-CREATE TABLE IF NOT EXISTS dir_reports (
-  id BIGSERIAL PRIMARY KEY,
-  server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
-  reason TEXT NOT NULL CHECK (reason IN ('invalid_link','inactive','inappropriate','spam','scam','misleading')),
-  details TEXT,
-  reporter_hash TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','dismissed')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  resolved_at TIMESTAMPTZ,
-  resolved_by TEXT
-);
-CREATE UNIQUE INDEX IF NOT EXISTS dir_reports_once_idx ON dir_reports (server_id, reporter_hash, reason) WHERE status = 'open';
-CREATE INDEX IF NOT EXISTS dir_reports_status_idx ON dir_reports (status, created_at DESC);
-ALTER TABLE dir_servers ADD COLUMN IF NOT EXISTS submitted_by TEXT;
-CREATE INDEX IF NOT EXISTS dir_servers_user_idx ON dir_servers (submitted_by);
-CREATE TABLE IF NOT EXISTS dir_favorites (
-  user_id TEXT NOT NULL,
-  server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, server_id)
-);
+const REVIEW_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS dir_reviews (
   id BIGSERIAL PRIMARY KEY,
   server_id BIGINT NOT NULL REFERENCES dir_servers(id) ON DELETE CASCADE,
@@ -224,11 +177,9 @@ CREATE TABLE IF NOT EXISTS dir_promotions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS dir_promotions_active_idx ON dir_promotions (server_id, ends_at) WHERE cancelled_at IS NULL;
-CREATE INDEX IF NOT EXISTS dir_servers_status_idx ON dir_servers (status, published_at DESC);
-CREATE INDEX IF NOT EXISTS dir_servers_category_idx ON dir_servers (category_slug) WHERE status = 'approved';
 `;
 
-const COLUMNS = `id, submitted_by, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count,
+const COLUMNS = `id, submitted_by, guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, invite_expires_at,
   status, reject_reason, featured, invite_status, submitted_at, published_at, reviewed_at`;
 
 type Row = Record<string, unknown>;
@@ -242,7 +193,7 @@ function toServer(row: Row): DirServer {
     categorySlug: (row.category_slug as string | null) ?? null, tags: (row.tags as string[]) ?? [],
     website: (row.website as string | null) ?? null, memberCount: num(row.member_count), onlineCount: num(row.online_count),
     status: row.status as DirStatus, rejectReason: (row.reject_reason as string | null) ?? null, featured: row.featured === true,
-    inviteStatus: row.invite_status as DirInviteStatus, submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
+    inviteStatus: row.invite_status as DirInviteStatus, inviteExpiresAt: iso(row.invite_expires_at), submittedAt: iso(row.submitted_at)!, publishedAt: iso(row.published_at), reviewedAt: iso(row.reviewed_at),
   };
 }
 
@@ -258,8 +209,9 @@ function toPromotion(row: Row): DirPromotion {
 
 function toReview(row: Row): DirReview {
   return {
-    id: Number(row.id), serverId: Number(row.server_id), userId: String(row.user_id), userName: String(row.user_name), userAvatar: (row.user_avatar as string | null) ?? null,
-    stars: Number(row.stars), body: (row.body as string | null) ?? null, hidden: Boolean(row.hidden), reportCount: Number(row.report_count ?? 0),
+    id: Number(row.id), serverId: Number(row.server_id), userId: String(row.user_id), userName: String(row.user_name),
+    userAvatar: (row.user_avatar as string | null) ?? null, stars: Number(row.stars),
+    body: (row.body as string | null) ?? null, hidden: Boolean(row.hidden), reportCount: Number(row.report_count ?? 0),
     createdAt: iso(row.created_at)!, updatedAt: iso(row.updated_at)!,
   };
 }
@@ -281,7 +233,9 @@ export class PostgresDirectoryStore implements DirectoryStore {
   ensureSchema(): Promise<void> {
     if (!this.schema) {
       this.schema = (async () => {
-        await pool.query(SCHEMA_SQL);
+        await pool.query(REVIEW_SCHEMA_SQL);
+        await pool.query("ALTER TABLE dir_servers ADD COLUMN IF NOT EXISTS invite_expires_at TIMESTAMPTZ");
+        await pool.query("ALTER TABLE dir_servers ADD COLUMN IF NOT EXISTS invite_expiry_checked_at TIMESTAMPTZ");
         const values = DEFAULT_CATEGORIES.map((_, index) => `($${index * 2 + 1}, $${index * 2 + 2}, ${index})`).join(", ");
         // Categoriile de pornire se pun o singură dată, doar într-un tabel gol: ce șterge staff-ul nu revine.
         await pool.query(
@@ -367,14 +321,35 @@ export class PostgresDirectoryStore implements DirectoryStore {
 
   async addNotification(input: { userId: string; kind: DirNotification["kind"]; title: string; text: string; serverId: number | null }) {
     await this.ensureSchema();
-    await pool.query(`INSERT INTO dir_notifications (user_id, kind, title, body, server_id) VALUES ($1,$2,$3,$4,$5)`, [input.userId, input.kind, input.title, input.text, input.serverId]);
-    await pool.query(`DELETE FROM dir_notifications WHERE user_id = $1 AND id NOT IN (SELECT id FROM dir_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50)`, [input.userId]);
+    await pool.query(
+      `INSERT INTO dir_notifications (user_id, kind, title, body, server_id) VALUES ($1,$2,$3,$4,$5)`,
+      [input.userId, input.kind, input.title, input.text, input.serverId],
+    );
+    await pool.query(
+      `DELETE FROM dir_notifications
+        WHERE user_id = $1
+          AND id NOT IN (SELECT id FROM dir_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50)`,
+      [input.userId],
+    );
   }
 
   async listNotifications(userId: string) {
     await this.ensureSchema();
-    const { rows } = await pool.query(`SELECT id, kind, title, body, server_id, is_read, created_at FROM dir_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [userId]);
-    const items = rows.map((row): DirNotification => ({ id: Number(row.id), kind: row.kind as DirNotification["kind"], title: String(row.title), text: String(row.body), serverId: row.server_id == null ? null : Number(row.server_id), read: Boolean(row.is_read), createdAt: iso(row.created_at)! }));
+    const { rows } = await pool.query(
+      `SELECT id, kind, title, body, server_id, is_read, created_at
+         FROM dir_notifications WHERE user_id = $1
+        ORDER BY created_at DESC LIMIT 50`,
+      [userId],
+    );
+    const items = rows.map((row): DirNotification => ({
+      id: Number(row.id),
+      kind: row.kind as DirNotification["kind"],
+      title: String(row.title),
+      text: String(row.body),
+      serverId: row.server_id == null ? null : Number(row.server_id),
+      read: Boolean(row.is_read),
+      createdAt: iso(row.created_at)!,
+    }));
     return { items, unread: items.filter((item) => !item.read).length };
   }
 
@@ -388,7 +363,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     const { rows } = await pool.query(
       `WITH ins AS (
          INSERT INTO dir_promotions (server_id, plan, ends_at, note, granted_by)
-         SELECT id, $2, now() + ($3 || ' days')::interval, $4, $5 FROM dir_servers WHERE id = $1 AND status = 'approved'
+         SELECT id, $2, now() + ($3 || ' days')::interval, $4, $5
+           FROM dir_servers WHERE id = $1 AND status = 'approved'
          RETURNING *)
        SELECT ${PROMO_SELECT} FROM ins p JOIN dir_servers s ON s.id = p.server_id`,
       [input.serverId, input.plan, String(input.days), input.note, input.grantedBy],
@@ -399,7 +375,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
   async cancelPromotion(id: number) {
     await this.ensureSchema();
     const { rows } = await pool.query(
-      `WITH u AS (UPDATE dir_promotions SET cancelled_at = now() WHERE id = $1 AND cancelled_at IS NULL RETURNING *)
+      `WITH u AS (
+         UPDATE dir_promotions SET cancelled_at = now() WHERE id = $1 AND cancelled_at IS NULL RETURNING *)
        SELECT ${PROMO_SELECT} FROM u p JOIN dir_servers s ON s.id = p.server_id`,
       [id],
     );
@@ -408,7 +385,11 @@ export class PostgresDirectoryStore implements DirectoryStore {
 
   async listPromotions() {
     await this.ensureSchema();
-    const { rows } = await pool.query(`SELECT ${PROMO_SELECT} FROM dir_promotions p JOIN dir_servers s ON s.id = p.server_id ORDER BY active DESC, p.created_at DESC LIMIT 200`);
+    const { rows } = await pool.query(
+      `SELECT ${PROMO_SELECT} FROM dir_promotions p
+        JOIN dir_servers s ON s.id = p.server_id
+        ORDER BY active DESC, p.created_at DESC LIMIT 200`,
+    );
     return rows.map(toPromotion);
   }
 
@@ -417,9 +398,10 @@ export class PostgresDirectoryStore implements DirectoryStore {
     const out = new Map<number, { plan: PromoPlan; endsAt: string }>();
     if (!serverIds.length) return out;
     const { rows } = await pool.query(
-      `SELECT DISTINCT ON (server_id) server_id, plan, ends_at FROM dir_promotions
-       WHERE server_id = ANY($1::bigint[]) AND cancelled_at IS NULL AND starts_at <= now() AND ends_at > now()
-       ORDER BY server_id, (plan = 'featured') DESC, ends_at DESC`,
+      `SELECT DISTINCT ON (server_id) server_id, plan, ends_at
+         FROM dir_promotions
+        WHERE server_id = ANY($1::bigint[]) AND cancelled_at IS NULL AND starts_at <= now() AND ends_at > now()
+        ORDER BY server_id, (plan = 'featured') DESC, ends_at DESC`,
       [serverIds],
     );
     for (const row of rows) out.set(Number(row.server_id), { plan: row.plan as PromoPlan, endsAt: iso(row.ends_at)! });
@@ -429,10 +411,20 @@ export class PostgresDirectoryStore implements DirectoryStore {
   async takeExpiredPromotions() {
     await this.ensureSchema();
     const { rows } = await pool.query(
-      `WITH u AS (UPDATE dir_promotions SET expiry_notified = true WHERE NOT expiry_notified AND cancelled_at IS NULL AND ends_at <= now() RETURNING id, server_id, plan)
-       SELECT u.id, u.server_id, u.plan, s.name, s.submitted_by FROM u JOIN dir_servers s ON s.id = u.server_id`,
+      `WITH u AS (
+         UPDATE dir_promotions SET expiry_notified = true
+          WHERE NOT expiry_notified AND cancelled_at IS NULL AND ends_at <= now()
+          RETURNING id, server_id, plan)
+       SELECT u.id, u.server_id, u.plan, s.name, s.submitted_by
+         FROM u JOIN dir_servers s ON s.id = u.server_id`,
     );
-    return rows.map((row) => ({ id: Number(row.id), serverId: Number(row.server_id), serverName: String(row.name), plan: row.plan as PromoPlan, submittedBy: (row.submitted_by as string | null) ?? null }));
+    return rows.map((row) => ({
+      id: Number(row.id),
+      serverId: Number(row.server_id),
+      serverName: String(row.name),
+      plan: row.plan as PromoPlan,
+      submittedBy: (row.submitted_by as string | null) ?? null,
+    }));
   }
 
   async isOwnServer(serverId: number, userId: string) {
@@ -464,22 +456,37 @@ export class PostgresDirectoryStore implements DirectoryStore {
 
   async myReview(serverId: number, userId: string) {
     await this.ensureSchema();
-    const { rows } = await pool.query(`SELECT ${REVIEW_SELECT} FROM dir_reviews r WHERE r.server_id = $1 AND r.user_id = $2`, [serverId, userId]);
+    const { rows } = await pool.query(
+      `SELECT ${REVIEW_SELECT} FROM dir_reviews r WHERE r.server_id = $1 AND r.user_id = $2`,
+      [serverId, userId],
+    );
     return rows[0] ? toReview(rows[0]) : null;
   }
 
   async listReviews(serverId: number, page: number, pageSize: number) {
     await this.ensureSchema();
-    const dist = await pool.query(`SELECT stars, count(*)::int AS n FROM dir_reviews WHERE server_id = $1 AND NOT hidden GROUP BY stars`, [serverId]);
-    const distribution: [number, number, number, number, number] = [0, 0, 0, 0, 0];
-    let sum = 0; let count = 0;
-    for (const row of dist.rows) { distribution[Number(row.stars) - 1] = Number(row.n); sum += Number(row.stars) * Number(row.n); count += Number(row.n); }
-    const { rows } = await pool.query(
-      `SELECT ${REVIEW_SELECT} FROM dir_reviews r WHERE r.server_id = $1 AND NOT r.hidden AND r.body IS NOT NULL
-       ORDER BY r.updated_at DESC LIMIT ${Number(pageSize)} OFFSET ${(Number(page) - 1) * Number(pageSize)}`,
+    const dist = await pool.query(
+      `SELECT stars, count(*)::int AS n FROM dir_reviews WHERE server_id = $1 AND NOT hidden GROUP BY stars`,
       [serverId],
     );
-    return { summary: { average: count ? Math.round((sum / count) * 10) / 10 : 0, count, distribution }, items: rows.map(toReview), total: count };
+    const distribution: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+    let sum = 0;
+    let count = 0;
+    for (const row of dist.rows) {
+      distribution[Number(row.stars) - 1] = Number(row.n);
+      sum += Number(row.stars) * Number(row.n);
+      count += Number(row.n);
+    }
+    const { rows } = await pool.query(
+      `SELECT ${REVIEW_SELECT} FROM dir_reviews r WHERE r.server_id = $1 AND NOT r.hidden AND r.body IS NOT NULL
+       ORDER BY r.updated_at DESC LIMIT $2 OFFSET $3`,
+      [serverId, pageSize, (page - 1) * pageSize],
+    );
+    return {
+      summary: { average: count ? Math.round((sum / count) * 10) / 10 : 0, count, distribution },
+      items: rows.map(toReview),
+      total: count,
+    };
   }
 
   async ratingsFor(serverIds: number[]) {
@@ -487,7 +494,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     const out = new Map<number, { average: number; count: number }>();
     if (!serverIds.length) return out;
     const { rows } = await pool.query(
-      `SELECT server_id, round(avg(stars)::numeric, 1) AS avg, count(*)::int AS n FROM dir_reviews WHERE server_id = ANY($1::bigint[]) AND NOT hidden GROUP BY server_id`,
+      `SELECT server_id, round(avg(stars)::numeric, 1) AS avg, count(*)::int AS n
+       FROM dir_reviews WHERE server_id = ANY($1::bigint[]) AND NOT hidden GROUP BY server_id`,
       [serverIds],
     );
     for (const row of rows) out.set(Number(row.server_id), { average: Number(row.avg), count: Number(row.n) });
@@ -499,15 +507,20 @@ export class PostgresDirectoryStore implements DirectoryStore {
     const exists = await pool.query(`SELECT user_id FROM dir_reviews WHERE id = $1 AND NOT hidden`, [reviewId]);
     if (!exists.rows.length) return null;
     if (exists.rows[0].user_id === userId) return { created: false };
-    const { rowCount } = await pool.query(`INSERT INTO dir_review_reports (review_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [reviewId, userId]);
+    const { rowCount } = await pool.query(
+      `INSERT INTO dir_review_reports (review_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [reviewId, userId],
+    );
     return { created: (rowCount ?? 0) > 0 };
   }
 
   async listReportedReviews() {
     await this.ensureSchema();
     const { rows } = await pool.query(
-      `SELECT ${REVIEW_SELECT}, s.name AS server_name FROM dir_reviews r JOIN dir_servers s ON s.id = r.server_id
-       WHERE EXISTS (SELECT 1 FROM dir_review_reports x WHERE x.review_id = r.id) ORDER BY r.hidden ASC, r.updated_at DESC LIMIT 100`,
+      `SELECT ${REVIEW_SELECT}, s.name AS server_name FROM dir_reviews r
+       JOIN dir_servers s ON s.id = r.server_id
+       WHERE EXISTS (SELECT 1 FROM dir_review_reports x WHERE x.review_id = r.id)
+       ORDER BY r.hidden ASC, r.updated_at DESC LIMIT 100`,
     );
     return rows.map((row) => ({ ...toReview(row), serverName: String(row.server_name) }));
   }
@@ -570,8 +583,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     await this.ensureSchema();
     const { rows } = await pool.query(
       `WITH prev AS (SELECT status FROM dir_servers WHERE guild_id = $1)
-       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, submitted_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       INSERT INTO dir_servers (guild_id, invite_code, name, icon_url, description, category_slug, tags, website, member_count, online_count, submitted_by, invite_expires_at, invite_expiry_checked_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
        ON CONFLICT (guild_id) DO UPDATE SET
          -- un server respins poate fi retrimis; unul în așteptare sau aprobat rămâne cum e
          invite_code = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.invite_code ELSE dir_servers.invite_code END,
@@ -585,9 +598,11 @@ export class PostgresDirectoryStore implements DirectoryStore {
          status = CASE WHEN dir_servers.status = 'rejected' THEN 'pending' ELSE dir_servers.status END,
          reject_reason = CASE WHEN dir_servers.status = 'rejected' THEN NULL ELSE dir_servers.reject_reason END,
          submitted_by = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.submitted_by ELSE dir_servers.submitted_by END,
+          invite_expires_at = CASE WHEN dir_servers.status = 'rejected' THEN EXCLUDED.invite_expires_at ELSE dir_servers.invite_expires_at END,
+          invite_expiry_checked_at = CASE WHEN dir_servers.status = 'rejected' THEN now() ELSE dir_servers.invite_expiry_checked_at END,
          submitted_at = CASE WHEN dir_servers.status = 'rejected' THEN now() ELSE dir_servers.submitted_at END
        RETURNING status, (SELECT status FROM prev) AS prev_status`,
-      [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount, input.submittedBy],
+       [input.guildId, input.inviteCode, input.name, input.iconUrl, input.description, input.categorySlug, input.tags, input.website, input.memberCount, input.onlineCount, input.submittedBy, input.inviteExpiresAt ?? null],
     );
     const row = rows[0]!;
     // Nou sau retrimis după respingere = o cerere nouă pentru staff; în așteptare sau aprobat = deja în listă.
@@ -602,7 +617,8 @@ export class PostgresDirectoryStore implements DirectoryStore {
     if (query.category) { params.push(query.category); where.push(`category_slug = $${params.length}`); }
     if (query.tag) { params.push(query.tag); where.push(`$${params.length} = ANY(tags)`); }
     const order = query.sort === "members" ? "member_count DESC NULLS LAST, id DESC"
-      : query.sort === "featured" ? "featured DESC, EXISTS (SELECT 1 FROM dir_promotions p WHERE p.server_id = dir_servers.id AND p.cancelled_at IS NULL AND p.starts_at <= now() AND p.ends_at > now()) DESC, published_at DESC, id DESC" : "published_at DESC, id DESC";
+      : query.sort === "featured" ? "featured DESC, EXISTS (SELECT 1 FROM dir_promotions p WHERE p.server_id = dir_servers.id AND p.cancelled_at IS NULL AND p.starts_at <= now() AND p.ends_at > now()) DESC, published_at DESC, id DESC"
+        : "published_at DESC, id DESC";
     const clause = where.join(" AND ");
     const total = Number((await pool.query(`SELECT COUNT(*) FROM dir_servers WHERE ${clause}`, params)).rows[0]!.count);
     params.push(query.pageSize, (query.page - 1) * query.pageSize);
@@ -667,27 +683,46 @@ export class PostgresDirectoryStore implements DirectoryStore {
     return rows[0] ? toServer(rows[0]) : null;
   }
 
-  async setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }): Promise<void> {
+  async setInviteStatus(id: number, status: DirInviteStatus, counts?: { memberCount: number | null; onlineCount: number | null }, inviteExpiresAt?: Date | null): Promise<void> {
     await this.ensureSchema();
     await pool.query(
       `UPDATE dir_servers SET invite_status = $2, invite_checked_at = now(),
-         member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count) WHERE id = $1`,
-      [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null]);
+         member_count = COALESCE($3, member_count), online_count = COALESCE($4, online_count),
+         invite_expires_at = CASE WHEN $5::boolean THEN $6::timestamptz ELSE invite_expires_at END,
+         invite_expiry_checked_at = CASE WHEN $5::boolean THEN now() ELSE invite_expiry_checked_at END WHERE id = $1`,
+      [id, status, counts?.memberCount ?? null, counts?.onlineCount ?? null, inviteExpiresAt !== undefined, inviteExpiresAt ?? null]);
   }
 
-  async removeDead(id: number) {
+  async hideExpiredInvite(id: number, inviteCode: string) {
     await this.ensureSchema();
-    const { rows } = await pool.query(`DELETE FROM dir_servers WHERE id = $1 RETURNING name, submitted_by`, [id]);
-    return rows[0] ? { name: String(rows[0].name), submittedBy: rows[0].submitted_by == null ? null : String(rows[0].submitted_by) } : null;
+    const { rows } = await pool.query(
+      `UPDATE dir_servers
+       SET status = 'rejected',
+            reject_reason = 'Invitația parteneriatului a expirat.',
+           reviewed_at = now(),
+            reviewed_by = 'system:invite-expiry',
+           featured = false,
+           invite_status = 'invalid',
+           invite_checked_at = now()
+       WHERE id = $1 AND invite_code = $2 AND status = 'approved'
+       RETURNING id, name, submitted_by`,
+      [id, inviteCode],
+    );
+    return rows[0]
+      ? { id: Number(rows[0].id), name: String(rows[0].name), submittedBy: rows[0].submitted_by == null ? null : String(rows[0].submitted_by) }
+      : null;
   }
 
   async dueForRevalidation(limit: number, olderThanMs: number) {
     await this.ensureSchema();
     const { rows } = await pool.query(
-      `SELECT id, invite_code FROM dir_servers WHERE status = 'approved'
-         AND (invite_checked_at IS NULL OR invite_checked_at < now() - ($2 || ' milliseconds')::interval)
+      `SELECT id, invite_code, invite_expires_at FROM dir_servers WHERE status = 'approved'
+         AND (invite_expires_at <= now()
+              OR invite_expiry_checked_at IS NULL
+              OR invite_checked_at IS NULL
+              OR invite_checked_at < now() - ($2 || ' milliseconds')::interval)
        ORDER BY invite_checked_at NULLS FIRST LIMIT $1`, [limit, String(olderThanMs)]);
-    return rows.map((row) => ({ id: Number(row.id), inviteCode: String(row.invite_code) }));
+    return rows.map((row) => ({ id: Number(row.id), inviteCode: String(row.invite_code), inviteExpiresAt: row.invite_expires_at instanceof Date ? row.invite_expires_at : row.invite_expires_at ? new Date(String(row.invite_expires_at)) : null }));
   }
 }
 

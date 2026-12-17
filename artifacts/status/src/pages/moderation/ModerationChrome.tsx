@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import {
-  Activity, Bot, BookOpen, Languages, Check, ChevronLeft, ChevronRight, Command,
+  Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, KeyRound,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound,
 } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -26,8 +26,12 @@ import {
 
 type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean; mainOwnerOnly?: boolean };
 
+const normalizeSearchText = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("ro");
+
 const primaryItems: NavigationItem[] = [
   { id: "overview", label: "Sala modulelor", description: "Toate setările botului, pe categorii", href: "/", icon: Home, tint: "ember", keywords: "overview dashboard" },
+  { id: "translator", label: "Traducător", description: "Tradu mesaje manual sau automat în canal", href: "/traducator", icon: Languages, tint: "blue", keywords: "traducere translator limba translate" },
   { id: "protection", label: "Protecție", description: "AutoMod, spam, raid și comportament", href: "/protectie", icon: Shield, tint: "blue", keywords: "automod anti spam flood raid" },
   { id: "judge", label: "Judecător AI", description: "Moderare AI și criteriile de analiză", href: "/ai", icon: Sparkles, tint: "violet", keywords: "ai judecator" },
   { id: "sanctions", label: "Sancțiuni", description: "Escaladare, comenzi, roluri și program", href: "/sanctiuni", icon: Gavel, tint: "gold", keywords: "sanctiuni comenzi staff escaladare politici roluri canale program" },
@@ -43,7 +47,7 @@ const primaryItems: NavigationItem[] = [
 const primary = (id: string) => primaryItems.find((item) => item.id === id)!;
 
 const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
-  { heading: "Centru de comandă", items: [primary("overview"), { id: "manual-actions", label: "Acțiuni manuale", description: "Comenzi pentru staff", href: "/comenzi", icon: ShieldAlert, tint: "ember" }] },
+  { heading: "Centru de comandă", items: [primary("overview"), primary("translator"), { id: "manual-actions", label: "Acțiuni manuale", description: "Comenzi pentru staff", href: "/comenzi", icon: ShieldAlert, tint: "ember" }] },
   { heading: "Apărare", items: [
     primary("protection"), { id: "automod", label: "AutoMod", description: "Filtre și reguli native", href: "/automod", icon: Bot, tint: "blue" },
     primary("judge"), { id: "anti-spam", label: "Anti-Spam", description: "Limite pentru mesaje", href: "/anti-spam", icon: Activity, tint: "blue" },
@@ -82,13 +86,14 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "control", label: "Control bot", description: "Invitații, raport zilnic, canale și permisiunile botului", href: "/control", icon: Server, tint: "violet", keywords: "control bot server" },
     { id: "bot-statistics", label: "Invitații", description: "Cine a adus pe cine, jurnalul și raportul", href: "/control/invitatii", icon: Activity, tint: "violet", keywords: "invitatii statistici bot linkuri jurnal intrari raport" },
     { id: "control-recruitment", label: "Recrutare", description: "/invita, puncte și praguri cu roluri", href: "/control/recrutare", icon: Users, tint: "violet", keywords: "recrutare invita puncte praguri" },
-    { id: "announcements", label: "Anunțuri", description: "Scrii un text și botul îl postează", href: "/anunturi", icon: MessageCircle, tint: "violet", keywords: "anunt anunturi update postare mesaj canal trimite" },
     { id: "control-active-top", label: "Top activi", description: "Cei mai activi membri, în chat și pe voce", href: "/control/top-activi", icon: Activity, tint: "gold", keywords: "top activi clasament membri mesaje voce" },
-    { id: "control-translate", label: "Traducere", description: "Anunțurile traduse automat în română", href: "/control/traducere", icon: Languages, tint: "blue", keywords: "traducere traduce romana anunturi limba engleza" },
     { id: "control-daily", label: "Raport zilnic", description: "Statisticile zilei, postate după miezul nopții", href: "/control/raport", icon: Activity, tint: "violet", keywords: "raport zilnic statistici mesaje" },
     { id: "provisioning", label: "Canale și acces", description: "Botul creează canalele și le dă acces rolurilor", href: "/control/canale", icon: SlidersHorizontal, tint: "violet", keywords: "provisioning canale permisiuni roluri acces creare" },
     { id: "control-server", label: "Botul pe server", description: "Conexiunea și permisiunile botului", href: "/control/bot", icon: Bot, tint: "violet", keywords: "permisiuni intents conectat offline iesire" },
-    { id: "promo", label: "Promovare", description: "Postările din canalele alese apar pe site, cu buton spre server", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "promovare servere lista site reclama postari import", mainOwnerOnly: true },
+    { id: "channels", label: "Canalele jocului", description: "Unde postează jocul, Consiliul și Frăția", href: "/control/canale", icon: Server, tint: "violet", keywords: "canale destinatii cufere joc" },
+    { id: "bot-messages", label: "Mesajele jocului", description: "Textele și mesajele botului", href: "/config/mesaje", icon: MessageCircle, tint: "violet", keywords: "joc mesaje texte personalizare" },
+    { id: "announcements", label: "Anunțuri", description: "Scrie și publică un anunț Discord", href: "/anunturi", icon: MessageCircle, tint: "violet", keywords: "anunturi mesaj publicare discord" },
+    { id: "promo", label: "Promovare", description: "Alege canalele și gestionează serverele afișate public", href: "/promovare", icon: Sparkles, tint: "violet", keywords: "cronica promovare servere canale site invitații", mainOwnerOnly: true },
     { id: "director", label: "Director de servere", description: "Aprobă serverele trimise pe site, categorii și recomandări", href: "/director", icon: Sparkles, tint: "violet", keywords: "director servere aprobare categorii recomandate trimiteri", mainOwnerOnly: true },
   ] },
   { heading: "Oracol", items: [
@@ -115,7 +120,7 @@ const allItems: Array<{ heading: string; items: NavigationItem[] }> = [
     { id: "verification-members", label: "Membri verificați", description: "Cine e verificat, verificare manuală și roluri lipsă", href: "/verificare/membri", icon: Users, tint: "green", keywords: "verificare manuala membri roluri lipsa categorie" },
     { id: "voice-ai", label: "AI Voice Assistant", description: "Oracolul în canalele vocale", href: "/voce", icon: Sparkles, tint: "violet", keywords: "voce vocal voice transcriere rezumat voiceai" },
     { id: "staff-board", label: "Staff Hall", description: "Statusul live al staff-ului, într-un singur mesaj", href: "/staff", icon: Users, tint: "green", keywords: "staff echipa status online offline prezenta panou staffboard" },
-    { id: "rank-settings", label: "Niveluri, XP și Daily XP", description: "Cardul /rank, rolurile, focul și streak-ul zilnic", href: "/ranguri-activitate", icon: Trophy, tint: "green" },
+    { id: "rank-settings", label: "Niveluri și XP", description: "Cardul /rank, anunțuri și roluri", href: "/ranguri-activitate", icon: Trophy, tint: "green" },
   ] },
   { heading: "Ajutor", items: [primary("assistant")] },
 ];
@@ -318,10 +323,12 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
       ...primaryItems.filter((item) => !preferences.order.includes(item.id))];
   }, [preferences.order]);
   const results = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("ro");
-    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading }))).filter((item) => (!item.ownerOnly || session?.isBotOwner) && (!item.mainOwnerOnly || ownerOnMain(Boolean(session?.isBotOwner), guildId)));
+    const needle = normalizeSearchText(query.trim());
+    const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading })))
+      .filter((item) => (!item.ownerOnly || session?.isBotOwner)
+        && (!item.mainOwnerOnly || ownerOnMain(Boolean(session?.isBotOwner), guildId)));
     if (!needle) return items.slice(0, 10);
-    return items.filter((item) => `${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`.toLocaleLowerCase("ro").includes(needle)).slice(0, 16);
+    return items.filter((item) => normalizeSearchText(`${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`).includes(needle)).slice(0, 16);
   }, [query, session?.isBotOwner, guildId]);
 
   useEffect(() => {

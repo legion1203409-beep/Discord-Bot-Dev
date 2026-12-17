@@ -42,8 +42,13 @@ const ROLES = new Map<string, FakeRole>([
   [staffId, role(staffId, 4, { elevated: true })],
 ]);
 
-function makeGuild(members: Record<string, { roles: string[]; bot?: boolean } | undefined>) {
+function makeGuild(
+  members: Record<string, { roles: string[]; bot?: boolean } | undefined>,
+  discordDoesNotKeepRoleIds: string[] = [],
+) {
   const added = new Map<string, string[]>();
+  const roleAddCalls = new Map<string, string[][]>();
+  const actualRoles = new Map(Object.entries(members).map(([id, member]) => [id, new Set(member?.roles ?? [])]));
   const botMember = {
     permissions: { has: vi.fn(() => true) },
     roles: { highest: { position: 10 } },
@@ -56,10 +61,14 @@ function makeGuild(members: Record<string, { roles: string[]; bot?: boolean } | 
       displayName: `Membru ${id}`,
       user: { bot: data.bot === true },
       roles: {
-        cache: new Map(data.roles.map((item) => [item, { id: item }])),
+        cache: new Map([...(actualRoles.get(id) ?? new Set())].map((item) => [item, { id: item }])),
         add: vi.fn(async (given: FakeRole | FakeRole[]) => {
           const ids = (Array.isArray(given) ? given : [given]).map((item) => item.id);
           added.set(id, [...(added.get(id) ?? []), ...ids]);
+          roleAddCalls.set(id, [...(roleAddCalls.get(id) ?? []), ids]);
+          for (const roleId of ids) {
+            if (!discordDoesNotKeepRoleIds.includes(roleId)) actualRoles.get(id)?.add(roleId);
+          }
         }),
       },
     };
@@ -67,13 +76,13 @@ function makeGuild(members: Record<string, { roles: string[]; bot?: boolean } | 
   const guild = {
     id: guildId,
     members: {
-      fetch: vi.fn(async (id: string) => memberFor(id)),
+      fetch: vi.fn(async (input: string | { user: string; force?: boolean }) => memberFor(typeof input === "string" ? input : input.user)),
       me: botMember,
       fetchMe: vi.fn(async () => botMember),
     },
     roles: { fetch: vi.fn(async (id: string) => ROLES.get(id) ?? null) },
   };
-  return { client: { guilds: { fetch: vi.fn(async () => guild) } }, guild, botMember, added };
+  return { client: { guilds: { fetch: vi.fn(async () => guild) } }, guild, botMember, added, roleAddCalls };
 }
 
 beforeEach(() => {
@@ -84,7 +93,7 @@ describe("the verification's extra roles", () => {
   it("keeps up to ten distinct Discord IDs besides the verification role", () => {
     const many = Array.from({ length: 14 }, (_, index) => `1000000${index + 10}`);
     const config = normalizeVerificationConfig({ roleId, extraRoleIds: [roleId, categoryId, categoryId, "abc", ...many] } as never);
-    expect(config.extraRoleIds[0]).toBe(categoryId);
+    expect(config.extraRoleIds?.[0]).toBe(categoryId);
     expect(config.extraRoleIds).toHaveLength(10);
     expect(config.extraRoleIds).not.toContain(roleId);
     expect(normalizeVerificationConfig({ roleId } as never).extraRoleIds).toEqual([]);
@@ -103,9 +112,25 @@ describe("the verification's extra roles", () => {
 
   it("gives the extra roles at the button verification and skips those the bot cannot give", async () => {
     mocks.loadConfig.mockResolvedValue({ enabled: true, roleId, extraRoleIds: [categoryId, highId, staffId] });
-    const { client, added } = makeGuild({ "111111111": { roles: [] } });
+    const { client, guild, added, roleAddCalls } = makeGuild({ "111111111": { roles: [] } });
     await expect(verifyMember(client as never, guildId, "111111111")).resolves.toBe("verified");
     expect(added.get("111111111")).toEqual([roleId, categoryId]);
+    expect(roleAddCalls.get("111111111")).toEqual([[roleId, categoryId]]);
+    expect(guild.members.fetch).toHaveBeenLastCalledWith({ user: "111111111", force: true });
+  });
+
+  it("does not report success when Discord's refreshed member is missing a granted role", async () => {
+    mocks.loadConfig.mockResolvedValue({ enabled: true, roleId, extraRoleIds: [categoryId] });
+    const { client, added, guild } = makeGuild(
+      { "111111111": { roles: [] } },
+      [categoryId],
+    );
+    await expect(verifyMember(client as never, guildId, "111111111")).rejects.toMatchObject({
+      name: "VerificationRoleConfirmationError",
+      missingRoleIds: [categoryId],
+    });
+    expect(added.get("111111111")).toEqual([roleId, categoryId]);
+    expect(guild.members.fetch).toHaveBeenLastCalledWith({ user: "111111111", force: true });
   });
 
   it("adds a missing category role to a member who was verified before it existed", async () => {
@@ -113,6 +138,14 @@ describe("the verification's extra roles", () => {
     const { client, added } = makeGuild({ "111111111": { roles: [roleId] } });
     await expect(verifyMember(client as never, guildId, "111111111")).resolves.toBe("already_verified");
     expect(added.get("111111111")).toEqual([categoryId]);
+  });
+
+  it("confirms an already-completed verification using Discord's fresh role list", async () => {
+    mocks.loadConfig.mockResolvedValue({ enabled: true, roleId, extraRoleIds: [categoryId] });
+    const { client, guild, added } = makeGuild({ "111111111": { roles: [roleId, categoryId] } });
+    await expect(verifyMember(client as never, guildId, "111111111")).resolves.toBe("already_verified");
+    expect(added.has("111111111")).toBe(false);
+    expect(guild.members.fetch).toHaveBeenLastCalledWith({ user: "111111111", force: true });
   });
 
   it("gives the missing extra roles when a verified member presses the button again", async () => {
@@ -176,5 +209,22 @@ describe("manual verification of several members", () => {
     const outcome = await grantVerificationRoles(client as never, guildId, ["111111111", "222222222"], []);
     expect(outcome.results.map((item) => item.result)).toEqual(["failed", "verified"]);
     expect(outcome.results[0]!.error).toMatch(/nu are voie/);
+  });
+
+  it("reports a manual role update as failed when Discord does not retain the roles", async () => {
+    mocks.loadConfig.mockResolvedValue({ enabled: true, roleId });
+    const { client } = makeGuild(
+      { "111111111": { roles: [] } },
+      [roleId],
+    );
+
+    const outcome = await grantVerificationRoles(client as never, guildId, ["111111111"], []);
+
+    expect(outcome.results).toMatchObject([{
+      userId: "111111111",
+      result: "failed",
+      added: [],
+      error: "Discord nu a confirmat toate rolurile. Reîncearcă verificarea.",
+    }]);
   });
 });

@@ -199,7 +199,7 @@ describe("Oracle ticket categories", () => {
       description: "Comunitate RPG medievală.",
       invite: "https://discord.gg/umbrelor",
     }).toJSON();
-    expect(summary.title).toBe("🤝 Contract de Parteneriat · Rezumat pentru staff");
+    expect(summary.title).toBe("🤝 Contract de Parteneriat · Cerere completată");
     expect(summary.fields?.map((field) => field.name)).toEqual([
       "📊 Starea dosarului",
       "🏰 Numele serverului",
@@ -302,6 +302,7 @@ describe("Oracle ticket categories", () => {
     const fetchInvite = vi.fn(async () => ({
       approximateMemberCount: 2_345,
       approximatePresenceCount: 187,
+      expiresAt: null,
     }));
     const stats = await fetchAllianceInviteStats(
       { fetchInvite },
@@ -324,6 +325,8 @@ describe("Oracle ticket categories", () => {
       "https://discord.gg/umbrelor",
       { withCounts: true },
     );
+    expect(stats.expiresAt).toBeNull();
+    expect(stats.expiryChecked).toBe(true);
     expect(announcement.split("\n").slice(0, 4).join("\n")).toBe(
       "🎉 Regatul Umbrelor\n👥 2345/187\n🔗 https://discord.gg/umbrelor\n<@987654321>",
     );

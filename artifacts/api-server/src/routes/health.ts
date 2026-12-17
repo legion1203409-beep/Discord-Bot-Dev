@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { HealthCheckResponse } from "@workspace/api-zod";
-import { isBotOnline, getBotReadyAt, getShardStatus, getOracleReplyMode } from "../bot/index";
+import { isBotOnline, isOracleAiReady, getBotReadyAt, getShardStatus, getOracleReplyMode } from "../bot/index";
 import { isAlertsConfigured, DISCONNECT_ALERT_THRESHOLD_MS } from "../bot/alert";
 import { JUSTICE_WINDOW_MINUTES, JUSTICE_SCAN_LIMIT } from "../bot/oracle-guard";
 
@@ -24,6 +24,7 @@ router.get("/healthz", (_req, res) => {
     shardStatus: getShardStatus(),
     oracleReplyMode: oracleReply.mode,
     oracleReplyReason: oracleReply.reason,
+    oracleAiReady: isOracleAiReady(),
     alertsConfigured: isAlertsConfigured(),
     alertThresholdMs: DISCONNECT_ALERT_THRESHOLD_MS,
     justiceWindowMinutes: JUSTICE_WINDOW_MINUTES,

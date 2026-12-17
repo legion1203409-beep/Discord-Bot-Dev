@@ -34,11 +34,17 @@ void attachJournalStore({
 });
 
 process.on("uncaughtException", (err) => {
-  logger.error({ err }, "Uncaught exception — process continues");
+  logger.error(
+    { err, component: "node-process", severity: "CRITICAL", recoveryHint: "Process marked degraded; inspect the owner alert before restart" },
+    "Uncaught exception — process continues",
+  );
 });
 
 process.on("unhandledRejection", (reason) => {
-  logger.error({ reason }, "Unhandled promise rejection — process continues");
+  logger.error(
+    { reason, component: "node-process", severity: "ERROR" },
+    "Unhandled promise rejection — process continues",
+  );
 });
 
 // Fast, clean shutdown on redeploy: disconnect the Discord gateway session
@@ -110,7 +116,7 @@ async function startBotWithRetry() {
     }
   }
 
-  while (true) {
+  while (!shuttingDown) {
     const connectTime = Date.now();
     try {
       await startBot(() => {
@@ -118,10 +124,10 @@ async function startBotWithRetry() {
         // alert depending on whether it already fired.
         cancelSupervisorAlert();
       });
-      // startBot() resolved without error = DISCORD_TOKEN not set, or this
-      // instance yielded leadership to a newer one; stop looping either way.
+      // No token configured. Lease loss and gateway timeouts reject and retry.
       return;
     } catch (err) {
+      if (shuttingDown) return;
       const uptimeMs = Date.now() - connectTime;
       if (uptimeMs >= BOT_STABLE_THRESHOLD_MS) {
         // Bot ran successfully long enough — treat this as a fresh failure.
@@ -131,7 +137,15 @@ async function startBotWithRetry() {
 
       attempt++;
       const delay = Math.min(BOT_RETRY_BASE_MS * Math.pow(2, attempt - 1), BOT_RETRY_MAX_MS);
-      logger.error({ err, attempt, delayMs: delay, uptimeMs }, "Bot terminated — restarting with back-off");
+      logger.error({
+        err,
+        attempt,
+        delayMs: delay,
+        uptimeMs,
+        component: "discord-gateway",
+        severity: "CRITICAL",
+        recoveryHint: `Supervisor retry ${attempt} in ${delay}ms`,
+      }, "Bot terminated — restarting with back-off");
 
       // Record the start of this outage window on the first failure only
       // (subsequent retries within the same window leave the timer running).

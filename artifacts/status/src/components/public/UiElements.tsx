@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { Link } from "wouter";
-import dragonLogo from "@assets/277cc950-a62b-11f1-aca9-6f5a63b2ac37_1788465450616.png";
+
+const dragonLogo = "/dragon-mark.webp";
 
 export function Icon({ name, size = 22 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {

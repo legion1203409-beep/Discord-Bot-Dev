@@ -110,7 +110,7 @@ function ServicesCard() {
         />
         <ServiceRow
           icon="users" title="Consiliul Umbrelor"
-          text="Se oprește și el odată cu Oracolul. Setările lui vin pe pagina RPG."
+          text="Se oprește și el odată cu Oracolul. Canalul lui se configurează în Control bot → Canale și acces."
           on={on} state={on ? "pornit" : "oprit"}
         />
       </ul>

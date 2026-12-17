@@ -1,8 +1,9 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
-import router from "./routes";
 import { logger } from "./lib/logger";
+import router from "./routes";
+import { botErrorManager, errorUserMessage } from "./bot/error-manager";
 
 const app: Express = express();
 
@@ -40,11 +41,34 @@ const safeBodyError: ErrorRequestHandler = (error: unknown, _req, res, next) => 
     "type" in error &&
     error.type === "entity.too.large"
   ) {
+    botErrorManager.report(error, {
+      component: "http-api-body-limit",
+      severity: "WARNING",
+    });
     res.status(413).json({ error: "Request body is too large" });
     return;
   }
   next(error);
 };
 app.use(safeBodyError);
+
+const centralErrorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  const record = botErrorManager.report(error, { component: "http-api" });
+  const rawStatus = error && typeof error === "object" && "status" in error
+    ? (error as { status?: unknown }).status
+    : error && typeof error === "object" && "statusCode" in error
+      ? (error as { statusCode?: unknown }).statusCode
+      : undefined;
+  const status = typeof rawStatus === "number" && rawStatus >= 400 && rawStatus < 500 ? rawStatus : 500;
+  res.status(status).json({
+    error: errorUserMessage(record),
+    errorId: record.errorId,
+  });
+};
+app.use(centralErrorHandler);
 
 export default app;

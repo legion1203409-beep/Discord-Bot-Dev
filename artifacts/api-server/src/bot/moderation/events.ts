@@ -244,7 +244,16 @@ async function recordAudit(
   detail: Record<string, unknown>,
   activityDisplayDetail: Record<string, unknown> = {},
 ): Promise<void> {
-  await helpers.auditExternal(guild.id, eventType, targetType, targetId, detail);
+  try {
+    await helpers.auditExternal(guild.id, eventType, targetType, targetId, detail);
+  } catch (error) {
+    // Persisting the audit and posting to Discord are separate destinations.
+    // A temporary database outage must not suppress a member join/leave log.
+    logger.error(
+      { error, guildId: guild.id, eventType, targetType, targetId },
+      "Moderation audit persistence failed; continuing with activity log delivery",
+    );
+  }
   // Message text is only sent to the configured Discord activity channel; it
   // is intentionally kept out of the persisted moderation audit record.
   const displayDetail = { ...detail, ...activityDisplayDetail };
@@ -457,6 +466,12 @@ export async function deliverActivityLog(
       embed.addFields(...presentation.fields);
     }
     await channel.send({ embeds: [embed, ...extraEmbeds], ...(files.length ? { files } : {}), allowedMentions: { parse: [] } });
+    if (normalizedEventType === "discord.member_join" || normalizedEventType === "discord.member_leave") {
+      logger.info(
+        { guildId: guild.id, channelId, eventType: normalizedEventType },
+        "Discord member activity log posted",
+      );
+    }
   } catch (error) {
     // Logging must never block moderation/event processing. Setup failures are
     // surfaced by the configuration route; later permission/channel changes
@@ -662,9 +677,16 @@ function readableRoleName(
     : "rol cu nume indisponibil";
 }
 
-type VoiceFlags = { selfMute?: boolean | null; serverMute?: boolean | null; selfDeaf?: boolean | null; serverDeaf?: boolean | null; streaming?: boolean | null; selfVideo?: boolean | null };
+type VoiceFlags = {
+  selfMute?: boolean | null;
+  serverMute?: boolean | null;
+  selfDeaf?: boolean | null;
+  serverDeaf?: boolean | null;
+  streaming?: boolean | null;
+  selfVideo?: boolean | null;
+};
 
-/** What changed in a member's voice state, in words, or null when nothing worth logging changed. */
+/** Describes only meaningful voice-state changes; returns null when none changed. */
 export function voiceStateChangeText(before: VoiceFlags, after: VoiceFlags): string | null {
   const changes: string[] = [];
   const flip = (key: keyof VoiceFlags, on: string, off: string) => {
@@ -727,6 +749,7 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
   ));
 
   client.on(Events.GuildMemberAdd, (member) => safely(Events.GuildMemberAdd, async () => {
+    logger.info({ guildId: member.guild.id }, "Discord member join event received");
     const config = await helpers.getConfig(member.guild.id);
     const joinedAt = joinedAtForMember(member);
     const identity = memberActivityIdentity(member);
@@ -830,6 +853,7 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
   }, member.guild.id));
 
   client.on(Events.GuildMemberRemove, (member) => safely(Events.GuildMemberRemove, async () => {
+    logger.info({ guildId: member.guild.id }, "Discord member leave event received");
     const config = await helpers.getConfig(member.guild.id);
     let recordedJoinedAt: Date | null = null;
     try {

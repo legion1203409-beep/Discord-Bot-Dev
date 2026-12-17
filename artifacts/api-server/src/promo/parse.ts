@@ -25,15 +25,11 @@ export interface PromoEmbedLike {
   image?: { url?: string | null; proxyURL?: string | null } | null;
 }
 
-/**
- * Un mesaj, cât ne trebuie din el. discord.js îl dă ca Message, iar testele ca
- * obiect simplu.
- */
+/** Un mesaj, cât ne trebuie din el. */
 export interface PromoMessageLike {
   id: string;
   guildId: string | null;
   channelId: string;
-  /** Textul cu mențiunile transformate în nume (Message#cleanContent). */
   cleanContent: string;
   createdTimestamp: number;
   editedTimestamp?: number | null;
@@ -51,19 +47,14 @@ export interface PromoDraft {
   /** Doar pentru panou; pe site nu se arată. */
   authorName: string;
   inviteCodes: string[];
-  /** Textul curățat, fără linkurile de invitație (le înlocuiește butonul). */
+  /** Textul curățat, fără linkurile de invitație. */
   text: string;
   images: string[];
-  /** Când expiră cel dintâi link de poză (Discord le semnează cu o dată de expirare). */
   imagesExpireAt: Date | null;
   postedAt: Date;
   editedAt: Date | null;
 }
 
-/**
- * discord.gg/cod, discord.com/invite/cod, discordapp.com/invite/cod. Marginea
- * din față oprește „evildiscord.gg/x”; codul are doar litere, cifre și liniuță.
- */
 const INVITE_PATTERN =
   /(?<![\w.-])(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/([A-Za-z0-9-]{2,32})(?![A-Za-z0-9-])/gi;
 
@@ -81,22 +72,15 @@ export function extractInviteCodes(text: string): string[] {
   return codes;
 }
 
-/** Singurul link spre un server pe care îl scoate site-ul. */
 export const inviteUrl = (code: string) => `https://discord.gg/${code}`;
 
 export const discordMessageUrl = (guildId: string, channelId: string, messageId: string) =>
   `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 
-/**
- * Textul unui mesaj, bun de arătat pe site: fără linkurile de invitație,
- * emoji-uri personalizate sau semne de formatare, cu rânduri goale puține și
- * tăiat la limită.
- */
 export function cleanPromoText(raw: string, max: number = PROMO_LIMITS.description): string {
   const text = raw
     .replace(/​/g, "")
     .replace(INVITE_PATTERN, "")
-    // Ce a rămas din <link> după ce linkul a plecat.
     .replace(/<\s*>/g, "")
     .replace(/<a?:\w+:\d+>/g, "")
     .replace(/(\*\*|__|~~|\|\|)/g, "")
@@ -111,7 +95,6 @@ export function cleanPromoText(raw: string, max: number = PROMO_LIMITS.descripti
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-/** Începutul textului, într-o singură bucată, pentru cardul din listă. */
 export function promoExcerpt(text: string, max: number = PROMO_LIMITS.excerpt): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
@@ -120,7 +103,6 @@ export function promoExcerpt(text: string, max: number = PROMO_LIMITS.excerpt): 
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-/** Prima linie a textului, dacă nu avem numele serverului din invitație. */
 export function deriveTitle(text: string, fallback: string): string {
   const firstLine = text
     .split("\n")
@@ -132,16 +114,11 @@ export function deriveTitle(text: string, fallback: string): string {
 
 const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp)(?:$|\?)/i;
 
-/**
- * Pozele se iau doar de pe serverele Discord: nu punem pe site imagini de pe
- * oriunde (urmăritoare sau nepotrivite) doar pentru că a pus cineva un link.
- */
 function isDiscordImageHost(url: URL): boolean {
   const host = url.hostname.toLowerCase();
   return host === "cdn.discordapp.com" || host === "media.discordapp.net" || /^images-ext-\d+\.discordapp\.net$/.test(host);
 }
 
-/** Data de expirare dintr-un link de atașament Discord (?ex=, secunde în hexazecimal), dacă există. */
 export function attachmentExpiry(url: string): Date | null {
   try {
     const ex = new URL(url).searchParams.get("ex");
@@ -167,7 +144,6 @@ export function extractImages(message: Pick<PromoMessageLike, "attachments" | "e
     if (!urls.includes(parsed.toString())) urls.push(parsed.toString());
   };
   for (const attachment of message.attachments.values()) {
-    // Pozele marcate „spoiler” de autor nu se arată public.
     if ((attachment.name ?? "").startsWith("SPOILER_")) continue;
     const isImage = (attachment.contentType ?? "").startsWith("image/") || IMAGE_NAME.test(attachment.name ?? attachment.url);
     if (isImage) add(attachment.url);

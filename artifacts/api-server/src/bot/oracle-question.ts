@@ -14,6 +14,10 @@ const CHECK_EVERY_MS = 60_000;
 const postedDay = new Map<string, string>();
 const posting = new Set<string>();
 let timer: ReturnType<typeof setInterval> | null = null;
+export function stopDailyQuestionScheduler(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
 
 export const ORACLE_QUESTIONS: readonly string[] = [
   "Ce monstru ai vrea să nu mai întâlnești niciodată în Regat și de ce?",

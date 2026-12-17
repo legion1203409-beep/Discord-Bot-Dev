@@ -7,21 +7,9 @@ export type PresenceStatus = "online" | "idle" | "dnd" | "offline" | "unknown";
 export type StaffCategory = { id: string; name: string; icon: string; color: string; roleIds: string[]; hidden: boolean };
 
 export type StaffBoardConfig = {
-  enabled: boolean;
-  channelId: string;
-  messageId: string;
-  title: string;
-  subtitle: string;
-  categories: StaffCategory[];
-  showAvatars: boolean;
-  showActivity: boolean;
-  showLastSeen: boolean;
-  showOfflineTime: boolean;
-  showOnSite: boolean;
-  refreshSeconds: number;
-  bannerKey: string;
-  lastError: string;
-  lastPublishedAt: string;
+  enabled: boolean; channelId: string; messageId: string; title: string; subtitle: string; categories: StaffCategory[];
+  showAvatars: boolean; showActivity: boolean; showLastSeen: boolean; showOfflineTime: boolean; showOnSite: boolean;
+  refreshSeconds: number; bannerKey: string; lastError: string; lastPublishedAt: string;
 };
 
 export type StaffBoardDraft = Pick<StaffBoardConfig,
@@ -36,16 +24,9 @@ export type BoardView = {
 export type StaffBoardPreview = { view: BoardView; mode: "avatars" | "list"; guildName: string; iconUrl: string | null };
 
 export type StaffBoardInfo = {
-  config: StaffBoardConfig;
-  presenceIntent: boolean;
-  membersIntent: boolean;
-  botOnline: boolean;
-  totals: BoardView["totals"] | null;
-  lastUpdateAt: string | null;
-  messageUrl: string | null;
-  suggestion: StaffCategory[] | null;
-  panelUpdate?: string | null;
-  action?: string;
+  config: StaffBoardConfig; presenceIntent: boolean; membersIntent: boolean; botOnline: boolean;
+  totals: BoardView["totals"] | null; lastUpdateAt: string | null; messageUrl: string | null;
+  suggestion: StaffCategory[] | null; panelUpdate?: string | null; action?: string;
 };
 
 export const STAFF_LIMITS = { title: 60, subtitle: 120, categoryName: 32, icon: 16, categories: 10, rolesPerCategory: 15, refreshMin: 30, refreshMax: 300 } as const;

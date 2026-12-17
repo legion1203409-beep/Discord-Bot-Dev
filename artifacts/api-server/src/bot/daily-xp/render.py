@@ -40,6 +40,8 @@ def fire_tier(days):
             keys = ("from", "name", "outer", "inner", "spark", "sq", "sq_line", "text", "glow", "stone")
             return dict(zip(keys, tier))
     return None
+
+
 MUTED = (170, 160, 148)
 
 
@@ -212,8 +214,14 @@ def tier_aura(ld, fire, lx, ly, size, t, f):
         for i in range(rays):
             a = i / rays * TAU + t * TAU / rays
             a1, a2 = a - 0.07, a + 0.07
-            ld.polygon([(lx, ly), (lx + math.cos(a1) * reach, ly + math.sin(a1) * reach), (lx + math.cos(a2) * reach, ly + math.sin(a2) * reach)],
-                       fill=(255, 235, 170, 70))
+            ld.polygon(
+                [
+                    (lx, ly),
+                    (lx + math.cos(a1) * reach, ly + math.sin(a1) * reach),
+                    (lx + math.cos(a2) * reach, ly + math.sin(a2) * reach),
+                ],
+                fill=(255, 235, 170, 70),
+            )
         for i in range(6):
             a = i / 6 * TAU + 0.4
             tw = 0.5 + 0.5 * math.sin(w * 2 + i * 1.7)

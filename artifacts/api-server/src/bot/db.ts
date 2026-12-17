@@ -1836,6 +1836,68 @@ function guildKey(guildId: string, key: string): string {
   return `${guildId}:${key}`;
 }
 
+export interface LiveCountdownState {
+  /** The per-guild destination channel; also the channel containing messageId. */
+  channelId: string;
+  messageId: string;
+  targetTimestamp: number;
+}
+
+export async function loadLiveCountdownState(guildId: string): Promise<LiveCountdownState | null> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ value: string }>(
+    "SELECT value FROM bot_state WHERE key = $1",
+    [guildKey(guildId, "live_countdown")],
+  );
+  const value = result.rows[0]?.value;
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "channelId" in parsed &&
+      typeof parsed.channelId === "string" &&
+      "messageId" in parsed &&
+      typeof parsed.messageId === "string" &&
+      "targetTimestamp" in parsed &&
+      typeof parsed.targetTimestamp === "number" &&
+      Number.isFinite(parsed.targetTimestamp)
+    ) {
+      return {
+        channelId: parsed.channelId,
+        messageId: parsed.messageId,
+        targetTimestamp: parsed.targetTimestamp,
+      };
+    }
+  } catch {
+    // Treat old or malformed state as missing and allow the admin to reset it.
+  }
+  return null;
+}
+
+export async function saveLiveCountdownState(
+  guildId: string,
+  state: LiveCountdownState,
+): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `INSERT INTO bot_state (key, value, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE
+     SET value = EXCLUDED.value, updated_at = now()`,
+    [guildKey(guildId, "live_countdown"), JSON.stringify(state)],
+  );
+}
+
+export async function clearLiveCountdownState(guildId: string): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    "DELETE FROM bot_state WHERE key = $1",
+    [guildKey(guildId, "live_countdown")],
+  );
+}
+
 export type LeaderboardFeedType = "eventTop" | "bossTop";
 
 function leaderboardMessageKey(guildId: string, type: LeaderboardFeedType): string {
@@ -2444,6 +2506,7 @@ export async function saveProvisioningPermissions(
 }
 
 const GAMEPLAY_CONFIG_KEY = "gameplay_config";
+const BOT_ERROR_LEDGER_KEY = "system:error_ledger";
 const ALLIANCE_RECRUITMENT_TEXT_KEY = "alliance_recruitment_text";
 const DAILY_STATS_CONFIG_KEY = "daily_stats_config";
 const INVITE_TRACKING_CONFIG_KEY = "invite_tracking_config";
@@ -2836,21 +2899,6 @@ export async function loadActiveTopSettings(guildId: string): Promise<unknown | 
   }
 }
 
-/** The automatic translation into Romanian (bot/auto-translate.ts), as JSON. */
-export async function saveAutoTranslateSettings(guildId: string, settings: unknown): Promise<void> {
-  await saveGuildStateValue(guildId, "auto_translate", JSON.stringify(settings));
-}
-
-export async function loadAutoTranslateSettings(guildId: string): Promise<unknown | null> {
-  const value = await loadGuildStateValue(guildId, "auto_translate");
-  if (!value) return null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-}
-
 /** The Oracle's chat and prophecy settings of a server, as JSON (normalized by oracle-settings.ts). */
 export async function saveOracleSettings(guildId: string, settings: unknown): Promise<void> {
   await saveGuildStateValue(guildId, ORACLE_SETTINGS_KEY, JSON.stringify(settings));
@@ -2996,7 +3044,17 @@ export interface TicketProgressRecord {
   alliancePublishing?: boolean;
   alliancePublishClaimedAt?: number;
   alliancePublicMessageId?: string;
+  alliancePublicChannelId?: string;
+  allianceInviteExpiresAt?: string | null;
+  allianceInviteExpiryChecked?: boolean;
+  allianceInviteRemoved?: boolean;
   status?: "completed" | "rejected";
+}
+
+export interface TicketAllianceMaintenanceRecord {
+  sourceChannelId: string;
+  applicantId: string;
+  progress: TicketProgressRecord;
 }
 
 function ticketProgressKey(channelId: string, applicantId: string): string {
@@ -3030,6 +3088,71 @@ export async function loadTicketProgressForChannel(
     if (!progress) throw new Error(`Invalid persisted ticket progress for ${row.key}`);
     return { applicantId: row.key.slice(prefix.length), progress };
   });
+}
+
+export async function listTicketAllianceMaintenanceRecords(limit = 100): Promise<TicketAllianceMaintenanceRecord[]> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ key: string; value: string }>(
+    `SELECT key, value FROM bot_state
+      WHERE left(key, length($1)) = $1
+        AND value::jsonb->>'alliancePosted' = 'true'
+        AND NULLIF(value::jsonb->>'alliancePublicMessageId', '') IS NOT NULL
+        AND (
+          COALESCE(value::jsonb->>'allianceInviteExpiryChecked', 'false') <> 'true'
+          OR (
+            COALESCE(value::jsonb->>'allianceInviteRemoved', 'false') <> 'true'
+            AND NULLIF(value::jsonb->>'allianceInviteExpiresAt', '') IS NOT NULL
+            AND (value::jsonb->>'allianceInviteExpiresAt')::timestamptz <= now()
+          )
+        )
+      ORDER BY updated_at ASC
+      LIMIT $2`,
+    [TICKET_PROGRESS_PREFIX, Math.max(1, Math.min(500, Math.floor(limit)))],
+  );
+  return result.rows.flatMap((row) => {
+    const progress = parseTicketProgress(row.value);
+    const identity = row.key.slice(TICKET_PROGRESS_PREFIX.length).split(":");
+    if (!progress || identity.length !== 2 || !identity[0] || !identity[1]) return [];
+    return [{ sourceChannelId: identity[0], applicantId: identity[1], progress }];
+  });
+}
+
+export async function saveTicketAllianceInviteExpiry(
+  sourceChannelId: string,
+  applicantId: string,
+  expiresAt: Date | null,
+  publicChannelId?: string | null,
+): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `UPDATE bot_state
+        SET value = jsonb_set(
+          jsonb_set(
+            CASE WHEN $3::text IS NULL THEN value::jsonb
+                 ELSE jsonb_set(value::jsonb, '{alliancePublicChannelId}', to_jsonb($3::text), true)
+            END,
+            '{allianceInviteExpiresAt}', to_jsonb(COALESCE($2::text, '')), true
+          ),
+          '{allianceInviteExpiryChecked}', 'true'::jsonb, true
+        )::text,
+            updated_at = now()
+      WHERE key = $1 AND value::jsonb->>'alliancePosted' = 'true'`,
+    [ticketProgressKey(sourceChannelId, applicantId), expiresAt?.toISOString() ?? null, publicChannelId ?? null],
+  );
+}
+
+export async function markTicketAllianceInviteRemoved(
+  sourceChannelId: string,
+  applicantId: string,
+): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `UPDATE bot_state
+        SET value = jsonb_set(value::jsonb, '{allianceInviteRemoved}', 'true'::jsonb, true)::text,
+            updated_at = now()
+      WHERE key = $1 AND value::jsonb->>'alliancePosted' = 'true'`,
+    [ticketProgressKey(sourceChannelId, applicantId)],
+  );
 }
 
 export async function releaseTicketAlliancePublication(
@@ -3082,23 +3205,35 @@ export async function finishTicketAlliancePublication(
   channelId: string,
   applicantId: string,
   publicMessageId: string,
+  publicChannelId: string,
+  inviteExpiresAt: Date | null,
+  inviteExpiryChecked: boolean,
 ): Promise<TicketProgressRecord | null> {
   await ensureBotStateTable();
   const key = ticketProgressKey(channelId, applicantId);
   const result = await pool.query<{ value: string }>(
     `UPDATE bot_state
      SET value = jsonb_set(
-       jsonb_set(
-         jsonb_set(value::jsonb, '{alliancePosted}', 'true'::jsonb, true),
-         '{alliancePublishing}', 'false'::jsonb, true
-       ),
-       '{alliancePublicMessageId}', to_jsonb($2::text), true
-     )::text,
+        jsonb_set(
+          jsonb_set(
+            jsonb_set(
+              jsonb_set(
+                jsonb_set(value::jsonb, '{alliancePosted}', 'true'::jsonb, true),
+                '{alliancePublishing}', 'false'::jsonb, true
+              ),
+              '{alliancePublicMessageId}', to_jsonb($2::text), true
+            ),
+            '{alliancePublicChannelId}', to_jsonb($3::text), true
+          ),
+          '{allianceInviteExpiresAt}', to_jsonb(COALESCE($4::text, '')), true
+        ),
+        '{allianceInviteExpiryChecked}', to_jsonb($5::boolean), true
+      )::text,
          updated_at = now()
      WHERE key = $1
        AND value::jsonb->>'alliancePublishing' = 'true'
      RETURNING value`,
-    [key, publicMessageId],
+     [key, publicMessageId, publicChannelId, inviteExpiresAt?.toISOString() ?? null, inviteExpiryChecked],
   );
   return result.rows[0] ? parseTicketProgress(result.rows[0].value) : null;
 }
@@ -3125,4 +3260,30 @@ export async function loadGameplayConfig(guildId: string): Promise<unknown | nul
   } catch {
     return null;
   }
+}
+
+export async function loadBotErrorLedger(): Promise<unknown | null> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ value: string }>(
+    "SELECT value FROM bot_state WHERE key = $1",
+    [BOT_ERROR_LEDGER_KEY],
+  );
+  const value = result.rows[0]?.value;
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch (cause) {
+    throw new Error("Stored bot error ledger is invalid JSON", { cause });
+  }
+}
+
+export async function saveBotErrorLedger(value: unknown): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    `INSERT INTO bot_state (key, value, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE
+     SET value = EXCLUDED.value, updated_at = now()`,
+    [BOT_ERROR_LEDGER_KEY, JSON.stringify(value)],
+  );
 }

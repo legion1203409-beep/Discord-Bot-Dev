@@ -86,14 +86,13 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
   const [view, setView] = useState<DailyXpView | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "save" | "publish" | "reset">("");
+  const [busy, setBusy] = useState<"" | "save" | "publish">("");
   const [note, setNote] = useState<{ tone: "plain" | "bad"; text: string } | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
   const active = useRef(guildId);
   active.current = guildId;
 
   useEffect(() => {
-    setView(null); setDraft(null); setError(""); setNote(null); setConfirmReset(false);
+    setView(null); setDraft(null); setError(""); setNote(null);
     const controller = new AbortController();
     void apiFetchWithMeta<DailyXpView>(`/guilds/${guildId}/daily-xp`, { signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) { setView(data); setDraft(draftOf(data.config)); } })
@@ -110,17 +109,12 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => { setNote(null); setDraft({ ...draft, [key]: value }); };
   const channel = channels.find((c) => c.id === draft.channelId) ?? null;
 
-  const run = async (kind: "save" | "publish" | "reset", path: string, method: "PUT" | "POST", body?: unknown) => {
+  const run = async (kind: "save" | "publish", path: string, method: "PUT" | "POST", body?: unknown) => {
     const forGuild = guildId;
     setBusy(kind); setNote(null);
     try {
-      const { data } = await apiFetchWithMeta<DailyXpView & { removed?: number }>(`/guilds/${forGuild}/daily-xp${path}`, { method, body: JSON.stringify(body ?? {}) });
+      const { data } = await apiFetchWithMeta<DailyXpView>(`/guilds/${forGuild}/daily-xp${path}`, { method, body: JSON.stringify(body ?? {}) });
       if (active.current !== forGuild) return;
-      if (kind === "reset") {
-        setNote({ tone: "plain", text: `Revendicările au fost resetate (${data.removed ?? 0}). Toți membrii pot revendica din nou, iar streak-urile pornesc de la 1.` });
-        setConfirmReset(false);
-        return;
-      }
       setView(data); setDraft(draftOf(data.config));
       if (data.panelUpdate) setNote({ tone: "bad", text: `Salvat, dar panoul din Discord nu a putut fi actualizat: ${data.panelUpdate}` });
       else if (kind === "publish") setNote({ tone: "plain", text: data.action === "created" ? "Panoul a fost publicat în canal." : "Panoul din canal a fost actualizat." });
@@ -221,17 +215,6 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
           <button type="button" className="pn-btn" data-testid="daily-xp-publish" disabled={Boolean(busy) || !saved.enabled || !saved.channelId} onClick={() => void run("publish", "/publish", "POST")}>
             {busy === "publish" ? <Spinner /> : <Ico name="send" />}{view.panelExists ? "Republică panoul" : "Publică panoul"}
           </button>
-        )}
-        {confirmReset ? (
-          <span className="dxp-confirm">
-            Resetezi revendicările și streak-urile tuturor membrilor?
-            <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirmReset(false)}>Nu</button>
-            <button type="button" className="pn-btn pn-btn-sm" data-testid="daily-xp-reset-yes" disabled={Boolean(busy)} onClick={() => void run("reset", "/reset", "POST")}>
-              {busy === "reset" ? <Spinner /> : <Ico name="trash" />}Da, resetează
-            </button>
-          </span>
-        ) : (
-          <button type="button" className="pn-btn-ghost" data-testid="daily-xp-reset" disabled={Boolean(busy)} onClick={() => setConfirmReset(true)}><Ico name="refresh" />Resetează revendicările</button>
         )}
       </div>
     </section>

@@ -38,10 +38,12 @@ export function VerificationPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [fuseWidth, setFuseWidth] = useState(0);
   const fuseRef = useRef<HTMLDivElement>(null);
+  const sliderRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const markerRef = useRef<HTMLSpanElement>(null);
   const ctaRef = useRef<HTMLButtonElement>(null);
   const rippleSequence = useRef(0);
+  const rangePointerActive = useRef(false);
   const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
   const completion = useCompleteWebsiteVerification();
   // The texts the server chose in the panel (Verificare → Mesaje); the defaults until they arrive.
@@ -78,16 +80,28 @@ export function VerificationPage() {
     const fuse = fuseRef.current;
     if (!fuse) return;
     const updateWidth = () => setFuseWidth(fuse.getBoundingClientRect().width);
-    const stopDragging = () => setIsDragging(false);
+    const finishDragging = (event: PointerEvent) => {
+      if (rangePointerActive.current && sliderRef.current) {
+        const endpointX = sliderRef.current.getBoundingClientRect().right - 24;
+        // The visual fuse can shift by a few pixels while its entrance animation settles.
+        if (event.clientX >= endpointX - 8) setSliderValue(1000);
+      }
+      rangePointerActive.current = false;
+      setIsDragging(false);
+    };
+    const cancelDragging = () => {
+      rangePointerActive.current = false;
+      setIsDragging(false);
+    };
     updateWidth();
     const observer = new ResizeObserver(updateWidth);
     observer.observe(fuse);
-    window.addEventListener("pointerup", stopDragging);
-    window.addEventListener("pointercancel", stopDragging);
+    window.addEventListener("pointerup", finishDragging);
+    window.addEventListener("pointercancel", cancelDragging);
     return () => {
       observer.disconnect();
-      window.removeEventListener("pointerup", stopDragging);
-      window.removeEventListener("pointercancel", stopDragging);
+      window.removeEventListener("pointerup", finishDragging);
+      window.removeEventListener("pointercancel", cancelDragging);
     };
   }, []);
 
@@ -486,6 +500,7 @@ export function VerificationPage() {
                   </span>
                   <span className="vx-fuse-hint" aria-hidden="true"><ChevronRightIcon /><ChevronRightIcon /><ChevronRightIcon /></span>
                   <input
+                    ref={sliderRef}
                     id="verification-slider"
                     className="vx-range"
                     type="range"
@@ -494,18 +509,9 @@ export function VerificationPage() {
                     step={1}
                     value={sliderValue}
                     onChange={(event) => setSliderValue(Number(event.currentTarget.value))}
-                    onPointerDown={() => setIsDragging(true)}
-                    onPointerUp={(event) => {
-                      // Native range inputs quantize pointer positions to whole pixels.
-                      // Snap values within one pixel of the endpoint to avoid a stuck 99.8% state.
-                      const pointerStep = travel > 0 ? Math.ceil(1000 / travel) : 0;
-                      if (pointerStep > 0 && Number(event.currentTarget.value) >= 1000 - pointerStep) {
-                        setSliderValue(1000);
-                      }
-                      setIsDragging(false);
-                    }}
-                    onPointerCancel={() => setIsDragging(false)}
-                    onBlur={() => setIsDragging(false)}
+                    onPointerDown={() => { rangePointerActive.current = true; setIsDragging(true); }}
+                    onPointerCancel={() => { rangePointerActive.current = false; setIsDragging(false); }}
+                    onBlur={() => { rangePointerActive.current = false; setIsDragging(false); }}
                     aria-label="Glisează pentru a finaliza verificarea"
                     aria-valuetext={sliderCompleted ? "Traseu complet" : `${Math.round(progress * 100)} din 100`}
                     aria-describedby="verification-hint"

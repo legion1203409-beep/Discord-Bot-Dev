@@ -27,8 +27,5 @@
 .pn .lc-tag.is-bad { color: #ffa08a; border-color: rgba(255, 107, 107, .38); background: rgba(255, 107, 107, .08); }
 .pn .lc-icon { width: 30px; height: 30px; border-radius: 9px; object-fit: cover; }
 .pn .lc-icon--blank { display: grid; place-items: center; background: rgba(226, 180, 103, .15); color: #f3d08e; font-weight: 700; }
-@media (max-width: 640px) {
-  .pn .lc-row { grid-template-columns: minmax(0, 1fr); }
-  .pn .lc-acts { grid-column: 1; grid-row: auto; justify-content: flex-start; }
-}
+@media (max-width: 640px) { .pn .lc-row { grid-template-columns: minmax(0, 1fr); } .pn .lc-acts { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .pn .lc-fresh { animation: none; } }

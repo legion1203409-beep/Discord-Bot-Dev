@@ -58,6 +58,7 @@ const INVITE_SYNC_TABLES_SQL = `
 `;
 
 const JOIN_DEBOUNCE_MS = 900;
+const JOIN_ATTRIBUTION_RETRY_MS = 1_200;
 const REPORT_CHECK_INTERVAL_MS = 60 * 1000;
 const INVITE_REPORT_CLAIM_MS = 2 * 60 * 1000;
 const MAX_INVITE_ROWS = 250;
@@ -138,6 +139,57 @@ export function allocateInviteUseCredits(joinCount: number, pendingUsesByCode: M
   return allocations;
 }
 
+export function reconcileInviteUseSnapshot(
+  previousUsesByCode: ReadonlyMap<string, number>,
+  pendingUsesByCode: ReadonlyMap<string, number>,
+  rows: ReadonlyArray<{ code: string; uses: number }>,
+  captureDeltas: boolean,
+): {
+  usesByCode: Map<string, number>;
+  pendingUsesByCode: Map<string, number>;
+  deltas: Map<string, number>;
+} {
+  const usesByCode = new Map<string, number>();
+  const nextPendingUsesByCode = new Map(pendingUsesByCode);
+  const deltas = new Map<string, number>();
+
+  for (const row of rows) {
+    const uses = Math.max(0, Math.floor(row.uses));
+    const previousUses = previousUsesByCode.get(row.code);
+    if (previousUses !== undefined) {
+      if (uses < previousUses) {
+        nextPendingUsesByCode.delete(row.code);
+      } else if (uses > previousUses) {
+        const delta = uses - previousUses;
+        deltas.set(row.code, delta);
+        if (captureDeltas) {
+          nextPendingUsesByCode.set(row.code, (nextPendingUsesByCode.get(row.code) ?? 0) + delta);
+        }
+      }
+    }
+    usesByCode.set(row.code, uses);
+  }
+
+  for (const code of nextPendingUsesByCode.keys()) {
+    if (!usesByCode.has(code)) nextPendingUsesByCode.delete(code);
+  }
+
+  return { usesByCode, pendingUsesByCode: nextPendingUsesByCode, deltas };
+}
+
+export function restoreInviteUsageSnapshot(
+  rows: ReadonlyArray<{ invite_code: string; discord_uses: number | string }>,
+): Map<string, number> {
+  const snapshot = new Map<string, number>();
+  for (const row of rows) {
+    const uses = Number(row.discord_uses);
+    if (row.invite_code && Number.isSafeInteger(uses) && uses >= 0) {
+      snapshot.set(row.invite_code, uses);
+    }
+  }
+  return snapshot;
+}
+
 function stateFor(guildId: string): GuildInviteState {
   let state = inviteStates.get(guildId);
   if (!state) {
@@ -190,6 +242,24 @@ function toSnapshotRow(invite: Invite): InviteSnapshotRow | null {
     uses: Math.max(0, invite.uses ?? 0),
     maxUses: invite.maxUses != null && invite.maxUses > 0 ? invite.maxUses : null,
     expiresAt: invite.expiresAt ?? null,
+  };
+}
+
+export function createVanityInviteSnapshot(
+  guildId: string,
+  code: string | null,
+  uses: number | null,
+): InviteSnapshotRow | null {
+  if (!code) return null;
+  return {
+    guildId,
+    code,
+    channelId: null,
+    inviterId: null,
+    inviterName: "Linkul personalizat al serverului",
+    uses: Math.max(0, Math.floor(uses ?? 0)),
+    maxUses: null,
+    expiresAt: null,
   };
 }
 
@@ -276,22 +346,41 @@ async function fetchGuildInvites(guild: Guild): Promise<Invite[]> {
   return [...invites.values()];
 }
 
+export async function fetchGuildInviteSnapshotRows(guild: Guild): Promise<InviteSnapshotRow[]> {
+  const invites = await fetchGuildInvites(guild);
+  const rows = invites
+    .map(toSnapshotRow)
+    .filter((row): row is InviteSnapshotRow => row !== null);
+
+  if (guild.features.includes("VANITY_URL")) {
+    const vanity = await guild.fetchVanityData().catch(() => null);
+    const vanityRow = vanity
+      ? createVanityInviteSnapshot(guild.id, vanity.code, vanity.uses)
+      : null;
+    if (vanityRow) rows.push(vanityRow);
+  }
+
+  return applyRecruitmentOwners(guild.id, rows);
+}
+
 export async function syncGuildInviteSnapshot(guild: Guild): Promise<{ activeInvites: number; syncedAt: string }> {
   await ensureInviteStatsTables();
   const state = stateFor(guild.id);
   await flushQueuedInviteJoins(guild);
   return withGuildOperation(state, async () => {
-    const invites = await fetchGuildInvites(guild);
-    const rows = await applyRecruitmentOwners(guild.id, invites
-      .map(toSnapshotRow)
-      .filter((row): row is InviteSnapshotRow => row !== null));
+    const hadSnapshot = state.snapshotReady;
+    const rows = await fetchGuildInviteSnapshotRows(guild);
     await persistInviteSnapshots(guild.id, rows);
+    const reconciled = reconcileInviteUseSnapshot(
+      state.usesByCode,
+      state.pendingUsesByCode,
+      rows,
+      hadSnapshot && state.queuedMembers.length > 0,
+    );
 
-    state.usesByCode = new Map(rows.map((row) => [row.code, row.uses]));
+    state.usesByCode = reconciled.usesByCode;
+    state.pendingUsesByCode = reconciled.pendingUsesByCode;
     state.snapshotReady = true;
-    for (const code of state.pendingUsesByCode.keys()) {
-      if (!state.usesByCode.has(code)) state.pendingUsesByCode.delete(code);
-    }
     const syncedAt = new Date().toISOString();
     return { activeInvites: rows.length, syncedAt };
   });
@@ -351,49 +440,54 @@ export async function flushQueuedInviteJoins(guild: Guild): Promise<void> {
 
     const counts = new Map<string, number>();
     let rowsForLog: InviteSnapshotRow[] = [];
-    const inviteUseDeltas = new Map<string, number>();
     try {
-      const invites = await fetchGuildInvites(guild);
-      const rows = await applyRecruitmentOwners(guild.id, invites
-        .map(toSnapshotRow)
-        .filter((row): row is InviteSnapshotRow => row !== null));
+      let rows = await fetchGuildInviteSnapshotRows(guild);
       rowsForLog = rows;
-      await persistInviteSnapshots(guild.id, rows);
 
       if (!state.snapshotReady) {
+        await persistInviteSnapshots(guild.id, rows);
         state.usesByCode = new Map(rows.map((row) => [row.code, row.uses]));
         state.snapshotReady = true;
         counts.set("", joinCount);
         await persistDailyCounts(guild.id, counts);
-        await publishInviteJoinLogs(guild, members, inviteUseDeltas, rowsForLog);
+        await publishInviteJoinLogs(guild, members, new Map(), rowsForLog);
         return;
       }
 
-      const nextUses = new Map<string, number>();
-      for (const row of rows) {
-        const previousUses = state.usesByCode.get(row.code);
-        if (previousUses === undefined) {
-          nextUses.set(row.code, row.uses);
-          continue;
-        }
-        if (row.uses < previousUses) {
-          state.pendingUsesByCode.delete(row.code);
-        } else if (row.uses > previousUses) {
-          inviteUseDeltas.set(row.code, row.uses - previousUses);
-          state.pendingUsesByCode.set(
-            row.code,
-            (state.pendingUsesByCode.get(row.code) ?? 0) + row.uses - previousUses,
-          );
-        }
-        nextUses.set(row.code, row.uses);
-      }
-      state.usesByCode = nextUses;
+      const recordSnapshot = (snapshotRows: InviteSnapshotRow[]) => {
+        const reconciled = reconcileInviteUseSnapshot(
+          state.usesByCode,
+          state.pendingUsesByCode,
+          snapshotRows,
+          true,
+        );
+        state.usesByCode = reconciled.usesByCode;
+        state.pendingUsesByCode = reconciled.pendingUsesByCode;
+      };
 
+      recordSnapshot(rows);
+      await persistInviteSnapshots(guild.id, rows);
+
+      const availableCredits = () =>
+        [...state.pendingUsesByCode.values()].reduce((total, uses) => total + uses, 0);
+      if (availableCredits() < joinCount) {
+        await new Promise((resolve) => setTimeout(resolve, JOIN_ATTRIBUTION_RETRY_MS));
+        try {
+          rows = await fetchGuildInviteSnapshotRows(guild);
+          rowsForLog = rows;
+          recordSnapshot(rows);
+          await persistInviteSnapshots(guild.id, rows);
+        } catch (retryError) {
+          logger.debug({ error: retryError, guildId: guild.id, joinCount }, "Invite attribution recheck failed; using the first snapshot");
+        }
+      }
+
+      const creditsForResolution = new Map(state.pendingUsesByCode);
       for (const [code, count] of allocateInviteUseCredits(joinCount, state.pendingUsesByCode)) {
         counts.set(code, count);
       }
+      const resolvedCodes = resolveInviteCodesForJoinBatch(joinCount, creditsForResolution);
       if (config?.recruitment.enabled) {
-        const resolvedCodes = resolveInviteCodesForJoinBatch(joinCount, inviteUseDeltas);
         await recordRecruitmentAttributions(
           guild.id,
           members.map((member, index) => ({
@@ -406,7 +500,7 @@ export async function flushQueuedInviteJoins(guild: Guild): Promise<void> {
         );
       }
       await persistDailyCounts(guild.id, counts);
-      await publishInviteJoinLogs(guild, members, inviteUseDeltas, rowsForLog);
+      await publishInviteJoinLogs(guild, members, creditsForResolution, rowsForLog);
     } catch (error) {
       counts.clear();
       counts.set("", joinCount);
@@ -586,11 +680,13 @@ function safeEmbedText(value: string | null | undefined, maxLength: number): str
 
 export function resolveInviteCodesForJoinBatch(
   joinCount: number,
-  inviteUseDeltas: Map<string, number>,
+  inviteUseCredits: Map<string, number>,
 ): Array<string | null> {
-  const changedInvites = [...inviteUseDeltas.entries()].filter(([, uses]) => uses > 0);
+  const unknownUses = inviteUseCredits.get("") ?? 0;
+  const changedInvites = [...inviteUseCredits.entries()].filter(([code, uses]) => Boolean(code) && uses > 0);
   if (
     joinCount > 0
+    && unknownUses === 0
     && changedInvites.length === 1
     && changedInvites[0]![1] === joinCount
   ) {
@@ -842,6 +938,24 @@ export async function applyInviteTrackingConfig(
 
   if (!state.snapshotReady) {
     try {
+      await withGuildOperation(state, async () => {
+        if (state.snapshotReady) return;
+        await ensureInviteStatsTables();
+        const result = await pool.query<{
+          invite_code: string;
+          discord_uses: number | string;
+        }>(
+          `SELECT invite_code, discord_uses
+             FROM discord_invite_links
+            WHERE guild_id = $1 AND active = true`,
+          [guildId],
+        );
+        const restored = restoreInviteUsageSnapshot(result.rows);
+        if (restored.size > 0) {
+          state.usesByCode = restored;
+          state.snapshotReady = true;
+        }
+      });
       await syncGuildInviteSnapshot(guild);
     } catch (error) {
       logger.warn({ error, guildId }, "Could not initialize Discord invite snapshot");

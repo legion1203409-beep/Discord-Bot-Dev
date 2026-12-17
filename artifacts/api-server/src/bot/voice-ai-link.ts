@@ -1,9 +1,6 @@
 /**
- * AI Voice Assistant — legătura cu canalul vocal (@discordjs/voice).
- * Ascultă DOAR membrii pentru care `canHear` spune da (acordul dat), taie vorbirea
- * în segmente la pauze (sau la 15 s) și le dă mai departe ca PCM; redă răspunsurile
- * vocale (Ogg/Opus) fără ffmpeg. Încearcă singură să se reconecteze câteva secunde,
- * apoi anunță că s-a pierdut legătura.
+ * Discord voice channel connection. Receives speech only for members that
+ * explicitly consent and plays generated Ogg/Opus without ffmpeg.
  */
 import { Readable } from "node:stream";
 import {
@@ -16,16 +13,13 @@ import type { VoiceBasedChannel } from "discord.js";
 import { MAX_SEGMENT_BYTES } from "./voice-ai-audio";
 
 export interface VoiceLink {
-  /** PCM 48 kHz stereo s16le, câte un segment de vorbire. */
   onSegment(handler: (userId: string, pcm: Buffer) => void): void;
   onLost(handler: (reason: string) => void): void;
   play(oggOpus: Buffer): Promise<void>;
   isSpeaking(): boolean;
-  /** Câți membri vorbesc chiar acum (pentru limita de vorbitori simultani). */
   activeSpeakers(): number;
   destroy(): void;
 }
-
 export const MAX_PARALLEL_SPEAKERS = 8;
 
 export async function connectVoice(channel: VoiceBasedChannel, canHear: (userId: string) => boolean): Promise<VoiceLink> {
@@ -33,12 +27,8 @@ export async function connectVoice(channel: VoiceBasedChannel, canHear: (userId:
     channelId: channel.id, guildId: channel.guild.id, adapterCreator: channel.guild.voiceAdapterCreator,
     selfDeaf: false, selfMute: false,
   });
-  try {
-    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
-  } catch (error) {
-    connection.destroy();
-    throw error;
-  }
+  try { await entersState(connection, VoiceConnectionStatus.Ready, 20_000); }
+  catch (error) { connection.destroy(); throw error; }
   const player: AudioPlayer = createAudioPlayer();
   connection.subscribe(player);
   let segmentHandler: (userId: string, pcm: Buffer) => void = () => undefined;
@@ -55,18 +45,10 @@ export async function connectVoice(channel: VoiceBasedChannel, canHear: (userId:
     let size = 0;
     const flush = () => {
       if (size > 0) segmentHandler(userId, Buffer.concat(chunks, size));
-      chunks.length = 0;
-      size = 0;
+      chunks.length = 0; size = 0;
     };
-    decoder.on("data", (chunk: Buffer) => {
-      chunks.push(chunk);
-      size += chunk.length;
-      if (size >= MAX_SEGMENT_BYTES) flush();
-    });
-    const finish = () => {
-      if (!listening.delete(userId)) return;
-      flush();
-    };
+    decoder.on("data", (chunk: Buffer) => { chunks.push(chunk); size += chunk.length; if (size >= MAX_SEGMENT_BYTES) flush(); });
+    const finish = () => { if (listening.delete(userId)) flush(); };
     decoder.on("end", finish);
     decoder.on("error", () => { listening.delete(userId); chunks.length = 0; });
     opus.on("error", () => { listening.delete(userId); chunks.length = 0; });
@@ -77,18 +59,15 @@ export async function connectVoice(channel: VoiceBasedChannel, canHear: (userId:
     if (destroyed) return;
     if (next.status === VoiceConnectionStatus.Disconnected) {
       try {
-        // Discord mută sau reconectează botul: are câteva secunde să revină singur.
         await Promise.race([
           entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
           entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
         ]);
       } catch {
-        destroyed = true;
-        connection.destroy();
-        lostHandler("Botul a pierdut legătura cu canalul vocal.");
+        destroyed = true; connection.destroy(); lostHandler("Botul a pierdut legătura cu canalul vocal.");
       }
-    } else if (next.status === VoiceConnectionStatus.Destroyed) {
-      if (!destroyed) { destroyed = true; lostHandler("Botul a fost scos din canalul vocal."); }
+    } else if (next.status === VoiceConnectionStatus.Destroyed && !destroyed) {
+      destroyed = true; lostHandler("Botul a fost scos din canalul vocal.");
     }
   });
 
@@ -103,11 +82,6 @@ export async function connectVoice(channel: VoiceBasedChannel, canHear: (userId:
     },
     isSpeaking: () => player.state.status === AudioPlayerStatus.Playing,
     activeSpeakers: () => listening.size,
-    destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      player.stop(true);
-      connection.destroy();
-    },
+    destroy() { if (destroyed) return; destroyed = true; player.stop(true); connection.destroy(); },
   };
 }

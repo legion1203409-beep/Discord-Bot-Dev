@@ -33,11 +33,9 @@ export function ModuleHall() {
           />
         </label>
       </div>
-
       {total === 0 ? (
         <p className="hb-empty" role="status">Nicio setare nu se potrivește cu „{query.trim()}”. Încearcă alt cuvânt, de exemplu „tichete” sau „xp”.</p>
       ) : null}
-
       {halls.map((hall) => (
         <div key={hall.id} className="hb-hall" style={{ "--ht": hall.tint } as React.CSSProperties} data-testid={`hub-hall-${hall.id}`}>
           <div className="hb-hall-h">
@@ -52,10 +50,7 @@ export function ModuleHall() {
                 <span className="hb-corner hb-corner--b" aria-hidden="true" />
                 <Link href={card.href} className="hb-main" data-testid={`hub-card-${card.id}`}>
                   <span className="hb-sigil" aria-hidden="true"><Ico name={card.icon} /></span>
-                  <span className="hb-copy">
-                    <b>{card.title}</b>
-                    <span>{card.text}</span>
-                  </span>
+                  <span className="hb-copy"><b>{card.title}</b><span>{card.text}</span></span>
                   <span className="hb-go" aria-hidden="true"><Ico name="arrow" /></span>
                 </Link>
                 {card.links?.length ? (

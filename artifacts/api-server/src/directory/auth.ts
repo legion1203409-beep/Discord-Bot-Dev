@@ -12,8 +12,9 @@ const TTL_MS = 14 * 24 * 60 * 60 * 1_000;
 export type CronicaIdentity = { userId: string; name: string; username: string; avatar: string | null };
 
 function secret(): string {
-  // Cheie proprie: un jeton de la alte părți ale botului nu poate trece drept acesta.
-  return `${process.env.SESSION_SECRET?.trim() || "development-verification-secret"}:cronica-user`;
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (!configured) throw new Error("SESSION_SECRET is required for Cronica sign-in");
+  return `${configured}:cronica-user`;
 }
 const sign = (payload: string) => createHmac("sha256", secret()).update(payload).digest("base64url");
 
@@ -54,10 +55,18 @@ export function cronicaIdentityFromRequest(req: Pick<Request, "headers">): Croni
 export function allowedReturnUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 300) return null;
   const configured = process.env.CRONICA_ORIGINS?.split(",").map((item) => item.trim()).filter(Boolean);
-  const origins = configured?.length ? configured : ["https://legion1203409-beep.github.io", "https://codelinked.app"];
+  const origins = new Set(["https://legion1203409-beep.github.io", "https://codelinked.app", ...(configured ?? [])]);
+  const devDomain = process.env.NODE_ENV === "development" ? process.env.REPLIT_DEV_DOMAIN?.trim() : undefined;
+  if (devDomain) {
+    try {
+      origins.add(new URL(`https://${devDomain}`).origin);
+    } catch {
+      // Ignore malformed development host configuration.
+    }
+  }
   try {
     const url = new URL(value);
-    if (!origins.includes(url.origin)) return null;
+    if (!origins.has(url.origin)) return null;
     if (url.protocol !== "https:" && url.hostname !== "localhost") return null;
     url.hash = ""; url.search = "";
     return url.toString();

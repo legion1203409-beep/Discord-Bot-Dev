@@ -7,6 +7,7 @@ const { store } = vi.hoisted(() => ({
     upsertListing: vi.fn(),
     deleteByMessage: vi.fn(async () => 1),
     getByMessage: vi.fn(),
+    setHidden: vi.fn(async () => null),
   },
 }));
 
@@ -14,7 +15,7 @@ vi.mock("@workspace/db", () => ({ pool: { query: vi.fn() } }));
 vi.mock("../store", async (importOriginal) => ({ ...(await importOriginal<typeof import("../store")>()), promoStore: store }));
 vi.mock("../../moderation/oauth", () => ({ getAppealWebsiteUrl: vi.fn(() => "https://exemplu.ro/contestatie?guildId=0") }));
 
-import { createInviteResolver, registerPromoListeners } from "../discord";
+import { createInviteResolver, registerPromoListeners, stopPromoService } from "../discord";
 import { setActiveConfig } from "../service";
 
 const GUILD = "100000000000000001";
@@ -44,6 +45,7 @@ const saved = (over: Record<string, unknown> = {}) => ({ id: 42, hidden: false, 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stopPromoService();
   setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: true, sweepChannelIds: [] });
   store.upsertListing.mockImplementation(async (input) => ({ listing: saved({ ...input, id: 42 }), created: true }));
 });
@@ -59,29 +61,33 @@ describe("mesaj nou în canalul de promovare", () => {
     expect(store.upsertListing).toHaveBeenCalledWith(expect.objectContaining({ title: "Regatul Cenușii", inviteCode: "regat", inviteStatus: "valid", memberCount: 120 }));
     const reply = (message.reply.mock.calls as unknown as Array<[{ content: string; components: Array<{ toJSON(): { components: Array<{ label: string; url: string; style: number }> } }>; allowedMentions: unknown }]>)[0]![0];
     expect(reply.allowedMentions).toEqual({ parse: [], repliedUser: false });
-    expect(reply.components[0]!.toJSON().components[0]).toMatchObject({ label: "Vezi pe site", url: "https://exemplu.ro/promovare/42", style: 5 });
+    expect(reply.components[0]!.toJSON().components[0]).toMatchObject({ label: "Vezi pe site", url: "https://exemplu.ro/cronica-cenusii/#/42", style: 5 });
   });
 
-  it("nu răspunde la o postare editată, ascunsă sau dacă răspunsul e oprit din setări", async () => {
+  it("răspunde cu linkul chiar dacă listarea fusese importată înainte", async () => {
     const client = fakeClient(() => guildInvite());
     registerPromoListeners(client as never);
-
+    const alreadyImported = post("900000000000000001", "discord.gg/regat");
     store.upsertListing.mockResolvedValueOnce({ listing: saved(), created: false });
-    const edited = post("900000000000000001", "discord.gg/regat");
-    client.emit(Events.MessageCreate, edited);
-    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(1));
+    client.emit(Events.MessageCreate, alreadyImported);
+    await vi.waitFor(() => expect(alreadyImported.reply).toHaveBeenCalledTimes(1));
+    client.emit(Events.MessageCreate, alreadyImported);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(alreadyImported.reply).toHaveBeenCalledTimes(1);
 
-    store.upsertListing.mockResolvedValueOnce({ listing: saved({ hidden: true }), created: true });
     const hidden = post("900000000000000002", "discord.gg/regat");
+    store.upsertListing.mockResolvedValueOnce({ listing: saved({ hidden: true }), created: true });
     client.emit(Events.MessageCreate, hidden);
-    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(3));
 
     setActiveConfig(GUILD, { enabled: true, channelIds: [CHANNEL], requireInvite: true, replyWithSiteLink: false, sweepChannelIds: [] });
     const quiet = post("900000000000000003", "discord.gg/regat");
+    store.upsertListing.mockResolvedValueOnce({ listing: saved(), created: true });
     client.emit(Events.MessageCreate, quiet);
-    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(store.upsertListing).toHaveBeenCalledTimes(4));
 
-    for (const message of [edited, hidden, quiet]) expect(message.reply).not.toHaveBeenCalled();
+    expect(hidden.reply).not.toHaveBeenCalled();
+    expect(quiet.reply).not.toHaveBeenCalled();
   });
 
   it("ignoră alte canale, boții și serverele fără promovare", async () => {
@@ -116,6 +122,16 @@ describe("evenimente brute: ștergeri și editări", () => {
     expect((store.deleteByMessage.mock.calls as unknown as unknown[][]).map((call) => call[1])).toEqual(["900000000000000001", "900000000000000002", "900000000000000003"]);
   });
 
+  it("păstrează în istoric o postare invalidă ștearsă de verificarea automată", async () => {
+    store.getByMessage.mockResolvedValueOnce({ id: 42, inviteStatus: "invalid" });
+    const client = fakeClient(() => guildInvite());
+    registerPromoListeners(client as never);
+
+    client.emit(Events.Raw, raw("MESSAGE_DELETE", { id: "900000000000000077" }));
+    await vi.waitFor(() => expect(store.setHidden).toHaveBeenCalledWith(GUILD, 42, true));
+    expect(store.deleteByMessage).not.toHaveBeenCalled();
+  });
+
   it("citește din nou mesajul doar la o editare adevărată, nu când Discord adaugă o previzualizare", async () => {
     const edited = post("900000000000000001", "text nou discord.gg/regat", { editedTimestamp: Date.now() });
     const client = fakeClient(() => guildInvite(), { "900000000000000001": edited });
@@ -148,7 +164,7 @@ describe("invitațiile", () => {
   it("recunoaște serverul și numără membrii, iar un server pentru adulți nu se arată", async () => {
     const resolver = createInviteResolver(fakeClient((code) => (code === "adult" ? guildInvite({ guild: { ...guildInvite().guild, nsfwLevel: 3 } }) : guildInvite())) as never);
     expect(await resolver.resolve("regat-a")).toEqual({
-      status: "valid", guildId: "400000000000000001", guildName: "Regatul Cenușii", guildIcon: "https://cdn.discordapp.com/icons/4/x.png", memberCount: 120, onlineCount: 30,
+      status: "valid", guildId: "400000000000000001", guildName: "Regatul Cenușii", guildIcon: "https://cdn.discordapp.com/icons/4/x.png", memberCount: 120, onlineCount: 30, expiresAt: null,
     });
     expect((await resolver.resolve("adult")).status).toBe("blocked");
   });

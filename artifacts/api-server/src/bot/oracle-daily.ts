@@ -16,6 +16,10 @@ const CHECK_EVERY_MS = 60_000;
 const postedDay = new Map<string, string>();
 const posting = new Set<string>();
 let timer: ReturnType<typeof setInterval> | null = null;
+export function stopDailyProphecyScheduler(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
 
 /** Whether a server is due for its daily prophecy now, from its settings and the last day it got one. */
 export function isDailyProphecyDue(

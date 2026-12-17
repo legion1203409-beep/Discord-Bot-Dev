@@ -34,6 +34,7 @@ describe("API deployment probes", () => {
     expect(await response.json()).toMatchObject({
       status: "ok",
       botOnline: expect.any(Boolean),
+      oracleAiReady: expect.any(Boolean),
     });
   });
 });

@@ -1,33 +1,19 @@
 /**
- * Postările de promovare, în baza de date: setările canalului și câte un rând
- * pentru fiecare mesaj din canal.
+ * Setările promovării și postările scanate din Discord.
  *
- * Tabelele se creează la prima folosire (CREATE TABLE IF NOT EXISTS), ca la
- * statisticile invitațiilor, fără să atingă schema Drizzle a jocului.
- *
- * Pe site un server apare o singură dată, cu cea mai nouă postare a lui
- * (DISTINCT ON serverul promovat). Dacă postarea aceea se șterge, apare
- * cea dinainte. „Ascunde” lucrează pe server, nu pe postare: altfel o postare
- * mai veche ar ieși la suprafață chiar după ce staff-ul a ascuns serverul.
+ * Structura tabelelor este definită în @workspace/db/schema și aplicată prin
+ * fluxul Drizzle/Replit. Nicio schemă nu se modifică la pornirea aplicației.
  */
 import { pool } from "@workspace/db";
 
-/**
- * valid: invitația merge. invalid: a expirat sau a fost ștearsă. blocked: serverul
- * e marcat de Discord pentru adulți și nu se arată pe site. unknown: Discord nu
- * a răspuns încă (se verifică din nou).
- */
 export type InviteStatus = "valid" | "invalid" | "blocked" | "unknown";
 
 export interface PromoConfig {
   enabled: boolean;
-  /** Canalele din care se iau postările (cel mult 5). */
   channelIds: string[];
-  /** Pe site ajung doar postările cu o invitație Discord. */
   requireInvite: boolean;
-  /** Botul răspunde la postare cu butonul „Vezi pe site”. */
   replyWithSiteLink: boolean;
-  /** Alte canale în care butonul „Șterge invitațiile moarte” curăță mesajele (fără să le pună pe site). */
+  /** Canale suplimentare curățate doar când proprietarul pornește verificarea manuală. */
   sweepChannelIds: string[];
 }
 
@@ -87,7 +73,6 @@ export interface PromoListing {
   editedAt: Date | null;
 }
 
-/** Ce scrie botul când vede o postare. */
 export type PromoListingInput = Omit<PromoListing, "id" | "hidden" | "inviteCheckedAt"> & { inviteChecked: boolean };
 
 export interface InviteInfoUpdate {
@@ -103,12 +88,9 @@ export type PromoAdminFilter = "all" | "visible" | "hidden" | "dead";
 export type PromoSort = "recent" | "members";
 
 export interface PromoCounts {
-  /** Toate postările păstrate. */
   total: number;
-  /** Serverele care se văd acum pe site (câte unul, cu cea mai nouă postare). */
   servers: number;
   hidden: number;
-  /** Cu invitația expirată sau ștearsă, sau cu server pentru adulți. */
   dead: number;
 }
 
@@ -127,46 +109,11 @@ export interface PromoStore {
   setHidden(guildId: string, id: number, hidden: boolean): Promise<PromoListing | null>;
   counts(guildId: string, channelIds: string[]): Promise<PromoCounts>;
   dueForRevalidation(limit: number, liveBefore: Date, deadBefore: Date): Promise<PromoListing[]>;
-  /** Toate postările unui server care au invitație (pentru curățenia la cerere). */
   listWithInvites(guildId: string): Promise<PromoListing[]>;
   updateInviteInfo(id: number, info: InviteInfoUpdate): Promise<void>;
   dueForImageRefresh(limit: number, expiringBefore: Date): Promise<PromoListing[]>;
   updateImages(id: number, images: string[], expiresAt: Date | null): Promise<void>;
 }
-
-const SCHEMA_SQL = `
-  CREATE TABLE IF NOT EXISTS promo_settings (
-    guild_id text PRIMARY KEY,
-    config jsonb NOT NULL DEFAULT '{}'::jsonb,
-    updated_at timestamptz NOT NULL DEFAULT now()
-  );
-  CREATE TABLE IF NOT EXISTS promo_listings (
-    id bigserial PRIMARY KEY,
-    guild_id text NOT NULL,
-    channel_id text NOT NULL,
-    message_id text NOT NULL,
-    author_name text NOT NULL DEFAULT '',
-    title text NOT NULL DEFAULT '',
-    description text NOT NULL DEFAULT '',
-    images jsonb NOT NULL DEFAULT '[]'::jsonb,
-    images_expire_at timestamptz,
-    invite_code text,
-    target_guild_id text,
-    target_guild_name text,
-    target_guild_icon text,
-    member_count integer,
-    online_count integer,
-    invite_status text NOT NULL DEFAULT 'unknown',
-    invite_checked_at timestamptz,
-    hidden boolean NOT NULL DEFAULT false,
-    posted_at timestamptz NOT NULL,
-    edited_at timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (guild_id, message_id)
-  );
-  CREATE INDEX IF NOT EXISTS promo_listings_recent_idx ON promo_listings (guild_id, posted_at DESC);
-  CREATE INDEX IF NOT EXISTS promo_listings_target_idx ON promo_listings (guild_id, target_guild_id);
-`;
 
 type Row = Record<string, any>;
 
@@ -196,7 +143,6 @@ function toListing(row: Row): PromoListing {
   };
 }
 
-/** Același server promovat de mai multe postări = o singură intrare pe site. */
 const SERVER_KEY = "COALESCE(target_guild_id, 'm:' || message_id)";
 const LIVE_STATUSES = "invite_status IN ('valid', 'unknown')";
 const DEAD_STATUSES = "invite_status IN ('invalid', 'blocked')";
@@ -204,26 +150,15 @@ const VISIBLE = `hidden = false AND ${LIVE_STATUSES}`;
 const SEARCH_TEXT = "concat_ws(' ', title, description, target_guild_name)";
 
 export class PostgresPromoStore implements PromoStore {
-  private schema: Promise<void> | null = null;
-
-  ensureSchema(): Promise<void> {
-    if (!this.schema) {
-      this.schema = pool.query(SCHEMA_SQL).then(() => undefined).catch((error) => {
-        this.schema = null;
-        throw error;
-      });
-    }
-    return this.schema;
-  }
+  /** Compatibilitate cu interfața store-ului; Drizzle administrează schema. */
+  async ensureSchema(): Promise<void> {}
 
   async loadConfig(guildId: string): Promise<PromoConfig> {
-    await this.ensureSchema();
     const result = await pool.query("SELECT config FROM promo_settings WHERE guild_id = $1", [guildId]);
     return normalizePromoConfig(result.rows[0]?.config);
   }
 
   async saveConfig(guildId: string, config: PromoConfig): Promise<PromoConfig> {
-    await this.ensureSchema();
     const clean = normalizePromoConfig(config);
     await pool.query(
       `INSERT INTO promo_settings (guild_id, config) VALUES ($1, $2::jsonb)
@@ -234,7 +169,6 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async upsertListing(input: PromoListingInput): Promise<{ listing: PromoListing; created: boolean }> {
-    await this.ensureSchema();
     const result = await pool.query(
       `INSERT INTO promo_listings (
          guild_id, channel_id, message_id, author_name, title, description, images, images_expire_at,
@@ -268,8 +202,9 @@ export class PostgresPromoStore implements PromoStore {
       [
         input.guildId, input.channelId, input.messageId, input.authorName, input.title, input.description,
         JSON.stringify(input.images), input.imagesExpireAt,
-        input.inviteCode, input.targetGuildId, input.targetGuildName, input.targetGuildIcon, input.memberCount, input.onlineCount,
-        input.inviteStatus, input.inviteChecked, input.postedAt, input.editedAt,
+        input.inviteCode, input.targetGuildId, input.targetGuildName, input.targetGuildIcon,
+        input.memberCount, input.onlineCount, input.inviteStatus, input.inviteChecked,
+        input.postedAt, input.editedAt,
       ],
     );
     const row = result.rows[0] as Row;
@@ -277,24 +212,20 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async getByMessage(guildId: string, messageId: string): Promise<PromoListing | null> {
-    await this.ensureSchema();
     const result = await pool.query("SELECT * FROM promo_listings WHERE guild_id = $1 AND message_id = $2", [guildId, messageId]);
     return result.rows[0] ? toListing(result.rows[0]) : null;
   }
 
   async deleteByMessage(guildId: string, messageId: string): Promise<number> {
-    await this.ensureSchema();
     const result = await pool.query("DELETE FROM promo_listings WHERE guild_id = $1 AND message_id = $2", [guildId, messageId]);
     return result.rowCount ?? 0;
   }
 
   async deleteById(id: number): Promise<void> {
-    await this.ensureSchema();
     await pool.query("DELETE FROM promo_listings WHERE id = $1", [id]);
   }
 
   async listMessageIds(guildId: string, channelId: string, since?: Date): Promise<string[]> {
-    await this.ensureSchema();
     const result = await pool.query(
       "SELECT message_id FROM promo_listings WHERE guild_id = $1 AND channel_id = $2 AND ($3::timestamptz IS NULL OR posted_at >= $3)",
       [guildId, channelId, since ?? null],
@@ -307,7 +238,6 @@ export class PostgresPromoStore implements PromoStore {
     options: { channelIds: string[]; search?: string; sort?: PromoSort; limit: number; offset: number },
   ): Promise<{ items: PromoListing[]; total: number }> {
     if (!options.channelIds.length) return { items: [], total: 0 };
-    await this.ensureSchema();
     const search = options.search?.trim() ? options.search.trim() : null;
     const order = options.sort === "members" ? "member_count DESC NULLS LAST, posted_at DESC, id DESC" : "posted_at DESC, id DESC";
     const latestPerServer = `
@@ -317,15 +247,20 @@ export class PostgresPromoStore implements PromoStore {
         AND ($3::text IS NULL OR position(lower($3) in lower(${SEARCH_TEXT})) > 0)
       ORDER BY ${SERVER_KEY}, posted_at DESC, id DESC`;
     const [page, count] = await Promise.all([
-      pool.query(`WITH latest AS (${latestPerServer}) SELECT * FROM latest ORDER BY ${order} LIMIT $4 OFFSET $5`, [guildId, options.channelIds, search, options.limit, options.offset]),
-      pool.query(`WITH latest AS (${latestPerServer}) SELECT count(*) AS total FROM latest`, [guildId, options.channelIds, search]),
+      pool.query(
+        `WITH latest AS (${latestPerServer}) SELECT * FROM latest ORDER BY ${order} LIMIT $4 OFFSET $5`,
+        [guildId, options.channelIds, search, options.limit, options.offset],
+      ),
+      pool.query(
+        `WITH latest AS (${latestPerServer}) SELECT count(*) AS total FROM latest`,
+        [guildId, options.channelIds, search],
+      ),
     ]);
     return { items: page.rows.map(toListing), total: Number(count.rows[0]?.total ?? 0) };
   }
 
   async getPublic(guildId: string, channelIds: string[], id: number): Promise<PromoListing | null> {
     if (!channelIds.length) return null;
-    await this.ensureSchema();
     const result = await pool.query(
       `SELECT * FROM promo_listings WHERE id = $1 AND guild_id = $2 AND channel_id = ANY($3::text[]) AND ${VISIBLE}`,
       [id, guildId, channelIds],
@@ -337,7 +272,6 @@ export class PostgresPromoStore implements PromoStore {
     guildId: string,
     options: { filter: PromoAdminFilter; search?: string; limit: number; offset: number },
   ): Promise<{ items: PromoListing[]; total: number }> {
-    await this.ensureSchema();
     const search = options.search?.trim() ? options.search.trim() : null;
     const filters: Record<PromoAdminFilter, string> = {
       all: "true",
@@ -348,18 +282,19 @@ export class PostgresPromoStore implements PromoStore {
     const where = `guild_id = $1 AND ${filters[options.filter]}
       AND ($2::text IS NULL OR position(lower($2) in lower(concat_ws(' ', ${SEARCH_TEXT}, author_name))) > 0)`;
     const [page, count] = await Promise.all([
-      pool.query(`SELECT * FROM promo_listings WHERE ${where} ORDER BY posted_at DESC, id DESC LIMIT $3 OFFSET $4`, [guildId, search, options.limit, options.offset]),
+      pool.query(
+        `SELECT * FROM promo_listings WHERE ${where} ORDER BY posted_at DESC, id DESC LIMIT $3 OFFSET $4`,
+        [guildId, search, options.limit, options.offset],
+      ),
       pool.query(`SELECT count(*) AS total FROM promo_listings WHERE ${where}`, [guildId, search]),
     ]);
     return { items: page.rows.map(toListing), total: Number(count.rows[0]?.total ?? 0) };
   }
 
   async setHidden(guildId: string, id: number, hidden: boolean): Promise<PromoListing | null> {
-    await this.ensureSchema();
     const found = await pool.query("SELECT * FROM promo_listings WHERE id = $1 AND guild_id = $2", [id, guildId]);
     const row = found.rows[0] as Row | undefined;
     if (!row) return null;
-    // Ascunderea ține de server: toate postările lui, ca să nu iasă la suprafață una mai veche.
     if (row.target_guild_id) {
       await pool.query("UPDATE promo_listings SET hidden = $3 WHERE guild_id = $1 AND target_guild_id = $2", [guildId, row.target_guild_id, hidden]);
     } else {
@@ -369,7 +304,6 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async counts(guildId: string, channelIds: string[]): Promise<PromoCounts> {
-    await this.ensureSchema();
     const result = await pool.query(
       `SELECT count(*) AS total,
               count(DISTINCT ${SERVER_KEY}) FILTER (WHERE ${VISIBLE} AND channel_id = ANY($2::text[])) AS servers,
@@ -379,11 +313,15 @@ export class PostgresPromoStore implements PromoStore {
       [guildId, channelIds],
     );
     const row = result.rows[0] ?? {};
-    return { total: Number(row.total ?? 0), servers: Number(row.servers ?? 0), hidden: Number(row.hidden ?? 0), dead: Number(row.dead ?? 0) };
+    return {
+      total: Number(row.total ?? 0),
+      servers: Number(row.servers ?? 0),
+      hidden: Number(row.hidden ?? 0),
+      dead: Number(row.dead ?? 0),
+    };
   }
 
   async dueForRevalidation(limit: number, liveBefore: Date, deadBefore: Date): Promise<PromoListing[]> {
-    await this.ensureSchema();
     const result = await pool.query(
       `SELECT * FROM promo_listings
        WHERE invite_code IS NOT NULL AND hidden = false
@@ -397,7 +335,6 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async listWithInvites(guildId: string): Promise<PromoListing[]> {
-    await this.ensureSchema();
     const result = await pool.query(
       "SELECT * FROM promo_listings WHERE guild_id = $1 AND invite_code IS NOT NULL ORDER BY id ASC LIMIT 5000",
       [guildId],
@@ -406,8 +343,6 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async updateInviteInfo(id: number, info: InviteInfoUpdate): Promise<void> {
-    await this.ensureSchema();
-    // Un răspuns „necunoscut” (Discord n-a răspuns) nu șterge ce știam despre server.
     const known = info.status === "valid";
     await pool.query(
       `UPDATE promo_listings SET
@@ -428,7 +363,6 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async dueForImageRefresh(limit: number, expiringBefore: Date): Promise<PromoListing[]> {
-    await this.ensureSchema();
     const result = await pool.query(
       `SELECT * FROM promo_listings
        WHERE ${VISIBLE} AND images_expire_at IS NOT NULL AND images_expire_at < $1 AND jsonb_array_length(images) > 0
@@ -440,7 +374,6 @@ export class PostgresPromoStore implements PromoStore {
   }
 
   async updateImages(id: number, images: string[], expiresAt: Date | null): Promise<void> {
-    await this.ensureSchema();
     await pool.query("UPDATE promo_listings SET images = $2::jsonb, images_expire_at = $3 WHERE id = $1", [id, JSON.stringify(images), expiresAt]);
   }
 }

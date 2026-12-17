@@ -29,7 +29,7 @@ async function buildAll() {
     // - use path traversal to read files (e.g. @google-cloud/secret-manager loads sibling .proto files)
     external: [
       "*.node",
-      // Vocea: biblioteci cu module native sau încărcate dinamic.
+      // Voice dependencies load optional/native codecs at runtime.
       "@discordjs/voice",
       "@snazzah/davey",
       "prism-media",
@@ -144,10 +144,10 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   await cp(path.join(artifactDir, "assets/announce-font-serif.ttf"), path.join(announceDir, "announce-font-serif.ttf"));
   await cp(path.join(artifactDir, "assets/announce-font-sans.ttf"), path.join(announceDir, "announce-font-sans.ttf"));
   await cp(path.join(artifactDir, "assets/activity-rank-font-license.txt"), path.join(announceDir, "font-license.txt"));
-  // Daily XP: cardul desenat de Python, cu același font.
   const staffBoardDir = path.join(distDir, "staff-board");
   await mkdir(staffBoardDir, { recursive: true });
   await cp(path.join(artifactDir, "src/bot/staff-board/render.py"), path.join(staffBoardDir, "render.py"));
+  // Daily XP: cardul desenat de Python, cu același font.
   const dailyXpDir = path.join(distDir, "daily-xp");
   await mkdir(dailyXpDir, { recursive: true });
   await cp(path.join(artifactDir, "src/bot/daily-xp/render.py"), path.join(dailyXpDir, "render.py"));

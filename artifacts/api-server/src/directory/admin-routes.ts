@@ -63,11 +63,20 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
     const body = parse(hideBody, req.body);
     const review = await store.setReviewHidden(reviewId, body.hidden);
     if (!review) { fail(res, 404, "Recenzia nu există."); return; }
-    await deps.audit({ guildId, actorId: session.userId, eventType: body.hidden ? "directory.review_hidden" : "directory.review_shown", targetType: "directory_review", targetId: String(review.id), detail: { server: review.serverName, author: review.userId } });
+    await deps.audit({
+      guildId, actorId: session.userId,
+      eventType: body.hidden ? "directory.review_hidden" : "directory.review_shown",
+      targetType: "directory_review", targetId: String(review.id),
+      detail: { server: review.serverName, author: review.userId },
+    });
     noStore(res).json({ review });
   }));
 
-  const grantBody = z.object({ plan: z.enum(["premium", "featured"]), days: z.number().int().min(1).max(365), note: z.string().max(200).optional() }).strict();
+  const grantBody = z.object({
+    plan: z.enum(["premium", "featured"]),
+    days: z.number().int().min(1).max(365),
+    note: z.string().max(200).optional(),
+  }).strict();
   router.get("/guilds/:guildId/directory/promotions", asyncRoute(async (req, res) => {
     const guildId = parse(snowflake, req.params.guildId);
     await sessionAndGuild(req, guildId, "operations");
@@ -79,11 +88,29 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
     const session = await sessionAndGuild(req, guildId, "operations", true);
     const serverId = parse(id, req.params.serverId);
     const body = parse(grantBody, req.body);
-    const promotion = await store.grantPromotion({ serverId, plan: body.plan, days: body.days, note: body.note ? cleanText(body.note, 200) || null : null, grantedBy: session.userId });
+    const promotion = await store.grantPromotion({
+      serverId,
+      plan: body.plan,
+      days: body.days,
+      note: body.note ? cleanText(body.note, 200) || null : null,
+      grantedBy: session.userId,
+    });
     if (!promotion) { fail(res, 404, "Doar serverele aprobate pot fi promovate."); return; }
-    await deps.audit({ guildId, actorId: session.userId, eventType: "directory.promotion_granted", targetType: "directory_server", targetId: String(serverId), detail: { plan: body.plan, days: body.days, server: promotion.serverName } });
+    await deps.audit({
+      guildId,
+      actorId: session.userId,
+      eventType: "directory.promotion_granted",
+      targetType: "directory_server",
+      targetId: String(serverId),
+      detail: { plan: body.plan, days: body.days, server: promotion.serverName },
+    });
     const owner = await store.getById(serverId);
-    if (owner?.submittedBy) await (deps.notify ?? notifyUser)(store, promotionNotice(owner.submittedBy, serverId, promotion.serverName, body.plan, promotion.endsAt));
+    if (owner?.submittedBy) {
+      await (deps.notify ?? notifyUser)(
+        store,
+        promotionNotice(owner.submittedBy, serverId, promotion.serverName, body.plan, promotion.endsAt),
+      );
+    }
     noStore(res).status(201).json({ promotion });
   }));
   router.delete("/guilds/:guildId/directory/promotions/:promoId", asyncRoute(async (req, res) => {
@@ -92,7 +119,14 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
     const promoId = parse(id, req.params.promoId);
     const promotion = await store.cancelPromotion(promoId);
     if (!promotion) { fail(res, 404, "Promovarea nu există sau e deja oprită."); return; }
-    await deps.audit({ guildId, actorId: session.userId, eventType: "directory.promotion_cancelled", targetType: "directory_server", targetId: String(promotion.serverId), detail: { plan: promotion.plan, server: promotion.serverName } });
+    await deps.audit({
+      guildId,
+      actorId: session.userId,
+      eventType: "directory.promotion_cancelled",
+      targetType: "directory_server",
+      targetId: String(promotion.serverId),
+      detail: { plan: promotion.plan, server: promotion.serverName },
+    });
     noStore(res).json({ promotion });
   }));
 
@@ -132,7 +166,9 @@ export function registerDirectoryAdminRoutes(router: Router, deps: DirectoryAdmi
     await deps.audit({ guildId, actorId: session.userId, eventType: `directory.server_${body.status}`, targetType: "directory_server", targetId: String(server.id), detail: { name: server.name, reason: body.reason ?? null } });
     if (server.submittedBy && (body.status === "approved" || body.status === "rejected")) {
       const send = deps.notify ?? notifyUser;
-      await send(store, body.status === "approved" ? approvedNotice(server.submittedBy, server.id, server.name) : rejectedNotice(server.submittedBy, server.id, server.name, server.rejectReason));
+      await send(store, body.status === "approved"
+        ? approvedNotice(server.submittedBy, server.id, server.name)
+        : rejectedNotice(server.submittedBy, server.id, server.name, server.rejectReason));
     }
     noStore(res).json({ server: toAdminServer(server) });
   }));

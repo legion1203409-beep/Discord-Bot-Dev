@@ -66,7 +66,6 @@ const MAX_ROLES = 24;
 function hexColor(color: number): string | null {
   return color > 0 ? `#${color.toString(16).padStart(6, "0")}` : null;
 }
-
 /** Rolurile vizibile, de la cel mai înalt la cel mai mic, fără @everyone. */
 export function profileRoles(guildId: string, roles: GuildMemberSnapshot["roles"]): ProfileRole[] {
   return roles
@@ -75,8 +74,6 @@ export function profileRoles(guildId: string, roles: GuildMemberSnapshot["roles"
     .slice(0, MAX_ROLES)
     .map((role) => ({ id: role.id, name: role.name.slice(0, 80), color: hexColor(role.color) }));
 }
-
-
 export const CHAT_WINDOW_DAYS = 14;
 
 function shiftDay(day: string, amount: number): string {

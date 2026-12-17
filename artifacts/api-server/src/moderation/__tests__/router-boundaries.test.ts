@@ -158,7 +158,8 @@ vi.mock("../../bot/gameplay-store", () => ({
   saveGuildGameplayConfig: mocks.saveGuildGameplayConfig,
 }));
 vi.mock("../../bot/channel-config", () => ({ initChannelConfig: mocks.initChannelConfig }));
-vi.mock("../../bot/channel-provisioning", () => ({
+vi.mock("../../bot/channel-provisioning", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../bot/channel-provisioning")>(),
   provisionGuildChannels: mocks.provisionGuildChannels,
   provisionActivityLogChannels: mocks.provisionActivityLogChannels,
   provisionModerationDestination: mocks.provisionModerationDestination,
@@ -1328,7 +1329,7 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       moderationConfig: structuredClone(defaultModerationConfig),
       verification, created: [], reused: [],
     });
-    const response = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["verification", "gameplay"] }));
+    const response = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["verification", "admin"] }));
     expect(response.status).toBe(200);
     expect(mocks.saveChannelConfig).toHaveBeenCalledWith(guildId, { main: "111111111" });
     expect(mocks.initChannelConfig).toHaveBeenCalledWith(guildId);
@@ -1369,9 +1370,11 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
   });
 
   it("does not publish on unrelated provisioning or when verification is disabled", async () => {
-    const unrelated = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["gameplay"] }));
+    const unrelated = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["admin"] }));
     expect(unrelated.status).toBe(200);
     expect(await unrelated.json()).toMatchObject({ provisioning: { verificationPanel: "not_requested" } });
+    const retiredGame = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["gameplay"] }));
+    expect(retiredGame.status).toBe(400);
     const disabled = await fetch(`${base}/bot-control/provision-channels`, post({ categories: ["verification"] }));
     expect(disabled.status).toBe(200);
     expect(await disabled.json()).toMatchObject({ provisioning: { verificationPanel: "disabled" } });
@@ -1464,6 +1467,7 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
 
     function verificationGuild(members: Record<string, string[]>) {
       const given = new Map<string, string[]>();
+      const actualRoles = new Map(Object.entries(members).map(([id, roleIds]) => [id, new Set(roleIds)]));
       const roles = new Map([[roleId, role(roleId, 2)], [categoryId, role(categoryId, 3)], [staffRoleId, role(staffRoleId, 4, true)]]);
       const botMember = { permissions: { has: () => true }, roles: { highest: { position: 10 } } };
       const guild = {
@@ -1471,13 +1475,17 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
         members: {
           me: botMember,
           fetchMe: vi.fn(async () => botMember),
-          fetch: vi.fn(async (id: string) => {
+          fetch: vi.fn(async (input: string | { user: string; force?: boolean }) => {
+            const id = typeof input === "string" ? input : input.user;
             if (!members[id]) throw Object.assign(new Error("Unknown Member"), { code: 10007 });
             return {
               id, displayName: `Membru ${id}`, user: { bot: false },
               roles: {
-                cache: new Map(members[id].map((item) => [item, { id: item }])),
-                add: vi.fn(async (list: Array<{ id: string }>) => { given.set(id, list.map((item) => item.id)); }),
+                cache: new Map([...(actualRoles.get(id) ?? new Set())].map((item) => [item, { id: item }])),
+                add: vi.fn(async (list: Array<{ id: string }>) => {
+                  given.set(id, list.map((item) => item.id));
+                  for (const item of list) actualRoles.get(id)?.add(item.id);
+                }),
               },
             };
           }),
@@ -1595,13 +1603,14 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       const body = await (await fetch(`${base}/channel-names`)).json() as { theme: string; names: Record<string, string>; catalog: Array<{ key: string }>; aiAvailable: boolean };
       expect(body.theme).toBe("medieval");
       expect(body.names).toEqual({ "activityLog.messages": "cronica" });
-      expect(body.catalog.some((entry) => entry.key === "category.gameplay")).toBe(true);
+      expect(body.catalog.some((entry) => entry.key === "category.admin")).toBe(true);
+      expect(body.catalog.some((entry) => entry.key === "category.gameplay")).toBe(false);
     });
     it("are saved cleaned, and an unknown channel is refused", async () => {
       mocks.saveChannelNamesSetting.mockClear();
       expect((await send("PUT", "/channel-names", { theme: "x", names: { "nu.exista": "y" } })).status).toBe(400);
       expect(mocks.saveChannelNamesSetting).not.toHaveBeenCalled();
-      const saved = await send("PUT", "/channel-names", { theme: " medieval ", names: { "activityLog.messages": "Cronica Scrisorilor", main: "" } });
+      const saved = await send("PUT", "/channel-names", { theme: " medieval ", names: { "activityLog.messages": "Cronica Scrisorilor" } });
       expect(saved.status).toBe(200);
       expect(mocks.saveChannelNamesSetting).toHaveBeenCalledWith(guildId, { theme: "medieval", names: { "activityLog.messages": "cronica-scrisorilor" } });
     });
@@ -1636,32 +1645,6 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
 
     it("refuses an interval outside 1–7 days", async () => {
       expect((await put({ ...botControlPayload(), activeTop: { ...top, enabled: false, intervalDays: 9 } })).status).toBe(400);
-    });
-  });
-
-  describe("the automatic translation into Romanian", () => {
-    const put = (payload: unknown) => fetch(`${base}/bot-control`, {
-      ...post(payload), method: "PUT", headers: { "content-type": "application/json", "x-csrf-token": "csrf" },
-    });
-    const translate = { enabled: true, channelIds: [] as string[], categoryIds: [] as string[], minLength: 4, hourlyLimit: 200, color: "#4f8bd6", includeBots: true, targetChannelId: "" };
-
-    it("is read with the bot settings, off by default, and says whether the AI can translate", async () => {
-      mocks.loadAutoTranslateSettings.mockResolvedValueOnce(null);
-      const body = await (await fetch(`${base}/bot-control`)).json() as { autoTranslate: { enabled: boolean }; translationAiAvailable: boolean };
-      expect(body.autoTranslate).toMatchObject({ enabled: false, channelIds: [], hourlyLimit: 200 });
-      expect(typeof body.translationAiAvailable).toBe("boolean");
-    });
-
-    it("needs a channel or a category when switched on, and is saved only when sent", async () => {
-      mocks.saveAutoTranslateSettings.mockClear();
-      expect((await put({ ...botControlPayload(), autoTranslate: translate })).status).toBe(400);
-      expect(mocks.saveAutoTranslateSettings).not.toHaveBeenCalled();
-      const withCategory = { ...translate, categoryIds: ["999999999"] };
-      expect((await put({ ...botControlPayload(), autoTranslate: withCategory })).status).toBe(200);
-      expect(mocks.saveAutoTranslateSettings).toHaveBeenCalledWith(guildId, withCategory);
-      mocks.saveAutoTranslateSettings.mockClear();
-      expect((await put(botControlPayload())).status).toBe(200);
-      expect(mocks.saveAutoTranslateSettings).not.toHaveBeenCalled();
     });
   });
 
@@ -2220,6 +2203,14 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       guildId,
       expect.objectContaining({ paused: true }),
     );
+  });
+
+  it("does not expose the retired gameplay pause endpoint", async () => {
+    const read = await fetch(`${base}/guilds/${guildId}/gameplay-state`);
+    const write = await fetch(`${base}/guilds/${guildId}/gameplay-state`, post({ paused: false }));
+
+    expect(read.status).toBe(404);
+    expect(write.status).toBe(404);
   });
 
   it("rejects an invalid custom ticket payload before changing the existing configuration", async () => {

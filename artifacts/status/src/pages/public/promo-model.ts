@@ -16,6 +16,16 @@ export interface PromoServer {
   postedAt: string;
 }
 
+/** A public partnership announcement included in the promotions directory. */
+export interface PromoAlliance {
+  id: string;
+  name: string;
+  description: string;
+  inviteUrl: string | null;
+  discordUrl: string;
+  postedAt: string;
+}
+
 export type PromoSort = "recent" | "members";
 
 export const PROMO_SORTS: ReadonlyArray<{ id: PromoSort; label: string }> = [
