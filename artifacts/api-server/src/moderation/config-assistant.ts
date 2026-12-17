@@ -7,13 +7,16 @@ import OpenAI from "openai";
 import type { Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { ModerationAuthError } from "./auth";
-import { resolveMemberMessageOpenAIConfig } from "../bot/member-messages";
 import {
   blockedReason, changeLine, getAt, newSnowflakes, previewForAi, sameValue, setAt, splitPath,
   type AssistantChange, type AssistantStore,
 } from "./config-assistant-core";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
+
+export function resolveConfigAssistantApiKey(env: { OPENAI_API_KEY?: string } = process.env): string | null {
+  return env.OPENAI_API_KEY?.trim() || null;
+}
 
 /** Citește și scrie setările ca și cum ar apăsa omul „Salvează” în panou. */
 export interface StoreAccess {
@@ -167,10 +170,9 @@ async function runTool(name: string, args: Record<string, unknown>, guild: Guild
 export type AiCaller = (messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]) => Promise<OpenAI.Chat.Completions.ChatCompletionMessage>;
 
 function openAiCaller(): AiCaller {
-  // Ca restul botului: integrarea OpenAI din Replit, altfel cheia OPENAI_API_KEY.
-  const settings = resolveMemberMessageOpenAIConfig();
-  if (!settings) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
-  const client = new OpenAI(settings);
+  const apiKey = resolveConfigAssistantApiKey();
+  if (!apiKey) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește OPENAI_API_KEY.");
+  const client = new OpenAI({ apiKey });
   return async (messages) => {
     const response = await client.chat.completions.create({
       model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
