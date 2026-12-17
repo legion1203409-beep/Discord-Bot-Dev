@@ -167,8 +167,9 @@ async function runTool(name: string, args: Record<string, unknown>, guild: Guild
 export type AiCaller = (messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]) => Promise<OpenAI.Chat.Completions.ChatCompletionMessage>;
 
 function openAiCaller(): AiCaller {
-  // Ca restul botului: integrarea OpenAI din Replit, altfel cheia OPENAI_API_KEY.
-  const settings = resolveMemberMessageOpenAIConfig();
+  // Întâi cheia proprie OpenAI (se plătește din contul OpenAI), altfel integrarea din Replit.
+  const ownKey = process.env.OPENAI_API_KEY?.trim();
+  const settings = ownKey ? { apiKey: ownKey } : resolveMemberMessageOpenAIConfig();
   if (!settings) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
   const client = new OpenAI(settings);
   return async (messages) => {
