@@ -2825,6 +2825,39 @@ router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", a
   }
 }));
 
+const assistantPlanRequest = z.object({ request: z.string().trim().min(3).max(1500) }).strict();
+
+/** Asistentul de configurare: AI-ul face doar un plan; nu schimbă nimic. */
+router.post("/guilds/:guildId/assistant/plan", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { request } = parse(assistantPlanRequest, req.body);
+  const guild = await staffGuild(guildId);
+  const { config } = await moderationStore.getConfig(guildId);
+  const { assistantContext, planWithAssistant } = await import("./config-assistant");
+  const result = await planWithAssistant(request, assistantContext(guild), config);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
+/** Aplică planul aprobat de om: creează rolurile noi și salvează configurarea. */
+router.post("/guilds/:guildId/assistant/apply", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { assistantPlanSchema } = await import("./config-assistant-core");
+  const { plan } = parse(z.object({ plan: assistantPlanSchema }).strict(), req.body);
+  const guild = await staffGuild(guildId);
+  const previous = await moderationStore.getConfig(guildId);
+  const { applyAssistantPlan } = await import("./config-assistant");
+  const applied = await applyAssistantPlan(guild, previous.config, plan, session.userId);
+  const saved = await moderationStore.putConfig(guildId, applied.config, session.userId, previous.version);
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "config.assistant_applied", targetType: "guild", targetId: guildId,
+    detail: { summary: plan.summary, createdRoles: applied.created, grants: plan.grants.length, staffRoles: plan.staffRoles.length, ranks: plan.ranks.length },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").set("ETag", `"${saved.version}"`)
+    .json({ version: saved.version, createdRoles: applied.created, notes: applied.notes });
+}));
+
 router.post("/guilds/:guildId/tickets/:kind/setup", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const kind = parse(z.enum(["staff", "partnership", "help_report", "appeal"]), req.params.kind);
