@@ -24,6 +24,7 @@ import { LicensesPage } from "./pages/moderation/panel/licenses";
 import { BotHealthPage } from "./pages/moderation/panel/bot-health";
 import { AchievementsPage } from "./pages/moderation/panel/achievements";
 import { StaffActivityPage } from "./pages/moderation/panel/staff-activity";
+import { AssistantPage } from "./pages/moderation/panel/assistant";
 import { StaffBoardPage } from "./pages/moderation/panel/staff-board";
 import { VoiceAiPage } from "./pages/moderation/panel/voice-ai";
 import { PromoPage as PromoPanelPage } from "./pages/moderation/panel/promo";
@@ -31,7 +32,8 @@ import { DirectorPage as DirectorPanelPage } from "./pages/moderation/panel/dire
 import { OfflineAssistant } from "./pages/moderation/OfflineAssistant";
 import { useActiveGuild } from "./hooks/use-moderation-api";
 import { Toaster } from "./components/ui/toaster";
-import { SwordCursor } from "./components/SwordCursor";
+import { ClawCursor } from "./components/ClawCursor";
+import { ButtonFx } from "./components/ButtonFx";
 
 // Public pages
 import { PublicLayout } from "./components/public/PublicLayout";
@@ -183,6 +185,7 @@ function ModerationApp() {
           <Route path="/stare-bot" component={BotHealthPage} />
           <Route path="/realizari" component={AchievementsPage} />
           <Route path="/activitate-staff" component={StaffActivityPage} />
+          <Route path="/asistent-ai" component={AssistantPage} />
           <Route path="/staff" component={StaffBoardPage} />
           <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />
@@ -230,7 +233,8 @@ export default function App() {
         <Route component={NotFound} />
       </Switch>
       <Toaster />
-      <SwordCursor />
+      <ButtonFx />
+      <ClawCursor />
       <AmbientSound />
     </>
   );

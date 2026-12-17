@@ -1,0 +1,45 @@
+/* Ochiul Oracolului: asistentul AI din colțul fiecărei pagini. */
+.oracle-seer-wrap { position: fixed; right: 18px; bottom: 104px; z-index: 70; display: grid; justify-items: end; gap: 10px; pointer-events: none; }
+.oracle-seer-wrap > * { pointer-events: auto; }
+
+.oracle-seer { position: relative; width: 70px; height: 70px; padding: 12px 6px; border-radius: 50%; border: 1px solid rgba(190, 30, 20, .55); background: radial-gradient(circle at 50% 45%, #2b0806, #0a0303 72%); box-shadow: inset 0 0 18px rgba(0, 0, 0, .9), 0 12px 32px rgba(0, 0, 0, .6); cursor: pointer; isolation: isolate; transition: transform .25s cubic-bezier(.2, 1.6, .4, 1); }
+.oracle-seer:hover { transform: scale(1.1); }
+.oracle-seer:focus-visible { outline: 2px solid #ff6a3d; outline-offset: 4px; }
+
+/* Când lucrează: aura arde mai tare și tot ochiul pulsează. */
+.oracle-seer.is-thinking .seer-aura { animation-duration: .7s; background: radial-gradient(circle, rgba(255, 40, 20, .6) 0%, rgba(200, 0, 0, .35) 45%, transparent 72%); }
+.oracle-seer.is-thinking { animation: oracle-seer-throb 1.1s ease-in-out infinite; }
+@keyframes oracle-seer-throb { 50% { transform: scale(1.07); } }
+
+.oracle-seer.has-news::after { content: ""; position: absolute; top: 3px; right: 3px; z-index: 2; width: 13px; height: 13px; border-radius: 50%; background: #ff3b2f; box-shadow: 0 0 0 2px #0a0303, 0 0 10px #ff3b2f; animation: seer-flicker 1.2s infinite; }
+
+.oracle-seer-panel { width: min(400px, calc(100vw - 24px)); max-height: min(72vh, 640px); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; border: 1px solid rgba(190, 30, 20, .45); background: radial-gradient(120% 60% at 100% 100%, rgba(120, 10, 8, .28), transparent 60%), rgba(12, 6, 5, .97); box-shadow: 0 20px 60px rgba(0, 0, 0, .7), 0 0 40px rgba(160, 20, 10, .18); backdrop-filter: blur(10px); transform-origin: 100% 100%; animation: oracle-seer-open .28s cubic-bezier(.2, 1.3, .4, 1); }
+@keyframes oracle-seer-open { from { opacity: 0; transform: translateY(14px) scale(.9); filter: blur(4px); } }
+.oracle-seer-head { display: flex; align-items: center; gap: 10px; }
+.oracle-seer-head > div { flex: 1; min-width: 0; display: grid; }
+.oracle-seer-head b { color: #ff8a5c; font-size: 15px; letter-spacing: .02em; text-shadow: 0 0 12px rgba(255, 60, 20, .5); }
+.oracle-seer-head small { color: var(--pn-ink-3, #a99); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oracle-seer-link { font-size: 12.5px; color: var(--pn-ink-2, #ccc); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.oracle-seer-close { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--pn-line, #333); background: transparent; color: var(--pn-ink-2, #ccc); cursor: pointer; }
+.oracle-seer-stale { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: var(--pn-ink, #eee); background: rgba(255, 80, 40, .08); border: 1px solid rgba(255, 80, 40, .35); }
+.as-wrap.is-compact { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.as-wrap.is-compact .as-chat { flex: 1; min-height: 120px; max-height: none; padding: 10px; }
+.as-wrap.is-compact .as-msg { max-width: 94%; }
+.as-wrap.is-compact .as-bubble { font-size: 14px; padding: 8px 11px; }
+.as-wrap.is-compact .as-ask { margin-top: 8px; padding: 8px; }
+.as-wrap.is-compact .as-input { min-height: 44px; font-size: 14px; }
+@media (max-width: 600px) { .oracle-seer-wrap { right: 10px; bottom: 92px; } .oracle-seer { width: 58px; height: 58px; padding: 10px 5px; } }
+@media (prefers-reduced-motion: reduce) {
+  .oracle-seer.is-thinking, .oracle-seer-panel, .oracle-seer.has-news::after { animation: none; }
+}
+:root[data-dock="left"] .oracle-seer-wrap { bottom: 18px; }
+
+/* Logo-ul din colțul panoului: același ochi, mai mic. */
+.oracle-brand-seer { position: relative; display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 8px 3px; border: 1px solid rgba(190, 30, 20, .55); border-radius: 50%; background: radial-gradient(circle at 50% 45%, #2b0806, #0a0303 72%); box-shadow: inset 0 0 10px rgba(0, 0, 0, .9); isolation: isolate; }
+.oracle-brand-seer .seer-aura { inset: -6px; }
+.oracle-brand-seer .seer-eye { filter: drop-shadow(0 0 2px rgba(255, 60, 20, .5)); }
+
+/* Când apare bara „Modificări nesalvate”, ochiul urcă deasupra ei, ca să nu acopere „Salvează”. */
+body:has(.pn .pn-save) .oracle-seer-wrap { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); transition: bottom .25s ease; }
+:root[data-dock="left"] body:has(.pn .pn-save) .oracle-seer-wrap { bottom: 100px; }
+@media (max-width: 600px) { body:has(.pn .pn-save) .oracle-seer-wrap { bottom: calc(236px + env(safe-area-inset-bottom, 0px)); } }
