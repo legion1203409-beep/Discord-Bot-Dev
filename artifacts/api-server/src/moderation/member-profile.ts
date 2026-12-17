@@ -11,13 +11,16 @@ import { ACTIVITY_MAX_LEVEL, getActivityLevelProgress, getUtcActivityPeriods } f
 import { getDailyXpStatus, dailyStreaksFor, loadDailyXpConfig } from "../bot/daily-xp";
 import { ensureDailyStatsTables, statsDay } from "../bot/daily-stats";
 import { getRecruitmentVerifiedCount } from "../bot/invite-recruitment";
+import { listMemberAchievements } from "../bot/achievements-store";
+import { ACHIEVEMENTS, SECRET_LOCKED_BADGE, achievementImagePath, achievementTier } from "../bot/achievements-core";
+import { moderationStore } from "./store";
 import type { ProfileIdentity } from "./profile-auth";
 import {
   profileRoles, summarizeChatActivity,
-  type ChatActivity, type GuildMemberSnapshot, type MemberProfileView, type ProfileListEntry,
+  type ChatActivity, type GuildMemberSnapshot, type MemberProfileView, type ProfileBadge, type ProfileListEntry,
 } from "./member-profile-core";
 
-export type { ChatActivity, GuildMemberSnapshot, MemberProfileView, ProfileListEntry, ProfileRole } from "./member-profile-core";
+export type { ChatActivity, GuildMemberSnapshot, MemberProfileView, ProfileBadge, ProfileListEntry, ProfileRole } from "./member-profile-core";
 export { profileRoles, summarizeChatActivity } from "./member-profile-core";
 
 function guildFrom(client: Client | null, guildId: string): Guild | null {
@@ -91,13 +94,37 @@ async function buildFrom(
   now: Date,
 ): Promise<MemberProfileView> {
   const userId = identity.userId;
-  const [rank, month, dailyConfig, invites, chat] = await Promise.all([
+  const [rank, month, dailyConfig, invites, chat, earned, images] = await Promise.all([
     getActivityRank(guildId, userId),
     getActivityMonthlyPlace(guildId, userId, getUtcActivityPeriods(now).monthKey),
     loadDailyXpConfig(guildId),
     getRecruitmentVerifiedCount(guildId, userId).catch(() => 0),
     getChatActivity(guildId, userId, now.getTime()),
+    listMemberAchievements(guildId, userId).catch(() => []),
+    moderationStore.getConfig(guildId).then(({ config }) => config.achievements.images).catch(() => ({} as Record<string, string>)),
   ]);
+  const earnedAt = new Map(earned.map((row) => [row.id, row.earnedAt.toISOString()]));
+  const badges: ProfileBadge[] = ACHIEVEMENTS.map((achievement) => {
+    const at = earnedAt.get(achievement.id) ?? null;
+    // Un secret neluat nu-și arată numele, poza sau ce trebuie făcut: doar indiciul.
+    if (achievement.secret && !at) {
+      return {
+        id: achievement.id, name: "Secret", emoji: "❓", description: achievement.hint ?? "Încă nedescoperită.",
+        group: achievement.group, earnedAt: null, image: SECRET_LOCKED_BADGE, tier: achievementTier(achievement.id), secret: true,
+      };
+    }
+    return {
+      id: achievement.id,
+      name: achievement.name,
+      emoji: achievement.emoji,
+      description: achievement.description,
+      group: achievement.group,
+      earnedAt: at,
+      image: achievementImagePath(achievement.id, images),
+      tier: achievementTier(achievement.id),
+      ...(achievement.secret ? { secret: true } : {}),
+    };
+  });
   const [dailyStatus, streaks] = await Promise.all([
     getDailyXpStatus(guildId, userId, dailyConfig, now),
     dailyStreaksFor(guildId, [userId], dailyConfig, now),
@@ -131,6 +158,7 @@ async function buildFrom(
     },
     invites: { verified: invites },
     chat,
+    badges,
   };
 }
 

@@ -485,3 +485,9 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .shoot i:nth-child(3){--t:4%;--l:46%;--d:8s;animation-duration:13s}
 @keyframes oc-shoot{0%{opacity:0;transform:rotate(-24deg) translateX(0)}2%{opacity:1}9%,100%{opacity:0;transform:rotate(-24deg) translateX(-620px)}}
 @media (prefers-reduced-motion:reduce){.oc-home .shoot{display:none}}
+
+/* Ochiul viu (SeerEye) în locul celui vechi. */
+.oc-home .orcEye .oAlmRim{fill:none;stroke:url(#oRim);stroke-width:3;opacity:.85}
+.oc-home .orcEye .seer-eye.is-nested{filter:none}
+.oc-home .oMini-seer{display:block;padding:22% 4%;box-sizing:border-box}
+.oc-home .oMini-seer .seer-eye{filter:drop-shadow(0 0 2px rgba(255,60,20,.5))}

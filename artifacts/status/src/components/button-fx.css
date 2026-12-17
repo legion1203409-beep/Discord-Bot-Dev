@@ -1,0 +1,127 @@
+/* Efectele de foc pentru butoane și carduri (vezi ButtonFx.tsx). */
+
+/* Stratul de peste butonul pe care stă mouse-ul. */
+.fx-hover,
+.fx-card-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483600;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  contain: layout paint;
+  transition: opacity 180ms ease-out;
+  --mx: 50%;
+  --my: 50%;
+}
+.fx-hover.is-on { opacity: 1; }
+.fx-card-edge { z-index: 2147483590; }
+.fx-card-edge.is-on { opacity: 1; }
+
+.fx-hover > span,
+.fx-card-edge > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* Lumina caldă care urmează mouse-ul. */
+.fx-glow {
+  background: radial-gradient(150px circle at var(--mx) var(--my), rgba(255, 168, 88, .26), rgba(255, 88, 28, .1) 42%, transparent 72%);
+}
+.fx-hover.is-light .fx-glow {
+  background: radial-gradient(150px circle at var(--mx) var(--my), rgba(255, 246, 225, .34), rgba(255, 200, 140, .12) 45%, transparent 72%);
+}
+
+/* Marginea care se aprinde lângă mouse (doar conturul, prin mască). */
+.fx-rim {
+  padding: 1.5px;
+  background: radial-gradient(110px circle at var(--mx) var(--my), rgba(255, 226, 160, .95), rgba(255, 120, 44, .7) 32%, rgba(255, 70, 20, .18) 60%, transparent 78%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.fx-card-edge .fx-rim {
+  padding: 1.5px;
+  background: radial-gradient(240px circle at var(--mx) var(--my), rgba(255, 214, 150, 1), rgba(255, 110, 40, .6) 30%, rgba(255, 70, 20, .15) 55%, transparent 70%);
+}
+.fx-card-edge .fx-glow {
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(255, 120, 50, .085), rgba(255, 80, 30, .03) 45%, transparent 70%);
+}
+
+/* Licărirea care trece o dată peste buton când intri pe el. */
+.fx-shine {
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 236, 205, .2) 44%, rgba(255, 252, 240, .42) 50%, rgba(255, 236, 205, .2) 56%, transparent 70%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 130% 0;
+}
+.fx-hover.is-enter .fx-shine { animation: fx-shine 720ms cubic-bezier(.3, .6, .3, 1); }
+@keyframes fx-shine {
+  0% { opacity: 1; background-position: 130% 0; }
+  100% { opacity: 1; background-position: -30% 0; }
+}
+
+/* Valul de foc de la click. */
+.fx-ripple {
+  position: fixed;
+  z-index: 2147483610;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  contain: layout paint;
+}
+.fx-ripple i,
+.fx-ripple b {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--d);
+  height: var(--d);
+  margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+  border-radius: 50%;
+}
+.fx-ripple i {
+  background: radial-gradient(circle, rgba(255, 244, 214, .9) 0%, rgba(255, 170, 80, .62) 18%, rgba(255, 90, 30, .32) 40%, transparent 66%);
+  transform: scale(0);
+  animation: fx-ripple 620ms cubic-bezier(.18, .7, .3, 1) forwards;
+}
+.fx-ripple b {
+  box-shadow: inset 0 0 0 2px rgba(255, 190, 110, .85), 0 0 14px rgba(255, 110, 40, .6);
+  transform: scale(0);
+  animation: fx-ring 560ms cubic-bezier(.2, .8, .3, 1) forwards;
+}
+@keyframes fx-ripple {
+  0% { transform: scale(0); opacity: 1; }
+  55% { opacity: .85; }
+  100% { transform: scale(1); opacity: 0; }
+}
+@keyframes fx-ring {
+  0% { transform: scale(.05); opacity: 1; }
+  100% { transform: scale(.85); opacity: 0; }
+}
+.fx-ripple.is-calm i { animation: none; transform: scale(.6); opacity: .45; }
+.fx-ripple.is-calm b { display: none; }
+
+/* Comutatorul tocmai pornit: o licărire de jar în jurul lui. */
+.fx-switch-flash { animation: fx-switch-flash 650ms ease-out; }
+@keyframes fx-switch-flash {
+  0% { box-shadow: 0 0 0 0 rgba(255, 150, 60, .75), 0 0 0 0 rgba(255, 80, 20, .5); }
+  45% { box-shadow: 0 0 0 4px rgba(255, 150, 60, .35), 0 0 18px 4px rgba(255, 80, 20, .45); }
+  100% { box-shadow: 0 0 0 8px rgba(255, 150, 60, 0), 0 0 22px 6px rgba(255, 80, 20, 0); }
+}
+
+/* Textul selectat, în culoarea jarului, și în panou. */
+.oracle-console ::selection { background: rgba(255, 107, 61, .38); color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-hover, .fx-card-edge { transition: none; }
+  .fx-hover.is-enter .fx-shine, .fx-switch-flash { animation: none; }
+}
+:root[data-motion="reduced"] .fx-hover.is-enter .fx-shine,
+:root[data-motion="reduced"] .fx-switch-flash { animation: none; }

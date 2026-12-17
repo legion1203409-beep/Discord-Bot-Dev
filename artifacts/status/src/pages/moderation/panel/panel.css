@@ -1006,6 +1006,8 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
   .pn .pn-rule-b .pn-fields { padding: 0 12px 6px; }
   .pn .pn-mod-h { padding: 18px; }
   .pn .pn-save { flex-direction: column; align-items: stretch; padding: 14px; }
+  /* În coloană, „flex: 1 1 260px” ar face din textul barei un bloc înalt de 260px. */
+  .pn .pn-save-st { flex: none; }
   .pn .pn-save-act { display: grid; grid-template-columns: 1fr 1fr; margin-left: 0; }
   .pn select.pn-inp { min-width: 0; width: 100%; }
 }
