@@ -189,4 +189,11 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // Tabelele noi se creează și aici, nu doar când pornește botul. Așa baza de
+  // test și cea live au aceleași tabele, iar Publish nu mai cere migrări.
+  void Promise.all([
+    import("./bot/staff-ranks").then(({ ensureStaffRanksTable }) => ensureStaffRanksTable()),
+    import("./moderation/config-assistant").then(({ ensureAssistantTable }) => ensureAssistantTable()),
+  ]).catch((error) => logger.warn({ err: error }, "Could not prepare staff rank / assistant tables"));
 });
