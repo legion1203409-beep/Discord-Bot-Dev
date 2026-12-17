@@ -2825,37 +2825,52 @@ router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", a
   }
 }));
 
-const assistantPlanRequest = z.object({ request: z.string().trim().min(3).max(1500) }).strict();
+const assistantChatRequest = z.object({
+  messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000) }).strict()).min(1).max(30),
+}).strict();
 
-/** Asistentul de configurare: AI-ul face doar un plan; nu schimbă nimic. */
-router.post("/guilds/:guildId/assistant/plan", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config", true);
-  const { request } = parse(assistantPlanRequest, req.body);
-  const guild = await staffGuild(guildId);
-  const { config } = await moderationStore.getConfig(guildId);
-  const { assistantContext, planWithAssistant } = await import("./config-assistant");
-  const result = await planWithAssistant(request, assistantContext(guild), config);
-  res.set("Cache-Control", "no-store").json(result);
-}));
+function assistantHeaders(req: AuthenticatedRequest) {
+  return { cookie: req.header("cookie") ?? "", csrf: req.header("x-csrf-token") ?? "" };
+}
 
-/** Aplică planul aprobat de om: creează rolurile noi și salvează configurarea. */
-router.post("/guilds/:guildId/assistant/apply", asyncRoute(async (req, res) => {
+/** Asistentul AI: vorbește cu omul și schimbă setările singur, prin aceleași rute ca panoul. */
+router.post("/guilds/:guildId/assistant/chat", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
-  const { assistantPlanSchema } = await import("./config-assistant-core");
-  const { plan } = parse(z.object({ plan: assistantPlanSchema }).strict(), req.body);
+  const { messages } = parse(assistantChatRequest, req.body);
+  if (messages[messages.length - 1]!.role !== "user") throw new ModerationAuthError(400, "Ultimul mesaj trebuie să fie al tău.");
   const guild = await staffGuild(guildId);
-  const previous = await moderationStore.getConfig(guildId);
-  const { applyAssistantPlan } = await import("./config-assistant");
-  const applied = await applyAssistantPlan(guild, previous.config, plan, session.userId);
-  const saved = await moderationStore.putConfig(guildId, applied.config, session.userId, previous.version);
+  const { runAssistant, loopbackAccess, saveRun } = await import("./config-assistant");
+  const turn = await runAssistant(messages, guild, loopbackAccess(guildId, assistantHeaders(req)));
+  const run = await saveRun(guild, session.userId, messages[messages.length - 1]!.content, turn);
+  if (run) {
+    await moderationStore.writeAudit({
+      guildId, actorId: session.userId, eventType: "config.assistant_changed", targetType: "guild", targetId: guildId,
+      detail: { runId: run.id, lines: run.lines.slice(0, 30) },
+    }).catch(() => undefined);
+  }
+  res.set("Cache-Control", "no-store").json({ reply: turn.reply, run });
+}));
+
+router.get("/guilds/:guildId/assistant/runs", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const guild = await staffGuild(guildId);
+  const { listRuns } = await import("./config-assistant");
+  res.set("Cache-Control", "no-store").json({ runs: await listRuns(guild) });
+}));
+
+router.post("/guilds/:guildId/assistant/runs/:runId/undo", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const runId = parse(z.string().regex(/^\d{1,18}$/), req.params.runId);
+  const guild = await staffGuild(guildId);
+  const { undoRun, loopbackAccess } = await import("./config-assistant");
+  const run = await undoRun(guild, runId, session.userId, loopbackAccess(guildId, assistantHeaders(req)));
   await moderationStore.writeAudit({
-    guildId, actorId: session.userId, eventType: "config.assistant_applied", targetType: "guild", targetId: guildId,
-    detail: { summary: plan.summary, createdRoles: applied.created, grants: plan.grants.length, staffRoles: plan.staffRoles.length, ranks: plan.ranks.length },
+    guildId, actorId: session.userId, eventType: "config.assistant_undone", targetType: "guild", targetId: guildId, detail: { runId },
   }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").set("ETag", `"${saved.version}"`)
-    .json({ version: saved.version, createdRoles: applied.created, notes: applied.notes });
+  res.set("Cache-Control", "no-store").json({ run });
 }));
 
 router.post("/guilds/:guildId/tickets/:kind/setup", asyncRoute(async (req, res) => {

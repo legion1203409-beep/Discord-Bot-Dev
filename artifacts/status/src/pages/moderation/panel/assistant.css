@@ -1,17 +1,28 @@
 .pn.as { max-width: 860px; }
 .pn .as-head h1 { margin: 8px 0 6px; font-family: var(--pn-display, inherit); font-size: clamp(28px, 4vw, 40px); color: var(--pn-gold-2, #f0c75e); }
-.pn .as-head p { margin: 0 0 18px; color: var(--pn-ink-2); max-width: 62ch; }
-.pn .as-ask { display: grid; gap: 10px; padding: 16px; border-radius: 16px; border: 1px solid var(--pn-line); background: rgba(0, 0, 0, .25); }
-.pn .as-label { font-weight: 600; color: var(--pn-ink); }
-.pn .as-input { width: 100%; resize: vertical; min-height: 84px; font: inherit; font-size: 15px; line-height: 1.5; }
-.pn .as-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
-.pn .as-examples { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 380px; }
-.pn .as-chip { text-align: left; font: inherit; font-size: 12.5px; color: var(--pn-ink-2); background: rgba(255, 255, 255, .04); border: 1px solid var(--pn-line); border-radius: 10px; padding: 6px 10px; cursor: pointer; }
+.pn .as-head p { margin: 0 0 16px; color: var(--pn-ink-2); max-width: 66ch; }
+.pn .as-chat { display: grid; gap: 12px; min-height: 160px; max-height: min(62vh, 640px); overflow-y: auto; padding: 16px; border-radius: 16px; border: 1px solid var(--pn-line); background: rgba(0, 0, 0, .22); }
+.pn .as-empty p { margin: 0 0 8px; color: var(--pn-ink-3); }
+.pn .as-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.pn .as-chip { text-align: left; font: inherit; font-size: 13px; color: var(--pn-ink-2); background: rgba(255, 255, 255, .04); border: 1px solid var(--pn-line); border-radius: 10px; padding: 7px 11px; cursor: pointer; }
 .pn .as-chip:hover, .pn .as-chip:focus-visible { color: var(--pn-ink); border-color: var(--tc); }
-.pn .as-plan { margin-top: 16px; padding: 18px 20px; border-radius: 16px; border: 1px solid color-mix(in oklab, var(--tc) 45%, var(--pn-line)); background: rgba(0, 0, 0, .28); }
-.pn .as-plan.is-done { border-color: color-mix(in oklab, var(--pn-good) 50%, var(--pn-line)); }
-.pn .as-plan h2 { margin: 0 0 8px; font-size: 18px; color: var(--pn-ink); }
-.pn .as-summary { margin: 0 0 10px; color: var(--pn-ink-2); }
-.pn .as-steps { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 7px; color: var(--pn-ink); line-height: 1.45; }
-.pn .as-safe { margin: 0 0 14px; font-size: 13px; color: var(--pn-ink-3); }
-.pn .as-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pn .as-msg { display: grid; gap: 6px; max-width: 86%; }
+.pn .as-msg.is-user { justify-self: end; }
+.pn .as-bubble { padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; line-height: 1.5; color: var(--pn-ink); background: rgba(255, 255, 255, .05); border: 1px solid var(--pn-line); }
+.pn .as-msg.is-user .as-bubble { background: color-mix(in oklab, var(--tc) 18%, transparent); border-color: color-mix(in oklab, var(--tc) 40%, transparent); }
+.pn .as-thinking { display: inline-flex; align-items: center; gap: 8px; color: var(--pn-ink-2); }
+.pn .as-run { padding: 10px 12px; border-radius: 12px; border: 1px dashed color-mix(in oklab, var(--pn-good) 50%, var(--pn-line)); background: rgba(0, 0, 0, .2); font-size: 13px; }
+.pn .as-run.is-undone { border-color: var(--pn-line); opacity: .7; }
+.pn .as-run-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.pn .as-run-head b { color: var(--pn-ink); font-size: 13.5px; }
+.pn .as-run ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.pn .as-run-notes { margin-top: 6px !important; color: var(--pn-warn, #e6b450) !important; }
+.pn .as-ask { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 16px; border: 1px solid var(--pn-line); background: rgba(0, 0, 0, .25); }
+.pn .as-input { width: 100%; resize: vertical; min-height: 56px; font: inherit; font-size: 15px; line-height: 1.5; }
+.pn .as-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.pn .as-history { margin-top: 16px; }
+.pn .as-history summary { cursor: pointer; color: var(--pn-ink-2); }
+.pn .as-old { margin-top: 10px; }
+.pn .as-old-req { margin: 0 0 6px; color: var(--pn-ink); }
+.pn .as-old-req small { color: var(--pn-ink-3); margin-left: 6px; }
+@media (max-width: 600px) { .pn .as-msg { max-width: 100%; } }

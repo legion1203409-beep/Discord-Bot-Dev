@@ -1,124 +1,149 @@
 /**
- * Asistentul de configurare (/asistent): îi scrii ce vrei („fă un rol de
- * helper care poate da warn și mute”), el face un plan, tu îl citești și apeși
- * „Aplică”. Fără „Aplică” nu se schimbă nimic.
+ * Asistentul AI de configurare (/asistent-ai): vorbești cu el ca pe chat, el
+ * schimbă singur setările și scrie sub răspuns ce a schimbat. Orice rundă se
+ * poate anula cu un click.
  */
 import "./panel.css";
 import "./assistant.css";
-import React, { useState } from "react";
-import { Link } from "wouter";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-api";
-import { Ico, Note, Spinner } from "./fields";
+import { Ico, Note, Spinner, cx } from "./fields";
 
-type Plan = {
-  summary: string;
-  newRoles: { key: string; name: string; color: number | null }[];
-  grants: { role: string; commands: string[] }[];
-  staffRoles: string[];
-  ranks: { role: string; name: string; position: "bottom" | "top" }[];
-};
-type Applied = { createdRoles: Record<string, string>; notes: string[] };
+type Run = { id: string; request: string; reply: string; lines: string[]; createdRoles: { id: string; name: string }[]; createdAt: string; undoneAt: string | null; undoNotes: string[] };
+type Bubble = { role: "user" | "assistant"; content: string; run?: Run | null };
 
 const EXAMPLES = [
   "Fă un rol Helper care poate da warn, mute și unmute, și pune-l la baza scării de grade.",
-  "Moderatorul să poată da și kick, slowmode și lock.",
-  "Adaugă un grad Senior Moderator peste Moderator, cu ban, care cere 300 de mesaje sau 10 ore pe voice pe săptămână.",
+  "Pornește activitatea staffului, cu propunerile pe #staff.",
+  "Pornește anti-spam și anti-flood cu setări potrivite pentru un server de 500 de membri.",
 ];
+
+function RunBox({ run, onUndo, busy }: { run: Run; onUndo: (id: string) => void; busy: boolean }) {
+  return (
+    <div className={cx("as-run", run.undoneAt && "is-undone")} data-testid={`assistant-run-${run.id}`}>
+      <div className="as-run-head">
+        <b>{run.undoneAt ? "Anulat" : `Am schimbat ${run.lines.length} ${run.lines.length === 1 ? "lucru" : "lucruri"}`}</b>
+        {!run.undoneAt ? (
+          <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => onUndo(run.id)} disabled={busy} data-testid={`assistant-undo-${run.id}`}>
+            {busy ? <Spinner /> : <Ico name="refresh" />}Anulează
+          </button>
+        ) : null}
+      </div>
+      <ul>{run.lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
+      {run.undoNotes.length ? <ul className="as-run-notes">{run.undoNotes.map((note) => <li key={note}>{note}</li>)}</ul> : null}
+    </div>
+  );
+}
 
 export function AssistantPage() {
   const { guildId } = useActiveGuild();
-  const [request, setRequest] = useState("");
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [lines, setLines] = useState<string[]>([]);
-  const [error, setError] = useState("");
+  const [chat, setChat] = useState<Bubble[]>([]);
+  const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [applied, setApplied] = useState<Applied | null>(null);
+  const [undoing, setUndoing] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [history, setHistory] = useState<Run[]>([]);
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const ask = async (event?: React.FormEvent) => {
-    event?.preventDefault();
-    if (!guildId || request.trim().length < 3) return;
-    setThinking(true); setError(""); setPlan(null); setApplied(null);
+  const loadHistory = useCallback(async () => {
+    if (!guildId) return;
     try {
-      const { data } = await apiFetchWithMeta<{ plan: Plan; lines: string[] }>(`/guilds/${guildId}/assistant/plan`, {
-        method: "POST", body: JSON.stringify({ request: request.trim() }),
+      const { data } = await apiFetchWithMeta<{ runs: Run[] }>(`/guilds/${guildId}/assistant/runs`);
+      setHistory(data.runs);
+    } catch { /* istoricul e doar un bonus */ }
+  }, [guildId]);
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" }); }, [chat, thinking]);
+
+  const send = async (text?: string) => {
+    const content = (text ?? input).trim();
+    if (!guildId || content.length < 2 || thinking) return;
+    const next: Bubble[] = [...chat, { role: "user", content }];
+    setChat(next); setInput(""); setThinking(true); setError("");
+    try {
+      const { data } = await apiFetchWithMeta<{ reply: string; run: Run | null }>(`/guilds/${guildId}/assistant/chat`, {
+        method: "POST", body: JSON.stringify({ messages: next.slice(-16).map(({ role, content: body }) => ({ role, content: body })) }),
       });
-      setPlan(data.plan); setLines(data.lines);
+      setChat([...next, { role: "assistant", content: data.reply, run: data.run }]);
+      if (data.run) void loadHistory();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Asistentul n-a putut face un plan.");
+      setError(failure instanceof Error ? failure.message : "Asistentul n-a răspuns.");
+      setChat(chat); setInput(content);
     } finally {
       setThinking(false);
     }
   };
-  const apply = async () => {
-    if (!plan || !guildId) return;
-    setApplying(true); setError("");
+  const undo = async (id: string) => {
+    setUndoing(id); setError("");
     try {
-      const { data } = await apiFetchWithMeta<Applied>(`/guilds/${guildId}/assistant/apply`, { method: "POST", body: JSON.stringify({ plan }) });
-      setApplied(data); setPlan(null);
+      const { data } = await apiFetchWithMeta<{ run: Run }>(`/guilds/${guildId}/assistant/runs/${id}/undo`, { method: "POST", body: "{}" });
+      setChat((items) => items.map((item) => (item.run?.id === id ? { ...item, run: data.run } : item)));
+      void loadHistory();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Planul nu a putut fi aplicat.");
+      setError(failure instanceof Error ? failure.message : "Nu am putut anula.");
     } finally {
-      setApplying(false);
+      setUndoing(null);
     }
   };
+
+  const inChat = new Set(chat.map((item) => item.run?.id).filter(Boolean));
+  const older = history.filter((run) => !inChat.has(run.id));
 
   return (
     <div className="pn as" data-testid="assistant-page" style={{ "--tc": "#8FD3C8" } as React.CSSProperties}>
       <header className="as-head">
         <h1>Asistentul de configurare</h1>
-        <p>Spune-i ce vrei să setezi. Îți arată planul înainte să facă ceva, iar tu decizi dacă îl aplici.</p>
+        <p>Spune-i ce vrei, ca pe chat. Schimbă singur setările și îți scrie ce a făcut; orice poți anula. Nu umblă la accesul în panou, nu dă permisiuni Discord și nu șterge nimic.</p>
       </header>
 
-      <form className="as-ask" onSubmit={(event) => void ask(event)}>
-        <label htmlFor="as-request" className="as-label">Ce vrei să configurez?</label>
+      <section className="as-chat" aria-label="Conversația cu asistentul" aria-live="polite">
+        {!chat.length ? (
+          <div className="as-empty">
+            <p>Încearcă de exemplu:</p>
+            <div className="as-examples">
+              {EXAMPLES.map((example) => <button key={example} type="button" className="as-chip" onClick={() => void send(example)} disabled={thinking}>{example}</button>)}
+            </div>
+          </div>
+        ) : null}
+        {chat.map((item, index) => (
+          <div key={index} className={cx("as-msg", `is-${item.role}`)}>
+            <div className="as-bubble">{item.content}</div>
+            {item.run ? <RunBox run={item.run} onUndo={(id) => void undo(id)} busy={undoing === item.run.id} /> : null}
+          </div>
+        ))}
+        {thinking ? <div className="as-msg is-assistant"><div className="as-bubble as-thinking"><Spinner />Lucrez la asta… poate dura un minut.</div></div> : null}
+        <div ref={endRef} />
+      </section>
+
+      {error ? <Note tone="bad" role="alert">{error}</Note> : null}
+
+      <form className="as-ask" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+        <label htmlFor="as-request" className="sr-only">Mesaj pentru asistent</label>
         <textarea
-          id="as-request" className="pn-inp as-input" rows={3} maxLength={1500} value={request}
-          placeholder="De ex.: fă un rol Helper care poate da warn și mute, și pune-l în scara de grade"
-          onChange={(event) => setRequest(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void ask(); }}
+          id="as-request" className="pn-inp as-input" rows={2} maxLength={4000} value={input}
+          placeholder="Scrie ce vrei să setez… (Enter trimite, Shift+Enter rând nou)"
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
           data-testid="assistant-input"
         />
         <div className="as-row">
-          <div className="as-examples">
-            {EXAMPLES.map((example) => (
-              <button key={example} type="button" className="as-chip" onClick={() => setRequest(example)}>{example}</button>
-            ))}
-          </div>
-          <button type="submit" className="pn-btn" disabled={thinking || request.trim().length < 3} data-testid="assistant-ask">
-            {thinking ? <Spinner /> : <Ico name="bot" />}{thinking ? "Mă gândesc…" : "Fă planul"}
+          {chat.length ? <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setChat([])} disabled={thinking}>Conversație nouă</button> : <span />}
+          <button type="submit" className="pn-btn" disabled={thinking || input.trim().length < 2} data-testid="assistant-send">
+            {thinking ? <Spinner /> : <Ico name="send" />}Trimite
           </button>
         </div>
       </form>
 
-      {error ? <Note tone="bad" role="alert">{error}</Note> : null}
-
-      {plan ? (
-        <section className="as-plan" aria-labelledby="as-plan-title" data-testid="assistant-plan">
-          <h2 id="as-plan-title">Planul</h2>
-          {plan.summary ? <p className="as-summary">{plan.summary}</p> : null}
-          <ol className="as-steps">{lines.map((line) => <li key={line}>{line}</li>)}</ol>
-          <p className="as-safe">Nu dau permisiuni Discord, nu șterg nimic. Rolurile noi apar fără nicio permisiune; comenzile le pot folosi doar prin bot.</p>
-          <div className="as-actions">
-            <button type="button" className="pn-btn" onClick={() => void apply()} disabled={applying} data-testid="assistant-apply">
-              {applying ? <Spinner /> : <Ico name="check" />}Aplică
-            </button>
-            <button type="button" className="pn-btn-ghost" onClick={() => setPlan(null)} disabled={applying}>Renunță</button>
-            <button type="button" className="pn-btn-ghost" onClick={() => void ask()} disabled={applying || thinking}><Ico name="refresh" />Alt plan</button>
-          </div>
-        </section>
-      ) : null}
-
-      {applied ? (
-        <section className="as-plan is-done" data-testid="assistant-done" role="status">
-          <h2>Gata, l-am aplicat</h2>
-          {Object.keys(applied.createdRoles).length ? <p>Rolurile sunt pe server. Pune-le oamenilor din Discord.</p> : null}
-          {applied.notes.map((note) => <p key={note} className="as-summary">{note}</p>)}
-          <div className="as-actions">
-            <Link href="/sanctiuni/comenzi" className="pn-btn-ghost">Vezi comenzile staffului</Link>
-            <Link href="/activitate-staff" className="pn-btn-ghost">Vezi scara de grade</Link>
-          </div>
-        </section>
+      {older.length ? (
+        <details className="as-history">
+          <summary>Ce a mai schimbat asistentul ({older.length})</summary>
+          {older.map((run) => (
+            <div key={run.id} className="as-old">
+              <p className="as-old-req">„{run.request}” <small>{new Date(run.createdAt).toLocaleString("ro-RO")}</small></p>
+              <RunBox run={run} onUndo={(id) => void undo(id)} busy={undoing === run.id} />
+            </div>
+          ))}
+        </details>
       ) : null}
     </div>
   );

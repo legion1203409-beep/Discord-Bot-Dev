@@ -36,7 +36,7 @@ export const HUB_HALLS: readonly HubHall[] = [
   {
     id: "dreptate", title: "Sancțiuni și dosare", text: "Pedepsele, comenzile staff-ului și tot ce rămâne scris.", tint: "#E2B467",
     cards: [
-      { id: "config-ai", title: "Asistent AI", text: "Îi spui ce vrei (un rol de helper, ce comenzi are), îți arată planul și aplici.", href: "/asistent-ai", icon: "quill",
+      { id: "config-ai", title: "Asistent AI", text: "Vorbești cu el și setează singur panoul: roluri, comenzi staff, module. Orice poți anula.", href: "/asistent-ai", icon: "quill",
         keywords: "asistent ai configurare helper rol comenzi staff grad automat" },
       { id: "sanctions", title: "Sancțiuni", text: "Cum crește pedeapsa, ce comenzi are staff-ul și când.", href: "/sanctiuni", icon: "gavel",
         links: [{ label: "Escaladare", href: "/sanctiuni/escaladare" }, { label: "Comenzi staff", href: "/sanctiuni/comenzi" }, { label: "Roluri și canale", href: "/sanctiuni/roluri-canale" }, { label: "Program", href: "/sanctiuni/program" }, { label: "Contestații", href: "/sanctiuni/contestatii" }, { label: "Ocolire ban", href: "/sanctiuni/ocolire-ban" }],
