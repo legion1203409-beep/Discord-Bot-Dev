@@ -7,6 +7,7 @@ import {
   Trophy, Upload, BadgeCheck, Users, KeyRound, Award, TrendingUp, Wand2,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
+import { SeerEye } from "./SeerEye";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
@@ -504,8 +505,8 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
       <EmberField motionEnabled={preferences.motion} />
       <header className="oracle-top">
         <div className="oracle-top-inner">
-          <Link className="oracle-brand" href="/" aria-label="Panoul Oracolului — privire generală">
-            <span className="oracle-eye" aria-hidden="true"><span /></span>
+          <Link className="oracle-brand seer-host" href="/" aria-label="Panoul Oracolului — privire generală">
+            <span className="oracle-brand-seer" aria-hidden="true"><span className="seer-aura" /><SeerEye /></span>
             <span><b>Panoul Oracolului</b><small>Oracolul Cenușii</small></span>
           </Link>
           <div className="oracle-server-select">

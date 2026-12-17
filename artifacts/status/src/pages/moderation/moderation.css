@@ -630,9 +630,6 @@
 .oracle-brand > span:last-child { display: grid; }
 .oracle-brand b { font: 600 22px/1 "Cormorant Garamond", Georgia, serif; white-space: nowrap; }
 .oracle-brand small { margin-top: 4px; color: var(--oracle-ink-3); font: 500 11px/1 "DM Sans", sans-serif; }
-.oracle-eye { position: relative; display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 1px solid color-mix(in oklab,var(--oracle-accent) 45%, transparent); border-radius: 50%; background: radial-gradient(circle at 50% 45%, color-mix(in oklab,var(--oracle-accent) 22%, #141619), #0e0e11 74%); box-shadow: 0 0 22px -8px var(--oracle-accent); }
-.oracle-eye::before { width: 19px; height: 12px; border: 1px solid var(--oracle-gold); border-radius: 75% 15%; content: ""; transform: rotate(45deg); }
-.oracle-eye span { position: absolute; width: 6px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff4d6, var(--oracle-accent)); }
 .oracle-server-select { position: absolute; left: 50%; transform: translateX(-50%); }
 .oracle-guild-trigger { display: flex; width: 290px; height: 42px; align-items: center; gap: 9px; padding: 4px 12px 4px 5px; border-color: var(--oracle-line-2); border-radius: 999px; background: rgba(255,255,255,.035); color: var(--oracle-ink); }
 .oracle-guild-trigger:hover { border-color: rgba(246,241,234,.26); background: rgba(255,255,255,.06); }
