@@ -5754,6 +5754,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("evasion_") ||
         customId.startsWith("help_") ||
         customId.startsWith("council_") ||
+        customId.startsWith("staffrank_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
         customId === DAILY_XP_TOP_BUTTON_ID ||
@@ -6332,6 +6333,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "invita",
           "topstaff",
           "analizeaza-ticket",
+          "analiza",
+          "realizari",
           "topinvitatii",
           "topactivi",
           "setcanal",
@@ -6355,6 +6358,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("tichet_") ||
           interaction.customId.startsWith("help_") ||
           interaction.customId.startsWith("council_") ||
+          interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;
       } else if (interaction.isStringSelectMenu()) {

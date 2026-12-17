@@ -7,6 +7,7 @@ import OpenAI from "openai";
 import type { Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { ModerationAuthError } from "./auth";
+import { resolveMemberMessageOpenAIConfig } from "../bot/member-messages";
 import {
   blockedReason, changeLine, getAt, newSnowflakes, previewForAi, sameValue, setAt, splitPath,
   type AssistantChange, type AssistantStore,
@@ -171,8 +172,9 @@ export type AiCaller = (messages: OpenAI.Chat.Completions.ChatCompletionMessageP
 
 function openAiCaller(): AiCaller {
   const apiKey = resolveConfigAssistantApiKey();
-  if (!apiKey) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește OPENAI_API_KEY.");
-  const client = new OpenAI({ apiKey });
+  const settings = apiKey ? { apiKey } : resolveMemberMessageOpenAIConfig();
+  if (!settings) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
+  const client = new OpenAI(settings);
   return async (messages) => {
     const response = await client.chat.completions.create({
       model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
