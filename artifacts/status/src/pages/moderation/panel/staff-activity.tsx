@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-api";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
-import { ChannelField, Fields, Ico, NumField, Note, SectionCard, Seg, Spinner, SwitchField, cx, roleOptions } from "./fields";
+import { ChannelField, Fields, Fld, Ico, NumField, Note, SectionCard, Seg, Spinner, SwitchField, cx, roleOptions } from "./fields";
 import {
   STAFF_ACTIVITY_SECTIONS, STANDING_LABEL, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
   staffRanksProblem, staffSummary, voiceText, type Proposal, type StaffActivityData, type StaffRank, type StaffRanksSettings,
@@ -22,6 +22,9 @@ function useSettings(): [StaffRanksSettings, (path: string[], value: unknown) =>
   const settings: StaffRanksSettings = {
     enabled: Boolean(config?.staffRanks?.enabled),
     reportChannelId: config?.staffRanks?.reportChannelId ?? null,
+    announceChannelId: config?.staffRanks?.announceChannelId ?? null,
+    promoteMessage: config?.staffRanks?.promoteMessage ?? "",
+    demoteMessage: config?.staffRanks?.demoteMessage ?? "",
     mode: config?.staffRanks?.mode === "all" ? "all" : "any",
     ranks: Array.isArray(config?.staffRanks?.ranks) ? config.staffRanks.ranks : [],
   };
@@ -128,12 +131,12 @@ function ProposalCard({ proposal, ranks, onDecide, busy }: {
             {busy === `${proposal.id}:1` ? <Spinner /> : <Ico name="check" />}Aprobă
           </button>
           <button type="button" className="pn-btn-ghost pn-btn-sm" disabled={busy !== null} onClick={() => onDecide(proposal.id, false)}>
-            {busy === `${proposal.id}:0` ? <Spinner /> : <Ico name="x" />}Respinge
+            {busy === `${proposal.id}:0` ? <Spinner /> : <Ico name="x" />}{proposal.kind === "promote" ? "Nu primește grad" : "Își păstrează gradul"}
           </button>
         </div>
       ) : (
         <span className={cx("sa-badge", `is-${proposal.status}`)}>
-          {proposal.status === "approved" ? "Aprobată" : proposal.status === "rejected" ? "Respinsă" : "Expirată"}
+          {proposal.status === "approved" ? "Aprobată" : proposal.status === "rejected" ? (proposal.kind === "promote" ? "Nu a primit grad" : "Și-a păstrat gradul") : "Expirată"}
         </span>
       )}
     </li>
@@ -258,6 +261,28 @@ function ActivityCard() {
   );
 }
 
+function AnnounceCard() {
+  const [settings, set] = useSettings();
+  const { channels } = usePanel();
+  return (
+    <SectionCard title="Anunțul după aprobare" small="botul îi dă tag membrului" testId="staff-announce">
+      <Fields>
+        <ChannelField
+          label="Canalul de anunțuri" wide
+          hint="După ce aprobi, botul scrie aici și îi dă tag membrului. Gol = fără anunț."
+          value={settings.announceChannelId ?? null} channels={channels} onChange={(next) => set(["announceChannelId"], next)}
+        />
+        <Fld label="Mesajul când urcă" wide htmlFor="sa-promote-msg" hint="{membru} = tag, {grad} = gradul nou, {gradVechi} = gradul de dinainte. Gol = nu anunță urcările.">
+          <textarea id="sa-promote-msg" className="pn-inp sa-msg" rows={2} maxLength={1500} value={settings.promoteMessage ?? ""} onChange={(event) => set(["promoteMessage"], event.target.value)} />
+        </Fld>
+        <Fld label="Mesajul când coboară" wide htmlFor="sa-demote-msg" hint="Aceleași etichete. Gol = nu anunță coborârile.">
+          <textarea id="sa-demote-msg" className="pn-inp sa-msg" rows={2} maxLength={1500} value={settings.demoteMessage ?? ""} onChange={(event) => set(["demoteMessage"], event.target.value)} />
+        </Fld>
+      </Fields>
+    </SectionCard>
+  );
+}
+
 function SettingsCard() {
   const [settings, set] = useSettings();
   const { channels } = usePanel();
@@ -271,7 +296,7 @@ function SettingsCard() {
         />
         <ChannelField
           label="Canalul pentru propuneri" wide
-          hint="Aici trimite botul propunerile, cu butoanele Aprobă și Respinge. Le pot apăsa doar cei care administrează serverul. Gol = doar pe site."
+          hint="Aici trimite botul propunerile, cu butoanele Aprobă și Nu primește grad. Le pot apăsa doar cei care administrează serverul. Gol = doar pe site."
           value={settings.reportChannelId} channels={channels} onChange={(next) => set(["reportChannelId"], next)}
         />
         <Seg
@@ -300,6 +325,7 @@ export function StaffActivityPage() {
         <PageHead icon={<Ico name="stairs" />} guildName={draft.guildName} title="Activitatea staffului" lede={staffSummary(settings)} />
         <ActivityCard />
         <SettingsCard />
+        <AnnounceCard />
         <LadderCard />
         {settings?.ranks?.length ? (
           <Note tone="plain" testId="staff-ladder-summary">

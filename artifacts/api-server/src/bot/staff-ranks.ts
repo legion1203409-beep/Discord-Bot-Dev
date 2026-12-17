@@ -171,7 +171,7 @@ async function proposalMessage(guild: Guild, settings: StaffRanksSettings, propo
   if (member) embed.setThumbnail(member.displayAvatarURL({ size: 128 }));
   const row = new ActionRowBuilder<InstanceType<typeof ButtonBuilder>>().addComponents(
     new ButtonBuilder().setCustomId(`staffrank_approve_${proposal.id}`).setLabel(proposal.kind === "promote" ? "Aprobă urcarea" : "Aprobă coborârea").setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`staffrank_reject_${proposal.id}`).setLabel("Respinge").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`staffrank_reject_${proposal.id}`).setLabel(proposal.kind === "promote" ? "Nu primește grad" : "Își păstrează gradul").setStyle(ButtonStyle.Danger),
   );
   return { embeds: [embed], components: [row], allowedMentions: { parse: [] as [] } };
 }
@@ -269,7 +269,29 @@ export async function decideStaffProposal(guild: Guild, proposalId: string, appr
     guildId: guild.id, actorId, eventType: approve ? "staff_ranks.approved" : "staff_ranks.rejected", targetType: "user", targetId: proposal.userId,
     detail: { kind: proposal.kind, from: proposal.fromRank, to: proposal.toRank, period: proposal.period, stats: statsText(proposal.stats) },
   }).catch(() => undefined);
+  if (approve) await announceRankChange(guild, settings, proposal).catch((error) => logger.warn({ error, guildId: guild.id }, "Staff rank announcement failed"));
   return fromRow(updated.rows[0]);
+}
+
+/** Textul anunțului, cu {membru}, {grad}, {gradVechi} înlocuite. */
+export function rankAnnouncementText(settings: Pick<StaffRanksSettings, "ranks" | "promoteMessage" | "demoteMessage">, proposal: Pick<StaffProposal, "userId" | "kind" | "fromRank" | "toRank">) {
+  const name = (id: string | null) => (id ? settings.ranks.find((rank) => rank.id === id)?.name ?? id : "membru (fără grad de staff)");
+  const template = (proposal.kind === "promote" ? settings.promoteMessage : settings.demoteMessage)?.trim();
+  if (!template) return null;
+  return template
+    .replaceAll("{membru}", `<@${proposal.userId}>`)
+    .replaceAll("{gradVechi}", name(proposal.fromRank))
+    .replaceAll("{grad}", name(proposal.toRank))
+    .slice(0, 2000);
+}
+
+async function announceRankChange(guild: Guild, settings: StaffRanksSettings, proposal: StaffProposal) {
+  if (!settings.announceChannelId) return;
+  const text = rankAnnouncementText(settings, proposal);
+  if (!text) return;
+  const channel = guild.channels.cache.get(settings.announceChannelId) ?? await guild.channels.fetch(settings.announceChannelId).catch(() => null);
+  if (!channel?.isTextBased() || !("send" in channel)) return;
+  await channel.send({ content: text, allowedMentions: { users: [proposal.userId] } });
 }
 
 /** Butoanele din canalul staffului. Doar cine poate administra serverul decide. */
@@ -292,7 +314,7 @@ export async function handleStaffRankButton(interaction: ButtonInteraction): Pro
     const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = await import("discord.js");
     const label = approve
       ? decided.kind === "promote" ? `✅ A urcat la ${to ?? "gradul următor"}` : to ? `✅ A coborât la ${to}` : "✅ A ieșit din staff"
-      : "✖️ Respinsă";
+      : decided.kind === "promote" ? "✖️ Nu primește grad" : "✖️ Își păstrează gradul";
     await interaction.message.edit({
       components: [new ActionRowBuilder<InstanceType<typeof ButtonBuilder>>().addComponents(
         new ButtonBuilder().setCustomId(`staffrank_done_${decided.id}`).setLabel(`${label} · de ${interaction.member && "displayName" in interaction.member ? interaction.member.displayName : interaction.user.username}`)

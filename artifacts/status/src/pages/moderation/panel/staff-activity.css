@@ -52,3 +52,4 @@
   .pn .sa-prop { grid-template-columns: auto minmax(0, 1fr); }
   .pn .sa-prop-actions, .pn .sa-prop > .sa-badge { grid-column: 1 / -1; }
 }
+.pn .sa-msg { width: 100%; resize: vertical; min-height: 64px; font: inherit; line-height: 1.45; }

@@ -107,3 +107,13 @@ describe("setările", () => {
     expect(twice.success).toBe(false);
   });
 });
+
+describe("rank announcement", () => {
+  it("tags the member and names the ranks", async () => {
+    const { rankAnnouncementText } = await import("../staff-ranks");
+    const settings = { ranks: [{ id: "helper", name: "Helper" }, { id: "mod", name: "Moderator" }] as never, promoteMessage: "🎉 {membru} a urcat la **{grad}** (de la {gradVechi})", demoteMessage: "{membru} → {grad}" };
+    expect(rankAnnouncementText(settings, { userId: "123", kind: "promote", fromRank: "helper", toRank: "mod" })).toBe("🎉 <@123> a urcat la **Moderator** (de la Helper)");
+    expect(rankAnnouncementText(settings, { userId: "123", kind: "demote", fromRank: "helper", toRank: null })).toBe("<@123> → membru (fără grad de staff)");
+    expect(rankAnnouncementText({ ...settings, demoteMessage: "" }, { userId: "1", kind: "demote", fromRank: "mod", toRank: "helper" })).toBeNull();
+  });
+});

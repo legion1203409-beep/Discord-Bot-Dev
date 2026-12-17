@@ -18,6 +18,9 @@ export type StaffRanksSettings = {
   enabled: boolean;
   reportChannelId: string | null;
   mode: "any" | "all";
+  announceChannelId?: string | null;
+  promoteMessage?: string;
+  demoteMessage?: string;
   ranks: StaffRank[];
 };
 

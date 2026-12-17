@@ -233,6 +233,10 @@ export const ModerationConfigSchema = z.object({
     reportChannelId: snowflake.nullable().default(null),
     /** „any”: ajunge o singură cerință îndeplinită; „all”: le cere pe toate. */
     mode: z.enum(["any", "all"]).default("any"),
+    /** După aprobare, botul anunță aici schimbarea și îi dă tag membrului. Gol = fără anunț. */
+    announceChannelId: snowflake.nullable().default(null),
+    promoteMessage: z.string().trim().max(1500).default("🎉 {membru} a urcat la **{grad}**! Felicitări pentru activitate."),
+    demoteMessage: z.string().trim().max(1500).default("{membru} a trecut de la **{gradVechi}** la **{grad}**, pentru că n-a îndeplinit cerințele săptămânii."),
     /** De la cel mai mic grad la cel mai mare. */
     ranks: z.array(z.object({
       id: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/),
