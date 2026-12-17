@@ -4,8 +4,10 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2,
 } from "lucide-react";
+import { AssistantEye } from "./AssistantEye";
+import { SeerEye } from "./SeerEye";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
@@ -39,6 +41,9 @@ const primaryItems: NavigationItem[] = [
   { id: "verification", label: "Verificare", description: "Rolurile primite, panoul și verificarea manuală", href: "/verificare", icon: BadgeCheck, tint: "green", keywords: "verification verificare membri roluri manual" },
   { id: "tickets", label: "Tichete", description: "Aplicații, parteneriate, ajutor și contestații", href: "/tichete", icon: Ticket, tint: "violet", keywords: "tichete tickets aplicatii parteneriate ajutor raportari contestatii" },
   { id: "rpg", label: "XP", description: "Niveluri, ranguri și Daily XP", href: "/ranguri-activitate", icon: Trophy, tint: "gold", keywords: "ranguri activitate xp niveluri nivel rank daily foc streak" },
+  { id: "config-ai", label: "Asistent AI", description: "Setează singur ce îi ceri; poți anula", href: "/asistent-ai", icon: Wand2, tint: "violet", keywords: "asistent ai configurare helper rol comenzi" },
+  { id: "staff-activity", label: "Activitatea staffului", description: "Grade, cerințe și propuneri", href: "/activitate-staff", icon: TrendingUp, tint: "violet", keywords: "staff activitate grade helper moderator promovare retrogradare" },
+  { id: "achievements", label: "Realizări", description: "Ce câștigă membrii și rolul primit", href: "/realizari", icon: Award, tint: "gold", keywords: "realizari realizări achievements insigne roluri trofee podium" },
   { id: "oracle", label: "Oracol", description: "Conversația AI, tonul și profețiile", href: "/oracol", icon: MessageCircle, tint: "violet", keywords: "oracol oracle ai chat conversatie ton profetie startai stopai" },
   { id: "settings", label: "Setări bot", description: "Acces staff, notificări și mesajele către membri", href: "/setari", icon: Settings2, tint: "ember", keywords: "setari config settings acces staff notificari embed privat dm bun venit plecare" },
   { id: "assistant", label: "Asistent", description: "Ajutor offline și navigare în panou", href: "/asistent", icon: Bot, tint: "gold", keywords: "assistant help cauta" },
@@ -507,8 +512,8 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
       <EmberField motionEnabled={preferences.motion} />
       <header className="oracle-top">
         <div className="oracle-top-inner">
-          <Link className="oracle-brand" href="/" aria-label="Panoul Oracolului — privire generală">
-            <span className="oracle-eye" aria-hidden="true"><span /></span>
+          <Link className="oracle-brand seer-host" href="/" aria-label="Panoul Oracolului — privire generală">
+            <span className="oracle-brand-seer" aria-hidden="true"><span className="seer-aura" /><SeerEye /></span>
             <span><b>Panoul Oracolului</b><small>Oracolul Cenușii</small></span>
           </Link>
           <div className="oracle-server-select">
@@ -555,6 +560,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
         <footer className="oracle-footer"><span>CONSOLĂ DE MODERARE</span><span>{activePrimary.label} · {activeGuild?.name || "Server neselectat"}</span></footer>
       </main>
 
+      <AssistantEye />
       <div className="oracle-dock-wrap">
         <nav className="oracle-dock" aria-label="Navigare rapidă">
           <div className="oracle-dock-items">

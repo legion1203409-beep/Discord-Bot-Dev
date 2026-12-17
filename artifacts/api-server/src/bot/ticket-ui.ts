@@ -11,6 +11,7 @@ import {
   StringSelectMenuInteraction,
   TextInputBuilder,
   TextInputStyle,
+  type GuildMember,
   type Message,
 } from "discord.js";
 import { randomUUID } from "node:crypto";
@@ -31,6 +32,7 @@ import {
 } from "./db";
 import type { OracleTicketKind } from "./oracle-chat";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
+import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
 import { isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
 
 const TICKET_COLORS: Record<OracleTicketKind, number> = {
@@ -518,17 +520,26 @@ const TICKET_DECISION_TEXT: Record<DecidableTicketKind, {
   },
 };
 
+/** Butonul care arată staffului tot ce știe botul despre membru, fără să scrie comanda. */
+export function ticketAnalyzeButton(applicantId: string): ButtonBuilder {
+  return new ButtonBuilder()
+    .setCustomId(`ticket_analyze_${applicantId}`)
+    .setLabel("🔎 Analiză")
+    .setStyle(ButtonStyle.Secondary);
+}
+
 /** Butoanele de decizie de sub rezumatul ticketului. Le apasă doar staffului. */
 export function ticketDecisionRow(kind: DecidableTicketKind, applicantId: string): ActionRowBuilder<ButtonBuilder> {
   const text = TICKET_DECISION_TEXT[kind];
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`ticket_decide_accept_${kind}_${applicantId}`).setLabel(text.accept).setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId(`ticket_decide_reject_${kind}_${applicantId}`).setLabel(text.reject).setStyle(ButtonStyle.Danger),
+    ticketAnalyzeButton(applicantId),
   );
 }
 
 /** Butoanele rămân la vedere după decizie, dar blocate, ca să se vadă ce s-a ales. */
-function decidedRow(kind: DecidableTicketKind, accepted: boolean): ActionRowBuilder<ButtonBuilder> {
+function decidedRow(kind: DecidableTicketKind, accepted: boolean, applicantId: string): ActionRowBuilder<ButtonBuilder> {
   const text = TICKET_DECISION_TEXT[kind];
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
@@ -536,6 +547,7 @@ function decidedRow(kind: DecidableTicketKind, accepted: boolean): ActionRowBuil
       .setLabel(accepted ? text.acceptedTitle : text.rejectedTitle)
       .setStyle(accepted ? ButtonStyle.Success : ButtonStyle.Danger)
       .setDisabled(true),
+    ticketAnalyzeButton(applicantId),
   );
 }
 
@@ -579,7 +591,7 @@ async function applyTicketDecision(
   }
 
   try {
-    await interaction.message?.edit({ components: [decidedRow(kind, accepted)] });
+    await interaction.message?.edit({ components: [decidedRow(kind, accepted, applicantId)] });
   } catch (err) {
     logger.warn({ err, channelId: interaction.channelId }, "Ticket decision buttons could not be locked");
   }
@@ -2214,6 +2226,36 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
         input("decision_note", "Notă pentru decizie", "Explică pe scurt motivul deciziei.", TextInputStyle.Paragraph),
       ));
     await interaction.showModal(modal);
+    return true;
+  }
+
+  const analyzeMatch = interaction.customId.match(/^ticket_analyze_(\d{5,25})$/);
+  if (analyzeMatch) {
+    const subjectId = analyzeMatch[1]!;
+    if (!canAnalyzeMembers(interaction.member as GuildMember | null, interaction.memberPermissions, interaction.guildId)) {
+      await interaction.reply({ content: "🛡️ Analiza membrilor e doar pentru staff.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    if (!interaction.guild) {
+      await interaction.reply({ content: "❌ Butonul merge doar pe server.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      const embed = await memberAnalysisEmbedFor(interaction.guild, subjectId);
+      if (!embed) {
+        await interaction.editReply("❌ Nu am găsit contul acestui membru.");
+        return true;
+      }
+      await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
+      await moderationStore.writeAudit({
+        guildId: interaction.guild.id, actorId: interaction.user.id, eventType: "member.analyzed",
+        targetType: "user", targetId: subjectId, detail: { source: "ticket" },
+      }).catch(() => undefined);
+    } catch (err) {
+      logger.error({ err, guildId: interaction.guildId, userId: subjectId }, "Ticket member analysis failed");
+      await interaction.editReply("❌ Nu am putut face analiza. Încearcă din nou peste un minut.").catch(() => undefined);
+    }
     return true;
   }
 

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://legion1203409-beep.github.io/Discord-Bot-Dev/sitemap.xml

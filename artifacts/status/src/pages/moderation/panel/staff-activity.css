@@ -1,0 +1,55 @@
+/* Activitatea staffului — sub .pn.sa */
+.pn .sa-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.pn .sa-toolbar small { color: var(--pn-ink-3); font-size: 12.5px; }
+.pn .sa-empty { display: flex; align-items: center; gap: 8px; color: var(--pn-ink-3); margin: 4px 0 10px; }
+
+.pn .sa-props { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.pn .sa-prop { --sp: var(--pn-good); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--pn-line); border-left: 3px solid var(--sp); background: rgba(0, 0, 0, .22); }
+.pn .sa-prop.is-demote { --sp: var(--pn-bad); }
+.pn .sa-prop.is-done { opacity: .7; }
+.pn .sa-prop-icon { font-size: 20px; }
+.pn .sa-prop-text { display: grid; gap: 3px; min-width: 0; }
+.pn .sa-prop-text b { color: var(--pn-ink); }
+.pn .sa-prop-text small { color: var(--pn-ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.pn .sa-prop-text .sa-prop-when { color: var(--pn-ink-3); font-size: 12px; }
+.pn .sa-prop-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.pn .sa-history { margin-top: 12px; }
+.pn .sa-history summary { cursor: pointer; color: var(--pn-ink-2); font-size: 13.5px; }
+
+.pn .sa-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--pn-line); color: var(--pn-ink-2); white-space: nowrap; }
+.pn .sa-badge.is-ok, .pn .sa-badge.is-approved { color: var(--pn-good); border-color: color-mix(in oklab, var(--pn-good) 45%, transparent); }
+.pn .sa-badge.is-below, .pn .sa-badge.is-rejected { color: var(--pn-bad); border-color: color-mix(in oklab, var(--pn-bad) 45%, transparent); }
+.pn .sa-badge.is-promote { color: var(--pn-gold-2); border-color: color-mix(in oklab, var(--pn-gold-2) 45%, transparent); }
+
+.pn .sa-table-wrap { overflow-x: auto; }
+.pn .sa-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pn .sa-table th, .pn .sa-table td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--pn-line); white-space: nowrap; }
+.pn .sa-table thead th { color: var(--pn-ink-3); font-size: 12.5px; font-weight: 500; }
+.pn .sa-table tbody th { color: var(--pn-ink); font-weight: 500; }
+.pn .sa-table td { color: var(--pn-ink-2); font-variant-numeric: tabular-nums; }
+.pn .sa-who { display: inline-flex; align-items: center; gap: 8px; }
+.pn .sa-who img { width: 28px; height: 28px; border-radius: 50%; }
+.pn .sa-meter { display: block; width: 110px; height: 5px; margin-top: 6px; border-radius: 99px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.pn .sa-meter > i { display: block; height: 100%; border-radius: inherit; background: var(--pn-good); }
+.pn tr.is-below .sa-meter > i { background: var(--pn-bad); }
+.pn tr.is-promote .sa-meter > i { background: var(--pn-gold-2); }
+
+.pn .sa-ladder { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pn .sa-rank { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--pn-line); background: rgba(0, 0, 0, .2); }
+.pn .sa-rank-head { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(160px, 240px) auto; align-items: center; gap: 10px; }
+.pn .sa-step { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in oklab, var(--tc) 25%, transparent); color: var(--pn-ink); font-weight: 700; font-size: 13px; }
+.pn .sa-rank-tools { display: flex; gap: 4px; }
+.pn .sa-up .pn-ico { transform: rotate(180deg); }
+.pn .sa-reqs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.pn .sa-reqs fieldset { margin: 0; padding: 8px 10px 4px; border: 1px dashed var(--pn-line); border-radius: 12px; min-width: 0; }
+.pn .sa-reqs legend { padding: 0 6px; color: var(--pn-ink-2); font-size: 12.5px; }
+.pn .sa-top { margin: 0; align-self: center; color: var(--pn-ink-3); font-size: 13px; }
+.pn .sa-sum { display: block; }
+@media (max-width: 760px) {
+  .pn .sa-rank-head { grid-template-columns: auto minmax(0, 1fr); }
+  .pn .sa-role, .pn .sa-rank-tools { grid-column: 1 / -1; }
+  .pn .sa-reqs { grid-template-columns: 1fr; }
+  .pn .sa-prop { grid-template-columns: auto minmax(0, 1fr); }
+  .pn .sa-prop-actions, .pn .sa-prop > .sa-badge { grid-column: 1 / -1; }
+}
+.pn .sa-msg { width: 100%; resize: vertical; min-height: 64px; font: inherit; line-height: 1.45; }

@@ -1,0 +1,31 @@
+/* Ochiul Oracolului (desenul). Hover-ul vine de la elementul care îl conține: .seer-host. */
+.seer-eye { overflow: visible; filter: drop-shadow(0 0 4px rgba(255, 60, 20, .45)); }
+.seer-eye:not(.is-nested) { position: relative; z-index: 1; display: block; width: 100%; height: 100%; }
+.seer-rim { fill: none; stroke: #7a120c; stroke-width: 1.6; }
+.seer-veins path { fill: none; stroke: #b0121c; stroke-width: .45; stroke-linecap: round; opacity: .55; transition: opacity .6s ease; }
+.seer-host:hover .seer-veins path, .seer-eye.is-thinking .seer-veins path { opacity: 1; stroke-width: .6; }
+
+.seer-fibers line { stroke: rgba(255, 215, 140, .4); stroke-width: .35; }
+.seer-slit { transform-box: fill-box; transform-origin: center; }
+.seer-lid { stroke: #050101; stroke-width: 1.2; transform: translateY(0); transition: transform .9s cubic-bezier(.6, 0, .2, 1); }
+.seer-eye.is-awake .seer-lid { transition-duration: .22s; }
+.seer-eye.is-awake .seer-lid.is-top { transform: translateY(-25px); }
+.seer-eye.is-awake .seer-lid.is-bottom { transform: translateY(25px); }
+.seer-host:hover .seer-eye.is-awake .seer-lid.is-top { transform: translateY(-30px); }
+.seer-host:hover .seer-eye.is-awake .seer-lid.is-bottom { transform: translateY(30px); }
+.seer-eye.is-awake.is-blinking .seer-lid { transform: translateY(0); transition-duration: .07s; transition-timing-function: ease-in; }
+
+/* Aura de jar care pâlpâie ca focul (pusă lângă ochi, în gazdă). */
+.seer-aura { position: absolute; inset: -10px; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 70, 20, .38) 0%, rgba(160, 10, 10, .22) 42%, transparent 70%);
+  animation: seer-flicker 2.4s infinite; }
+.seer-aura::before { content: ""; position: absolute; inset: 4px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 18%, rgba(255, 90, 30, .35) 24%, transparent 32% 52%, rgba(200, 20, 10, .4) 60%, transparent 68% 84%, rgba(255, 140, 40, .3) 90%, transparent);
+  filter: blur(5px); animation: seer-spin 9s linear infinite; }
+@keyframes seer-flicker { 0%, 100% { opacity: .75; transform: scale(1); } 12% { opacity: 1; } 18% { opacity: .55; transform: scale(.97); } 30% { opacity: .95; transform: scale(1.04); } 47% { opacity: .7; } 63% { opacity: 1; transform: scale(1.02); } 80% { opacity: .6; } }
+@keyframes seer-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .seer-aura, .seer-aura::before { animation: none; }
+  .seer-lid { transition: none; }
+}

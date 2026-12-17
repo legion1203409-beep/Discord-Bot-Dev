@@ -6,7 +6,7 @@
  */
 import {
   EmbedBuilder, MessageFlags, PermissionFlagsBits,
-  type ChatInputCommandInteraction, type GuildMember,
+  type ChatInputCommandInteraction, type Guild, type GuildMember,
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -21,7 +21,6 @@ import { ensureSupportTicketTables } from "./support-tickets";
 import { getRecruitmentVerifiedCount } from "./invite-recruitment";
 import { RISK_META, sanctionRisk, summarizeSanctions, type RiskLevel, type SanctionSummary } from "./staff-copilot";
 import { getTicketConfig } from "./ticket-config";
-import { memberHasStaffReviewRole } from "./ticket-ui";
 
 const DAY_MS = 86_400_000;
 const NEW_ACCOUNT_DAYS = 30;
@@ -268,6 +267,66 @@ export async function ticketHistory(guildId: string, userId: string): Promise<Me
   }
 }
 
+/** Are rolul de staff al tichetelor? (aceeași verificare ca la butoanele din ticket) */
+function hasStaffReviewRole(member: GuildMember | null, roleId: string): boolean {
+  if (!member) return false;
+  const roles = member.roles as { cache?: { has(id: string): boolean } } | string[];
+  if (Array.isArray(roles)) return roles.includes(roleId);
+  return Boolean(roles.cache?.has(roleId));
+}
+
+/** Analiza gata de trimis, pentru comanda /analiza și pentru butonul din ticket. */
+export async function memberAnalysisEmbedFor(guild: Guild, userId: string, now = new Date()): Promise<EmbedBuilder | null> {
+  const target = await guild.client.users.fetch(userId).catch(() => null);
+  if (!target || target.bot) return null;
+  const member = await guild.members.fetch(userId).catch(() => null);
+  const dailyConfig = await loadDailyXpConfig(guild.id);
+  const [rank, month, chat, invites, tickets, cases, firstJoinAt, streaks] = await Promise.all([
+    getActivityRank(guild.id, userId),
+    getActivityMonthlyPlace(guild.id, userId, getUtcActivityPeriods(now).monthKey),
+    getChatActivity(guild.id, userId, now.getTime()),
+    getRecruitmentVerifiedCount(guild.id, userId).catch(() => 0),
+    ticketHistory(guild.id, userId),
+    moderationStore.listCases(guild.id, { userId, limit: 100, offset: 0 }).catch(() => [] as ModerationCase[]),
+    moderationStore.getMemberJoinAt(guild.id, userId).catch(() => null),
+    dailyStreaksFor(guild.id, [userId], dailyConfig, now).catch(() => new Map()),
+  ]);
+  const input: MemberAnalysisInput = {
+    subject: {
+      id: userId,
+      name: member?.displayName ?? target.globalName ?? target.username,
+      username: target.username,
+      avatarUrl: member?.displayAvatarURL({ size: 128 }) ?? target.displayAvatarURL({ size: 128 }),
+      createdAt: target.createdAt,
+    },
+    member: {
+      inGuild: Boolean(member),
+      joinedAt: member?.joinedAt ?? null,
+      firstJoinAt,
+      boostingSince: member?.premiumSince ?? null,
+      roles: [...(member?.roles.cache.values() ?? [])].map((role) => ({ id: role.id, name: role.name, position: role.position })),
+    },
+    activity: { level: getActivityLevelProgress(rank.totalXp).level, totalXp: rank.totalXp, monthlyXp: month.monthlyXp, monthlyPlace: month.place },
+    chat,
+    daily: { streak: streaks.get(userId)?.streak ?? 0, bestStreak: streaks.get(userId)?.bestStreak ?? 0 },
+    invites,
+    tickets,
+    sanctions: summarizeSanctions(cases, now),
+    cases: {
+      open: cases.filter((item) => item.status === "open").length,
+      appeals: cases.filter((item) => item.appealStatus).length,
+    },
+    now,
+  };
+  return buildMemberAnalysisEmbed(input, guild.id);
+}
+
+/** Cine poate cere o analiză: staffului tichetelor sau cine moderează serverul. */
+export function canAnalyzeMembers(member: GuildMember | null, permissions: { has(flag: bigint): boolean } | null, guildId: string | null): boolean {
+  if (permissions?.has(PermissionFlagsBits.ModerateMembers) || permissions?.has(PermissionFlagsBits.Administrator)) return true;
+  return hasStaffReviewRole(member, getTicketConfig(guildId ?? undefined).staffReviewRoleId);
+}
+
 export async function handleMemberAnalysisCommand(interaction: ChatInputCommandInteraction): Promise<boolean> {
   if (interaction.commandName !== "analiza") return false;
   if (!interaction.inGuild() || !interaction.guild) {
@@ -275,10 +334,7 @@ export async function handleMemberAnalysisCommand(interaction: ChatInputCommandI
     return true;
   }
   const guild = interaction.guild;
-  const permissions = interaction.memberPermissions;
-  const allowed = Boolean(permissions?.has(PermissionFlagsBits.ModerateMembers) || permissions?.has(PermissionFlagsBits.Administrator))
-    || memberHasStaffReviewRole(interaction.member as GuildMember | null, getTicketConfig(guild.id).staffReviewRoleId);
-  if (!allowed) {
+  if (!canAnalyzeMembers(interaction.member as GuildMember | null, interaction.memberPermissions, guild.id)) {
     await interaction.reply({ content: "🛡️ Analiza membrilor e doar pentru staff.", flags: MessageFlags.Ephemeral });
     return true;
   }
@@ -289,53 +345,16 @@ export async function handleMemberAnalysisCommand(interaction: ChatInputCommandI
     return true;
   }
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const now = new Date();
   try {
-    const member = await guild.members.fetch(target.id).catch(() => null);
-    const dailyConfig = await loadDailyXpConfig(guild.id);
-    const [rank, month, chat, invites, tickets, cases, firstJoinAt, streaks] = await Promise.all([
-      getActivityRank(guild.id, target.id),
-      getActivityMonthlyPlace(guild.id, target.id, getUtcActivityPeriods(now).monthKey),
-      getChatActivity(guild.id, target.id, now.getTime()),
-      getRecruitmentVerifiedCount(guild.id, target.id).catch(() => 0),
-      ticketHistory(guild.id, target.id),
-      moderationStore.listCases(guild.id, { userId: target.id, limit: 100, offset: 0 }).catch(() => [] as ModerationCase[]),
-      moderationStore.getMemberJoinAt(guild.id, target.id).catch(() => null),
-      dailyStreaksFor(guild.id, [target.id], dailyConfig, now).catch(() => new Map()),
-    ]);
-
-    const input: MemberAnalysisInput = {
-      subject: {
-        id: target.id,
-        name: member?.displayName ?? target.globalName ?? target.username,
-        username: target.username,
-        avatarUrl: member?.displayAvatarURL({ size: 128 }) ?? target.displayAvatarURL({ size: 128 }),
-        createdAt: target.createdAt,
-      },
-      member: {
-        inGuild: Boolean(member),
-        joinedAt: member?.joinedAt ?? null,
-        firstJoinAt,
-        boostingSince: member?.premiumSince ?? null,
-        roles: [...(member?.roles.cache.values() ?? [])].map((role) => ({ id: role.id, name: role.name, position: role.position })),
-      },
-      activity: { level: getActivityLevelProgress(rank.totalXp).level, totalXp: rank.totalXp, monthlyXp: month.monthlyXp, monthlyPlace: month.place },
-      chat,
-      daily: { streak: streaks.get(target.id)?.streak ?? 0, bestStreak: streaks.get(target.id)?.bestStreak ?? 0 },
-      invites,
-      tickets,
-      sanctions: summarizeSanctions(cases, now),
-      cases: {
-        open: cases.filter((item) => item.status === "open").length,
-        appeals: cases.filter((item) => item.appealStatus).length,
-      },
-      now,
-    };
-
-    await interaction.editReply({ embeds: [buildMemberAnalysisEmbed(input, guild.id)], allowedMentions: { parse: [] } });
+    const embed = await memberAnalysisEmbedFor(guild, target.id);
+    if (!embed) {
+      await interaction.editReply("❌ Nu am găsit contul acestui membru.");
+      return true;
+    }
+    await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
     await moderationStore.writeAudit({
       guildId: guild.id, actorId: interaction.user.id, eventType: "member.analyzed", targetType: "user", targetId: target.id,
-      detail: { risk: analysisRisk(input).level, sanctions: input.sanctions.total },
+      detail: { source: "command" },
     }).catch(() => undefined);
   } catch (error) {
     logger.error({ error, guildId: guild.id, userId: target.id }, "Member analysis failed");
