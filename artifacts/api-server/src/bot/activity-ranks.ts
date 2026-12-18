@@ -73,6 +73,9 @@ export function ensureActivityRanksTable(): Promise<void> {
   return activityRanksTableReady;
 }
 
+/** Serverul principal: aici nivelurile au fost pornite de la început. */
+const ACTIVITY_DEFAULT_ON_GUILD_ID = "1382035307607883816";
+
 function activityConfigKey(guildId: string): string {
   return `${guildId}:${ACTIVITY_RANKS_CONFIG_KEY}`;
 }
@@ -90,7 +93,11 @@ export async function getActivityRankConfig(guildId: string): Promise<ActivityRa
       "SELECT value FROM bot_state WHERE key = $1",
       [activityConfigKey(guildId)],
     );
-    let config = DEFAULT_ACTIVITY_RANK_CONFIG;
+    // Un server care n-a salvat niciodată setările de niveluri le are oprite.
+    // Doar serverul principal, unde nivelurile au mers mereu, le păstrează pornite.
+    let config = result.rows[0]?.value
+      ? DEFAULT_ACTIVITY_RANK_CONFIG
+      : { ...DEFAULT_ACTIVITY_RANK_CONFIG, enabled: guildId === ACTIVITY_DEFAULT_ON_GUILD_ID };
     try {
       if (result.rows[0]?.value) config = normalizeActivityRankConfig(JSON.parse(result.rows[0].value));
     } catch {
