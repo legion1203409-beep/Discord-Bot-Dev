@@ -14,7 +14,7 @@ import { boldParts } from "./xp-model";
 
 const TEXT_TYPES: Array<number | string> = [0, 5, "GuildText", "GuildAnnouncement"];
 
-type SentAnnouncement = { channelId: string; messageId: string; sentAt: string; input: Partial<AnnounceDraft> & { hadUpload?: boolean } };
+type SentAnnouncement = { channelId: string; messageId: string; sentAt: string; recovered?: boolean; input: Partial<AnnounceDraft> & { hadUpload?: boolean } };
 const sentLabel = (iso: string) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const key = (guildId: string) => `oc_announce_draft:${guildId}`;
 
@@ -151,7 +151,7 @@ export function AnnouncePage() {
           </div>
           {editing ? (
             <div className="an-editing" data-testid="announce-editing">
-              <span>✏️ Editezi anunțul trimis în <b>#{channels.find((c) => c.id === editing.channelId)?.name ?? "canal"}</b>, {sentLabel(editing.sentAt)}. Fără ping din nou.</span>
+              <span>✏️ Editezi anunțul trimis în <b>#{channels.find((c) => c.id === editing.channelId)?.name ?? "canal"}</b>, {sentLabel(editing.sentAt)}. Fără ping din nou.{editing.recovered && !editing.input.title ? " Titlul de pe banner nu se poate citi înapoi: scrie-l din nou." : ""}</span>
               <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => { setEditing(null); setUpload(null); setDraft((d) => ({ ...EMPTY_ANNOUNCE, channelId: d.channelId })); }}>Renunță</button>
             </div>
           ) : null}

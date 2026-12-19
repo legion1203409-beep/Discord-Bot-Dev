@@ -31,3 +31,24 @@ describe("announcement with an uploaded picture", () => {
     expect(sent.allowedMentions.parse).toEqual([]);
   });
 });
+
+import { listRecentAnnouncements } from "../announcements";
+
+describe.skipIf(!process.env.DATABASE_URL?.includes("5433"))("older announcements", () => {
+  it("are rebuilt from the Discord message so they can be edited too", async () => {
+    const { pool } = await import("@workspace/db");
+    const { moderationStore } = await import("../../moderation/store");
+    const guildId = "990000000000000444";
+    await moderationStore.getMemberJoinAt(guildId, "1");
+    await pool.query("DELETE FROM moderation_audit_logs WHERE guild_id = $1", [guildId]);
+    await moderationStore.writeAudit({ guildId, actorId: "1", eventType: "announcement.published", targetType: "channel", targetId: "123456789012345678", detail: { messageId: "222222222222222222" } } as never);
+    const message = {
+      content: "@everyone", attachments: new Map(),
+      embeds: [{ title: null, description: "Ai o idee?", fields: [{ name: "**Cum funcționează**", value: "Votează toți" }], color: 0xe2b467, author: { name: "Bot" }, image: null }],
+    };
+    const client = { isReady: () => true, channels: { fetch: async () => ({ guildId, isTextBased: () => true, messages: { fetch: async () => message } }) } };
+    const items = await listRecentAnnouncements(guildId, client as never);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ recovered: true, input: { body: "Ai o idee?\n\n**Cum funcționează**\nVotează toți", mention: "everyone", design: true, title: "" } });
+  });
+});

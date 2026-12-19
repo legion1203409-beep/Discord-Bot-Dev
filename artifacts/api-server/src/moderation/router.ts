@@ -3499,7 +3499,7 @@ const storedAnnouncement = ({ imageData, ...rest }: z.infer<typeof announcementS
 router.get("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");
-  res.set("Cache-Control", "no-store").json({ items: await listRecentAnnouncements(guildId) });
+  res.set("Cache-Control", "no-store").json({ items: await listRecentAnnouncements(guildId, getModerationClient()) });
 }));
 
 router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {

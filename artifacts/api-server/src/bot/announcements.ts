@@ -187,23 +187,55 @@ export async function editAnnouncement(client: Client | null, guildId: string, m
   return { ok: true, messageId: edited.id, url: edited.url };
 }
 
-/** Ultimele anunțuri trimise din panou, cu textul lor, ca să poată fi editate. */
-export async function listRecentAnnouncements(guildId: string, limit = 10) {
+/**
+ * Ultimele anunțuri trimise din panou, cu textul lor, ca să poată fi editate.
+ * Cele trimise înainte ca panoul să păstreze textul sunt refăcute din mesajul
+ * de pe Discord (titlul de pe banner nu se poate citi înapoi: rămâne gol).
+ */
+export async function listRecentAnnouncements(guildId: string, client: Client | null = null, limit = 10) {
   const { rows } = await pool.query<{ target_id: string; detail: Record<string, unknown>; created_at: Date }>(
     `SELECT target_id, detail, created_at FROM moderation_audit_logs
      WHERE guild_id = $1 AND event_type = 'announcement.published'
      ORDER BY created_at DESC LIMIT $2`,
-    [guildId, limit],
+    [guildId, limit * 2],
   ).catch(() => ({ rows: [] }));
   const seen = new Set<string>();
-  return rows.flatMap((row) => {
+  const items: Array<{ channelId: string; messageId: string; sentAt: string; input: Record<string, unknown>; recovered?: boolean }> = [];
+  for (const row of rows) {
+    if (items.length >= limit) break;
     const detail = row.detail ?? {};
     const messageId = typeof detail.messageId === "string" ? detail.messageId : null;
-    const input = detail.input && typeof detail.input === "object" ? detail.input as Record<string, unknown> : null;
-    if (!messageId || !input || seen.has(messageId)) return [];
+    if (!messageId || seen.has(messageId)) continue;
     seen.add(messageId);
-    return [{ channelId: row.target_id, messageId, sentAt: new Date(row.created_at).toISOString(), input }];
-  });
+    const stored = detail.input && typeof detail.input === "object" ? detail.input as Record<string, unknown> : null;
+    const input = stored ?? await recoverAnnouncement(client, guildId, row.target_id, messageId);
+    if (!input) continue;
+    items.push({ channelId: row.target_id, messageId, sentAt: new Date(row.created_at).toISOString(), input, ...(stored ? {} : { recovered: true }) });
+  }
+  return items;
+}
+
+/** Reface textul unui anunț vechi din mesajul de pe Discord; null dacă mesajul nu mai există. */
+async function recoverAnnouncement(client: Client | null, guildId: string, channelId: string, messageId: string): Promise<Record<string, unknown> | null> {
+  if (!client?.isReady()) return null;
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !("guildId" in channel) || channel.guildId !== guildId) return null;
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  const embed = message?.embeds[0];
+  if (!message || !embed) return null;
+  const sections = embed.fields.map((field) => `${field.name.startsWith("**") ? field.name : `**${field.name}**`}\n${field.value}`);
+  const body = [embed.description ?? "", ...sections].filter(Boolean).join("\n\n").slice(0, ANNOUNCEMENT_LIMITS.body);
+  const role = /<@&(\d+)>/.exec(message.content ?? "")?.[1];
+  const imageUrl = embed.image?.url && !/\/imagine\.(png|jpg|gif|webp)/.test(embed.image.url) ? embed.image.url : "";
+  return {
+    title: embed.title ?? "",
+    body,
+    color: `#${(embed.color ?? 0xe2b467).toString(16).padStart(6, "0")}`,
+    imageUrl,
+    mention: (message.content ?? "").includes("@everyone") ? "everyone" : role ?? "",
+    design: Boolean(embed.author),
+    hadUpload: [...message.attachments.values()].some((attachment) => /^imagine\./.test(attachment.name)),
+  };
 }
 
 async function designFor(client: Client, guild: Guild, input: AnnouncementInput) {
