@@ -28,7 +28,7 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
-import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
+import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
   ModerationSetActivityRankChannelBotAccessBody,
@@ -3476,18 +3476,37 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
 }));
 
+const announcementSchema = z.object({
+  channelId: snowflake,
+  title: z.string().max(ANNOUNCEMENT_LIMITS.title),
+  body: z.string().trim().min(1).max(ANNOUNCEMENT_LIMITS.body),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  imageUrl: z.string().max(2_000).refine((value) => !value || /^https:\/\/\S+$/i.test(value), "Imaginea trebuie să fie un link HTTPS."),
+  mention: z.union([z.literal(""), z.literal("everyone"), snowflake]),
+  design: z.boolean().optional(),
+  imageData: z.string().max(12_000_000).optional(),
+}).strict();
+
+function checkUpload(input: { imageData?: string }) {
+  if (input.imageData && !decodeAnnouncementImage(input.imageData)) {
+    throw new ModerationAuthError(400, "Imaginea încărcată trebuie să fie PNG, JPG, GIF sau WEBP, de cel mult 8 MB.");
+  }
+}
+
+/** Ce se păstrează în jurnal ca anunțul să poată fi editat (fără imaginea încărcată). */
+const storedAnnouncement = ({ imageData, ...rest }: z.infer<typeof announcementSchema>) => ({ ...rest, hadUpload: Boolean(imageData) });
+
+router.get("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json({ items: await listRecentAnnouncements(guildId) });
+}));
+
 router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
-  const input = parse(z.object({
-    channelId: snowflake,
-    title: z.string().max(ANNOUNCEMENT_LIMITS.title),
-    body: z.string().trim().min(1).max(ANNOUNCEMENT_LIMITS.body),
-    color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    imageUrl: z.string().max(2_000).refine((value) => !value || /^https:\/\/\S+$/i.test(value), "Imaginea trebuie să fie un link HTTPS."),
-    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]),
-    design: z.boolean().optional(),
-  }).strict(), req.body);
+  const input = parse(announcementSchema, req.body);
+  checkUpload(input);
   const result = await sendAnnouncement(getModerationClient(), guildId, input);
   if (!result.ok) throw new ModerationAuthError(result.status, result.error);
   await moderationStore.writeAudit({
@@ -3496,7 +3515,26 @@ router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
     eventType: "announcement.published",
     targetType: "channel",
     targetId: input.channelId,
-    detail: { messageId: result.messageId },
+    detail: { messageId: result.messageId, input: storedAnnouncement(input) },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
+router.put("/guilds/:guildId/announcements/:messageId", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const messageId = parse(snowflake, req.params.messageId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(announcementSchema, req.body);
+  checkUpload(input);
+  const result = await editAnnouncement(getModerationClient(), guildId, messageId, input);
+  if (!result.ok) throw new ModerationAuthError(result.status, result.error);
+  await moderationStore.writeAudit({
+    guildId,
+    actorId: session.userId,
+    eventType: "announcement.published",
+    targetType: "channel",
+    targetId: input.channelId,
+    detail: { messageId, edited: true, input: storedAnnouncement(input) },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json(result);
 }));

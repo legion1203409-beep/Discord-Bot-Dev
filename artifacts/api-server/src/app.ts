@@ -29,7 +29,11 @@ app.use(
 app.use(cors());
 // Discord guild emoji images are at most 256 KiB; base64 encoding adds ~33%.
 // Keep this deliberately small while allowing that one authenticated payload.
-app.use(express.json({ limit: "400kb" }));
+// Anunțurile pot avea o imagine încărcată din panou (până la 8 MB, ~11 MB în base64).
+const announcementJson = express.json({ limit: "12mb" });
+const defaultJson = express.json({ limit: "400kb" });
+app.use((req, res, next) =>
+  ((req.method === "POST" || req.method === "PUT") && /^\/api\/moderation\/guilds\/\d{5,25}\/announcements(?:\/\d{5,25})?$/.test(req.path) ? announcementJson : defaultJson)(req, res, next));
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
