@@ -22,3 +22,25 @@ describe("season themes", () => {
     expect(ThemeApplySchema.parse({ season: "craciun", endsAt: "2027-01-07T10:00:00.000Z" })).toMatchObject({ channels: [], roles: [], guildName: null, announce: null });
   });
 });
+
+import { commonSeparator, decorateName, fallbackEmoji } from "../season-themes";
+
+describe("Christmas names for every channel", () => {
+  it("swaps the emoji and keeps the text and separators", () => {
+    expect(decorateName("💬・general", "🎄", ["❄️"], "・", false)).toBe("🎄・general");
+    expect(decorateName("🔊 Voice 1", "❄️", ["⛄"], "・", true)).toBe("❄️ Voice 1");
+    expect(decorateName("━━ 🎮 GAMING 🎮 ━━", "🎁", ["⭐"], "・", true)).toBe("━━ 🎁 GAMING ⭐ ━━");
+    expect(decorateName("👨‍👩‍👧┃familie", "🎅", [], "・", false)).toBe("🎅┃familie");
+  });
+
+  it("gives a name without emoji one in front, in the server's own separator style", () => {
+    expect(commonSeparator(["💬┃general", "📢┃anunturi", "🎮・gaming", "reguli"])).toBe("┃");
+    expect(decorateName("reguli", "⭐", [], "┃", false)).toBe("⭐┃reguli");
+    expect(decorateName("General", "❄️", [], "┃", true)).toBe("❄️ General");
+  });
+
+  it("picks a fitting emoji without AI", () => {
+    expect(fallbackEmoji("craciun", "📢・anunturi", 3)).toBe("🔔");
+    expect(fallbackEmoji("craciun", "muzica", 0)).toBe("🎶");
+  });
+});

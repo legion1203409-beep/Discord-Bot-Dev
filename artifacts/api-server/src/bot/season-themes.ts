@@ -133,56 +133,135 @@ export function themableRoles(guild: Guild) {
     });
 }
 
-// ---------- AI-ul ----------
+// ---------- numele noi ----------
+
+/** Emoji-urile fiecărei sărbători: din ele alege AI-ul (și rezerva, fără AI). */
+export const SEASON_EMOJIS: Record<SeasonId, string[]> = {
+  craciun: ["🎄", "🎅", "🤶", "❄️", "⛄", "☃️", "🎁", "🔔", "⭐", "🌟", "🕯️", "🦌", "🍪", "🧦", "🎀", "🛷", "🍬", "🥛", "🧣", "🎶"],
+  revelion: ["🎆", "🎇", "🥂", "🍾", "🎉", "🎊", "✨", "🕛", "🪩", "🌟", "🎶", "🎈"],
+  paste: ["🐣", "🐰", "🥚", "🌷", "🌸", "🐥", "🌼", "🧺", "🕊️", "🌿", "🍞", "🔔"],
+  halloween: ["🎃", "👻", "🦇", "🕷️", "🕸️", "💀", "🧙", "🍬", "🌕", "🧛", "⚰️", "🔮"],
+  valentine: ["💘", "💖", "💌", "🌹", "💝", "💕", "🍫", "💐", "💞", "🧸", "💗", "🎀"],
+  aniversare: ["🎂", "🎈", "🎉", "🎊", "🎁", "👑", "🥳", "🍰", "✨", "🎆", "🏆", "🎶"],
+  vara: ["☀️", "🌊", "🏖️", "🍉", "🍦", "🌴", "🕶️", "🐚", "⛱️", "🍹", "🌺", "🏄"],
+};
+
+/** Fără AI: emoji după rostul canalului (cuvinte din nume). */
+const KEYWORDS: Array<[RegExp, number]> = [
+  [/anun|news|update|noutat/i, 7], [/regul|rules|info/i, 8], [/general|chat|discut|vorb/i, 0],
+  [/bun.?venit|welcome|intr/i, 6], [/gam|joc|play/i, 6], [/muzic|music|karaoke/i, 19], [/poz|foto|art|media|meme/i, 14],
+  [/voice|vocal|voce|talk|lounge/i, 3], [/staff|admin|mod/i, 10], [/tichet|ticket|suport|support|ajutor/i, 16],
+  [/bot|comenz|command/i, 12], [/event|eveniment|concurs|giveaway/i, 5], [/log|jurnal|audit/i, 11],
+];
+export function fallbackEmoji(season: SeasonId, name: string, index: number): string {
+  const pool = SEASON_EMOJIS[season];
+  const hit = KEYWORDS.find(([pattern]) => pattern.test(name));
+  return pool[(hit ? hit[1] : index) % pool.length]!;
+}
+
+const segmenter = new Intl.Segmenter("ro", { granularity: "grapheme" });
+const isEmoji = (grapheme: string) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(grapheme);
+
+/** Separatorul cel mai folosit pe server între emoji și nume (de ex. „・”, „┃”, „-”). */
+export function commonSeparator(names: string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const graphemes = [...segmenter.segment(name)].map((part) => part.segment);
+    let index = 0;
+    while (index < graphemes.length && isEmoji(graphemes[index]!)) index += 1;
+    if (!index) continue;
+    let separator = "";
+    while (index < graphemes.length && !/[\p{L}\p{N}]/u.test(graphemes[index]!) && !isEmoji(graphemes[index]!)) separator += graphemes[index++]!;
+    if (separator) counts.set(separator, (counts.get(separator) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "・";
+}
+
+/**
+ * Același nume, cu emoji de sezon: emoji-urile care există se înlocuiesc
+ * (primul cu cel ales), iar un nume fără emoji primește unul în față.
+ * Literele, cifrele și separatoarele rămân exact cum erau.
+ */
+export function decorateName(name: string, emoji: string, extra: string[], separator: string, voiceLike: boolean): string {
+  const graphemes = [...segmenter.segment(name)].map((part) => part.segment);
+  let used = 0;
+  const out = graphemes.map((grapheme) => {
+    if (!isEmoji(grapheme) || /^[\u0023\u002a\u0030-\u0039]/.test(grapheme)) return grapheme;
+    const next = used === 0 ? emoji : extra[(used - 1) % Math.max(1, extra.length)] ?? emoji;
+    used += 1;
+    return next;
+  }).join("");
+  if (used) return out.slice(0, 100);
+  return `${emoji}${voiceLike ? " " : separator}${name}`.slice(0, 100);
+}
 
 export type ThemePlan = { channels: Array<{ id: string; before: string; after: string }>; guildName: string; announcement: string };
 
-/** Păstrăm doar propunerile care țin textul canalului: AI-ul are voie doar la emoji și decor. */
+/** Păstrăm doar propunerile care țin textul canalului: se schimbă doar emoji și decor. */
 export function keepsChannelText(before: string, after: string): boolean {
   const letters = (value: string) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
   return letters(before) === letters(after) && after.length <= 100 && after.trim().length > 0;
 }
 
+/**
+ * Propunerea pentru TOATE canalele: AI-ul alege doar emoji-ul potrivit fiecărui
+ * canal (din setul sărbătorii), iar numele îl construim noi, ca textul să rămână
+ * neatins. Unde AI-ul tace sau greșește, alegem după cuvintele din nume.
+ */
 export async function generateThemePlan(guild: Guild, season: SeasonId, wish = ""): Promise<ThemePlan> {
-  const client = resilientOpenAI();
-  if (!client) throw new Error("AI-ul nu e configurat pe server.");
-  const channels = themableChannels(guild).slice(0, 120);
+  const channels = themableChannels(guild).slice(0, 250);
   const info = SEASONS[season];
-  const response = await client.chat.completions.create({
-    model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
-    max_completion_tokens: 6_000,
-    response_format: { type: "json_object" },
-    messages: [
-      {
-        role: "system",
-        content: [
-          `Decorezi un server Discord românesc de ${info.label} (${info.hint}).`,
-          "Pentru fiecare canal primit, propui un nume tematic: schimbi DOAR emoji-urile și separatoarele decorative (de ex. „💬・general” → „🎄・general”, „🔊 Voice 1” → „❄️ Voice 1”).",
-          "Literele și cifrele din nume rămân EXACT la fel, în aceeași ordine. Nu traduce, nu adăuga cuvinte. Păstrează stilul separatorului folosit pe server.",
-          "Variază emoji-urile, potrivite cu rostul canalului. Pentru categorii poți folosi emoji și la început, și la sfârșit.",
-          "Propui și un nume de sărbătoare pentru server (numele actual + un emoji sau două, max 100 caractere) și un anunț scurt (3–6 rânduri, cald, cu emoji) pentru membri, în română.",
-          'Răspunzi doar JSON: {"channels":[{"id":"...","name":"..."}],"guildName":"...","announcement":"..."}',
-        ].join("\n"),
-      },
-      {
-        role: "user",
-        content: JSON.stringify({ server: guild.name, wish: wish.slice(0, 300) || undefined, channels: channels.map((c) => ({ id: c.id, name: c.name, kind: c.type === ChannelType.GuildCategory ? "categorie" : c.type === ChannelType.GuildVoice ? "voice" : "text" })) }),
-      },
-    ],
-  }, { timeout: 90_000, maxRetries: 0 });
-  const raw = JSON.parse(response.choices[0]?.message.content ?? "{}") as { channels?: Array<{ id?: unknown; name?: unknown }>; guildName?: unknown; announcement?: unknown };
-  const byId = new Map(channels.map((channel) => [channel.id, channel.name]));
-  const proposed = (raw.channels ?? []).flatMap((item) => {
-    const id = String(item.id ?? "");
-    const before = byId.get(id);
-    const after = String(item.name ?? "").trim();
-    return before && after && after !== before && keepsChannelText(before, after) ? [{ id, before, after }] : [];
+  const pool = SEASON_EMOJIS[season];
+  const separator = commonSeparator(channels.filter((channel) => channel.type === ChannelType.GuildText).map((channel) => channel.name));
+  let picks: Record<string, string> = {};
+  let guildName = "";
+  let announcement = "";
+  const client = resilientOpenAI();
+  if (client) {
+    try {
+      const response = await client.chat.completions.create({
+        model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
+        max_completion_tokens: 8_000,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: [
+              `Decorezi un server Discord românesc de ${info.label} (${info.hint}).`,
+              `Pentru FIECARE canal primit (toate, fără excepție) alegi UN emoji de ${info.label} din lista: ${pool.join(" ")}.`,
+              "Alege după rostul canalului (anunțuri → 🔔, muzică → 🎶, voice → ❄️ etc.) și variază: canalele apropiate să nu aibă toate același emoji.",
+              "Propui și un nume de sărbătoare pentru server (numele actual + 1–2 emoji din listă, max 100 caractere) și un anunț scurt (3–6 rânduri, cald, cu emoji) pentru membri, în română.",
+              'Răspunzi doar JSON: {"emoji":{"<id>":"<emoji>", ...},"guildName":"...","announcement":"..."}',
+            ].join("\n"),
+          },
+          {
+            role: "user",
+            content: JSON.stringify({
+              server: guild.name, wish: wish.slice(0, 300) || undefined,
+              channels: channels.map((c) => ({ id: c.id, name: c.name, kind: c.type === ChannelType.GuildCategory ? "categorie" : c.type === ChannelType.GuildVoice || c.type === ChannelType.GuildStageVoice ? "voice" : "text" })),
+            }),
+          },
+        ],
+      }, { timeout: 90_000, maxRetries: 0 });
+      const raw = JSON.parse(response.choices[0]?.message.content ?? "{}") as { emoji?: Record<string, unknown>; guildName?: unknown; announcement?: unknown };
+      picks = Object.fromEntries(Object.entries(raw.emoji ?? {}).filter(([, value]) => typeof value === "string" && pool.includes(value)) as Array<[string, string]>);
+      guildName = String(raw.guildName ?? "").trim().slice(0, 100);
+      announcement = String(raw.announcement ?? "").trim().slice(0, 2_000);
+    } catch (error) {
+      logger.warn({ err: (error as Error)?.message, guildId: guild.id }, "Season theme AI failed; using the emoji set alone");
+    }
+  }
+  const proposed = channels.flatMap((channel, index) => {
+    const emoji = picks[channel.id] ?? fallbackEmoji(season, channel.name, index);
+    const extra = pool.filter((item) => item !== emoji);
+    const voiceLike = channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement && channel.type !== ChannelType.GuildForum;
+    const after = decorateName(channel.name, emoji, extra.slice(index % extra.length).concat(extra), separator, voiceLike);
+    return after !== channel.name && keepsChannelText(channel.name, after) ? [{ id: channel.id, before: channel.name, after }] : [];
   });
-  const guildName = String(raw.guildName ?? "").trim().slice(0, 100);
   return {
     channels: proposed,
-    guildName: guildName.length >= 2 ? guildName : `${guild.name} ${info.emoji}`.slice(0, 100),
-    announcement: String(raw.announcement ?? "").trim().slice(0, 2_000),
+    guildName: guildName.length >= 2 && keepsChannelText(guild.name, guildName) ? guildName : `${guild.name} ${info.emoji}`.slice(0, 100),
+    announcement: announcement || `${info.emoji} Regatul s-a pregătit de ${info.label}! Canalele s-au îmbrăcat de sărbătoare. Vă dorim zile frumoase și cât mai multă voie bună pe server! ${pool.slice(0, 3).join("")}`,
   };
 }
 
