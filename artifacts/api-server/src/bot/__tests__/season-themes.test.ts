@@ -96,3 +96,45 @@ describe.skipIf(!process.env.DATABASE_URL)("applying a theme in the background",
     expect(await loadActiveTheme("990000000000000999")).toBeNull();
   });
 });
+
+import { startRetryTheme } from "../season-themes";
+
+describe.skipIf(!process.env.DATABASE_URL)("completing a half-applied theme", () => {
+  it("applies again only what is missing, keeps the original names, and refuses another season", async () => {
+    const names = new Map([["411111111111111111", "💬・general"], ["422222222222222222", "📢・anunturi"]]);
+    let allowed = false;
+    const channel = (id: string, gated: boolean) => ({
+      id, get name() { return names.get(id)!; }, type: 0,
+      permissionsFor: () => ({ has: () => !gated || allowed }),
+      setName: vi.fn(async (next: string) => { names.set(id, next); }),
+    });
+    const a = channel("411111111111111111", false), b = channel("422222222222222222", true);
+    const guild = {
+      id: "990000000000000888", name: "Regat", features: [],
+      channels: { cache: new Map([["411111111111111111", a], ["422222222222222222", b]]) }, roles: { cache: new Map() },
+      members: { me: { permissions: { has: () => true }, roles: { highest: { position: 10 } } } },
+      client: { rest: { on: vi.fn(), off: vi.fn() } },
+    } as never;
+    const { pool } = await import("@workspace/db");
+    await pool.query("DELETE FROM bot_state WHERE key = $1", ["990000000000000888:season_theme"]);
+    const input = { season: "craciun" as const, endsAt: "2027-01-07T10:00:00.000Z", guildName: null, roles: [], announce: null,
+      channels: [{ id: "411111111111111111", name: "🎄・general" }, { id: "422222222222222222", name: "🔔・anunturi" }] };
+    await startApplyTheme(guild, input, "1");
+    await vi.waitFor(() => expect(themeJob("990000000000000888")?.running).toBe(false));
+    expect(themeJob("990000000000000888")!.changed).toBe(1);
+
+    allowed = true;
+    await startRetryTheme(guild, "1");
+    await vi.waitFor(() => expect(themeJob("990000000000000888")?.running).toBe(false));
+    expect(themeJob("990000000000000888")!.changed).toBe(1);
+    expect(a.setName).toHaveBeenCalledTimes(1);
+    expect(names.get("422222222222222222")).toBe("🔔・anunturi");
+    const theme = await loadActiveTheme("990000000000000888");
+    expect(theme?.channels.map((item) => item.before)).toEqual(["💬・general", "📢・anunturi"]);
+
+    await expect(startApplyTheme(guild, { ...input, season: "halloween" }, "1")).rejects.toThrow("Pune-o la loc");
+    await startRevertTheme(guild);
+    await vi.waitFor(() => expect(themeJob("990000000000000888")?.running).toBe(false));
+    expect([...names.values()]).toEqual(["💬・general", "📢・anunturi"]);
+  });
+});

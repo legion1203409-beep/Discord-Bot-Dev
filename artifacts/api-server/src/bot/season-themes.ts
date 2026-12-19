@@ -306,26 +306,44 @@ export async function generateThemePlan(guild: Guild, season: SeasonId, wish = "
 const hexToInt = (hex: string) => Number.parseInt(hex.slice(1), 16);
 
 /** Pornește aplicarea în fundal; panoul urmărește progresul cu themeJob. */
+/**
+ * Pornește aplicarea în fundal; panoul urmărește progresul cu themeJob.
+ * Dacă tema e deja aplicată (poate doar pe jumătate), o completează: schimbă
+ * doar ce nu e schimbat încă și păstrează numele de dinainte pentru punerea la loc.
+ */
 export async function startApplyTheme(guild: Guild, input: ThemeApply, userId: string): Promise<ThemeJob> {
   if (jobs.get(guild.id)?.running) throw new Error("Botul lucrează deja la temă. Așteaptă să termine.");
-  if (await loadActiveTheme(guild.id)) throw new Error("O temă e deja aplicată. Pune-o la loc înainte să aplici alta.");
+  const existing = await loadActiveTheme(guild.id);
+  if (existing && existing.season !== input.season) {
+    throw new Error(`E aplicată tema de ${SEASONS[existing.season]?.label ?? existing.season}. Pune-o la loc înainte să aplici alta.`);
+  }
   const me = guild.members.me;
   if (!me?.permissions.has(PermissionFlagsBits.ManageChannels)) throw new Error("Botul are nevoie de „Gestionează canalele”.");
-  const planned = input.channels.flatMap((item) => {
+  const theme: ActiveTheme = existing
+    ? { ...existing, endsAt: input.endsAt, planned: [...(existing.planned ?? [])] }
+    : { season: input.season, appliedAt: new Date().toISOString(), endsAt: input.endsAt, appliedBy: userId, channels: [], roles: [], guildName: null, planned: [] };
+  const done = new Set(theme.channels.map((item) => item.id));
+  // Numele „de dinainte” rămâne cel de la prima aplicare, nu numele tematic de acum.
+  const originalBefore = new Map((theme.planned ?? []).map((item) => [item.id, item.before]));
+  const todo = input.channels.flatMap((item) => {
+    if (done.has(item.id)) return [];
     const channel = guild.channels.cache.get(item.id);
-    return channel && channel.name !== item.name ? [{ id: channel.id, before: channel.name, after: item.name }] : [];
+    if (!channel || channel.name === item.name) return [];
+    return [{ id: channel.id, before: originalBefore.get(channel.id) ?? channel.name, after: item.name }];
   });
-  const theme: ActiveTheme = {
-    season: input.season, appliedAt: new Date().toISOString(), endsAt: input.endsAt, appliedBy: userId,
-    channels: [], roles: [], guildName: null, planned,
-  };
+  const plannedById = new Map((theme.planned ?? []).map((item) => [item.id, item]));
+  for (const item of todo) plannedById.set(item.id, item);
+  theme.planned = [...plannedById.values()];
+  const doneRoles = new Set(theme.roles.map((item) => item.id));
+  const roles = input.roles.filter((item) => !doneRoles.has(item.id));
+  const guildName = theme.guildName ? null : input.guildName;
   await saveActiveTheme(guild.id, theme);
   const job: ThemeJob = {
-    kind: "apply", running: true, total: planned.length + input.roles.length + (input.guildName ? 1 : 0),
+    kind: "apply", running: true, total: todo.length + roles.length + (guildName ? 1 : 0),
     done: 0, changed: 0, failed: [], note: null, startedAt: new Date().toISOString(), finishedAt: null,
   };
   jobs.set(guild.id, job);
-  void runApply(guild, input, theme, job).catch((error) => {
+  void runApply(guild, { ...input, roles, guildName }, theme, todo, job).catch((error) => {
     logger.error({ err: error, guildId: guild.id }, "Season theme apply crashed");
     job.note = `S-a oprit: ${discordReason(error)}`;
   }).finally(() => {
@@ -333,6 +351,15 @@ export async function startApplyTheme(guild: Guild, input: ThemeApply, userId: s
     job.finishedAt = new Date().toISOString();
   });
   return job;
+}
+
+/** „Încearcă din nou”: tot ce era plănuit și n-a fost schimbat încă. */
+export async function startRetryTheme(guild: Guild, userId: string): Promise<ThemeJob> {
+  const theme = await loadActiveTheme(guild.id);
+  if (!theme) throw new Error("Nu e nicio temă aplicată.");
+  const done = new Set(theme.channels.map((item) => item.id));
+  const channels = (theme.planned ?? []).filter((item) => !done.has(item.id)).map((item) => ({ id: item.id, name: item.after }));
+  return startApplyTheme(guild, { season: theme.season, endsAt: theme.endsAt, channels, roles: [], guildName: null, announce: null }, userId);
 }
 
 /** Urmărește limitele Discord cât lucrează botul, ca panoul să spună de ce durează. */
@@ -345,12 +372,12 @@ function watchRateLimits(guild: Guild, job: ThemeJob): () => void {
   return () => guild.client.rest.off("rateLimited", listener as never);
 }
 
-async function runApply(guild: Guild, input: ThemeApply, theme: ActiveTheme, job: ThemeJob): Promise<void> {
+async function runApply(guild: Guild, input: ThemeApply, theme: ActiveTheme, todo: Array<{ id: string; before: string; after: string }>, job: ThemeJob): Promise<void> {
   const me = guild.members.me!;
   const stop = watchRateLimits(guild, job);
   const persist = () => saveActiveTheme(guild.id, theme).catch((error) => logger.warn({ err: error, guildId: guild.id }, "Season theme state could not be saved"));
   try {
-    for (const item of theme.planned ?? []) {
+    for (const item of todo) {
       const channel = guild.channels.cache.get(item.id);
       job.done += 1;
       if (!channel || !("setName" in channel)) { job.failed.push({ name: item.before, reason: "canalul nu mai există" }); continue; }

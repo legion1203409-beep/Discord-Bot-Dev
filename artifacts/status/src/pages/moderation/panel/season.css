@@ -40,3 +40,7 @@
 .pn .ss-job-fail { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
 .pn .ss-job-fail li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: rgba(237,66,69,.08); border: 1px solid rgba(237,66,69,.25); }
 .pn .ss-job-fail small { color: var(--pn-ink-3, #8f8b86); overflow-wrap: anywhere; }
+.pn .ss-season:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+.pn .ss-cats { margin: 0 0 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.pn .ss-cats p { margin: 0 0 8px; font-weight: 600; }
+.pn .ss-cats small { font-weight: 400; color: var(--pn-ink-3, #8f8b86); }

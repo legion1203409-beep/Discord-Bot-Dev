@@ -19,6 +19,7 @@ type Active = {
   channels: Array<{ id: string; before: string; after: string }>;
   roles: Array<{ id: string; before: unknown; after: unknown }>;
   guildName: { before: string; after: string } | null;
+  planned?: Array<{ id: string; before: string; after: string }>;
 };
 type Job = {
   kind: "apply" | "revert"; running: boolean; total: number; done: number; changed: number;
@@ -56,51 +57,65 @@ function JobCard({ job, onDismiss }: { job: Job; onDismiss?: () => void }) {
 type Row = { id: string; before: string; after: string; on: boolean };
 
 const TEXT_TYPES = new Set([0, 5]);
+const NO_CATEGORY = "none";
+/** Categoriile scoase din start: tichete, jurnale, moderare, staff, arhivă. */
+const SKIP_BY_DEFAULT = /tichet|ticket|support|suport|log|jurnal|moder|staff|admin|arhiv|archive|audit|privat|private|cere/i;
 const dateLabel = (iso: string) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
 const toDateInput = (iso: string) => iso.slice(0, 10);
 const fromDateInput = (value: string) => new Date(`${value}T10:00:00.000Z`).toISOString();
 
-function ActiveCard({ info, active, onReverted }: { info: Info; active: Active; onReverted: () => void }) {
+function ActiveCard({ info, active, onChanged }: { info: Info; active: Active; onChanged: () => void }) {
   const { guildId } = useActiveGuild();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"" | "revert" | "retry">("");
   const [message, setMessage] = useState("");
   const season = info.seasons.find((item) => item.id === active.season);
-  const revert = async () => {
-    setBusy(true);
+  const doneIds = new Set(active.channels.map((item) => item.id));
+  const missing = (active.planned ?? []).filter((item) => !doneIds.has(item.id));
+  const run = async (kind: "revert" | "retry") => {
+    setBusy(kind); setMessage("");
     try {
-      await apiFetchWithMeta<{ job: Job }>(`/guilds/${guildId}/season-theme/revert`, { method: "POST", body: "{}" });
-      onReverted();
+      await apiFetchWithMeta<{ job: Job }>(`/guilds/${guildId}/season-theme/${kind}`, { method: "POST", body: "{}" });
+      onChanged();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Nu s-a putut pune la loc.");
+      setMessage(error instanceof Error ? error.message : "Nu s-a putut.");
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   };
   return (
     <SectionCard title={`${season?.emoji ?? "✨"} Tema de ${season?.label ?? active.season} e aplicată`} testId="season-active">
       <p className="ss-active-lede">
-        Botul pune totul la loc singur pe <b>{dateLabel(active.endsAt)}</b>. Au fost schimbate {active.channels.length} canale
-        {active.roles.length ? `, ${active.roles.length} roluri` : ""}{active.guildName ? " și numele serverului" : ""}.
+        Schimbate: <b>{active.channels.length}</b> {active.channels.length === 1 ? "canal" : "canale"}
+        {active.planned?.length ? ` din ${active.planned.length}` : ""}
+        {active.roles.length ? `, ${active.roles.length} ${active.roles.length === 1 ? "rol" : "roluri"}` : ""}{active.guildName ? " și numele serverului" : ""}.
+        Botul pune totul la loc singur pe <b>{dateLabel(active.endsAt)}</b>.
       </p>
-      <ul className="ss-list is-compact">
-        {active.channels.slice(0, 12).map((item) => (
-          <li key={item.id}><span className="ss-before">{item.before}</span><span className="ss-arrow" aria-hidden="true">→</span><span className="ss-after">{item.after}</span></li>
-        ))}
-      </ul>
-      {active.channels.length > 12 ? <p className="ss-more">și încă {active.channels.length - 12}</p> : null}
       <div className="ss-actions">
-        <button type="button" className="pn-btn-ghost" disabled={busy} onClick={() => void revert()} data-testid="season-revert">
-          {busy ? <Spinner /> : <Ico name="refresh" />}Pune la loc acum
+        <button type="button" className="pn-btn" disabled={busy !== ""} onClick={() => void run("revert")} data-testid="season-revert">
+          {busy === "revert" ? <Spinner /> : <Ico name="refresh" />}Pune totul la loc acum
         </button>
+        {missing.length ? (
+          <button type="button" className="pn-btn-ghost" disabled={busy !== ""} onClick={() => void run("retry")} data-testid="season-retry">
+            {busy === "retry" ? <Spinner /> : <Ico name="check" />}Încearcă din nou ce n-a mers ({missing.length})
+          </button>
+        ) : null}
       </div>
-      {message ? <Note tone="plain">{message}</Note> : null}
+      {active.channels.length ? (
+        <ul className="ss-list is-compact">
+          {active.channels.slice(0, 12).map((item) => (
+            <li key={item.id}><span className="ss-before">{item.before}</span><span className="ss-arrow" aria-hidden="true">→</span><span className="ss-after">{item.after}</span></li>
+          ))}
+        </ul>
+      ) : null}
+      {active.channels.length > 12 ? <p className="ss-more">și încă {active.channels.length - 12}</p> : null}
+      {message ? <Note tone="bad" role="alert">{message}</Note> : null}
     </SectionCard>
   );
 }
 
-function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
+function Builder({ info, onApplied, lockedSeason }: { info: Info; onApplied: () => void; lockedSeason?: string }) {
   const { guildId } = useActiveGuild();
-  const [seasonId, setSeasonId] = useState(() => (new Date().getMonth() === 11 ? "craciun" : info.seasons[0]?.id ?? "craciun"));
+  const [seasonId, setSeasonId] = useState(() => lockedSeason ?? (new Date().getMonth() === 11 ? "craciun" : info.seasons[0]?.id ?? "craciun"));
   const season = info.seasons.find((item) => item.id === seasonId) ?? info.seasons[0]!;
   const [endsAt, setEndsAt] = useState(toDateInput(season.defaultEnd));
   const [wish, setWish] = useState("");
@@ -129,7 +144,26 @@ function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
     }
   };
 
-  const chosen = rows?.filter((row) => row.on && row.after.trim()) ?? [];
+  // Ce categorii se decorează: implicit toate, mai puțin tichetele, jurnalele și moderarea.
+  const byId = useMemo(() => new Map(info.channels.map((channel) => [channel.id, channel])), [info.channels]);
+  const categories = useMemo(() => info.channels.filter((channel) => channel.type === 4), [info.channels]);
+  const [cats, setCats] = useState<Set<string>>(() => new Set([
+    NO_CATEGORY,
+    ...info.channels.filter((channel) => channel.type === 4 && !SKIP_BY_DEFAULT.test(channel.name)).map((channel) => channel.id),
+  ]));
+  const groupOf = (id: string) => {
+    const channel = byId.get(id);
+    if (!channel) return NO_CATEGORY;
+    return channel.type === 4 ? channel.id : channel.parentId ?? NO_CATEGORY;
+  };
+  const visible = rows?.filter((row) => cats.has(groupOf(row.id))) ?? [];
+  const chosen = visible.filter((row) => row.on && row.after.trim());
+  const toggleCat = (id: string) => setCats((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const setRow = (id: string, patch: Partial<Row>) => setRows((list) => list!.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   const apply = async () => {
     setBusy("apply"); setError("");
     try {
@@ -157,11 +191,11 @@ function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
 
   return (
     <>
-      <SectionCard title="1. Sărbătoarea" testId="season-pick">
+      <SectionCard title={lockedSeason ? "Completează tema" : "1. Sărbătoarea"} small={lockedSeason ? "Generează din nou și aplică: botul schimbă doar ce nu e schimbat încă; ce e deja schimbat rămâne." : undefined} testId="season-pick">
         <div className="ss-seasons" role="radiogroup" aria-label="Sărbătoarea">
           {info.seasons.map((item) => (
             <button
-              key={item.id} type="button" role="radio" aria-checked={item.id === seasonId}
+              key={item.id} type="button" role="radio" aria-checked={item.id === seasonId} disabled={Boolean(lockedSeason) && item.id !== lockedSeason}
               className={cx("ss-season", item.id === seasonId && "is-on")} onClick={() => { setSeasonId(item.id); setRows(null); }}
               style={{ "--c1": item.colors[0], "--c2": item.colors[1] } as React.CSSProperties}
             >
@@ -188,25 +222,35 @@ function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
       {rows ? (
         <>
           <SectionCard title="2. Canalele" small="Aceleași canale, doar decorate: textul din nume rămâne neschimbat. Debifează ce nu vrei sau scrie altfel." testId="season-channels">
-            {rows.length ? (
+            <div className="ss-cats" data-testid="season-categories">
+              <p>Ce categorii se decorează <small>(tichetele, jurnalele și moderarea sunt scoase din start)</small></p>
+              <div className="ss-roles">
+                {[...categories, { id: NO_CATEGORY, name: "Fără categorie", type: 4, parentId: null }].map((category) => (
+                  <span key={category.id} className={cx("ss-role", cats.has(category.id) && "is-on")}>
+                    <button type="button" aria-pressed={cats.has(category.id)} onClick={() => toggleCat(category.id)}>{category.name}</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+            {visible.length ? (
               <ul className="ss-list">
-                {rows.map((row, index) => (
+                {visible.map((row) => (
                   <li key={row.id} className={cx(!row.on && "is-off")}>
                     <input
                       type="checkbox" checked={row.on} aria-label={`Schimbă ${row.before}`}
-                      onChange={(event) => setRows((list) => list!.map((item, i) => (i === index ? { ...item, on: event.target.checked } : item)))}
+                      onChange={(event) => setRow(row.id, { on: event.target.checked })}
                     />
                     <span className="ss-before">{row.before}</span>
                     <span className="ss-arrow" aria-hidden="true">→</span>
                     <input
                       className="pn-inp ss-after-inp" value={row.after} maxLength={100} aria-label={`Numele nou pentru ${row.before}`}
-                      onChange={(event) => setRows((list) => list!.map((item, i) => (i === index ? { ...item, after: event.target.value } : item)))}
+                      onChange={(event) => setRow(row.id, { after: event.target.value })}
                     />
                   </li>
                 ))}
               </ul>
-            ) : <Note tone="warn">AI-ul nu a propus nimic de schimbat. Încearcă din nou.</Note>}
-            {rows.length ? (
+            ) : <Note tone="warn">{rows.length ? "Nicio categorie aleasă are canale de schimbat." : "AI-ul nu a propus nimic de schimbat. Încearcă din nou."}</Note>}
+            {visible.length ? (
               <div className="ss-bulk">
                 <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setRows((list) => list!.map((item) => ({ ...item, on: true })))}>Bifează tot</button>
                 <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setRows((list) => list!.map((item) => ({ ...item, on: false })))}>Debifează tot</button>
@@ -296,7 +340,7 @@ function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
               disabled={busy !== "" || tooSoon || (!chosen.length && !Object.keys(roles).length && !guildName.on)}
               onClick={() => void apply()}
             >
-              {busy === "apply" ? <><Spinner />Se aplică…</> : <><Ico name="check" />Aplică tema</>}
+              {busy === "apply" ? <><Spinner />Se aplică…</> : <><Ico name="check" />{lockedSeason ? "Aplică ce lipsește" : "Aplică tema"}</>}
             </button>
           </div>
         </>
@@ -337,7 +381,12 @@ export function SeasonThemesPage() {
       {info.job && dismissed !== info.job.startedAt ? (
         <JobCard job={info.job} onDismiss={() => setDismissed(info.job!.startedAt)} />
       ) : null}
-      {running ? null : active ? <ActiveCard info={info} active={active} onReverted={() => void load()} /> : <Builder info={info} onApplied={() => void load()} />}
+      {running ? null : active ? (
+        <>
+          <ActiveCard info={info} active={active} onChanged={() => void load()} />
+          <Builder key={`lock-${active.season}`} info={info} onApplied={() => void load()} lockedSeason={active.season} />
+        </>
+      ) : <Builder info={info} onApplied={() => void load()} />}
       <Note tone="plain">
         Botul doar redenumește canale și schimbă culori; nu creează, nu șterge și nu mută nimic. La final, ce ați redenumit de mână între timp rămâne cum ați lăsat.
         Are nevoie de „Gestionează canalele” (și „Gestionează rolurile” / „Gestionează serverul” pentru culori și nume).

@@ -2903,6 +2903,19 @@ router.post("/guilds/:guildId/season-theme/apply", asyncRoute(async (req, res) =
   res.set("Cache-Control", "no-store").status(202).json({ job });
 }));
 
+router.post("/guilds/:guildId/season-theme/retry", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  let job;
+  try {
+    job = await themes.startRetryTheme(await seasonGuild(guildId), session.userId);
+  } catch (error) {
+    throw new ModerationAuthError(409, (error as Error)?.message ?? "Nu s-a putut relua tema.");
+  }
+  res.set("Cache-Control", "no-store").status(202).json({ job });
+}));
+
 router.post("/guilds/:guildId/season-theme/revert", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
