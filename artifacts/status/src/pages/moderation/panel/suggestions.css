@@ -13,3 +13,7 @@
 .pn .sg-pv-btns .is-up { background: #248046; }
 .pn .sg-pv-btns .is-down { background: #da373c; }
 .pn .sg-pv figcaption { margin-top: 10px; color: #b5bac1; font-size: 12.5px; }
+/* Fazan: conversația de exemplu */
+.pn .fz-pv-chat { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.pn .fz-pv-chat b { color: #f2f3f5; margin-right: 6px; }
+.pn .fz-pv-chat small { display: block; color: #949ba4; font-size: 12.5px; margin-left: 2px; }

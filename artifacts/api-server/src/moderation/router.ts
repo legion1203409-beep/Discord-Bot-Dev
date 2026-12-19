@@ -60,6 +60,7 @@ import
 
   TextChannel,
  GatewayIntentBits,
+  ChannelType,
   PermissionFlagsBits,
  Routes,
 }
@@ -2691,6 +2692,7 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   ...MODERATION_DESTINATION_KEYS,
   "suggestions.channel",
   "suggestions.staff",
+  "fazan.channel",
 ] as const;
 
 router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
@@ -2720,7 +2722,21 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
   let channel: { key: string; id: string; name: string; type: "text" };
   let created = false;
   try {
-    if (destination === "suggestions.channel" || destination === "suggestions.staff") {
+    if (destination === "fazan.channel") {
+      const existing = config.fazan.channelId ? guild.channels.cache.get(config.fazan.channelId) : null;
+      const made = existing && existing.type === ChannelType.GuildText
+        ? { id: existing.id, name: existing.name, created: false }
+        : await guild.channels.create({
+            name: "🐦・fazan",
+            type: ChannelType.GuildText,
+            topic: "Fazan: un cuvânt care începe cu ultimele 2 litere ale celui de dinainte. Pornește cu /fazan.",
+            rateLimitPerUser: 2,
+            reason: "Canalul de fazan, creat din panou",
+          }).then((created) => ({ id: created.id, name: created.name, created: true }));
+      config = { ...config, fazan: { ...config.fazan, channelId: made.id } };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination === "suggestions.channel" || destination === "suggestions.staff") {
       const { provisionSuggestionsChannel, provisionSuggestionsStaffChannel } = await import("../bot/suggestions");
       const made = destination === "suggestions.channel"
         ? await provisionSuggestionsChannel(guild, config)

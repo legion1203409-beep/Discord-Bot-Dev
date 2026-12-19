@@ -79,6 +79,7 @@ import {
   isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
 import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
+import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import {
   handleTicketButton,
   handleTicketModal,
@@ -681,6 +682,9 @@ const slashCommands = [
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
   new SlashCommandBuilder()
+    .setName("fazan")
+    .setDescription("🐦 Pornește un joc de fazan pe canalul de fazan."),
+  new SlashCommandBuilder()
     .setName("sugestie")
     .setDescription("💡 Propune o idee pentru server; ceilalți membri o votează."),
   new SlashCommandBuilder()
@@ -1035,6 +1039,15 @@ async function awardActivityToMember(
   if (!award) return;
   await afterActivityAward(client, guildId, userId, award, member, config);
 }
+
+// XP-ul din fazan intră în același XP de activitate (când XP-ul e pornit pe server).
+setFazanXp(async (guildId, userId, amount, member) => {
+  const config = await getActivityRankConfig(guildId);
+  if (!config.enabled || amount <= 0) return;
+  const award = await awardActivityXp(guildId, userId, "daily", new Date(), { amount });
+  if (!award || !botClient) return;
+  await afterActivityAward(botClient, guildId, userId, award, member, config);
+});
 
 async function countDailyXpMessage(message: Message): Promise<void> {
   const guildId = message.guildId;
@@ -5432,6 +5445,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void handleFazanMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
+    );
     void countDailyXpMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Daily XP message count failed"),
     );
@@ -5732,6 +5748,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "profetie") dispatch(handleProfetie(interaction));
@@ -6141,6 +6158,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void handleFazanMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
+    );
     try {
       recordMessage(
         message.author.id,
@@ -6350,6 +6370,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "analiza",
           "realizari",
           "sugestie",
+          "fazan",
           "topinvitatii",
           "topactivi",
           "setcanal",
@@ -6413,6 +6434,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));
