@@ -2862,6 +2862,7 @@ router.get("/guilds/:guildId/season-theme", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "no-store").json({
     seasons: themes.SEASON_IDS.map((id) => ({ id, ...themes.SEASONS[id], defaultEnd: themes.defaultSeasonEnd(id) })),
     active: await themes.loadActiveTheme(guildId),
+    job: themes.themeJob(guildId),
     guildName: guild.name,
     gradients: themes.supportsRoleGradients(guild),
     channels: themes.themableChannels(guild),
@@ -2889,28 +2890,33 @@ router.post("/guilds/:guildId/season-theme/apply", asyncRoute(async (req, res) =
   const themes = await import("../bot/season-themes");
   const input = parse(themes.ThemeApplySchema, req.body);
   const guild = await seasonGuild(guildId);
-  let result;
+  let job;
   try {
-    result = await themes.applyTheme(guild, input, session.userId);
+    job = await themes.startApplyTheme(guild, input, session.userId);
   } catch (error) {
     throw new ModerationAuthError(409, (error as Error)?.message ?? "Tema nu a putut fi aplicată.");
   }
   await moderationStore.writeAudit({
     guildId, actorId: session.userId, eventType: "season_theme.applied", targetType: "guild", targetId: guildId,
-    detail: { season: input.season, channels: result.theme.channels.length, roles: result.theme.roles.length, endsAt: input.endsAt, failed: result.failed },
+    detail: { season: input.season, channels: input.channels.length, roles: input.roles.length, endsAt: input.endsAt },
   }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json(result);
+  res.set("Cache-Control", "no-store").status(202).json({ job });
 }));
 
 router.post("/guilds/:guildId/season-theme/revert", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
   const themes = await import("../bot/season-themes");
-  const result = await themes.revertTheme(await seasonGuild(guildId));
+  let job;
+  try {
+    job = await themes.startRevertTheme(await seasonGuild(guildId));
+  } catch (error) {
+    throw new ModerationAuthError(409, (error as Error)?.message ?? "Tema nu a putut fi pusă la loc.");
+  }
   await moderationStore.writeAudit({
-    guildId, actorId: session.userId, eventType: "season_theme.reverted", targetType: "guild", targetId: guildId, detail: result,
+    guildId, actorId: session.userId, eventType: "season_theme.reverted", targetType: "guild", targetId: guildId, detail: {},
   }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json(result);
+  res.set("Cache-Control", "no-store").status(202).json({ job });
 }));
 
 router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", asyncRoute(async (req, res) => {

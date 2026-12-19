@@ -20,7 +20,39 @@ type Active = {
   roles: Array<{ id: string; before: unknown; after: unknown }>;
   guildName: { before: string; after: string } | null;
 };
-type Info = { seasons: Season[]; active: Active | null; guildName: string; gradients?: boolean; channels: Channel[]; roles: Role[] };
+type Job = {
+  kind: "apply" | "revert"; running: boolean; total: number; done: number; changed: number;
+  failed: Array<{ name: string; reason: string }>; note: string | null; startedAt: string; finishedAt: string | null;
+};
+type Info = { seasons: Season[]; active: Active | null; job: Job | null; guildName: string; gradients?: boolean; channels: Channel[]; roles: Role[] };
+
+/** Progresul și rezultatul: erorile grupate pe motiv, nu o listă lungă. */
+function JobCard({ job, onDismiss }: { job: Job; onDismiss?: () => void }) {
+  const groups = new Map<string, string[]>();
+  for (const item of job.failed) groups.set(item.reason, [...(groups.get(item.reason) ?? []), item.name]);
+  const verb = job.kind === "apply" ? "Aplic tema" : "Pun totul la loc";
+  const percent = job.total ? Math.round((job.done / job.total) * 100) : 100;
+  return (
+    <div className={cx("ss-job", job.running && "is-running")} role="status" data-testid="season-job">
+      <div className="ss-job-head">
+        <b>{job.running ? `${verb}… ${job.done} din ${job.total}` : job.kind === "apply" ? `Gata: am schimbat ${job.changed} din ${job.total}.` : `Gata: am pus la loc ${job.changed}.`}</b>
+        {!job.running && onDismiss ? <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={onDismiss}>Închide</button> : null}
+      </div>
+      {job.running ? <div className="ss-job-bar" aria-hidden="true"><i style={{ width: `${percent}%` }} /></div> : null}
+      {job.note ? <p className="ss-job-note">{job.note}</p> : null}
+      {groups.size ? (
+        <ul className="ss-job-fail">
+          {[...groups].map(([reason, names]) => (
+            <li key={reason}>
+              <b>{names.length} {names.length === 1 ? "lucru" : "lucruri"}: {reason}.</b>
+              <small>{names.slice(0, 8).join(", ")}{names.length > 8 ? ` și încă ${names.length - 8}` : ""}</small>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 type Row = { id: string; before: string; after: string; on: boolean };
 
 const TEXT_TYPES = new Set([0, 5]);
@@ -36,8 +68,7 @@ function ActiveCard({ info, active, onReverted }: { info: Info; active: Active; 
   const revert = async () => {
     setBusy(true);
     try {
-      const { data } = await apiFetchWithMeta<{ restored: number; skipped: string[] }>(`/guilds/${guildId}/season-theme/revert`, { method: "POST", body: "{}" });
-      setMessage(`Am pus la loc ${data.restored} lucruri.${data.skipped.length ? ` Le-am lăsat cum le-ați schimbat de mână: ${data.skipped.join(", ")}.` : ""}`);
+      await apiFetchWithMeta<{ job: Job }>(`/guilds/${guildId}/season-theme/revert`, { method: "POST", body: "{}" });
       onReverted();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Nu s-a putut pune la loc.");
@@ -102,7 +133,7 @@ function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
   const apply = async () => {
     setBusy("apply"); setError("");
     try {
-      const { data } = await apiFetchWithMeta<{ failed: string[] }>(`/guilds/${guildId}/season-theme/apply`, {
+      await apiFetchWithMeta<{ job: Job }>(`/guilds/${guildId}/season-theme/apply`, {
         method: "POST",
         body: JSON.stringify({
           season: seasonId,
@@ -113,7 +144,6 @@ function Builder({ info, onApplied }: { info: Info; onApplied: () => void }) {
           announce: announcement.on && announcement.channelId && announcement.text.trim() ? { channelId: announcement.channelId, text: announcement.text.trim() } : null,
         }),
       });
-      if (data.failed.length) setError(`Aplicată, dar nu am putut schimba: ${data.failed.join(", ")}.`);
       onApplied();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Tema nu a putut fi aplicată.");
@@ -290,6 +320,13 @@ export function SeasonThemesPage() {
     }
   }, [guildId]);
   useEffect(() => { void load(); }, [load]);
+  const running = Boolean(info?.job?.running);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => void load(), 2_000);
+    return () => window.clearInterval(timer);
+  }, [running, load]);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const active = info?.active ?? null;
   const lede = useMemo(() => (active ? "O temă e aplicată acum." : "Decorează aceleași canale de sărbători, iar botul le pune la loc singur după."), [active]);
 
@@ -297,7 +334,10 @@ export function SeasonThemesPage() {
   return (
     <div className="pn ss" data-testid="season-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
       <PageHead icon={<Ico name="star" />} guildName={info.guildName} title="Teme de sezon" lede={lede} />
-      {active ? <ActiveCard info={info} active={active} onReverted={() => void load()} /> : <Builder info={info} onApplied={() => void load()} />}
+      {info.job && dismissed !== info.job.startedAt ? (
+        <JobCard job={info.job} onDismiss={() => setDismissed(info.job!.startedAt)} />
+      ) : null}
+      {running ? null : active ? <ActiveCard info={info} active={active} onReverted={() => void load()} /> : <Builder info={info} onApplied={() => void load()} />}
       <Note tone="plain">
         Botul doar redenumește canale și schimbă culori; nu creează, nu șterge și nu mută nimic. La final, ce ați redenumit de mână între timp rămâne cum ați lăsat.
         Are nevoie de „Gestionează canalele” (și „Gestionează rolurile” / „Gestionează serverul” pentru culori și nume).

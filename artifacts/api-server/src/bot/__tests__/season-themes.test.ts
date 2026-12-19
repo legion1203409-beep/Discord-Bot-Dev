@@ -44,3 +44,55 @@ describe("Christmas names for every channel", () => {
     expect(fallbackEmoji("craciun", "muzica", 0)).toBe("🎶");
   });
 });
+
+import { vi } from "vitest";
+import { discordReason, loadActiveTheme, startApplyTheme, startRevertTheme, themeJob } from "../season-themes";
+
+describe("why Discord refused", () => {
+  it("says it in plain words", () => {
+    expect(discordReason({ code: 50013 })).toContain("Gestionează canalele");
+    expect(discordReason({ code: 50001 })).toBe("botul nu vede canalul");
+    expect(discordReason({ status: 429 })).toContain("2 ori la 10 minute");
+    expect(discordReason({ code: 50013 }, "rol")).toContain("mai sus");
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("applying a theme in the background", () => {
+  it("renames what it can, says why the rest failed, and puts everything back", async () => {
+    const names = new Map([["111111111111111111", "💬・general"], ["222222222222222222", "📢・anunturi"], ["333333333333333333", "🔒・staff"]]);
+    const channel = (id: string, allowed: boolean, refuse = false) => ({
+      id, get name() { return names.get(id)!; }, type: 0,
+      permissionsFor: () => ({ has: () => allowed }),
+      setName: vi.fn(async (next: string) => { if (refuse) throw Object.assign(new Error("Missing Permissions"), { code: 50013 }); names.set(id, next); }),
+    });
+    const channels = new Map([
+      ["111111111111111111", channel("111111111111111111", true)],
+      ["222222222222222222", channel("222222222222222222", true, true)],
+      ["333333333333333333", channel("333333333333333333", false)],
+    ]);
+    const rest = { on: vi.fn(), off: vi.fn() };
+    const guild = {
+      id: "990000000000000999", name: "Regat", features: [],
+      channels: { cache: channels }, roles: { cache: new Map() },
+      members: { me: { permissions: { has: () => true }, roles: { highest: { position: 10 } } } },
+      client: { rest },
+    } as never;
+    const { pool } = await import("@workspace/db");
+    await pool.query("DELETE FROM bot_state WHERE key = $1", ["990000000000000999:season_theme"]).catch(() => undefined);
+    await startApplyTheme(guild, {
+      season: "craciun", endsAt: "2027-01-07T10:00:00.000Z", guildName: null, roles: [], announce: null,
+      channels: [{ id: "111111111111111111", name: "🎄・general" }, { id: "222222222222222222", name: "🔔・anunturi" }, { id: "333333333333333333", name: "⭐・staff" }],
+    }, "1");
+    await vi.waitFor(() => expect(themeJob("990000000000000999")?.running).toBe(false));
+    const job = themeJob("990000000000000999")!;
+    expect(job.changed).toBe(1);
+    expect(job.failed.map((item) => item.reason)).toEqual(["botul nu are „Gestionează canalele” în canalul ăsta", "botul nu vede canalul"]);
+    expect(names.get("111111111111111111")).toBe("🎄・general");
+    expect((await loadActiveTheme("990000000000000999"))?.channels).toHaveLength(1);
+
+    await startRevertTheme(guild);
+    await vi.waitFor(() => expect(themeJob("990000000000000999")?.running).toBe(false));
+    expect(names.get("111111111111111111")).toBe("💬・general");
+    expect(await loadActiveTheme("990000000000000999")).toBeNull();
+  });
+});
