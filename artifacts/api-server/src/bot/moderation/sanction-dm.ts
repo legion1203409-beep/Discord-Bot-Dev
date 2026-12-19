@@ -52,7 +52,16 @@ export type SanctionDmInput = {
   now?: Date;
   /** The ban appeal page on the site; used for a ban when appeals are on and no other link is set. */
   appealPageUrl?: string | null;
+  /** The server whose appeal ticket the "Contestă" button opens (warn and timeout); null when appeal tickets are not set up. */
+  appealTicketGuildId?: string | null;
 };
+
+/** The DM button that opens an appeal ticket on the server with the case ID filled in. */
+export const SANCTION_APPEAL_TICKET_PREFIX = "ticket_appealcase_";
+
+export function sanctionAppealTicketButtonId(guildId: string, caseId: string): string {
+  return `${SANCTION_APPEAL_TICKET_PREFIX}${guildId}_${caseId}`;
+}
 
 /** The message as Discord takes it (an embed and, with an appeal link, a link button). */
 export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput) {
@@ -74,7 +83,15 @@ export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput
     : null;
   // The default "write to an administrator" text would contradict the button; a text the server wrote itself stays.
   const defaultText = settings.removedAppealText === defaultModerationConfig.sanctionDm.removedAppealText;
-  const appealText = pageUrl && (!appeal || defaultText) ? "Poți contesta banul pe site, cu contul tău Discord." : appeal;
+  const ticketButton = (input.type === "warn" || input.type === "mute") && !settings.appealUrl && input.caseId && input.appealTicketGuildId
+    ? sanctionAppealTicketButtonId(input.appealTicketGuildId, input.caseId)
+    : null;
+  const defaultInServerText = settings.appealText === defaultModerationConfig.sanctionDm.appealText;
+  const appealText = pageUrl && (!appeal || defaultText)
+    ? "Poți contesta banul pe site, cu contul tău Discord."
+    : ticketButton && (!appeal || defaultInServerText)
+      ? "Apasă **Contestă** mai jos: botul îți deschide pe server un tichet de contestație, cu ID-ul cazului deja completat."
+      : appeal;
   if (appealText) fields.push({ name: "Contestație", value: appealText.slice(0, 1_024) });
   return {
     embeds: [{
@@ -86,7 +103,9 @@ export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput
     }],
     components: settings.appealUrl || pageUrl
       ? [{ type: 1, components: [{ type: 2, style: 5, label: "Contestă", url: (settings.appealUrl ?? pageUrl)! }] }]
-      : [],
+      : ticketButton
+        ? [{ type: 1, components: [{ type: 2, style: 1, label: "Contestă", emoji: { name: "⚖️" }, custom_id: ticketButton }] }]
+        : [],
     allowedMentions: { parse: [] as never[] },
   };
 }

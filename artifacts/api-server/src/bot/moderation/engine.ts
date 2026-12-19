@@ -42,6 +42,7 @@ import {
   type ModerationActionType,
 } from "./policy";
 import { attachModerationEvents, deliverActivityLog } from "./events";
+import { getTicketConfig } from "../ticket-config";
 
 export type ModerationActionInput = {
   guildId: string;
@@ -885,6 +886,7 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
         durationMinutes: input.type === "mute" ? Math.max(1, Math.min(40_320, Math.floor(input.durationMinutes ?? 10))) : undefined,
         caseId,
         appealPageUrl: getAppealWebsiteUrl(input.guildId),
+        appealTicketGuildId: getTicketConfig(input.guildId).categories.appeal ? input.guildId : null,
         moderator: isAutomatic ? "Moderarea automată" : actor.displayName || actor.user.username,
       })
     : null;

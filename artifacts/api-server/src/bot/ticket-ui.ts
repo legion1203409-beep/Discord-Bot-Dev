@@ -1754,24 +1754,96 @@ export function ticketQuestionModal(
   kind: OracleTicketKind,
   key: string,
   guildId?: string | null,
+  channelId?: string | null,
 ): ModalBuilder | null {
   const question = ticketQuestion(kind, key, guildId);
   if (!question) return null;
+  const field = input(
+    "answer",
+    question.label.slice(0, 45),
+    question.placeholder,
+    question.multiline ? TextInputStyle.Paragraph : TextInputStyle.Short,
+    question.required !== false,
+  );
+  const caseId = kind === "appeal" && channelId && isAppealCaseQuestion(question) ? appealCasePrefill.get(channelId) : undefined;
+  if (caseId) field.setValue(caseId);
 
   return new ModalBuilder()
     .setCustomId(`ticket_answer_${kind}_${question.key}`)
     .setTitle(`${TICKET_LABELS[kind]} · Răspuns`)
-    .addComponents(
-      new ActionRowBuilder<TextInputBuilder>().addComponents(
-           input(
-          "answer",
-          question.label.slice(0, 45),
-          question.placeholder,
-          question.multiline ? TextInputStyle.Paragraph : TextInputStyle.Short,
-           question.required !== false,
-        ),
-      ),
-    );
+    .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(field));
+}
+
+/**
+ * Appeal tickets opened from the "Contestă" button of a warn or timeout DM:
+ * channel id → the case id, so the case question comes filled in.
+ */
+const appealCasePrefill = new Map<string, string>();
+
+function isAppealCaseQuestion(question: TicketQuestion): boolean {
+  return question.key === "case_id" || /\bcaz/i.test(question.label);
+}
+
+/**
+ * The "Contestă" button in a warn or timeout DM: opens the member's private
+ * appeal ticket on that server, with the case id filled in. Only the
+ * sanctioned member can use it, and only while they are still on the server.
+ */
+async function handleSanctionDmAppealButton(interaction: ButtonInteraction): Promise<boolean> {
+  const match = interaction.customId.match(/^ticket_appealcase_(\d{15,25})_([0-9a-f-]{36})$/i);
+  if (!match) return false;
+  const guildId = match[1]!;
+  const caseId = match[2]!;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const guild = interaction.client.guilds.cache.get(guildId);
+  if (!guild) {
+    await interaction.editReply({ content: "❌ Botul nu mai este pe acel server." });
+    return true;
+  }
+  const member = await guild.members.fetch(interaction.user.id).catch(() => null);
+  if (!member) {
+    await interaction.editReply({ content: "❌ Nu mai ești pe server, deci nu poți deschide un tichet acolo." });
+    return true;
+  }
+  const sanctionCase = await moderationStore.getCase(guildId, caseId).catch(() => null);
+  if (!sanctionCase || sanctionCase.subjectId !== interaction.user.id) {
+    await interaction.editReply({ content: "❌ Cazul nu a fost găsit sau nu este al tău." });
+    return true;
+  }
+  const ticketConfig = getTicketConfig(guildId);
+  const parentId = ticketConfig.categories.appeal;
+  if (!parentId) {
+    await interaction.editReply({ content: "❌ Serverul nu are tichetele de contestație pornite. Scrie-i unui membru din staff." });
+    return true;
+  }
+  const wantedTopic = ownedTicketTopic("appeal", interaction.user.id);
+  const open = guild.channels.cache.find((channel) =>
+    channel.parentId === parentId && "topic" in channel && (channel as { topic?: string | null }).topic === wantedTopic);
+  if (open) {
+    appealCasePrefill.set(open.id, caseId);
+    await interaction.editReply({ content: `📨 Ai deja un tichet de contestație deschis: <#${open.id}>` });
+    return true;
+  }
+  try {
+    const ticket = await guild.channels.create({
+      name: privateTicketName("appeal", interaction.user.username),
+      type: 0,
+      parent: parentId,
+      topic: wantedTopic,
+      permissionOverwrites: privateTicketOverwrites(guild, interaction.client.user!.id, interaction.user.id, ticketConfig.staffReviewRoleId),
+      reason: `Appeal ticket for case ${caseId} opened by ${interaction.user.id} from the sanction DM`,
+    });
+    appealCasePrefill.set(ticket.id, caseId);
+    await ticket.send({
+      content: `⚖️ <@${interaction.user.id}> contestă cazul \`${caseId}\`. Apasă butonul de mai jos ca să începi: ID-ul cazului e deja completat.`,
+      allowedMentions: { users: [interaction.user.id] },
+    }).catch(() => null);
+    await interaction.editReply({ content: `🔒 Tichetul tău de contestație a fost creat pe **${guild.name}**: <#${ticket.id}>` });
+  } catch (error) {
+    logger.error({ error, guildId, userId: interaction.user.id, caseId }, "Could not create appeal ticket from sanction DM");
+    await interaction.editReply({ content: "❌ Tichetul nu a putut fi creat. Scrie-i unui membru din staff." });
+  }
+  return true;
 }
 
 export function isTicketPanelMessage(
@@ -2188,7 +2260,7 @@ export async function handleTicketQuestionSelect(
     });
     return true;
   }
-  const modal = ticketQuestionModal(kind, selectedKey, interaction.guildId);
+  const modal = ticketQuestionModal(kind, selectedKey, interaction.guildId, interaction.channelId);
   if (!modal) {
     await interaction.reply({
       content: "❌ Întrebarea nu mai este disponibilă. Folosește meniul din nou.",
@@ -2203,6 +2275,7 @@ export async function handleTicketQuestionSelect(
 
 export async function handleTicketButton(interaction: ButtonInteraction): Promise<boolean> {
   if (await handleWebAppealButton(interaction)) return true;
+  if (await handleSanctionDmAppealButton(interaction)) return true;
   const appealClarificationCleanup = interaction.customId.match(
     /^ticket_appeal_cleanup_([0-9a-f-]{36})_([0-9a-f-]{36})$/i,
   );
@@ -2753,7 +2826,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     if (flow.mode === "custom") {
       const firstQuestion = ticketQuestions(interaction.guildId, kind)[0];
       if (!firstQuestion) return false;
-      await interaction.showModal(ticketQuestionModal(kind, firstQuestion.key, interaction.guildId)!);
+      await interaction.showModal(ticketQuestionModal(kind, firstQuestion.key, interaction.guildId, interaction.channelId)!);
       return true;
     }
     if (kind === "staff" || kind === "partnership") {
@@ -2770,7 +2843,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
 
     const firstQuestion = TICKET_QUESTIONS[kind][0];
     if (!firstQuestion) return false;
-    await interaction.showModal(ticketQuestionModal(kind, firstQuestion.key)!);
+    await interaction.showModal(ticketQuestionModal(kind, firstQuestion.key, interaction.guildId, interaction.channelId)!);
     return true;
   }
 
@@ -2804,7 +2877,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
       });
       return true;
     }
-    await interaction.showModal(ticketQuestionModal(kind, question.key, interaction.guildId)!);
+    await interaction.showModal(ticketQuestionModal(kind, question.key, interaction.guildId, interaction.channelId)!);
     return true;
   }
 
