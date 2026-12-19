@@ -826,7 +826,7 @@ describe("custom ticket flows in Discord", () => {
     },
   );
 
-  it("publishes a completed custom partnership automatically without staff approval", async () => {
+  it("waits for staff approval after a completed custom partnership", async () => {
     configureFlows({
       partnership: customFlow("partnership", "notify_staff", [questionConfig("alliance")]),
     });
@@ -841,23 +841,11 @@ describe("custom ticket flows in Discord", () => {
     expect(await handleTicketQuestionModal(answer.interaction)).toBe(true);
 
     const completed = persistence.records.get(`${channelId}:${USER_ID}`);
-    expect(completed).toMatchObject({
-      status: "completed",
-      alliancePosted: true,
-      alliancePublishing: false,
-      alliancePublicMessageId: "public-alliance-message",
-      alliancePublicChannelId: DEFAULT_TICKET_CONFIG.alliancePublicChannelId,
-    });
-    expect(answer.publicPayloads).toHaveLength(1);
-    const ticketSummary = answer.sentPayloads[0] as {
-      content?: string;
-      components?: { toJSON(): { components: { custom_id?: string }[] } }[];
-      allowedMentions?: { roles?: string[] };
-    };
-    expect(ticketSummary.content).toContain("Publicăm automat");
-    expect(ticketSummary.content).not.toContain(STAFF_ROLE_ID);
-    expect(ticketSummary.allowedMentions?.roles).toBeUndefined();
-    expect(ticketSummary.components).toHaveLength(0);
+    expect(completed).toMatchObject({ status: "completed" });
+    expect(completed?.alliancePosted).not.toBe(true);
+    expect(answer.publicPayloads).toHaveLength(0);
+    const ticketSummary = answer.sentPayloads[0] as { content?: string };
+    expect(ticketSummary.content).toContain("previzualizarea");
   });
 
   it("rejects another user's, stale, missing and completed continuation buttons", async () => {

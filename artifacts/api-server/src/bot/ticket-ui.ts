@@ -1424,16 +1424,23 @@ function partnershipPublishedEmbed(
     .setFooter({ text: "Parteneriat publicat · Regatul Cenușii" });
 }
 
+/** Pagina publică unde apar alianțele publicate. */
+export const ALLIANCES_SITE_URL = "https://codelinked.app/promovare";
+
 export function partnershipPublishRow(userId: string): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(`ticket_alliance_post_${userId}`)
-      .setLabel("📣 Publică pactul")
+      .setLabel("✅ Acceptă și publică")
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`ticket_alliance_edit_${userId}`)
-      .setLabel("✏️ Revizuiește draftul")
+      .setLabel("✏️ Modifică")
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`ticket_alliance_reject_${userId}`)
+      .setLabel("⛔ Respinge")
+      .setStyle(ButtonStyle.Danger),
   );
 }
 
@@ -2035,6 +2042,77 @@ async function updateAutoPublishedAllianceSummary(
   }
 }
 
+/**
+ * Previzualizarea anunțului de alianță: exact textul și imaginea care vor
+ * apărea în canalul alianțelor, puse într-un embed vizibil doar în tichet.
+ */
+async function allianceAnnouncementPreview(
+  client: ModalSubmitInteraction["client"],
+  guildId: string | null,
+  answers: Record<string, string>,
+  applicantUsername: string,
+  applicantId: string,
+): Promise<EmbedBuilder> {
+  const ticketConfig = getTicketConfig(guildId);
+  const inviteStats = await fetchAllianceInviteStats(client, answers.invite).catch(() => ({
+    totalMembers: null, onlineMembers: null, expiresAt: null, expiryChecked: false,
+  }));
+  const text = allianceAnnouncementText(
+    answers,
+    applicantUsername,
+    applicantId,
+    ticketConfig.allianceAnnouncementTemplate,
+    inviteStats,
+  );
+  const embed = ticketConfig.allianceAnnouncementMode === "embed"
+    ? allianceAnnouncementEmbed(
+        text,
+        ticketConfig.allianceAnnouncementImageUrl,
+        ticketConfig.allianceAnnouncementImageMode,
+        ticketConfig.allianceAnnouncementThumbnailUrl,
+      )
+    : (() => {
+        const plain = new EmbedBuilder().setColor(0x2b2d31).setDescription(text.slice(0, 4096));
+        const image = allianceAnnouncementImageEmbed(
+          ticketConfig.allianceAnnouncementImageUrl,
+          ticketConfig.allianceAnnouncementImageMode,
+          ticketConfig.allianceAnnouncementThumbnailUrl,
+        );
+        const imageData = image?.data;
+        if (imageData?.image?.url) plain.setImage(imageData.image.url);
+        if (imageData?.thumbnail?.url) plain.setThumbnail(imageData.thumbnail.url);
+        return plain;
+      })();
+  return embed.setAuthor({ name: "👁️ Previzualizare · așa va arăta anunțul publicat" });
+}
+
+/** Formular complet: arată stafului cum va arăta anunțul și așteaptă decizia lui. */
+async function showAllianceReview(
+  interaction: ModalSubmitInteraction,
+  responseMessage: Message,
+): Promise<void> {
+  const applicantId = interaction.user.id;
+  const username = interaction.user.globalName ?? interaction.user.username;
+  try {
+    const state = await getTicketProgress(interaction.channelId, applicantId, true);
+    if (!state?.answers) return;
+    const preview = await allianceAnnouncementPreview(
+      interaction.client, interaction.guildId, state.answers, state.applicantUsername ?? username, applicantId,
+    );
+    const reviewRoleId = getTicketConfig(interaction.guildId).staffReviewRoleId;
+    await responseMessage.edit({
+      content:
+        `${reviewRoleId ? `<@&${reviewRoleId}> ` : ""}📜 Formular complet. Mai jos e anunțul exact cum va fi publicat. ` +
+        "Stafful îl poate **accepta și publica**, **modifica** sau **respinge**.",
+      embeds: [partnershipDraftEmbed(state.applicantUsername ?? username, state.answers), preview],
+      components: [partnershipPublishRow(applicantId)],
+      allowedMentions: { parse: [], roles: reviewRoleId ? [reviewRoleId] : [] },
+    });
+  } catch (error) {
+    logger.error({ error, guildId: interaction.guildId, channelId: interaction.channelId }, "Alliance review could not be shown");
+  }
+}
+
 async function autoPublishCompletedAlliance(
   interaction: ModalSubmitInteraction,
   responseMessage: Message,
@@ -2517,14 +2595,20 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
       }
       ticketProgress.set(ticketProgressKey(interaction.channelId, applicantId), finishedState);
       await interaction.update({
-        content: `✅ Alianța a fost aprobată și publicată în <#${ticketConfig.alliancePublicChannelId}>.`,
+        content:
+          `✅ Alianța a fost aprobată și publicată în <#${ticketConfig.alliancePublicChannelId}>.\n` +
+          `🌐 Apare și pe site, la alianțe: ${ALLIANCES_SITE_URL}`,
         embeds: [
           partnershipPublishedEmbed(
             finishedState.applicantUsername ?? "Reprezentant",
             finishedState.answers!,
           ),
         ],
-        components: [],
+        components: [
+          new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(ALLIANCES_SITE_URL).setLabel("🌐 Vezi pe site"),
+          ),
+        ],
         allowedMentions: { parse: [] },
       });
       await interaction.followUp({
@@ -2871,13 +2955,13 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
         const summaryEmbed = partnershipSummaryEmbed(
           interaction.user.globalName ?? interaction.user.username,
           partnershipAnswers,
-          "COMPLET · publicare automată după trimiterea formularului",
+          "COMPLET · așteaptă acordul staffului",
           false,
         );
         const summaryEmbeds = privateQuestionSummaryEmbeds(summaryEmbed, questions, progressState.answers);
         setTicketMedia(summaryEmbeds.at(-1)!, flow.staffNotificationImageUrl, flow.staffNotificationThumbnailUrl);
         const responseMessage = await sendPrivateSummary(interaction.channel, summaryEmbeds, {
-          content: "⏳ Formular complet. Publicăm automat cererea în canalul alianțelor.",
+          content: "⏳ Formular complet. Pregătim previzualizarea anunțului pentru staff.",
           components: [],
           allowedMentions: { parse: [] },
         });
@@ -2889,7 +2973,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
         await persistTicketProgress(interaction.channelId, interaction.user.id, progressState);
         await removePreviousContinuation(interaction, previousMessageId);
         await lockTicketPanel(interaction, kind, "completed");
-        await autoPublishCompletedAlliance(interaction, responseMessage);
+        await showAllianceReview(interaction, responseMessage);
         const completionMediaEmbed =
           publicTicketImageUrl(flow.completionImageUrl) || publicTicketImageUrl(flow.completionThumbnailUrl)
             ? new EmbedBuilder().setColor(TICKET_COLORS[kind])
@@ -3046,12 +3130,12 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
           ? partnershipSummaryEmbed(
               interaction.user.globalName ?? interaction.user.username,
               partnershipAnswers,
-              "COMPLET · publicare automată după trimiterea formularului",
+              "COMPLET · așteaptă acordul staffului",
             )
           : answerEmbed];
     const responseMessage = await sendPrivateSummary(interaction.channel, finalEmbeds, {
       content: finalPartnership
-        ? "⏳ Formular complet. Publicăm automat cererea în canalul alianțelor."
+        ? "⏳ Formular complet. Pregătim previzualizarea anunțului pentru staff."
         : undefined,
       components: finalPartnership
         ? []
@@ -3076,7 +3160,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
     await persistTicketProgress(interaction.channelId, interaction.user.id, progressState);
     await removePreviousContinuation(interaction, previousMessageId);
     if (finalPartnership) {
-      await autoPublishCompletedAlliance(interaction, responseMessage);
+      await showAllianceReview(interaction, responseMessage);
     }
     await dismissTicketSuccess(interaction);
   } catch (err) {
@@ -3395,9 +3479,13 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
       });
       return true;
     }
+    const preview = await allianceAnnouncementPreview(
+      interaction.client, interaction.guildId, answers, state.applicantUsername ?? "Reprezentant", applicantId,
+    );
     await responseMessage.edit({
       embeds: [
         partnershipDraftEmbed(state.applicantUsername ?? "Reprezentant", answers),
+        preview,
       ],
       components: [partnershipPublishRow(applicantId)],
     });
@@ -3433,7 +3521,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
     const finalEmbed = partnershipSummaryEmbed(
       interaction.user.globalName ?? interaction.user.username,
       finalAnswers,
-      "COMPLET · publicare automată după trimiterea formularului",
+      "COMPLET · așteaptă acordul staffului",
     );
 
     if (
@@ -3456,7 +3544,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
           .catch(() => null);
         if (firstResponse) {
           responseMessage = await firstResponse.edit({
-            content: "⏳ Formular complet. Publicăm automat cererea în canalul alianțelor.",
+            content: "⏳ Formular complet. Pregătim previzualizarea anunțului pentru staff.",
             embeds: [finalEmbed],
             components: [],
             allowedMentions: { parse: [] },
@@ -3466,7 +3554,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
       }
       if (!mergedIntoFirstResponse) {
         responseMessage = await interaction.channel.send({
-          content: "⏳ Formular complet. Publicăm automat cererea în canalul alianțelor.",
+          content: "⏳ Formular complet. Pregătim previzualizarea anunțului pentru staff.",
           embeds: [finalEmbed],
           components: [],
           allowedMentions: { parse: [] },
@@ -3479,7 +3567,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
       await persistTicketProgress(interaction.channelId, interaction.user.id, progressState);
       await lockTicketPanel(interaction, "partnership", "completed");
       if (responseMessage) {
-        await autoPublishCompletedAlliance(interaction, responseMessage);
+        await showAllianceReview(interaction, responseMessage);
       }
       await dismissTicketSuccess(interaction);
     } catch (err) {
