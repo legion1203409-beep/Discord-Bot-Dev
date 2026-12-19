@@ -270,7 +270,7 @@ async function detectWithAi(config: ModerationConfig, message: Message): Promise
   aiClient ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   try {
     const enabled = (Object.keys(config.ai.categories) as AiCategory[]).filter((key) => config.ai.categories[key]);
-    const model = process.env.MODERATION_AI_MODEL?.trim() || "gpt-5-mini";
+    const model = process.env.MODERATION_AI_MODEL?.trim() || "gpt-5.4-mini";
     const response = await aiClient.chat.completions.create({
       model,
       ...(model.startsWith("gpt-5") ? { reasoning_effort: "minimal" as const } : {}),

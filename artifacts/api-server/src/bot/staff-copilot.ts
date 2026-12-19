@@ -261,7 +261,7 @@ async function aiAnalysis(input: {
   if (!client) return null;
   try {
     const response = await client.chat.completions.create({
-      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
+      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
       max_completion_tokens: 8_192,
       response_format: { type: "json_object" },
       messages: [

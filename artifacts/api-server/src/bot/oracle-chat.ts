@@ -115,7 +115,7 @@ function envModel(name: string, fallback: string): string {
 // gpt-5-mini: a good balance of creative Romanian prose and cost for chat volume.
 // Operators can override the model without a code change via ORACLE_AI_MODEL.
 // An unrecognised name (typo) is caught at startup and falls back to the default.
-const MODEL = envModel("ORACLE_AI_MODEL", "gpt-5-mini");
+const MODEL = envModel("ORACLE_AI_MODEL", "gpt-5.4-mini");
 
 // Guardrails so a popular channel can't spam the model or rack up cost. All four
 // are tunable via env vars so a server owner can adjust responsiveness/cost

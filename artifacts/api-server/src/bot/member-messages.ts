@@ -106,7 +106,7 @@ function fallbackWelcomeMessage(style: MemberMessageStyle): string {
 async function generateMemberMessage(event: MemberMessageEvent, style: MemberMessageStyle, customStyle: string): Promise<string> {
   const response = await getOpenAiClient().chat.completions.create(
     {
-      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
+      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
       max_completion_tokens: 8_192,
       messages: [{ role: "system", content: buildMemberMessagePrompt(event, style, customStyle) }],
     },

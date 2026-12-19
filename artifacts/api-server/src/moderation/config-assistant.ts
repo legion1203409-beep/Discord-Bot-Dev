@@ -185,7 +185,7 @@ function openAiCaller(): AiCaller {
   if (!client) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
   return async (messages) => {
     const response = await client.chat.completions.create({
-      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
+      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
       messages, tools: TOOLS, max_completion_tokens: 6000,
     }, { timeout: 60_000, maxRetries: 1 });
     const message = response.choices[0]?.message;
