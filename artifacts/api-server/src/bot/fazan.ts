@@ -18,6 +18,7 @@ import {
   inHourWindow, newFazanState, normalizeWord, type FazanState,
 } from "./fazan-core";
 import { getConfig } from "./moderation/engine";
+import { getConfigCached } from "./config-cache";
 
 type Settings = ModerationConfig["fazan"];
 export type FazanXp = (guildId: string, userId: string, amount: number, member: GuildMember | null) => Promise<void>;
@@ -221,7 +222,7 @@ export async function handleFazanMessage(message: Message): Promise<void> {
       logger.warn({ err: error, guildId: message.guildId }, "Fazan move failed"));
     return;
   }
-  const config = await getConfig(message.guildId).catch(() => null);
+  const config = await getConfigCached(message.guildId).catch(() => null);
   const settings = config?.fazan;
   if (!settings?.enabled || settings.channelId !== message.channelId) return;
   await maybeAutoStart(message, settings);
