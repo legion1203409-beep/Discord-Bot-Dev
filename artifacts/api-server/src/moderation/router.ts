@@ -2689,6 +2689,8 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   "activityLog.security",
   "activityLog.invites",
   ...MODERATION_DESTINATION_KEYS,
+  "suggestions.channel",
+  "suggestions.staff",
 ] as const;
 
 router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
@@ -2718,7 +2720,20 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
   let channel: { key: string; id: string; name: string; type: "text" };
   let created = false;
   try {
-    if (destination.startsWith("activityLog.")) {
+    if (destination === "suggestions.channel" || destination === "suggestions.staff") {
+      const { provisionSuggestionsChannel, provisionSuggestionsStaffChannel } = await import("../bot/suggestions");
+      const made = destination === "suggestions.channel"
+        ? await provisionSuggestionsChannel(guild, config)
+        : await provisionSuggestionsStaffChannel(guild, config);
+      config = {
+        ...config,
+        suggestions: destination === "suggestions.channel"
+          ? { ...config.suggestions, channelId: made.id }
+          : { ...config.suggestions, staffChannelId: made.id },
+      };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination.startsWith("activityLog.")) {
       const category = ActivityLogCategorySchema.parse(destination.slice("activityLog.".length));
       const provisioned = await provisionActivityLogChannels(guild, {
         activityLog: {

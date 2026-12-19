@@ -78,6 +78,7 @@ import {
   getOracleTicketKindFromParentId,
   isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
+import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
 import {
   handleTicketButton,
   handleTicketModal,
@@ -679,6 +680,9 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
+  new SlashCommandBuilder()
+    .setName("sugestie")
+    .setDescription("💡 Propune o idee pentru server; ceilalți membri o votează."),
   new SlashCommandBuilder()
     .setName("realizari")
     .setDescription("🏆 Realizările tale din regat și cât mai ai până la următoarea.")
@@ -4792,6 +4796,10 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleTicketButton(interaction);
   }
 
+  if (id.startsWith("sugg_")) {
+    return handleSuggestionButton(interaction);
+  }
+
   if (id.startsWith("evasion_")) {
     return handleBanEvasionButton(interaction);
   }
@@ -5723,6 +5731,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "profetie") dispatch(handleProfetie(interaction));
@@ -5755,6 +5764,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("help_") ||
         customId.startsWith("council_") ||
         customId.startsWith("staffrank_") ||
+        customId.startsWith("sugg_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
         customId === DAILY_XP_TOP_BUTTON_ID ||
@@ -5788,6 +5798,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("tichet_")) {
         handled = true;
         dispatch(handleSupportTicketInteraction(interaction));
+      }
+      if (interaction.customId.startsWith("sugg_")) {
+        handled = true;
+        dispatch(handleSuggestionModal(interaction));
       }
       if (interaction.customId.startsWith("ticket_answer_")) {
         handled = true;
@@ -6335,6 +6349,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "analizeaza-ticket",
           "analiza",
           "realizari",
+          "sugestie",
           "topinvitatii",
           "topactivi",
           "setcanal",
@@ -6359,6 +6374,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("help_") ||
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
+          interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;
       } else if (interaction.isStringSelectMenu()) {
@@ -6367,6 +6383,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         allowedWhileStopped =
           interaction.customId.startsWith("ticket_") ||
           interaction.customId.startsWith("tichet_") ||
+          interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("help_question_");
       }
 
@@ -6395,6 +6412,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));
@@ -6445,6 +6463,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("tichet_")) {
         handled = true;
         dispatch(handleSupportTicketInteraction(interaction));
+      }
+      if (interaction.customId.startsWith("sugg_")) {
+        handled = true;
+        dispatch(handleSuggestionModal(interaction));
       }
       if (interaction.customId.startsWith("ticket_answer_")) {
         handled = true;

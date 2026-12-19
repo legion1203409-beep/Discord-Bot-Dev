@@ -269,6 +269,20 @@ export const ModerationConfigSchema = z.object({
     /** Realizare → rolul primit. Cheia e ID-ul realizării. */
     roles: z.record(z.string(), snowflake).default({}),
   }).prefault({}),
+  // Cutia cu sugestii: membrii propun idei cu /sugestie, ceilalți votează, staffului decide.
+  suggestions: z.object({
+    enabled: z.boolean().default(false),
+    /** Canalul unde botul pune sugestiile (îl poate crea botul din panou). */
+    channelId: snowflake.nullable().default(null),
+    /** Unde ajung sugestiile populare, pentru staff; gol = nicăieri. */
+    staffChannelId: snowflake.nullable().default(null),
+    /** De la câte voturi (👍 minus 👎) sugestia ajunge la staff. */
+    threshold: z.number().int().min(1).max(1_000).default(10),
+    /** Fiecare sugestie primește un fir de discuție. */
+    threads: z.boolean().default(true),
+    /** Câte minute trebuie să aștepte un membru între două sugestii. */
+    cooldownMinutes: z.number().int().min(0).max(1_440).default(10),
+  }).prefault({}),
   // 7. Audit
   audit: z.object({
     enabled: z.boolean().default(false),
