@@ -5,6 +5,7 @@
 // mood. Never logs or echoes message content beyond length metadata.
 
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import type { Client, Message } from "discord.js";
 import { PermissionFlagsBits } from "discord.js";
 import { logger } from "../lib/logger";
@@ -198,7 +199,7 @@ const prophecyLastAt = new Map<string, number>();
 
 function getClient(): OpenAI | null {
   if (!AI_ENABLED) return null;
-  if (!openaiClient && oracleOpenAIConfig) openaiClient = new OpenAI(oracleOpenAIConfig);
+  if (!openaiClient && oracleOpenAIConfig) openaiClient = resilientOpenAI();
   return openaiClient;
 }
 

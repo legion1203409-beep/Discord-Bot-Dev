@@ -4,6 +4,7 @@
  * și ține minte fiecare schimbare, ca să o poți anula cu un click.
  */
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import type { Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { ModerationAuthError } from "./auth";
@@ -168,13 +169,20 @@ async function runTool(name: string, args: Record<string, unknown>, guild: Guild
   return { text: `Unealtă necunoscută: ${name}` };
 }
 
+/** A short, safe reason for the owner (status and the API's message, never a key). */
+export function aiFailureReason(error: unknown): string {
+  const status = (error as { status?: unknown })?.status;
+  const message = String((error as Error)?.message ?? "").replace(/sk-[A-Za-z0-9_-]+/g, "sk-…").slice(0, 200);
+  if (status === 401) return "cheia OpenAI e greșită sau expirată (401).";
+  if (status === 429) return "fără credit sau prea multe cereri la OpenAI (429).";
+  return [typeof status === "number" ? `eroare ${status}` : "", message].filter(Boolean).join(": ");
+}
+
 export type AiCaller = (messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[]) => Promise<OpenAI.Chat.Completions.ChatCompletionMessage>;
 
 function openAiCaller(): AiCaller {
-  const apiKey = resolveConfigAssistantApiKey();
-  const settings = apiKey ? { apiKey } : resolveMemberMessageOpenAIConfig();
-  if (!settings) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
-  const client = new OpenAI(settings);
+  const client = resilientOpenAI();
+  if (!client) throw new ModerationAuthError(503, "Asistentul AI nu e pornit: lipsește integrarea OpenAI pe server.");
   return async (messages) => {
     const response = await client.chat.completions.create({
       model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
@@ -215,7 +223,8 @@ export async function runAssistant(history: ChatMessage[], guild: Guild, access:
     } catch (error) {
       if (error instanceof ModerationAuthError) throw error;
       const done = changes.length || createdRoles.length;
-      return { reply: done ? "AI-ul s-a oprit la jumătate. Ce vezi mai jos e deja salvat; poți anula sau îmi poți cere să continui." : "AI-ul n-a răspuns. Nu s-a schimbat nimic; încearcă din nou.", changes, createdRoles };
+      const why = aiFailureReason(error);
+      return { reply: (done ? "AI-ul s-a oprit la jumătate. Ce vezi mai jos e deja salvat; poți anula sau îmi poți cere să continui." : "AI-ul n-a răspuns. Nu s-a schimbat nimic; încearcă din nou.") + (why ? `\nMotiv: ${why}` : ""), changes, createdRoles };
     }
     const calls = message.tool_calls ?? [];
     if (!calls.length) return { reply: (message.content ?? "").trim() || "Gata.", changes, createdRoles };

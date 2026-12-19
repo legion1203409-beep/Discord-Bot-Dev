@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import { Events, type Client, type GuildMember, type TextChannel } from "discord.js";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
@@ -47,7 +48,7 @@ function getOpenAiClient(): OpenAI {
 
   const configKey = `${config.baseURL ?? ""}\n${config.apiKey}`;
   if (!openAiClient || cachedOpenAiConfigKey !== configKey) {
-    openAiClient = new OpenAI(config);
+    openAiClient = resilientOpenAI() ?? new OpenAI(config);
     cachedOpenAiConfigKey = configKey;
   }
   return openAiClient;

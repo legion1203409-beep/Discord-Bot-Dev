@@ -13,6 +13,7 @@
  * Nu schimbă nimic: nu sancționează, nu închide, doar citește.
  */
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import {
   EmbedBuilder,
   MessageFlags,
@@ -227,7 +228,7 @@ function getOpenAiClient(): OpenAI | null {
   if (!config) return null;
   const configKey = `${config.baseURL ?? ""}\n${config.apiKey}`;
   if (openAiClient?.configKey !== configKey) {
-    openAiClient = { configKey, client: new OpenAI(config) };
+    openAiClient = { configKey, client: resilientOpenAI() ?? new OpenAI(config) };
   }
   return openAiClient.client;
 }
