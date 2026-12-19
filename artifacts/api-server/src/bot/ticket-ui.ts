@@ -124,6 +124,8 @@ const ticketProgress = new Map<string, TicketProgressState>();
 
 const DISCORD_SHORT_INPUT_MAX_LENGTH = 200;
 const DISCORD_PARAGRAPH_INPUT_MAX_LENGTH = 900;
+/** Descrierea serverului la parteneriate poate fi mai lungă: încape în anunț (max 4000) și pe site. */
+const PARTNERSHIP_DESCRIPTION_MAX_LENGTH = 2_000;
 const DISCORD_MODAL_PLACEHOLDER_MAX_LENGTH = 100;
 const DISCORD_MODAL_LABEL_MAX_LENGTH = 45;
 const DISCORD_MESSAGE_MAX_LENGTH = 2000;
@@ -1205,6 +1207,19 @@ export function ticketRequirementsEmbed(kind: OracleTicketKind, guildId?: string
   return embed;
 }
 
+/** Un text lung în mai multe câmpuri de embed (Discord: max 1024 pe câmp), tăiat la rânduri. */
+export function longField(name: string, value: string): Array<{ name: string; value: string; inline: false }> {
+  const chunks: string[] = [];
+  let rest = value;
+  while (rest.length > 1024) {
+    const cut = rest.lastIndexOf("\n", 1024) > 500 ? rest.lastIndexOf("\n", 1024) : rest.lastIndexOf(" ", 1024) > 500 ? rest.lastIndexOf(" ", 1024) : 1024;
+    chunks.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  chunks.push(rest || "—");
+  return chunks.map((chunk, index) => ({ name: index ? `${name} (continuare)` : name, value: chunk, inline: false as const }));
+}
+
 function safeAnswer(
   value: string | undefined,
   fallback = "—",
@@ -1212,7 +1227,7 @@ function safeAnswer(
 ): string {
   return (value?.trim() || fallback)
     .replace(/@/g, "@\u200b")
-    .slice(0, Math.min(Math.max(1, maxLength), 1024));
+    .slice(0, Math.min(Math.max(1, maxLength), PARTNERSHIP_DESCRIPTION_MAX_LENGTH));
 }
 
 export function staffOracleReviewPayload(username: string, staffRoleId = STAFF_REVIEW_ROLE_ID): {
@@ -1288,11 +1303,7 @@ export function partnershipSummaryEmbed(
         value: safeAnswer(answers.server_name),
         inline: false,
       },
-      {
-        name: "📝 Descrierea serverului",
-        value: safeAnswer(answers.description),
-        inline: false,
-      },
+      ...longField("📝 Descrierea serverului", safeAnswer(answers.description, "—", PARTNERSHIP_DESCRIPTION_MAX_LENGTH)),
       {
         name: "🔗 Linkul serverului",
         value: safeAnswer(answers.invite),
@@ -1520,7 +1531,7 @@ export function allianceAnnouncementText(
     members: safeAnswer(answers.members, "Nedisponibil"),
     members_total: String(stats?.totalMembers ?? manualStats.totalMembers ?? "Nedisponibil"),
     members_online: String(stats?.onlineMembers ?? manualStats.onlineMembers ?? "Nedisponibil"),
-    description: safeAnswer(answers.description, "Comunitatea nu a oferit o descriere.", 650),
+    description: safeAnswer(answers.description, "Comunitatea nu a oferit o descriere.", PARTNERSHIP_DESCRIPTION_MAX_LENGTH),
     motivation: safeAnswer(answers.motivation),
     offer: safeAnswer(answers.offer),
     terms: safeAnswer(answers.terms),
@@ -1534,7 +1545,7 @@ export function allianceAnnouncementText(
   };
   return template
     .replace(/\{([a-z0-9_]+)\}/gi, (match, key: string) => values[key] ?? match)
-    .slice(0, 1950);
+    .slice(0, 4_000);
 }
 
 export function allianceAnnouncementEmbed(
@@ -1711,6 +1722,8 @@ export function partnershipEditModal(
     "Descrierea serverului",
     "Descrieți serverul fără linkul de invitație.",
     TextInputStyle.Paragraph,
+    true,
+    PARTNERSHIP_DESCRIPTION_MAX_LENGTH,
   );
   const invite = input("alliance_invite", "Linkul serverului", "https://discord.gg/...");
   const regatDescription = input(
@@ -1721,7 +1734,7 @@ export function partnershipEditModal(
   );
   serverName.setValue(safeAnswer(answers.server_name, "", DISCORD_SHORT_INPUT_MAX_LENGTH));
   description.setValue(
-    safeAnswer(answers.description, "", DISCORD_PARAGRAPH_INPUT_MAX_LENGTH),
+    safeAnswer(answers.description, "", PARTNERSHIP_DESCRIPTION_MAX_LENGTH),
   );
   invite.setValue(safeAnswer(answers.invite, "", DISCORD_SHORT_INPUT_MAX_LENGTH));
   regatDescription.setValue(
@@ -1764,6 +1777,7 @@ export function ticketQuestionModal(
     question.placeholder,
     question.multiline ? TextInputStyle.Paragraph : TextInputStyle.Short,
     question.required !== false,
+    ...(kind === "partnership" && question.multiline && (question.key === "description" || /descrier/i.test(question.label)) ? [PARTNERSHIP_DESCRIPTION_MAX_LENGTH] : []),
   );
   const caseId = kind === "appeal" && channelId && isAppealCaseQuestion(question) ? appealCasePrefill.get(channelId) : undefined;
   if (caseId) field.setValue(caseId);

@@ -65,7 +65,7 @@ export function projectPublishedAlliance(row: StateRow, guildId: string): Public
   const channelId = stringValue(progress.alliancePublicChannelId, 30);
   const answers = progress.answers && typeof progress.answers === "object" ? progress.answers : {};
   const name = stringValue(answers.server_name, 200) || "Comunitate parteneră";
-  const description = cleanPromoText(stringValue(answers.description, 2_000), 1_200);
+  const description = cleanPromoText(stringValue(answers.description, 2_000), 2_000);
   const inviteCode = extractInviteCodes(stringValue(answers.invite, 500))[0];
   if (!messageId || !channelId) return null;
 
