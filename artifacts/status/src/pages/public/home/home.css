@@ -491,3 +491,10 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .orcEye .seer-eye.is-nested{filter:none}
 .oc-home .oMini-seer{display:block;padding:22% 4%;box-sizing:border-box}
 .oc-home .oMini-seer .seer-eye{filter:drop-shadow(0 0 2px rgba(255,60,20,.5))}
+
+/* Statistici pe 30 de zile: coloanele răspund la mouse și la Tab */
+.oc-home .oc-col{outline:none;border-radius:6px}
+.oc-home .oc-col .oc-colbar{transition:filter .15s ease,opacity .15s ease;transform-origin:50% 100%;animation:oc-colgrow .9s cubic-bezier(.2,.8,.2,1) both}
+.oc-home .oc-col:hover .oc-colbar,.oc-home .oc-col:focus-visible .oc-colbar{filter:brightness(1.25)}
+.oc-home .oc-col:focus-visible{box-shadow:0 0 0 2px rgba(226,180,103,.7)}
+@keyframes oc-colgrow{from{transform:scaleY(0)}}

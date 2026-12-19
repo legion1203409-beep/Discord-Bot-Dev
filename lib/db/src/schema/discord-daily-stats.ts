@@ -65,3 +65,16 @@ export const discordDailyVoiceTable = pgTable(
 export type DiscordDailyStatsRow = typeof discordDailyStatsTable.$inferSelect;
 export type DiscordDailyChannelRow = typeof discordDailyChannelsTable.$inferSelect;
 export type DiscordDailyVoiceRow = typeof discordDailyVoiceTable.$inferSelect;
+/** Messages per hour of the day (server time zone), for the "peak hours" chart on the public page. */
+export const discordHourlyMessagesTable = pgTable(
+  "discord_hourly_messages",
+  {
+    guildId: text("guild_id").notNull(),
+    day: text("day").notNull(),
+    hour: integer("hour").notNull(),
+    messageCount: integer("message_count").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.day, table.hour] }),
+  ],
+);

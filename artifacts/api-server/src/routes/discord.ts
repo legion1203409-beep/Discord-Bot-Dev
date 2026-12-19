@@ -3,7 +3,7 @@ import { desc } from "drizzle-orm";
 import { db, playersTable } from "@workspace/db";
 import { getBotClient, GUILD_ID, isBotOnline } from "../bot/index";
 import { fetchDiscordGuildStats, fetchDiscordGuildStatsViaRest } from "./discord-stats";
-import { completedStatsDay, getDailyStats } from "../bot/daily-stats";
+import { completedStatsDay, getDailyStats, getServerTrends, type ServerTrends } from "../bot/daily-stats";
 
 const router: IRouter = Router();
 
@@ -29,6 +29,23 @@ router.get("/discord/daily-stats", async (req, res) => {
   } catch (err) {
     req.log.error({ err, day: requestedDay }, "Failed to fetch daily Discord statistics");
     res.status(503).json({ error: "Daily statistics are not available yet" });
+  }
+});
+
+/** Public trends for the server page; computed at most every 5 minutes. */
+let trendsCache: { at: number; value: ServerTrends & { timezone: string } } | null = null;
+router.get("/discord/server-trends", async (req, res) => {
+  try {
+    if (!trendsCache || Date.now() - trendsCache.at > 5 * 60_000) {
+      trendsCache = {
+        at: Date.now(),
+        value: { ...(await getServerTrends(GUILD_ID)), timezone: process.env.DISCORD_STATS_TIMEZONE || "Europe/Bucharest" },
+      };
+    }
+    res.set("Cache-Control", "public, max-age=120").status(200).json(trendsCache.value);
+  } catch (err) {
+    req.log.error({ err }, "Failed to compute server trends");
+    res.status(503).json({ error: "Statisticile nu sunt disponibile momentan." });
   }
 });
 
