@@ -23,6 +23,7 @@ import { IMG } from "./assets";
 import {
   claimTicketAlliancePublication,
   finishTicketAlliancePublication,
+  updateTicketAllianceMessage,
   loadTicketProgress,
   loadTicketProgressForChannel,
   rejectTicketAlliance,
@@ -125,7 +126,7 @@ const ticketProgress = new Map<string, TicketProgressState>();
 const DISCORD_SHORT_INPUT_MAX_LENGTH = 200;
 const DISCORD_PARAGRAPH_INPUT_MAX_LENGTH = 900;
 /** Descrierea serverului la parteneriate poate fi mai lungă: încape în anunț (max 4000) și pe site. */
-const PARTNERSHIP_DESCRIPTION_MAX_LENGTH = 2_000;
+const PARTNERSHIP_DESCRIPTION_MAX_LENGTH = 4_000; // cât permite Discord într-o căsuță de formular
 const DISCORD_MODAL_PLACEHOLDER_MAX_LENGTH = 100;
 const DISCORD_MODAL_LABEL_MAX_LENGTH = 45;
 const DISCORD_MESSAGE_MAX_LENGTH = 2000;
@@ -1207,6 +1208,61 @@ export function ticketRequirementsEmbed(kind: OracleTicketKind, guildId?: string
   return embed;
 }
 
+function shortened(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 40).trimEnd()}…\n*(textul întreg e în anunț)*`;
+}
+
+/** Un text lung în bucăți de cel mult `max` caractere, tăiat la rânduri sau la spații. */
+export function chunkText(value: string, max: number): string[] {
+  const chunks: string[] = [];
+  let rest = value;
+  while (rest.length > max) {
+    const line = rest.lastIndexOf("\n", max), space = rest.lastIndexOf(" ", max);
+    const cut = line > max / 2 ? line : space > max / 2 ? space : max;
+    chunks.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
+const embedLength = (embed: EmbedBuilder) => {
+  const data = embed.toJSON();
+  return (data.title?.length ?? 0) + (data.description?.length ?? 0) + (data.footer?.text.length ?? 0) + (data.author?.name.length ?? 0)
+    + (data.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+};
+
+/** Rezumatul + previzualizarea, ca împreună să încapă în limita Discord (6000 de caractere pe mesaj). */
+function reviewEmbeds(draft: EmbedBuilder, preview: EmbedBuilder): EmbedBuilder[] {
+  const room = 5_900 - embedLength(draft) - (embedLength(preview) - (preview.toJSON().description?.length ?? 0));
+  const description = preview.toJSON().description ?? "";
+  if (description.length > room) {
+    preview.setDescription(`${description.slice(0, Math.max(200, room - 60)).trimEnd()}…\n*(textul întreg apare la publicare)*`);
+  }
+  return [draft, preview];
+}
+
+/**
+ * Mesajul anunțului de alianță: un text lung se împarte în mai multe embed-uri
+ * (Discord: 4096 pe embed, 6000 pe mesaj); în modul text, peste 2000 de
+ * caractere trece singur pe embed-uri.
+ */
+export function allianceAnnouncementMessage(text: string, ticketConfig: ReturnType<typeof getTicketConfig>) {
+  const image = allianceAnnouncementImageEmbed(
+    ticketConfig.allianceAnnouncementImageUrl,
+    ticketConfig.allianceAnnouncementImageMode,
+    ticketConfig.allianceAnnouncementThumbnailUrl,
+  );
+  if (ticketConfig.allianceAnnouncementMode !== "embed" && text.length <= 2_000) {
+    return { content: text, ...(image ? { embeds: [image] } : {}) };
+  }
+  const chunks = chunkText(text.slice(0, 5_800), 4_000);
+  const embeds = chunks.map((chunk, index) => index === 0
+    ? allianceAnnouncementEmbed(chunk, ticketConfig.allianceAnnouncementImageUrl, ticketConfig.allianceAnnouncementImageMode, ticketConfig.allianceAnnouncementThumbnailUrl)
+    : new EmbedBuilder().setColor(0x7c8fbd).setDescription(chunk));
+  return { embeds };
+}
+
 /** Un text lung în mai multe câmpuri de embed (Discord: max 1024 pe câmp), tăiat la rânduri. */
 export function longField(name: string, value: string): Array<{ name: string; value: string; inline: false }> {
   const chunks: string[] = [];
@@ -1303,7 +1359,12 @@ export function partnershipSummaryEmbed(
         value: safeAnswer(answers.server_name),
         inline: false,
       },
-      ...longField("📝 Descrierea serverului", safeAnswer(answers.description, "—", PARTNERSHIP_DESCRIPTION_MAX_LENGTH)),
+      {
+        // Rezumatul arată începutul; textul întreg e în previzualizare și în anunț.
+        name: "📝 Descrierea serverului",
+        value: shortened(safeAnswer(answers.description, "—", PARTNERSHIP_DESCRIPTION_MAX_LENGTH), 1_000),
+        inline: false,
+      },
       {
         name: "🔗 Linkul serverului",
         value: safeAnswer(answers.invite),
@@ -1396,6 +1457,14 @@ function addSmallServerPromotionRule(
       inline: false,
     });
   }
+}
+
+/** După publicare: link spre site și „Repostează” (anunțul pleacă din nou, sus în canal). */
+export function allianceAfterPostRow(applicantId: string): ActionRowBuilder<ButtonBuilder> {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(ALLIANCES_SITE_URL).setLabel("🌐 Vezi pe site"),
+    new ButtonBuilder().setCustomId(`ticket_alliance_repost_${applicantId}`).setStyle(ButtonStyle.Secondary).setLabel("🔁 Repostează"),
+  );
 }
 
 export function partnershipDraftEmbed(
@@ -1545,7 +1614,7 @@ export function allianceAnnouncementText(
   };
   return template
     .replace(/\{([a-z0-9_]+)\}/gi, (match, key: string) => values[key] ?? match)
-    .slice(0, 4_000);
+    .slice(0, 5_800);
 }
 
 export function allianceAnnouncementEmbed(
@@ -2152,13 +2221,13 @@ async function allianceAnnouncementPreview(
   );
   const embed = ticketConfig.allianceAnnouncementMode === "embed"
     ? allianceAnnouncementEmbed(
-        text,
+        text.slice(0, 4_000),
         ticketConfig.allianceAnnouncementImageUrl,
         ticketConfig.allianceAnnouncementImageMode,
         ticketConfig.allianceAnnouncementThumbnailUrl,
       )
     : (() => {
-        const plain = new EmbedBuilder().setColor(0x2b2d31).setDescription(text.slice(0, 4096));
+        const plain = new EmbedBuilder().setColor(0x2b2d31).setDescription(text.slice(0, 4_000));
         const image = allianceAnnouncementImageEmbed(
           ticketConfig.allianceAnnouncementImageUrl,
           ticketConfig.allianceAnnouncementImageMode,
@@ -2190,7 +2259,7 @@ async function showAllianceReview(
       content:
         `${reviewRoleId ? `<@&${reviewRoleId}> ` : ""}📜 Formular complet. Mai jos e anunțul exact cum va fi publicat. ` +
         "Stafful îl poate **accepta și publica**, **modifica** sau **respinge**.",
-      embeds: [partnershipDraftEmbed(state.applicantUsername ?? username, state.answers), preview],
+      embeds: reviewEmbeds(partnershipDraftEmbed(state.applicantUsername ?? username, state.answers), preview),
       components: [partnershipPublishRow(applicantId)],
       allowedMentions: { parse: [], roles: reviewRoleId ? [reviewRoleId] : [] },
     });
@@ -2535,6 +2604,45 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     return true;
   }
 
+  const repostMatch = interaction.customId.match(/^ticket_alliance_repost_(\d+)$/);
+  if (repostMatch) {
+    const ticketConfig = getTicketConfig(interaction.guildId);
+    if (!memberHasStaffReviewRole(interaction.member, ticketConfig.staffReviewRoleId) || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
+      await interaction.reply({ content: "🛡️ Doar stafful alianțelor poate reposta anunțul.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    const applicantId = repostMatch[1]!;
+    const state = await getTicketProgress(interaction.channelId, applicantId, true);
+    if (!state?.answers || !state.alliancePosted) {
+      await interaction.reply({ content: "❌ Alianța asta nu a fost publicată încă.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    const publicChannel = ticketConfig.alliancePublicChannelId
+      ? await interaction.client.channels.fetch(ticketConfig.alliancePublicChannelId).catch(() => null)
+      : null;
+    if (!publicChannel?.isTextBased() || !("send" in publicChannel) || !("guildId" in publicChannel) || publicChannel.guildId !== interaction.guildId) {
+      await interaction.reply({ content: "❌ Canalul alianțelor nu mai e disponibil.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const inviteStats = await fetchAllianceInviteStats(interaction.client, state.answers.invite).catch(() => ({ totalMembers: null, onlineMembers: null, expiresAt: null, expiryChecked: false }));
+    const text = allianceAnnouncementText(state.answers, state.applicantUsername ?? "Reprezentant", applicantId, ticketConfig.allianceAnnouncementTemplate, inviteStats);
+    const sent = await publicChannel.send({ ...allianceAnnouncementMessage(text, ticketConfig), allowedMentions: { parse: [], users: [applicantId] } }).catch(() => null);
+    if (!sent) {
+      await interaction.editReply({ content: "❌ Botul nu a putut scrie în canalul alianțelor." });
+      return true;
+    }
+    // Anunțul vechi dispare, ca să nu fie de două ori în canal.
+    if (state.alliancePublicMessageId && state.alliancePublicChannelId) {
+      const oldChannel = await interaction.client.channels.fetch(state.alliancePublicChannelId).catch(() => null);
+      if (oldChannel?.isTextBased()) await oldChannel.messages.delete(state.alliancePublicMessageId).catch(() => undefined);
+    }
+    const updated = await updateTicketAllianceMessage(interaction.channelId, applicantId, sent.id, publicChannel.id);
+    if (updated) ticketProgress.set(ticketProgressKey(interaction.channelId, applicantId), updated);
+    await interaction.editReply({ content: `🔁 Anunțul a fost repostat: ${sent.url}` });
+    return true;
+  }
+
   const postAllianceMatch = interaction.customId.match(/^ticket_alliance_post_(\d+)$/);
   if (postAllianceMatch) {
     if (!memberHasStaffReviewRole(interaction.member, getTicketConfig(interaction.guildId).staffReviewRoleId)) {
@@ -2645,27 +2753,8 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
         ticketConfig.allianceAnnouncementTemplate,
         inviteStats,
       );
-      const announcementImageEmbed = allianceAnnouncementImageEmbed(
-        ticketConfig.allianceAnnouncementImageUrl,
-        ticketConfig.allianceAnnouncementImageMode,
-        ticketConfig.allianceAnnouncementThumbnailUrl,
-      );
       const publicMessage = await publicChannel.send({
-        ...(ticketConfig.allianceAnnouncementMode === "embed"
-          ? {
-              embeds: [
-                allianceAnnouncementEmbed(
-                  announcementText,
-                  ticketConfig.allianceAnnouncementImageUrl,
-                  ticketConfig.allianceAnnouncementImageMode,
-                  ticketConfig.allianceAnnouncementThumbnailUrl,
-                ),
-              ],
-            }
-          : {
-              content: announcementText,
-              ...(announcementImageEmbed ? { embeds: [announcementImageEmbed] } : {}),
-            }),
+        ...allianceAnnouncementMessage(announcementText, ticketConfig),
         allowedMentions: { parse: [], users: [applicantId] },
       });
       announcementSent = true;
@@ -2691,11 +2780,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
             finishedState.answers!,
           ),
         ],
-        components: [
-          new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(ALLIANCES_SITE_URL).setLabel("🌐 Vezi pe site"),
-          ),
-        ],
+        components: [allianceAfterPostRow(applicantId)],
         allowedMentions: { parse: [] },
       });
       await interaction.followUp({
@@ -3570,10 +3655,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
       interaction.client, interaction.guildId, answers, state.applicantUsername ?? "Reprezentant", applicantId,
     );
     await responseMessage.edit({
-      embeds: [
-        partnershipDraftEmbed(state.applicantUsername ?? "Reprezentant", answers),
-        preview,
-      ],
+      embeds: reviewEmbeds(partnershipDraftEmbed(state.applicantUsername ?? "Reprezentant", answers), preview),
       components: [partnershipPublishRow(applicantId)],
     });
     state.answers = answers;

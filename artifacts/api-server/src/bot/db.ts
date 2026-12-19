@@ -3238,6 +3238,26 @@ export async function finishTicketAlliancePublication(
   return result.rows[0] ? parseTicketProgress(result.rows[0].value) : null;
 }
 
+/** După „Repostează”: anunțul publicat e acum alt mesaj. */
+export async function updateTicketAllianceMessage(
+  channelId: string,
+  applicantId: string,
+  publicMessageId: string,
+  publicChannelId: string,
+): Promise<TicketProgressRecord | null> {
+  await ensureBotStateTable();
+  const result = await pool.query<{ value: string }>(
+    `UPDATE bot_state
+     SET value = jsonb_set(jsonb_set(value::jsonb, '{alliancePublicMessageId}', to_jsonb($2::text), true),
+                           '{alliancePublicChannelId}', to_jsonb($3::text), true)::text,
+         updated_at = now()
+     WHERE key = $1 AND value::jsonb->>'alliancePosted' = 'true'
+     RETURNING value`,
+    [ticketProgressKey(channelId, applicantId), publicMessageId, publicChannelId],
+  );
+  return result.rows[0] ? parseTicketProgress(result.rows[0].value) : null;
+}
+
 export async function saveGameplayConfig(guildId: string, config: unknown): Promise<void> {
   await ensureBotStateTable();
   const key = guildKey(guildId, GAMEPLAY_CONFIG_KEY);
