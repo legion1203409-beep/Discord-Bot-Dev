@@ -1672,6 +1672,8 @@ export function attachModeration(client: Client): void {
       moderationStore.recordMemberJoin({ guildId, userId, joinedAt }),
     getMemberJoinAt: (guildId, userId) =>
       moderationStore.getMemberJoinAt(guildId, userId),
+    getMemberPresenceHistory: (guildId, userId) =>
+      moderationStore.getMemberPresenceHistory(guildId, userId),
     clearMemberJoinAt: (guildId, userId, joinedAt) =>
       moderationStore.clearMemberJoinAt(guildId, userId, joinedAt),
   });

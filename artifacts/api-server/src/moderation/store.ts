@@ -182,6 +182,7 @@ export interface ModerationStore {
   listModerationLogs(guildId: string, limit: number, offset: number): Promise<ModerationAuditLog[]>;
   writeAudit(input: Omit<ModerationAuditLog, "id" | "createdAt">): Promise<void>;
   recordMemberJoin(input: { guildId: string; userId: string; joinedAt: Date }): Promise<void>;
+  getMemberPresenceHistory(guildId: string, userId: string): Promise<{ joins: number; leaves: number; lastLeftAt: Date | null; firstJoinAt: Date | null }>;
   /** What a banned account looked like, to recognise it on a new account (bot/moderation/ban-evasion.ts). */
   recordBanFingerprint?(input: BanFingerprint): Promise<void>;
   removeBanFingerprint?(guildId: string, userId: string): Promise<void>;
@@ -1170,6 +1171,26 @@ export class PostgresModerationStore implements ModerationStore {
        SET joined_at = EXCLUDED.joined_at, updated_at = now()`,
       [input.guildId, input.userId, input.joinedAt],
     );
+  }
+
+  /** De câte ori a intrat și a ieșit un membru, după jurnalul serverului (fără evenimentul de acum). */
+  async getMemberPresenceHistory(guildId: string, userId: string): Promise<{ joins: number; leaves: number; lastLeftAt: Date | null; firstJoinAt: Date | null }> {
+    await this.ensureSchema();
+    const { rows } = await pool.query<{ event_type: string; total: string; first_at: Date; last_at: Date }>(
+      `SELECT event_type, COUNT(*) AS total, MIN(created_at) AS first_at, MAX(created_at) AS last_at
+       FROM moderation_audit_logs
+       WHERE guild_id = $1 AND target_id = $2 AND event_type IN ('discord.member_join', 'discord.member_leave')
+       GROUP BY event_type`,
+      [guildId, userId],
+    );
+    const join = rows.find((row) => row.event_type === "discord.member_join");
+    const leave = rows.find((row) => row.event_type === "discord.member_leave");
+    return {
+      joins: Number(join?.total ?? 0),
+      leaves: Number(leave?.total ?? 0),
+      lastLeftAt: leave?.last_at ? new Date(leave.last_at) : null,
+      firstJoinAt: join?.first_at ? new Date(join.first_at) : null,
+    };
   }
 
   async getMemberJoinAt(guildId: string, userId: string): Promise<Date | null> {
