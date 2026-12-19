@@ -5245,6 +5245,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
   );
 
   client.once(Events.ClientReady, async (c) => {
+    void import("./season-themes").then(({ startSeasonThemeScheduler }) => startSeasonThemeScheduler(client))
+      .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
     if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     void botErrorManager.markComponentRecovered("discord-gateway");
@@ -6020,6 +6022,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
   let yieldedLeadership = false;
 
   client.once(Events.ClientReady, async (c) => {
+    void import("./season-themes").then(({ startSeasonThemeScheduler }) => startSeasonThemeScheduler(client))
+      .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     botClient = client;
     setModerationClient(client);

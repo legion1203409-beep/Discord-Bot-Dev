@@ -2845,6 +2845,74 @@ router.post("/guilds/:guildId/staff-activity/check", asyncRoute(async (req, res)
   res.set("Cache-Control", "no-store").json({ proposals: proposals.length });
 }));
 
+/** Teme de sezon: canalele și rolurile serverului, plus tema aplicată acum. */
+async function seasonGuild(guildId: string) {
+  const client = getModerationClient();
+  if (!client?.isReady()) throw new ModerationAuthError(503, "Botul Discord nu este conectat.");
+  const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
+  if (!guild) throw new ModerationAuthError(503, "Botul Discord nu poate accesa serverul.");
+  return guild;
+}
+
+router.get("/guilds/:guildId/season-theme", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const themes = await import("../bot/season-themes");
+  const guild = await seasonGuild(guildId);
+  res.set("Cache-Control", "no-store").json({
+    seasons: themes.SEASON_IDS.map((id) => ({ id, ...themes.SEASONS[id], defaultEnd: themes.defaultSeasonEnd(id) })),
+    active: await themes.loadActiveTheme(guildId),
+    guildName: guild.name,
+    gradients: themes.supportsRoleGradients(guild),
+    channels: themes.themableChannels(guild),
+    roles: themes.themableRoles(guild),
+  });
+}));
+
+router.post("/guilds/:guildId/season-theme/generate", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  const body = parse(z.object({ season: z.enum(themes.SEASON_IDS as [string, ...string[]]), wish: z.string().max(300).default("") }).strict(), req.body);
+  const guild = await seasonGuild(guildId);
+  try {
+    res.set("Cache-Control", "no-store").json(await themes.generateThemePlan(guild, body.season as never, body.wish));
+  } catch (error) {
+    logger.warn({ err: error, guildId }, "Season theme generation failed");
+    throw new ModerationAuthError(502, `AI-ul nu a putut face propunerea. ${(error as Error)?.message ?? ""}`.trim());
+  }
+}));
+
+router.post("/guilds/:guildId/season-theme/apply", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  const input = parse(themes.ThemeApplySchema, req.body);
+  const guild = await seasonGuild(guildId);
+  let result;
+  try {
+    result = await themes.applyTheme(guild, input, session.userId);
+  } catch (error) {
+    throw new ModerationAuthError(409, (error as Error)?.message ?? "Tema nu a putut fi aplicată.");
+  }
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "season_theme.applied", targetType: "guild", targetId: guildId,
+    detail: { season: input.season, channels: result.theme.channels.length, roles: result.theme.roles.length, endsAt: input.endsAt, failed: result.failed },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
+router.post("/guilds/:guildId/season-theme/revert", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  const result = await themes.revertTheme(await seasonGuild(guildId));
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "season_theme.reverted", targetType: "guild", targetId: guildId, detail: result,
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
 router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const proposalId = parse(z.string().regex(/^\d{1,18}$/), req.params.proposalId);
