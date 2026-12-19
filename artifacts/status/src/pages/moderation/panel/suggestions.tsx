@@ -7,19 +7,50 @@ import "./suggestions.css";
 import React from "react";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
-import { Fields, Ico, Note, NumField, SectionCard, SwitchField } from "./fields";
+import { Fields, Fld, Ico, Note, NumField, SectionCard, Spinner, SwitchField } from "./fields";
 import { ChannelRow } from "./rules";
 
 const SECTIONS = [{ key: "suggestions", label: "Sugestii" }] as const;
 
 type Settings = {
-  enabled?: boolean; channelId?: string | null; staffChannelId?: string | null;
+  enabled?: boolean; channelId?: string | null; postChannelId?: string | null; staffChannelId?: string | null;
   threshold?: number; threads?: boolean; cooldownMinutes?: number;
 };
 
 export function suggestionsProblem(settings: Settings | undefined): string {
   if (settings?.enabled && !settings.channelId) return "Alege sau creează canalul de sugestii înainte să le pornești.";
   return "";
+}
+
+/** Unde apar sugestiile la vot: un canal text sau un forum (fiecare idee, o postare separată). */
+function PostChannelField() {
+  const { config, set, channels, createChannel, creating, createDisabled } = usePanel();
+  const value: string = config?.suggestions?.postChannelId ?? "";
+  const options = (channels ?? []).filter((channel) => ["0", "5", "15"].includes(String(channel.type)));
+  const known = options.some((channel) => channel.id === value);
+  return (
+    <Fld
+      label="Canalul unde apar sugestiile"
+      hint="Ca ideile să nu apară lângă buton. Creează face un forum: fiecare idee e o postare separată (o ramură), cu discuția ei și eticheta În vot / Acceptată / Respinsă. Gol = apar în canalul cu butonul."
+    >
+      <div className="pn-chan">
+        <select className="pn-inp" aria-label="Canalul unde apar sugestiile" value={value} onChange={(event) => set(["suggestions", "postChannelId"], event.target.value || null)}>
+          <option value="">În canalul cu butonul</option>
+          {value && !known ? <option value={value}>Canal salvat ({value})</option> : null}
+          {options.map((channel) => <option key={channel.id} value={channel.id}>{String(channel.type) === "15" ? "🗂️ " : "#"}{channel.name}</option>)}
+        </select>
+        {createChannel ? (
+          <button
+            type="button" className="pn-btn-ghost pn-btn-sm" data-testid="suggestions-post-create"
+            disabled={createDisabled || (creating !== null && creating !== "suggestions.post")}
+            onClick={() => createChannel("suggestions.post", ["suggestions", "postChannelId"])}
+          >
+            {creating === "suggestions.post" ? <><Spinner />Se creează</> : <><Ico name="plus" />Creează forumul</>}
+          </button>
+        ) : null}
+      </div>
+    </Fld>
+  );
 }
 
 /** Cum arată o sugestie pe Discord. */
@@ -61,9 +92,10 @@ function Module() {
             checked={Boolean(settings.enabled)} onChange={(next) => set(["suggestions", "enabled"], next)}
           />
           <ChannelRow
-            label="Canalul de sugestii" destination="suggestions.channel" path={["suggestions", "channelId"]}
-            hint="Apasă Creează și botul face canalul cu toate setările: toți îl văd, nimeni nu scrie direct în el, se discută în fire. Pune și mesajul fixat cu butonul „Propune o idee”."
+            label="Canalul cu butonul" destination="suggestions.channel" path={["suggestions", "channelId"]}
+            hint="Aici e mesajul fixat cu butonul „Propune o idee”. Apasă Creează și botul face canalul cu toate setările: toți îl văd, nimeni nu scrie direct în el."
           />
+          <PostChannelField />
           <ChannelRow
             label="Canalul staffului" destination="suggestions.staff" path={["suggestions", "staffChannelId"]}
             hint="Aici ajung sugestiile populare. Creat de bot, îl văd doar rolurile de staff. Lasă gol dacă nu vrei."

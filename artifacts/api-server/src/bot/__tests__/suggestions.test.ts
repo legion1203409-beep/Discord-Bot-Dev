@@ -6,7 +6,7 @@ import { castVote, ensureSuggestionsTables, suggestionEmbed, suggestionRows, vot
 describe("suggestion box", () => {
   it("is off by default with sensible rules", () => {
     const config = ModerationConfigSchema.parse({});
-    expect(config.suggestions).toEqual({ enabled: false, channelId: null, staffChannelId: null, threshold: 10, threads: true, cooldownMinutes: 10 });
+    expect(config.suggestions).toEqual({ enabled: false, channelId: null, postChannelId: null, staffChannelId: null, threshold: 10, threads: true, cooldownMinutes: 10 });
   });
 
   it("shows votes, the score and who decided, and closes the vote after a decision", () => {

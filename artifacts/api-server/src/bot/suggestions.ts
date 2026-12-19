@@ -22,6 +22,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
   type ButtonInteraction,
+  type ForumChannel,
   type ChatInputCommandInteraction,
   type Guild,
   type GuildMember,
@@ -192,7 +193,7 @@ export function suggestionsIntro(config: ModerationConfig["suggestions"]) {
         "• Toată lumea votează cu 👍 sau 👎.",
         `• Ideile care strâng **${config.threshold}** voturi peste ajung la staff.`,
         "• Staff-ul îți răspunde, iar tu afli în privat dacă a fost acceptată.",
-        config.threads ? "• Fiecare sugestie are firul ei de discuție." : "",
+        config.postChannelId ? `• Ideile apar în <#${config.postChannelId}>, fiecare cu discuția ei.` : config.threads ? "• Fiecare sugestie are firul ei de discuție." : "",
       ].filter(Boolean).join("\n"))],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`${SUGGESTION_PREFIX}new`).setLabel("Propune o idee").setEmoji("💡").setStyle(ButtonStyle.Primary),
@@ -262,6 +263,38 @@ export async function provisionSuggestionsChannel(guild: Guild, config: Moderati
   const intro = await channel.send(suggestionsIntro(config.suggestions)).catch(() => null);
   await intro?.pin().catch(() => undefined);
   return { id: channel.id, name: channel.name, created: true };
+}
+
+/**
+ * Forumul unde apar sugestiile la vot: fiecare idee e o postare separată,
+ * cu etichetele În vot / Acceptată / Respinsă. Membrii nu fac postări direct
+ * (doar prin buton), dar pot discuta în fiecare postare.
+ */
+export async function provisionSuggestionsPostChannel(guild: Guild, config: ModerationConfig): Promise<{ id: string; name: string; created: boolean }> {
+  const existing = config.suggestions.postChannelId ? guild.channels.cache.get(config.suggestions.postChannelId) : null;
+  if (existing && (existing.type === ChannelType.GuildForum || existing.type === ChannelType.GuildText)) return { id: existing.id, name: existing.name, created: false };
+  const botId = guild.members.me?.id ?? guild.client.user.id;
+  const parent = config.suggestions.channelId ? guild.channels.cache.get(config.suggestions.channelId)?.parentId ?? null : null;
+  const forum = await guild.channels.create({
+    name: "💡・idei-la-vot",
+    type: ChannelType.GuildForum,
+    parent,
+    topic: "Fiecare idee e o postare separată. Votează cu 👍 / 👎 și discută în postare. Propui din canalul de sugestii.",
+    availableTags: (["open", "accepted", "rejected"] as SuggestionStatus[]).map((status) => ({ name: FORUM_TAGS[status].name, emoji: { id: null, name: FORUM_TAGS[status].emoji }, moderated: true })),
+    permissionOverwrites: [
+      {
+        id: guild.roles.everyone.id,
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.AddReactions],
+        deny: [PermissionFlagsBits.SendMessages, PermissionFlagsBits.CreatePublicThreads],
+      },
+      {
+        id: botId,
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.ReadMessageHistory],
+      },
+    ],
+    reason: "Forumul cu sugestiile la vot, creat din panou",
+  });
+  return { id: forum.id, name: forum.name, created: true };
 }
 
 /** Canalul privat unde ajung sugestiile populare: doar staffului și botul îl văd. */
@@ -334,33 +367,59 @@ async function submit(interaction: ModalSubmitInteraction) {
     await interaction.editReply({ content: `Ai trimis de curând o sugestie. Mai așteaptă ${Math.ceil(waitMs / 60_000)} min.` });
     return;
   }
-  const channel = guild.channels.cache.get(settings.channelId) as TextChannel | undefined;
-  if (!channel?.isTextBased()) {
+  // Sugestiile apar în canalul de vot, dacă e ales; altfel în canalul cu butonul.
+  const target = guild.channels.cache.get(settings.postChannelId ?? settings.channelId);
+  if (!target || (target.type !== ChannelType.GuildForum && !target.isTextBased())) {
     await interaction.editReply({ content: "Canalul de sugestii nu mai există. Spune-i unui admin să-l refacă din panou." });
     return;
   }
   const { rows } = await pool.query<Row>(
     "INSERT INTO suggestions (guild_id, channel_id, author_id, body) VALUES ($1, $2, $3, $4) RETURNING *",
-    [guild.id, channel.id, interaction.user.id, body],
+    [guild.id, target.id, interaction.user.id, body],
   );
   const suggestion = fromRow(rows[0]!);
   const votes = { up: 0, down: 0 };
+  const payload = {
+    embeds: [suggestionEmbed(suggestion, { name: interaction.user.globalName ?? interaction.user.username, avatarUrl: interaction.user.displayAvatarURL() }, votes)],
+    components: suggestionRows(suggestion.id, votes, "open"),
+    allowedMentions: { parse: [] as never[] },
+  };
+  const title = `💡 #${suggestion.id} · ${body.replace(/\s+/g, " ").slice(0, 80)}`;
   try {
-    const message = await channel.send({
-      embeds: [suggestionEmbed(suggestion, { name: interaction.user.globalName ?? interaction.user.username, avatarUrl: interaction.user.displayAvatarURL() }, votes)],
-      components: suggestionRows(suggestion.id, votes, "open"),
-      allowedMentions: { parse: [] },
-    });
-    await pool.query("UPDATE suggestions SET message_id = $2 WHERE id = $1", [suggestion.id, message.id]);
-    if (settings.threads) {
-      await message.startThread({ name: `💬 Sugestia #${suggestion.id}: ${body.replace(/\s+/g, " ").slice(0, 60)}`, autoArchiveDuration: 10_080 }).catch(() => null);
+    let url: string;
+    if (target.type === ChannelType.GuildForum) {
+      // Pe forum, fiecare idee e o postare separată (o „ramură”), cu discuția ei și eticheta de stare.
+      const forum = target as ForumChannel;
+      const thread = await forum.threads.create({ name: title.slice(0, 100), message: payload, appliedTags: forumTag(forum, "open") });
+      const starter = await thread.fetchStarterMessage();
+      await pool.query("UPDATE suggestions SET channel_id = $2, message_id = $3 WHERE id = $1", [suggestion.id, thread.id, starter?.id ?? null]);
+      url = thread.url;
+    } else {
+      const message = await (target as TextChannel).send(payload);
+      await pool.query("UPDATE suggestions SET message_id = $2 WHERE id = $1", [suggestion.id, message.id]);
+      if (settings.threads) {
+        await message.startThread({ name: title.replace(/^💡 /, "💬 ").slice(0, 100), autoArchiveDuration: 10_080 }).catch(() => null);
+      }
+      url = message.url;
     }
-    await interaction.editReply({ content: `💡 Sugestia ta a fost publicată: ${message.url}` });
+    await interaction.editReply({ content: `💡 Sugestia ta a fost publicată: ${url}` });
   } catch (error) {
     await pool.query("DELETE FROM suggestions WHERE id = $1", [suggestion.id]);
     logger.warn({ err: error, guildId: guild.id }, "Could not post suggestion");
     await interaction.editReply({ content: "Botul nu poate scrie în canalul de sugestii. Spune-i unui admin." });
   }
+}
+
+const FORUM_TAGS: Record<SuggestionStatus, { name: string; emoji: string }> = {
+  open: { name: "În vot", emoji: "🗳️" },
+  accepted: { name: "Acceptată", emoji: "✅" },
+  rejected: { name: "Respinsă", emoji: "⛔" },
+};
+
+/** Eticheta forumului pentru starea sugestiei (dacă forumul o are). */
+function forumTag(forum: ForumChannel, status: SuggestionStatus): string[] {
+  const tag = forum.availableTags.find((item) => item.name === FORUM_TAGS[status].name);
+  return tag ? [tag.id] : [];
 }
 
 /** Când scorul atinge pragul, sugestia ajunge o singură dată la staff. */
@@ -454,11 +513,18 @@ export async function handleSuggestionModal(interaction: ModalSubmitInteraction)
   }
   const suggestion = fromRow(rows[0]);
   const { payload } = await refresh(interaction, suggestion);
-  const channel = interaction.guild?.channels.cache.get(suggestion.channelId);
+  const channel = interaction.guild?.channels.cache.get(suggestion.channelId)
+    ?? await interaction.guild?.channels.fetch(suggestion.channelId).catch(() => null);
   if (channel?.isTextBased() && suggestion.messageId) {
     const message = await channel.messages.fetch(suggestion.messageId).catch(() => null);
     await message?.edit(payload).catch(() => undefined);
     if (message?.thread) await message.thread.setLocked(true).catch(() => undefined);
+  }
+  // O postare de pe forum: eticheta nouă, apoi închisă.
+  if (channel?.isThread() && channel.parent?.type === ChannelType.GuildForum) {
+    const tags = forumTag(channel.parent as ForumChannel, status);
+    if (tags.length) await channel.setAppliedTags(tags).catch(() => undefined);
+    await channel.setLocked(true).catch(() => undefined);
   }
   const author = await interaction.client.users.fetch(suggestion.authorId).catch(() => null);
   await author?.send({

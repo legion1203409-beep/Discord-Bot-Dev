@@ -274,6 +274,8 @@ export const ModerationConfigSchema = z.object({
     enabled: z.boolean().default(false),
     /** Canalul unde botul pune sugestiile (îl poate crea botul din panou). */
     channelId: snowflake.nullable().default(null),
+    /** Unde apar sugestiile la vot (canal text sau forum); gol = în canalul cu butonul. */
+    postChannelId: snowflake.nullable().default(null),
     /** Unde ajung sugestiile populare, pentru staff; gol = nicăieri. */
     staffChannelId: snowflake.nullable().default(null),
     /** De la câte voturi (👍 minus 👎) sugestia ajunge la staff. */

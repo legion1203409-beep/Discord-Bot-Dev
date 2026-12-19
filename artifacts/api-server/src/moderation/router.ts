@@ -2692,6 +2692,7 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   ...MODERATION_DESTINATION_KEYS,
   "suggestions.channel",
   "suggestions.staff",
+  "suggestions.post",
   "fazan.channel",
 ] as const;
 
@@ -2734,6 +2735,12 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
             reason: "Canalul de fazan, creat din panou",
           }).then((created) => ({ id: created.id, name: created.name, created: true }));
       config = { ...config, fazan: { ...config.fazan, channelId: made.id } };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination === "suggestions.post") {
+      const { provisionSuggestionsPostChannel } = await import("../bot/suggestions");
+      const made = await provisionSuggestionsPostChannel(guild, config);
+      config = { ...config, suggestions: { ...config.suggestions, postChannelId: made.id } };
       channel = { key: destination, id: made.id, name: made.name, type: "text" };
       created = made.created;
     } else if (destination === "suggestions.channel" || destination === "suggestions.staff") {
