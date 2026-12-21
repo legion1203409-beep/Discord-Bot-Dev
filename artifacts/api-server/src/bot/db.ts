@@ -3048,6 +3048,8 @@ export interface TicketProgressRecord {
   allianceInviteExpiresAt?: string | null;
   allianceInviteExpiryChecked?: boolean;
   allianceInviteRemoved?: boolean;
+  /** Tag la publicare pentru tichetul ăsta (fără valoare: cum e setat în panou). */
+  alliancePing?: boolean;
   status?: "completed" | "rejected";
 }
 

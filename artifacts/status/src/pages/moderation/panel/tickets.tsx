@@ -272,12 +272,18 @@ function FinishCard({ kind }: { kind: FlowKind }) {
 /* Alianțele                                                           */
 /* ------------------------------------------------------------------ */
 
+const DEFAULT_ALLIANCE_RULES = { minMembers: 50, minOnline: 0, permanentInvite: true, noNsfw: true, community: false, notDuplicate: true };
+
 function AlliancesCard() {
   const draft = useBotDraft();
   const { config, set, channels } = usePanel();
   const tickets = config.tickets;
   const on = alliancePublishingOn(config, draft.guildId);
+  const rules = { ...DEFAULT_ALLIANCE_RULES, ...(tickets.allianceRules ?? {}) };
+  const setRule = <K extends keyof typeof rules>(key: K, value: (typeof rules)[K]) => set(["tickets", "allianceRules"], { ...rules, [key]: value });
+  const roles = (roleOptions(draft.metadata?.roles ?? []) ?? []).map((role) => ({ id: role.id, name: role.name }));
   return (
+    <>
     <SectionCard title="Publicarea alianțelor" testId="tickets-alliances">
       <Fields>
         <SwitchField
@@ -302,6 +308,44 @@ function AlliancesCard() {
           label="Imaginea mică a anunțului" hint="În colțul din dreapta sus." value={tickets.allianceAnnouncementThumbnailUrl ?? ""}
           onChange={(next) => set(["tickets", "allianceAnnouncementThumbnailUrl"], next)}
         />
+        <Fld label="Tag la publicare" hint="Pe cine anunță botul când publică o alianță. Staff-ul îl poate opri pentru o alianță anume, din tichet.">
+          <select
+            className="pn-inp" aria-label="Tag la publicare" data-testid="tickets-alliances-mention"
+            value={tickets.allianceMention === "everyone" || tickets.allianceMention === "here" ? tickets.allianceMention : tickets.allianceMention ? "role" : ""}
+            onChange={(event) => set(["tickets", "allianceMention"], event.target.value === "role" ? (roles[0]?.id ?? "") : event.target.value)}
+          >
+            <option value="">Fără tag</option>
+            <option value="everyone">@everyone (toți membrii)</option>
+            <option value="here">@here (cei online)</option>
+            <option value="role">Un rol</option>
+          </select>
+        </Fld>
+        {tickets.allianceMention && tickets.allianceMention !== "everyone" && tickets.allianceMention !== "here" ? (
+          <Fld label="Rolul pentru tag">
+            <select className="pn-inp" aria-label="Rolul pentru tag" value={tickets.allianceMention} onChange={(event) => set(["tickets", "allianceMention"], event.target.value)}>
+              {roles.map((role) => <option key={role.id} value={role.id}>@{role.name}</option>)}
+            </select>
+          </Fld>
+        ) : null}
+      </Fields>
+    </SectionCard>
+    <SectionCard title="Regulile alianțelor" small="botul le verifică singur" testId="tickets-alliance-rules">
+      <Fields>
+        <NumField
+          label="Minim membri" hint="Câți membri trebuie să aibă serverul partener. 0 = nu contează." testId="tickets-rules-members"
+          value={rules.minMembers} min={0} max={10_000_000} onChange={(next) => setRule("minMembers", next)}
+        />
+        <NumField
+          label="Minim membri online" hint="0 = nu contează." testId="tickets-rules-online"
+          value={rules.minOnline} min={0} max={10_000_000} onChange={(next) => setRule("minOnline", next)}
+        />
+        <SwitchField label="Link de invitație permanent" hint="Un link care expiră strică anunțul după câteva zile." checked={rules.permanentInvite} onChange={(next) => setRule("permanentInvite", next)} />
+        <SwitchField label="Fără servere NSFW" hint="Serverele marcate pentru adulți nu trec." checked={rules.noNsfw} onChange={(next) => setRule("noNsfw", next)} />
+        <SwitchField label="Doar Server Comunitate" hint="Serverul partener să aibă pornit „Server Comunitate” pe Discord." checked={rules.community} onChange={(next) => setRule("community", next)} />
+        <SwitchField label="Să nu fie deja partener" hint="Același link sau același nume ca o alianță publicată." checked={rules.notDuplicate} onChange={(next) => setRule("notDuplicate", next)} />
+        <NoteRow tone="plain">
+          Când formularul e gata, staff-ul vede în tichet ce reguli trec (✅) și ce nu (❌), plus butonul <b>🔍 Verifică regulile</b>. Botul nu respinge singur: decizia rămâne a staff-ului.
+        </NoteRow>
         <NoteRow tone="plain">
           Textul anunțului îl schimbi la <Link href="/config/mesaje/alianta">Personalizare mesaje → Anunțul alianței</Link>.
           Răspunsurile intră în el prin {"{server_name}"}, {"{description}"}, {"{invite}"}, {"{members_total}"} și celelalte.
@@ -313,6 +357,7 @@ function AlliancesCard() {
         />
       </Fields>
     </SectionCard>
+    </>
   );
 }
 

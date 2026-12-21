@@ -164,6 +164,8 @@ export interface BotControlConfig {
     allianceAnnouncementImageUrl?: string;
     allianceAnnouncementThumbnailUrl?: string;
     allianceAnnouncementImageMode: "none" | "large" | "thumbnail";
+    allianceMention?: string;
+    allianceRules?: { minMembers: number; minOnline: number; permanentInvite: boolean; noNsfw: boolean; community: boolean; notDuplicate: boolean };
     incompleteTimeoutMinutes: number;
     firstWarningMinutes: number;
     secondWarningMinutes: number;

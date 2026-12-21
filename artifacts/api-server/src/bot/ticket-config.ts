@@ -47,6 +47,10 @@ export interface TicketConfig {
   allianceAnnouncementImageUrl?: string;
   allianceAnnouncementThumbnailUrl?: string;
   allianceAnnouncementImageMode: AllianceAnnouncementImageMode;
+  /** Tag la publicarea alianței: "" fără, "everyone", "here" sau id-ul unui rol. */
+  allianceMention: string;
+  /** Regulile pe care botul le verifică la serverul partener. */
+  allianceRules: AllianceRules;
   incompleteTimeoutMinutes: number;
   firstWarningMinutes: number;
   secondWarningMinutes: number;
@@ -57,6 +61,8 @@ function envString(name: string, fallback: string): string {
   const raw = process.env[name];
   return raw === undefined || raw.trim() === "" ? fallback : raw.trim();
 }
+
+import { DEFAULT_ALLIANCE_RULES, normalizeAllianceRules, type AllianceRules } from "./alliance-rules";
 
 export const DEFAULT_TICKET_CONFIG: TicketConfig = {
   categories: {
@@ -87,6 +93,8 @@ export const DEFAULT_TICKET_CONFIG: TicketConfig = {
   allianceAnnouncementMode: "text",
   allianceAnnouncementImageUrl: undefined,
   allianceAnnouncementImageMode: "none",
+  allianceMention: "",
+  allianceRules: DEFAULT_ALLIANCE_RULES,
   incompleteTimeoutMinutes: 60,
   firstWarningMinutes: 20,
   secondWarningMinutes: 50,
@@ -300,6 +308,10 @@ export function normalizeTicketConfig(value: unknown): TicketConfig {
       raw.allianceAnnouncementImageMode === "large" || raw.allianceAnnouncementImageMode === "thumbnail"
         ? raw.allianceAnnouncementImageMode
         : DEFAULT_TICKET_CONFIG.allianceAnnouncementImageMode,
+    allianceMention: raw.allianceMention === "everyone" || raw.allianceMention === "here" || validSnowflake(raw.allianceMention)
+      ? raw.allianceMention as string
+      : "",
+    allianceRules: normalizeAllianceRules(raw.allianceRules),
     incompleteTimeoutMinutes: numberOrDefault(raw.incompleteTimeoutMinutes, DEFAULT_TICKET_CONFIG.incompleteTimeoutMinutes, 10, 240),
     firstWarningMinutes: numberOrDefault(raw.firstWarningMinutes, DEFAULT_TICKET_CONFIG.firstWarningMinutes, 1, 180),
     secondWarningMinutes: numberOrDefault(raw.secondWarningMinutes, DEFAULT_TICKET_CONFIG.secondWarningMinutes, 2, 239),
