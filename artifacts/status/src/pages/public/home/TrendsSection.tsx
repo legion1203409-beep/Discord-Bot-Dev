@@ -6,6 +6,7 @@
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useServerTrends, type ServerTrends } from "../../../hooks/public/use-server-trends";
+import { useThanksTop } from "../../../hooks/public/use-thanks-top";
 import { CountUp } from "./LiveNumbers";
 import { Eyebrow, Lede, MONO, SERIF, SectionTitle, StateCard, sectionBox } from "./parts";
 import { hourRange, monthName, peakIndex, plural, shortDay } from "./trends";
@@ -233,6 +234,32 @@ function ChannelsCard({ data }: { data: ServerTrends }) {
   );
 }
 
+/** Cine a ajutat cel mai mult; nu apare dacă mulțumirile sunt oprite sau nu se pot citi. */
+function ThanksCard() {
+  const data = useThanksTop();
+  if (!data?.enabled) return null;
+  return (
+    <div className="card" data-testid="thanks-top" style={{ ...card, marginTop: "14px" }}>
+      <CardHead title="Cei mai de ajutor" readout={data.total ? plural(data.total, "mulțumire", "mulțumiri") : ""} />
+      {data.top.length ? (
+        <ol style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gap: "12px 20px", gridTemplateColumns: "repeat(auto-fit,minmax(min(170px,100%),1fr))" }}>
+          {data.top.map((person, index) => (
+            <li key={`${index}-${person.name}`} style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+              <img src={person.avatarUrl} alt="" width={44} height={44} loading="lazy" style={{ flex: "none", borderRadius: "50%", border: `2px solid ${index === 0 ? "#E2B467" : "rgba(255,255,255,.14)"}` }} />
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "15.5px", fontWeight: 500, color: "#F6F1EA" }}>{person.name}</span>
+                <span style={{ fontFamily: MONO, fontSize: "12.5px", color: ink2 }}>{plural(person.count, "mulțumire", "mulțumiri")}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p style={{ margin: "14px 0 0", color: ink2 }}>Nimeni încă. Te-a ajutat cineva? Scrie /multumesc pe Discord.</p>
+      )}
+    </div>
+  );
+}
+
 export function TrendsSection() {
   const { data, error, loading } = useServerTrends();
   const totalMessages = data?.days.reduce((sum, day) => sum + day.messages, 0) ?? 0;
@@ -277,6 +304,7 @@ export function TrendsSection() {
         <Lede>Cât se scrie, la ce oră e lume, câți vin în fiecare lună și unde se adună toată lumea.</Lede>
       </div>
       {body}
+      <ThanksCard />
     </section>
   );
 }

@@ -29,7 +29,7 @@ describe("detaliile staffului", () => {
     expect(active.lastActive).toMatchObject({ kind: "voice", at: "2026-12-25T09:00:00.000Z" });
     expect(active.days).toHaveLength(8);
     expect(active.days[6]).toEqual({ day: "2026-12-24", messages: 2, voiceMinutes: 0 });
-    expect(active.today).toEqual({ messages: 0, voiceMinutes: 1, actions: 0 });
+    expect(active.today).toEqual({ messages: 0, voiceMinutes: 1, actions: 0, thanks: 0 });
     expect(active.previous.messages).toBe(1);
     expect(active.month).toMatchObject({ messages: 3, voiceMinutes: 1, activeDays: 3 });
     expect(active.presence).toBe("online");

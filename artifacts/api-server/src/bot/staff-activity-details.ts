@@ -6,6 +6,7 @@
 import type { Guild, GuildMember } from "discord.js";
 import { pool } from "@workspace/db";
 import { ensureDailyStatsTables, ensureMemberActivityTable, shiftStatsDay, statsDay } from "./daily-stats";
+import { thanksReceived } from "./thanks";
 import type { WeekStats } from "./staff-ranks-core";
 
 const STATS_TIME_ZONE = process.env.DISCORD_STATS_TIMEZONE || "Europe/Bucharest";
@@ -30,7 +31,7 @@ export type StaffDetails = {
 };
 
 type DayRow = { user_id: string; day: string; total: string };
-const zero = (): WeekStats => ({ messages: 0, voiceMinutes: 0, actions: 0 });
+const zero = (): WeekStats => ({ messages: 0, voiceMinutes: 0, actions: 0, thanks: 0 });
 
 /** Ora exactă câștigă, afară de cazul în care statistica pe zile știe o zi mai nouă. */
 export function lastSeen(at: Date | null, day: string | null): LastSeen {
@@ -56,7 +57,7 @@ export async function staffDetailsFor(guild: Guild, members: readonly GuildMembe
   const weekStart = shiftStatsDay(today, -7);
   const previousStart = shiftStatsDay(today, -14);
 
-  const [exact, messages, voice, lastMessageDays, lastVoiceDays, actions, lastActions] = await Promise.all([
+  const [exact, messages, voice, lastMessageDays, lastVoiceDays, actions, lastActions, thanks] = await Promise.all([
     pool.query<{ user_id: string; last_message_at: Date | null; last_message_channel_id: string | null; last_message_id: string | null; last_voice_at: Date | null }>(
       "SELECT * FROM discord_member_activity WHERE guild_id = $1 AND user_id = ANY($2::text[])", [guild.id, ids]),
     pool.query<DayRow>(
@@ -79,6 +80,7 @@ export async function staffDetailsFor(guild: Guild, members: readonly GuildMembe
       `SELECT DISTINCT ON (actor_id) actor_id, action_type, created_at FROM moderation_cases
        WHERE guild_id = $1 AND actor_id = ANY($2::text[]) ORDER BY actor_id, created_at DESC`, [guild.id, ids],
     ).catch(() => ({ rows: [] as Array<{ actor_id: string; action_type: string; created_at: Date }> })),
+    thanksReceived(guild.id, ids, monthStart, today, STATS_TIME_ZONE),
   ]);
 
   const perDay = new Map<string, WeekStats>();
@@ -86,13 +88,14 @@ export async function staffDetailsFor(guild: Guild, members: readonly GuildMembe
     for (const row of rows) {
       const id = `${row.user_id}:${row.day}`;
       const entry = perDay.get(id) ?? zero();
-      entry[key] += Number(row.total);
+      entry[key] = (entry[key] ?? 0) + Number(row.total);
       perDay.set(id, entry);
     }
   };
   add(messages.rows, "messages");
   add(voice.rows, "voiceMinutes");
   add(actions.rows, "actions");
+  add(thanks, "thanks");
   const exactBy = new Map(exact.rows.map((row) => [row.user_id, row]));
   const messageDay = new Map(lastMessageDays.rows.map((row) => [row.user_id, row.day]));
   const voiceDay = new Map(lastVoiceDays.rows.map((row) => [row.user_id, row.day]));
@@ -107,10 +110,10 @@ export async function staffDetailsFor(guild: Guild, members: readonly GuildMembe
     for (let offset = -(HISTORY_DAYS - 1); offset <= 0; offset += 1) {
       const day = shiftStatsDay(today, offset);
       const stats = perDay.get(`${member.id}:${day}`) ?? zero();
-      month.messages += stats.messages; month.voiceMinutes += stats.voiceMinutes; month.actions += stats.actions;
+      month.messages += stats.messages; month.voiceMinutes += stats.voiceMinutes; month.actions += stats.actions; month.thanks = (month.thanks ?? 0) + (stats.thanks ?? 0);
       if (stats.messages || stats.voiceMinutes || stats.actions) month.activeDays += 1;
       if (day >= previousStart && day < weekStart) {
-        previous.messages += stats.messages; previous.voiceMinutes += stats.voiceMinutes; previous.actions += stats.actions;
+        previous.messages += stats.messages; previous.voiceMinutes += stats.voiceMinutes; previous.actions += stats.actions; previous.thanks = (previous.thanks ?? 0) + (stats.thanks ?? 0);
       }
       if (day >= weekStart) days.push({ day, messages: stats.messages, voiceMinutes: stats.voiceMinutes });
     }

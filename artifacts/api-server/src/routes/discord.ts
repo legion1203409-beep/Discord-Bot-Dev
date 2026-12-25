@@ -4,6 +4,8 @@ import { db, playersTable } from "@workspace/db";
 import { getBotClient, GUILD_ID, isBotOnline } from "../bot/index";
 import { fetchDiscordGuildStats, fetchDiscordGuildStatsViaRest } from "./discord-stats";
 import { completedStatsDay, getDailyStats, getServerTrends, type ServerTrends } from "../bot/daily-stats";
+import { getConfigCached } from "../bot/config-cache";
+import { thanksTop, type ThanksTop } from "../bot/thanks";
 
 const router: IRouter = Router();
 
@@ -46,6 +48,26 @@ router.get("/discord/server-trends", async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Failed to compute server trends");
     res.status(503).json({ error: "Statisticile nu sunt disponibile momentan." });
+  }
+});
+
+/** Cine a ajutat cel mai mult în 30 de zile; recalculat cel mult o dată la 5 minute. */
+let thanksCache: { at: number; value: ThanksTop } | null = null;
+router.get("/discord/thanks", async (req, res) => {
+  try {
+    if (!thanksCache || Date.now() - thanksCache.at > 5 * 60_000) {
+      const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
+      if (!guild) {
+        res.status(503).json({ error: "Mulțumirile nu sunt disponibile momentan." });
+        return;
+      }
+      const { thanks } = await getConfigCached(GUILD_ID);
+      thanksCache = { at: Date.now(), value: await thanksTop(guild, thanks.enabled) };
+    }
+    res.set("Cache-Control", "public, max-age=120").status(200).json(thanksCache.value);
+  } catch (err) {
+    req.log.error({ err }, "Failed to compute the thanks leaderboard");
+    res.status(503).json({ error: "Mulțumirile nu sunt disponibile momentan." });
   }
 });
 

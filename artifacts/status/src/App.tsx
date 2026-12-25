@@ -31,6 +31,7 @@ const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director")
 const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
 const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then((module) => ({ default: module.LicensesPage })));
 const SeasonThemesPage = lazy(() => import("./pages/moderation/panel/season").then((module) => ({ default: module.SeasonThemesPage })));
+const ThanksPage = lazy(() => import("./pages/moderation/panel/thanks").then((module) => ({ default: module.ThanksPage })));
 const FazanPage = lazy(() => import("./pages/moderation/panel/fazan").then((module) => ({ default: module.FazanPage })));
 const SuggestionsPage = lazy(() => import("./pages/moderation/panel/suggestions").then((module) => ({ default: module.SuggestionsPage })));
 const AchievementsPage = lazy(() => import("./pages/moderation/panel/achievements").then((module) => ({ default: module.AchievementsPage })));
@@ -190,6 +191,7 @@ function ModerationApp() {
           <Route path="/stare-bot" component={BotHealthPage} />
           <Route path="/realizari" component={AchievementsPage} />
           <Route path="/sugestii" component={SuggestionsPage} />
+          <Route path="/multumiri" component={ThanksPage} />
           <Route path="/fazan" component={FazanPage} />
           <Route path="/teme-sezon" component={SeasonThemesPage} />
           <Route path="/activitate-staff" component={StaffActivityPage} />

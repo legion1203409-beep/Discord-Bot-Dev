@@ -12,6 +12,7 @@ export type StaffRank = {
   promoteMessages: number;
   promoteVoiceMinutes: number;
   promoteActions: number;
+  promoteThanks?: number;
 };
 
 export type StaffRanksSettings = {
@@ -26,9 +27,10 @@ export type StaffRanksSettings = {
   ranks: StaffRank[];
 };
 
-export type WeekStats = { messages: number; voiceMinutes: number; actions: number };
+/** `thanks` lipsește la propunerile salvate înainte de /multumesc. */
+export type WeekStats = { messages: number; voiceMinutes: number; actions: number; thanks?: number };
 
-export type Requirement = { messages: number; voiceMinutes: number; actions: number };
+export type Requirement = WeekStats;
 
 export type StaffStanding = "ok" | "below" | "promote";
 
@@ -50,11 +52,11 @@ export function keepRequirement(rank: StaffRank): Requirement {
 }
 
 export function promoteRequirement(rank: StaffRank): Requirement {
-  return { messages: rank.promoteMessages, voiceMinutes: rank.promoteVoiceMinutes, actions: rank.promoteActions };
+  return { messages: rank.promoteMessages, voiceMinutes: rank.promoteVoiceMinutes, actions: rank.promoteActions, thanks: rank.promoteThanks ?? 0 };
 }
 
 function parts(requirement: Requirement): Array<keyof Requirement> {
-  return (["messages", "voiceMinutes", "actions"] as const).filter((key) => requirement[key] > 0);
+  return (["messages", "voiceMinutes", "actions", "thanks"] as const).filter((key) => (requirement[key] ?? 0) > 0);
 }
 
 /** Cere ceva cerința asta? (toate 0 = nu) */
@@ -66,7 +68,7 @@ export function hasRequirement(requirement: Requirement): boolean {
 export function meets(stats: WeekStats, requirement: Requirement, mode: "any" | "all"): boolean {
   const keys = parts(requirement);
   if (!keys.length) return true;
-  const ok = keys.map((key) => stats[key] >= requirement[key]);
+  const ok = keys.map((key) => (stats[key] ?? 0) >= (requirement[key] ?? 0));
   return mode === "all" ? ok.every(Boolean) : ok.some(Boolean);
 }
 
@@ -85,6 +87,7 @@ export function requirementText(requirement: Requirement, mode: "any" | "all"): 
   const pieces = parts(requirement).map((key) => {
     if (key === "messages") return `${fmt(requirement.messages)} ${requirement.messages === 1 ? "mesaj" : "mesaje"}`;
     if (key === "voiceMinutes") return `${voiceText(requirement.voiceMinutes)} pe voice`;
+    if (key === "thanks") return `${fmt(requirement.thanks!)} ${requirement.thanks === 1 ? "mulțumire" : "mulțumiri"}`;
     return `${fmt(requirement.actions)} ${requirement.actions === 1 ? "acțiune de moderare" : "acțiuni de moderare"}`;
   });
   if (!pieces.length) return "nimic";
@@ -94,7 +97,7 @@ export function requirementText(requirement: Requirement, mode: "any" | "all"): 
 }
 
 export function statsText(stats: WeekStats): string {
-  return `${fmt(stats.messages)} mesaje, ${voiceText(stats.voiceMinutes)} pe voice, ${fmt(stats.actions)} acțiuni`;
+  return `${fmt(stats.messages)} mesaje, ${voiceText(stats.voiceMinutes)} pe voice, ${fmt(stats.actions)} acțiuni${stats.thanks ? `, ${fmt(stats.thanks)} ${stats.thanks === 1 ? "mulțumire" : "mulțumiri"}` : ""}`;
 }
 
 /** Cel mai mare grad pe care îl are membrul, după roluri; -1 dacă n-are niciunul. */

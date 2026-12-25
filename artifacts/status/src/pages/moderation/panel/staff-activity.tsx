@@ -72,6 +72,7 @@ function RankEditor({ rank, index, total, nextName, onChange, onMove, onRemove }
               <NumField label="Mesaje" value={rank.promoteMessages} min={0} max={100_000} onChange={(value) => patch("promoteMessages", value)} />
               <NumField label="Minute pe voice" value={rank.promoteVoiceMinutes} min={0} max={10_080} unit="min" onChange={(value) => patch("promoteVoiceMinutes", value)} />
               <NumField label="Acțiuni de moderare" value={rank.promoteActions} min={0} max={10_000} onChange={(value) => patch("promoteActions", value)} />
+              <NumField label="Mulțumiri primite" value={rank.promoteThanks ?? 0} min={0} max={1_000} onChange={(value) => patch("promoteThanks", value)} />
             </Fields>
           </fieldset>
         ) : <p className="sa-top">Cel mai mare grad: de aici nu se mai urcă singur.</p>}
@@ -146,7 +147,7 @@ function ProposalCard({ proposal, ranks, onDecide, busy }: {
 
 const PRESENCE = { online: "Online", idle: "Inactiv", dnd: "Nu deranja", offline: "Offline" } as const;
 const KIND = { message: "mesaj", voice: "voice", action: "moderare" } as const;
-const PART = { messages: "Mesaje", voiceMinutes: "Voice", actions: "Acțiuni" } as const;
+const PART = { messages: "Mesaje", voiceMinutes: "Voice", actions: "Acțiuni", thanks: "Mulțumiri" } as const;
 const amount = (key: keyof typeof PART, value: number) => (key === "voiceMinutes" ? voiceText(value) : fmt(value));
 
 function Seen({ seen, children }: { seen: LastSeen; children?: React.ReactNode }) {
@@ -171,6 +172,7 @@ function MemberDetails({ row }: { row: ActivityRow }) {
         <div><dt>Azi</dt><dd><b>{fmt(info.today.messages)} mesaje</b><small>{voiceText(info.today.voiceMinutes)} pe voice, {fmt(info.today.actions)} acțiuni</small></dd></div>
         <div><dt>Față de cele 7 zile dinainte</dt><dd><b>{deltaText(row.stats.messages, info.previous.messages)} mesaje</b><small>voice: {deltaText(row.stats.voiceMinutes, info.previous.voiceMinutes, voiceText)}, acțiuni: {deltaText(row.stats.actions, info.previous.actions)}</small></dd></div>
         <div><dt>Ultimele 30 de zile</dt><dd><b>activ în {info.month.activeDays} din 30</b><small>{fmt(info.month.messages)} mesaje, {voiceText(info.month.voiceMinutes)} pe voice, {fmt(info.month.actions)} acțiuni</small></dd></div>
+        <div><dt>Mulțumiri primite</dt><dd><b>{fmt(row.stats.thanks ?? 0)} în 7 zile</b><small>{fmt(info.month.thanks ?? 0)} în 30 de zile</small></dd></div>
         <div><dt>Pe server din</dt><dd><b>{info.joinedAt ? whenText({ at: null, day: info.joinedAt.slice(0, 10) }) : "necunoscut"}</b></dd></div>
       </dl>
       <figure className="sa-days">
@@ -460,7 +462,7 @@ export function StaffActivityPage() {
             {settings.ranks.map((rank, index) => (
               <span key={rank.id} className="sa-sum">
                 <b>{rank.name}</b>: păstrează cu {requirementText(keepOf(rank), settings.mode)}
-                {index < settings.ranks.length - 1 && (rank.promoteMessages || rank.promoteVoiceMinutes || rank.promoteActions)
+                {index < settings.ranks.length - 1 && (rank.promoteMessages || rank.promoteVoiceMinutes || rank.promoteActions || rank.promoteThanks)
                   ? <>; urcă la {settings.ranks[index + 1]!.name} cu {requirementText(promoteOf(rank), settings.mode)}</> : null}.
               </span>
             ))}

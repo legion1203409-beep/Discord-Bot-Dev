@@ -258,6 +258,8 @@ export const ModerationConfigSchema = z.object({
       promoteMessages: z.number().int().min(0).max(100_000).default(0),
       promoteVoiceMinutes: z.number().int().min(0).max(10_080).default(0),
       promoteActions: z.number().int().min(0).max(10_000).default(0),
+      /** Mulțumiri primite cu /multumesc, în aceleași 7 zile. */
+      promoteThanks: z.number().int().min(0).max(1_000).default(0),
     })).max(10).default([])
       .refine((ranks) => new Set(ranks.map((rank) => rank.id)).size === ranks.length, "Fiecare grad are un ID unic")
       .refine((ranks) => new Set(ranks.map((rank) => rank.roleId)).size === ranks.length, "Fiecare grad are rolul lui"),
@@ -292,6 +294,14 @@ export const ModerationConfigSchema = z.object({
     threads: z.boolean().default(true),
     /** Câte minute trebuie să aștepte un membru între două sugestii. */
     cooldownMinutes: z.number().int().min(0).max(1_440).default(10),
+  }).prefault({}),
+  // Mulțumiri: /multumesc dă un punct de respect celui care a ajutat.
+  thanks: z.object({
+    enabled: z.boolean().default(true),
+    perDay: z.number().int().min(1).max(20).default(3),
+    /** După câte ore îi poți mulțumi din nou aceluiași om. */
+    samePersonHours: z.number().int().min(1).max(720).default(24),
+    xp: z.number().int().min(0).max(500).default(10),
   }).prefault({}),
   // Fazan pe chat: botul pornește din când în când jocul, verifică singur cuvintele.
   fazan: z.object({

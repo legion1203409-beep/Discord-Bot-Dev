@@ -79,6 +79,7 @@ import {
   isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
 import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
+import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import {
   handleTicketButton,
@@ -685,6 +686,11 @@ const slashCommands = [
     .setName("fazan")
     .setDescription("🐦 Pornește un joc de fazan pe canalul de fazan."),
   new SlashCommandBuilder()
+    .setName("multumesc")
+    .setDescription("💌 Mulțumește-i cuiva care te-a ajutat: primește un punct de respect.")
+    .addUserOption((option) => option.setName("membru").setDescription("Cui îi mulțumești").setRequired(true))
+    .addStringOption((option) => option.setName("motiv").setDescription("Pentru ce (opțional, îl vede toată lumea)").setMaxLength(200)),
+  new SlashCommandBuilder()
     .setName("sugestie")
     .setDescription("💡 Propune o idee pentru server; ceilalți membri o votează."),
   new SlashCommandBuilder()
@@ -1040,14 +1046,16 @@ async function awardActivityToMember(
   await afterActivityAward(client, guildId, userId, award, member, config);
 }
 
-// XP-ul din fazan intră în același XP de activitate (când XP-ul e pornit pe server).
-setFazanXp(async (guildId, userId, amount, member) => {
+// XP-ul din fazan și din mulțumiri intră în același XP de activitate (când XP-ul e pornit pe server).
+async function awardBonusXp(guildId: string, userId: string, amount: number, member: GuildMember | null): Promise<void> {
   const config = await getActivityRankConfig(guildId);
   if (!config.enabled || amount <= 0) return;
   const award = await awardActivityXp(guildId, userId, "daily", new Date(), { amount });
   if (!award || !botClient) return;
   await afterActivityAward(botClient, guildId, userId, award, member, config);
-});
+}
+setFazanXp(awardBonusXp);
+setThanksXp(awardBonusXp);
 
 async function countDailyXpMessage(message: Message): Promise<void> {
   const guildId = message.guildId;
@@ -5750,6 +5758,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "multumesc") dispatch(handleThanksCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
@@ -6375,6 +6384,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "realizari",
           "sugestie",
           "fazan",
+          "multumesc",
           "topinvitatii",
           "topactivi",
           "setcanal",
@@ -6438,6 +6448,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "multumesc") dispatch(handleThanksCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));

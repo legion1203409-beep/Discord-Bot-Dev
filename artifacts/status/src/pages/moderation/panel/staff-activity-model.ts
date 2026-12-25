@@ -15,6 +15,7 @@ export type StaffRank = {
   promoteMessages: number;
   promoteVoiceMinutes: number;
   promoteActions: number;
+  promoteThanks?: number;
 };
 
 export type StaffRanksSettings = {
@@ -28,7 +29,7 @@ export type StaffRanksSettings = {
   ranks: StaffRank[];
 };
 
-export type WeekStats = { messages: number; voiceMinutes: number; actions: number };
+export type WeekStats = { messages: number; voiceMinutes: number; actions: number; thanks?: number };
 export type Standing = "ok" | "below" | "promote";
 
 export type LastSeen = { at: string | null; day: string | null };
@@ -88,7 +89,7 @@ export function newRank(name: string, roleId: string, taken: readonly string[]):
   return {
     id: rankIdFrom(name, taken), name, roleId,
     keepMessages: 50, keepVoiceMinutes: 120, keepActions: 0,
-    promoteMessages: 0, promoteVoiceMinutes: 0, promoteActions: 0,
+    promoteMessages: 0, promoteVoiceMinutes: 0, promoteActions: 0, promoteThanks: 0,
   };
 }
 
@@ -106,6 +107,7 @@ export function requirementText(req: WeekStats, mode: "any" | "all"): string {
   if (req.messages > 0) pieces.push(`${fmt(req.messages)} ${req.messages === 1 ? "mesaj" : "mesaje"}`);
   if (req.voiceMinutes > 0) pieces.push(`${voiceText(req.voiceMinutes)} pe voice`);
   if (req.actions > 0) pieces.push(`${fmt(req.actions)} ${req.actions === 1 ? "acțiune" : "acțiuni"} de moderare`);
+  if (req.thanks) pieces.push(`${fmt(req.thanks)} ${req.thanks === 1 ? "mulțumire" : "mulțumiri"}`);
   if (!pieces.length) return "nicio cerință";
   if (pieces.length === 1) return pieces[0]!;
   return `${pieces.slice(0, -1).join(", ")}${mode === "all" ? " și " : " sau "}${pieces[pieces.length - 1]}`;
@@ -116,14 +118,14 @@ export function keepOf(rank: StaffRank): WeekStats {
 }
 
 export function promoteOf(rank: StaffRank): WeekStats {
-  return { messages: rank.promoteMessages, voiceMinutes: rank.promoteVoiceMinutes, actions: rank.promoteActions };
+  return { messages: rank.promoteMessages, voiceMinutes: rank.promoteVoiceMinutes, actions: rank.promoteActions, thanks: rank.promoteThanks ?? 0 };
 }
 
 /** Cât din cerința de păstrare are (0–1), pe cea mai bună dintre cifre („sau”) sau pe cea mai slabă („și”). */
 export function keepProgress(stats: WeekStats, rank: StaffRank | undefined, mode: "any" | "all"): number {
   if (!rank) return 1;
   const req = keepOf(rank);
-  const ratios = (Object.keys(req) as Array<keyof WeekStats>).filter((key) => req[key] > 0).map((key) => Math.min(1, stats[key] / req[key]));
+  const ratios = (Object.keys(req) as Array<keyof WeekStats>).filter((key) => (req[key] ?? 0) > 0).map((key) => Math.min(1, (stats[key] ?? 0) / req[key]!));
   if (!ratios.length) return 1;
   return mode === "all" ? Math.min(...ratios) : Math.max(...ratios);
 }
@@ -204,9 +206,11 @@ export function promotions(rows: readonly ActivityRow[], settings: StaffRanksSet
     const next = settings.ranks[index + 1];
     if (!rank || !next) continue;
     const need = promoteOf(rank);
-    const parts = (Object.keys(need) as Array<keyof WeekStats>).filter((key) => need[key] > 0).map((key) => {
-      const gap = Math.max(0, need[key] - row.stats[key]);
-      return { key, have: row.stats[key], need: need[key], missing: gap ? requirementText({ messages: 0, voiceMinutes: 0, actions: 0, [key]: gap }, "any") : "" };
+    const parts = (Object.keys(need) as Array<keyof WeekStats>).filter((key) => (need[key] ?? 0) > 0).map((key) => {
+      const wanted = need[key]!;
+      const have = row.stats[key] ?? 0;
+      const gap = Math.max(0, wanted - have);
+      return { key, have, need: wanted, missing: gap ? requirementText({ messages: 0, voiceMinutes: 0, actions: 0, [key]: gap }, "any") : "" };
     });
     if (!parts.length) continue;
     const ratios = parts.map((part) => Math.min(1, part.have / part.need));

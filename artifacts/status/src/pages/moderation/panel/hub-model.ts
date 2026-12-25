@@ -58,6 +58,8 @@ export const HUB_HALLS: readonly HubHall[] = [
         keywords: "realizari realizări achievements insigne roluri nivel mesaje voice streak podium trofee" },
       { id: "suggestions", title: "Sugestii", text: "Membrii propun idei, ceilalți votează, staff-ul hotărăște.", href: "/sugestii", icon: "message",
         keywords: "sugestii sugestie idei voturi propuneri cutie" },
+      { id: "thanks", title: "Mulțumiri", text: "Cine ajută primește puncte de respect, cu /multumesc.", href: "/multumiri", icon: "star",
+        keywords: "multumiri multumesc respect puncte ajutor reputatie" },
       { id: "fazan", title: "Fazan", text: "Jocul de cuvinte pe chat: botul îl pornește și e arbitru.", href: "/fazan", icon: "message",
         keywords: "fazan joc cuvinte chat litere" },
       { id: "season", title: "Teme de sezon", text: "AI-ul decorează canalele de sărbători; botul le pune la loc singur.", href: "/teme-sezon", icon: "star",

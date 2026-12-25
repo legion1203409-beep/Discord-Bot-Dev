@@ -10,6 +10,7 @@ import { moderationStore } from "../moderation/store";
 import { getConfig } from "./moderation/engine";
 import { ensureBotStateTable } from "./db";
 import { ensureDailyStatsTables, statsDay } from "./daily-stats";
+import { thanksReceived } from "./thanks";
 import { staffDetailsFor, type StaffDetails } from "./staff-activity-details";
 
 /** Zilele din statistici sunt zile din România; la fel și pentru acțiunile de moderare. */
@@ -82,11 +83,11 @@ export async function listStaffProposals(guildId: string, limit = 40): Promise<S
 
 /** Mesaje, minute pe voice și acțiuni de moderare, pe zilele date, pentru fiecare membru. */
 export async function weekStatsFor(guildId: string, userIds: readonly string[], days: readonly string[]): Promise<Map<string, WeekStats>> {
-  const out = new Map<string, WeekStats>(userIds.map((id) => [id, { messages: 0, voiceMinutes: 0, actions: 0 }]));
+  const out = new Map<string, WeekStats>(userIds.map((id) => [id, { messages: 0, voiceMinutes: 0, actions: 0, thanks: 0 }]));
   if (!userIds.length || !days.length) return out;
   await ensureDailyStatsTables();
   const ids = [...userIds];
-  const [messages, voice, actions] = await Promise.all([
+  const [messages, voice, actions, thanks] = await Promise.all([
     pool.query<{ user_id: string; total: string }>(
       `SELECT user_id, COALESCE(SUM(message_count), 0) AS total FROM discord_daily_users
        WHERE guild_id = $1 AND user_id = ANY($2::text[]) AND day = ANY($3::text[]) GROUP BY user_id`,
@@ -104,10 +105,12 @@ export async function weekStatsFor(guildId: string, userIds: readonly string[], 
        GROUP BY actor_id`,
       [guildId, ids, days[0], days[days.length - 1], STATS_TIME_ZONE],
     ).catch(() => ({ rows: [] as Array<{ actor_id: string; total: string }> })),
+    thanksReceived(guildId, ids, days[0]!, days[days.length - 1]!, STATS_TIME_ZONE),
   ]);
   for (const row of messages.rows) out.get(row.user_id)!.messages = Number(row.total);
   for (const row of voice.rows) out.get(row.user_id)!.voiceMinutes = Number(row.total);
   for (const row of actions.rows) if (out.has(row.actor_id)) out.get(row.actor_id)!.actions = Number(row.total);
+  for (const row of thanks) { const entry = out.get(row.user_id)!; entry.thanks = (entry.thanks ?? 0) + Number(row.total); }
   return out;
 }
 
