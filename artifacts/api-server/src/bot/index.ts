@@ -5465,7 +5465,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     const channelName = "name" in message.channel && typeof message.channel.name === "string"
       ? message.channel.name
       : message.channelId;
-    void recordDailyMessage(message.guildId, message.author.id, message.channelId, channelName).catch((err) =>
+    void recordDailyMessage(message.guildId, message.author.id, message.channelId, channelName, undefined, message.id).catch((err) =>
       logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Daily message statistics update failed"),
     );
     // Realizările secrete legate de ora sau ziua mesajului (Bufnița, Crăciunul...).

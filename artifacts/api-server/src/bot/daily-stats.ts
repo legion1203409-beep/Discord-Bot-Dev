@@ -97,6 +97,22 @@ export async function ensureHourlyMessagesTable(): Promise<void> {
     )`);
 }
 
+let memberActivityReady: Promise<void> | null = null;
+/** When each member last wrote and was last counted in voice (Drizzle schema: discordMemberActivityTable). */
+export function ensureMemberActivityTable(): Promise<void> {
+  memberActivityReady ??= pool.query(`
+    CREATE TABLE IF NOT EXISTS discord_member_activity (
+      guild_id text NOT NULL,
+      user_id text NOT NULL,
+      last_message_at timestamptz,
+      last_message_channel_id text,
+      last_message_id text,
+      last_voice_at timestamptz,
+      CONSTRAINT discord_member_activity_guild_id_user_id_pk PRIMARY KEY (guild_id, user_id)
+    )`).then(() => undefined).catch((error: unknown) => { memberActivityReady = null; throw error; });
+  return memberActivityReady;
+}
+
 export function statsDay(timestamp = Date.now()): string {
   const parts = dayParts(timestamp);
   return `${parts.year.toString().padStart(4, "0")}-${parts.month.toString().padStart(2, "0")}-${parts.day.toString().padStart(2, "0")}`;
@@ -203,6 +219,7 @@ export async function recordDailyMessage(
   channelId: string,
   channelName: string,
   timestamp = Date.now(),
+  messageId: string | null = null,
 ): Promise<void> {
   await ensureDailyStatsTables();
   const day = statsDay(timestamp);
@@ -241,6 +258,15 @@ export async function recordDailyMessage(
        SET message_count = discord_hourly_messages.message_count + 1`,
       [guildId, day, statsHour(timestamp)],
     ).catch(() => undefined);
+    await ensureMemberActivityTable().then(() => pool.query(
+      `INSERT INTO discord_member_activity (guild_id, user_id, last_message_at, last_message_channel_id, last_message_id)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (guild_id, user_id) DO UPDATE
+       SET last_message_at = EXCLUDED.last_message_at, last_message_channel_id = EXCLUDED.last_message_channel_id,
+           last_message_id = EXCLUDED.last_message_id
+       WHERE discord_member_activity.last_message_at IS NULL OR discord_member_activity.last_message_at <= EXCLUDED.last_message_at`,
+      [guildId, userId, new Date(timestamp), channelId, messageId],
+    )).catch(() => undefined);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -261,6 +287,12 @@ export async function recordDailyVoiceMinutes(guildId: string, userIds: string[]
      SET minutes = discord_daily_voice.minutes + 1`,
     [guildId, statsDay(timestamp), unique],
   );
+  await ensureMemberActivityTable().then(() => pool.query(
+    `INSERT INTO discord_member_activity (guild_id, user_id, last_voice_at)
+     SELECT $1, user_id, $3 FROM unnest($2::text[]) AS user_id
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET last_voice_at = EXCLUDED.last_voice_at`,
+    [guildId, unique, new Date(timestamp)],
+  )).catch(() => undefined);
 }
 
 export async function recordDailyJoin(guildId: string, timestamp = Date.now()): Promise<void> {

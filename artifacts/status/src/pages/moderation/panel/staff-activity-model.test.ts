@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepProgress, moveRank, newRank, periodLabel, rankIdFrom, requirementText, staffRanksProblem, staffSummary, voiceText } from "./staff-activity-model";
+import { agoText, missingText, promotions, keepProgress, moveRank, newRank, periodLabel, rankIdFrom, requirementText, staffRanksProblem, staffSummary, voiceText } from "./staff-activity-model";
 
 const helper = { ...newRank("Helper", "111111111111111111", []), keepMessages: 100, keepVoiceMinutes: 180 };
 
@@ -37,5 +37,29 @@ describe("activitatea staffului", () => {
     expect(staffRanksProblem({ enabled: true, reportChannelId: null, mode: "any", ranks: [helper] })).toBe("");
     expect(staffSummary({ enabled: true, reportChannelId: "1", mode: "any", ranks: [helper] })).toContain("1 grad");
     expect(periodLabel("2026-12-07_2026-12-13")).toBe("7 – 13 decembrie");
+  });
+});
+
+describe("detalii și urcări", () => {
+  const now = new Date("2026-12-25T11:00:00Z");
+  it("scrie cât timp a trecut", () => {
+    expect(agoText({ at: "2026-12-25T10:55:00Z", day: null }, now)).toBe("acum 5 minute");
+    expect(agoText({ at: "2026-12-25T10:00:00Z", day: null }, now)).toBe("acum o oră");
+    expect(agoText({ at: null, day: "2026-12-24" }, now)).toBe("ieri");
+    expect(agoText({ at: null, day: "2026-12-05" }, now)).toBe("acum 20 de zile");
+    expect(agoText({ at: null, day: null }, now)).toBe("niciodată");
+  });
+
+  it("arată cine e gata de urcat și ce le lipsește celorlalți", () => {
+    const ranks = [{ ...helper, id: "helper", promoteMessages: 200, promoteVoiceMinutes: 300 }, { ...newRank("Moderator", "222222222222222222", []), id: "moderator" }];
+    const settings = { enabled: true, reportChannelId: null, mode: "any" as const, ranks };
+    const row = (userId: string, rankId: string, messages: number, standing: "ok" | "below" | "promote") => ({
+      userId, name: userId, avatarUrl: null, rankId, rankIndex: 0, stats: { messages, voiceMinutes: 0, actions: 0 }, standing,
+    });
+    const list = promotions([row("a", "helper", 20, "below"), row("b", "helper", 150, "ok"), row("c", "helper", 210, "promote"), row("d", "moderator", 999, "ok")], settings);
+    expect(list.map((item) => item.row.userId)).toEqual(["c", "b", "a"]);
+    expect(missingText(list[0]!, "any")).toBe("");
+    expect(missingText(list[1]!, "any")).toBe("Mai trebuie 50 mesaje sau 5 h pe voice");
+    expect(list[2]!.blocked).toBe(true);
   });
 });

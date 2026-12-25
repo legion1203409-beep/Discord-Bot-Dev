@@ -11,8 +11,8 @@ import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, NumField, Note, SectionCard, Seg, Spinner, SwitchField, cx, roleOptions } from "./fields";
 import {
-  STAFF_ACTIVITY_SECTIONS, STANDING_LABEL, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
-  staffRanksProblem, staffSummary, voiceText, type Proposal, type StaffActivityData, type StaffRank, type StaffRanksSettings,
+  STAFF_ACTIVITY_SECTIONS, STANDING_LABEL, actionText, agoText, deltaText, missingText, promotions, whenText, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
+  staffRanksProblem, staffSummary, voiceText, type ActivityRow, type LastSeen, type Promotion, type Proposal, type StaffActivityData, type StaffRank, type StaffRanksSettings,
 } from "./staff-activity-model";
 
 const fmt = (value: number) => value.toLocaleString("ro-RO");
@@ -143,6 +143,88 @@ function ProposalCard({ proposal, ranks, onDecide, busy }: {
   );
 }
 
+const PRESENCE = { online: "Online", idle: "Inactiv", dnd: "Nu deranja", offline: "Offline" } as const;
+const KIND = { message: "mesaj", voice: "voice", action: "moderare" } as const;
+const PART = { messages: "Mesaje", voiceMinutes: "Voice", actions: "Acțiuni" } as const;
+const amount = (key: keyof typeof PART, value: number) => (key === "voiceMinutes" ? voiceText(value) : fmt(value));
+
+function Seen({ seen, children }: { seen: LastSeen; children?: React.ReactNode }) {
+  return <><b>{agoText(seen)}</b>{whenText(seen) ? <small>{whenText(seen)}</small> : null}{children}</>;
+}
+
+function MemberDetails({ row }: { row: ActivityRow }) {
+  const info = row.details;
+  if (!info) return <p className="sa-empty">Detaliile nu s-au putut citi acum.</p>;
+  const top = Math.max(1, ...info.days.map((day) => day.messages));
+  return (
+    <div className="sa-details" data-testid={`staff-details-${row.userId}`}>
+      <dl className="sa-facts">
+        <div><dt>Ultimul mesaj</dt><dd>
+          <Seen seen={info.lastMessage}>
+            {info.lastMessage.channelName ? <small>în #{info.lastMessage.channelName}{info.lastMessage.url ? <> · <a href={info.lastMessage.url} target="_blank" rel="noreferrer">vezi mesajul</a></> : null}</small> : null}
+          </Seen>
+        </dd></div>
+        <div><dt>Ultima dată pe voice</dt><dd>{info.inVoice ? <><b>acum</b><small>în {info.inVoice}</small></> : <Seen seen={info.lastVoice} />}</dd></div>
+        <div><dt>Ultima acțiune de moderare</dt><dd>{info.lastAction
+          ? <Seen seen={{ at: info.lastAction.at, day: null }}><small>{actionText(info.lastAction.type)}</small></Seen> : <b>niciodată</b>}</dd></div>
+        <div><dt>Azi</dt><dd><b>{fmt(info.today.messages)} mesaje</b><small>{voiceText(info.today.voiceMinutes)} pe voice, {fmt(info.today.actions)} acțiuni</small></dd></div>
+        <div><dt>Față de cele 7 zile dinainte</dt><dd><b>{deltaText(row.stats.messages, info.previous.messages)} mesaje</b><small>voice: {deltaText(row.stats.voiceMinutes, info.previous.voiceMinutes, voiceText)}, acțiuni: {deltaText(row.stats.actions, info.previous.actions)}</small></dd></div>
+        <div><dt>Ultimele 30 de zile</dt><dd><b>activ în {info.month.activeDays} din 30</b><small>{fmt(info.month.messages)} mesaje, {voiceText(info.month.voiceMinutes)} pe voice, {fmt(info.month.actions)} acțiuni</small></dd></div>
+        <div><dt>Pe server din</dt><dd><b>{info.joinedAt ? whenText({ at: null, day: info.joinedAt.slice(0, 10) }) : "necunoscut"}</b></dd></div>
+      </dl>
+      <figure className="sa-days">
+        <figcaption>Mesaje pe zi</figcaption>
+        <ol>
+          {info.days.map((day, index) => (
+            <li key={day.day} title={`${whenText({ at: null, day: day.day })}: ${fmt(day.messages)} mesaje, ${voiceText(day.voiceMinutes)} pe voice`}>
+              <b>{fmt(day.messages)}</b>
+              <i style={{ height: `${Math.round((day.messages / top) * 48)}px` }} />
+              <span>{index === info.days.length - 1 ? "azi" : new Intl.DateTimeFormat("ro-RO", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day.day}T12:00:00Z`))}</span>
+            </li>
+          ))}
+        </ol>
+      </figure>
+    </div>
+  );
+}
+
+function PromotionCard({ rows, settings, pending }: { rows: ActivityRow[]; settings: StaffRanksSettings; pending: Set<string> }) {
+  const items = promotions(rows, settings);
+  const ready = items.filter((item) => item.ready).length;
+  const name = (id: string) => settings.ranks.find((rank) => rank.id === id)?.name ?? id;
+  const status = (item: Promotion) => {
+    if (item.ready) return pending.has(item.row.userId) ? "Are deja o propunere de aprobat, sus." : "Îndeplinește cerințele. Apasă „Verifică acum” ca să primești propunerea.";
+    if (item.blocked) return `${missingText(item, settings.mode)}. Acum e sub cerințele gradului lui.`;
+    return `${missingText(item, settings.mode)}.`;
+  };
+  return (
+    <SectionCard title="Cine poate urca în grad" small={ready ? `${ready} ${ready === 1 ? "e gata" : "sunt gata"}` : "nimeni gata acum"} testId="staff-promotions">
+      {!items.length ? <p className="sa-empty">Nimeni de urcat: pune cerințe de urcare la grade, în scara de mai jos.</p> : (
+        <ul className="sa-props">
+          {items.map((item) => (
+            <li key={item.row.userId} className={cx("sa-promo", item.ready && "is-ready")}>
+              <div className="sa-promo-head">
+                <span className="sa-who">{item.row.avatarUrl ? <img src={item.row.avatarUrl} alt="" width={28} height={28} /> : null}<b>{item.row.name}</b></span>
+                <span>{name(item.row.rankId)} → {item.next.name}</span>
+                <span className={cx("sa-badge", item.ready && "is-promote")}>{item.ready ? "Poate urca" : `${Math.min(99, Math.floor(item.progress * 100))}%`}</span>
+              </div>
+              <div className="sa-parts">
+                {item.parts.map((part) => (
+                  <div key={part.key}>
+                    <span>{PART[part.key]}: <b>{amount(part.key, part.have)}</b> din {amount(part.key, part.need)}</span>
+                    <span className="sa-meter"><i style={{ width: `${Math.min(100, Math.round((part.have / part.need) * 100))}%` }} /></span>
+                  </div>
+                ))}
+              </div>
+              <small>{status(item)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
+  );
+}
+
 function ActivityCard() {
   const [settings] = useSettings();
   const { guildId } = useActiveGuild();
@@ -152,6 +234,7 @@ function ActivityCard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!guildId) return;
@@ -218,6 +301,10 @@ function ActivityCard() {
         ) : null}
       </SectionCard>
 
+      {data?.rows.length ? (
+        <PromotionCard rows={data.rows} settings={settings} pending={new Set(pending.filter((item) => item.kind === "promote").map((item) => item.userId))} />
+      ) : null}
+
       <SectionCard title="Activitatea pe 7 zile" small={data?.period ? periodLabel(data.period) : undefined} testId="staff-activity-table">
         {loading && !data ? <p className="sa-empty"><Spinner />Se încarcă…</p> : null}
         {data && !data.rows.length ? <p className="sa-empty">Nimeni cu un rol din scară. Pune rolurile în scara de mai jos și salvează.</p> : null}
@@ -225,21 +312,28 @@ function ActivityCard() {
           <div className="sa-table-wrap">
             <table className="sa-table">
               <thead>
-                <tr><th scope="col">Membru</th><th scope="col">Grad</th><th scope="col">Mesaje</th><th scope="col">Voice</th><th scope="col">Acțiuni</th><th scope="col">Stare</th></tr>
+                <tr><th scope="col">Membru</th><th scope="col">Grad</th><th scope="col">Ultima dată activ</th><th scope="col">Mesaje</th><th scope="col">Voice</th><th scope="col">Acțiuni</th><th scope="col">Stare</th><th scope="col"><span className="sr-only">Detalii</span></th></tr>
               </thead>
               <tbody>
                 {data.rows.map((row) => {
                   const rank = settings.ranks.find((item) => item.id === row.rankId);
                   const progress = keepProgress(row.stats, rank, settings.mode);
+                  const info = row.details;
+                  const expanded = open === row.userId;
                   return (
-                    <tr key={row.userId} className={`is-${row.standing}`}>
+                    <React.Fragment key={row.userId}>
+                    <tr className={`is-${row.standing}`}>
                       <th scope="row">
                         <span className="sa-who">
                           {row.avatarUrl ? <img src={row.avatarUrl} alt="" width={28} height={28} /> : null}
-                          {row.name}
+                          <span className="sa-name">{row.name}{info?.presence ? <small className={`sa-pres is-${info.presence}`}>{PRESENCE[info.presence]}</small> : null}</span>
                         </span>
                       </th>
                       <td>{rankName(row.rankId)}</td>
+                      <td title={info ? whenText(info.lastActive) : ""}>
+                        {info?.inVoice ? <span className="sa-last">acum<small>pe voice</small></span>
+                          : info ? <span className="sa-last">{agoText(info.lastActive)}{info.lastActive.kind ? <small>{KIND[info.lastActive.kind]}</small> : null}</span> : "—"}
+                      </td>
                       <td>{fmt(row.stats.messages)}</td>
                       <td>{voiceText(row.stats.voiceMinutes)}</td>
                       <td>{fmt(row.stats.actions)}</td>
@@ -249,7 +343,14 @@ function ActivityCard() {
                           <i style={{ width: `${Math.round(progress * 100)}%` }} />
                         </span>
                       </td>
+                      <td>
+                        <button type="button" className="pn-btn-ghost pn-btn-sm" aria-expanded={expanded} aria-label={`Detalii despre ${row.name}`} onClick={() => setOpen(expanded ? null : row.userId)}>
+                          {expanded ? "Ascunde" : "Detalii"}
+                        </button>
+                      </td>
                     </tr>
+                    {expanded ? <tr className="sa-more"><td colSpan={8}><MemberDetails row={row} /></td></tr> : null}
+                    </React.Fragment>
                   );
                 })}
               </tbody>

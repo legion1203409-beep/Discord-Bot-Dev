@@ -53,3 +53,38 @@
   .pn .sa-prop-actions, .pn .sa-prop > .sa-badge { grid-column: 1 / -1; }
 }
 .pn .sa-msg { width: 100%; resize: vertical; min-height: 64px; font: inherit; line-height: 1.45; }
+
+.pn .sa-name, .pn .sa-last { display: grid; gap: 1px; }
+.pn .sa-name small, .pn .sa-last small { color: var(--pn-ink-3); font-size: 12px; font-weight: 400; }
+.pn .sa-pres::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--pn-ink-3); }
+.pn .sa-pres.is-online::before { background: var(--pn-good); }
+.pn .sa-pres.is-idle::before { background: var(--pn-gold-2); }
+.pn .sa-pres.is-dnd::before { background: var(--pn-bad); }
+.pn .sa-table .sa-more > td { white-space: normal; background: rgba(0, 0, 0, .22); }
+.pn .sa-details { display: grid; gap: 16px; padding: 6px 2px 8px; }
+.pn .sa-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 18px; margin: 0; }
+.pn .sa-facts dt { color: var(--pn-ink-3); font-size: 12.5px; }
+.pn .sa-facts dd { display: grid; gap: 1px; margin: 2px 0 0; }
+.pn .sa-facts dd b { color: var(--pn-ink); font-weight: 600; }
+.pn .sa-facts dd small { color: var(--pn-ink-2); font-size: 12.5px; }
+.pn .sa-facts a { color: var(--pn-gold-2); text-decoration: underline; }
+.pn .sa-days { margin: 0; }
+.pn .sa-days figcaption { color: var(--pn-ink-3); font-size: 12.5px; }
+.pn .sa-days ol { display: flex; gap: 8px; max-width: 460px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pn .sa-days li { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 86px; font-size: 12px; color: var(--pn-ink-3); }
+.pn .sa-days li b { color: var(--pn-ink-2); font-weight: 500; }
+.pn .sa-days li i { width: 100%; max-width: 26px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--tc); }
+.pn .sa-promo { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--pn-line); background: rgba(0, 0, 0, .22); }
+.pn .sa-promo.is-ready { border-color: color-mix(in oklab, var(--pn-gold-2) 45%, transparent); }
+.pn .sa-promo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--pn-ink-2); font-size: 14px; }
+.pn .sa-promo-head b { color: var(--pn-ink); }
+.pn .sa-promo-head .sa-badge { margin-left: auto; }
+.pn .sa-promo > small { color: var(--pn-ink-2); font-size: 13px; }
+.pn .sa-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 18px; font-size: 13px; color: var(--pn-ink-2); }
+.pn .sa-parts .sa-meter { width: 100%; }
+.pn .sa-parts .sa-meter > i, .pn .sa-promo.is-ready .sa-meter > i { background: var(--pn-gold-2); }
+@media (max-width: 760px) {
+  /* Tabelul se derulează lateral; detaliile rămân pe lățimea ecranului. */
+  .pn .sa-details { position: sticky; left: 10px; width: calc(100vw - 110px); }
+  .pn .sa-facts { grid-template-columns: 1fr; }
+}

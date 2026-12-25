@@ -78,3 +78,19 @@ export const discordHourlyMessagesTable = pgTable(
     primaryKey({ columns: [table.guildId, table.day, table.hour] }),
   ],
 );
+
+/** When each member last wrote and was last counted in voice, for the staff activity page. */
+export const discordMemberActivityTable = pgTable(
+  "discord_member_activity",
+  {
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id").notNull(),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    lastMessageChannelId: text("last_message_channel_id"),
+    lastMessageId: text("last_message_id"),
+    lastVoiceAt: timestamp("last_voice_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.userId] }),
+  ],
+);
