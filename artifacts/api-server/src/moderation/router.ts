@@ -3017,6 +3017,32 @@ router.get("/guilds/:guildId/guard", asyncRoute(async (req, res) => {
   });
 }));
 
+router.get("/guilds/:guildId/guard/audit", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const { guild } = await guardAccess(req, guildId, false);
+  const { guardAudit } = await import("../bot/guard-audit");
+  const { config } = await moderationStore.getConfig(guildId);
+  const audit = await guardAudit(guild, config).catch((error: unknown) => {
+    logger.warn({ error, guildId }, "Guard audit failed");
+    throw new ModerationAuthError(502, "Discord n-a trimis lista membrilor. Încearcă din nou peste un minut.");
+  });
+  res.set("Cache-Control", "no-store").json(audit);
+}));
+
+router.post("/guilds/:guildId/guard/roles/:roleId/powers", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const roleId = parse(snowflake, req.params.roleId);
+  const { POWER_KEYS, removePowers } = await import("../bot/guard-audit");
+  const { remove } = parse(z.object({ remove: z.array(z.enum(POWER_KEYS)).min(1).max(POWER_KEYS.length) }).strict(), req.body);
+  const { guild, session } = await guardAccess(req, guildId, true);
+  const by = guild.members.cache.get(session.userId)?.user.username ?? session.userId;
+  const result = await removePowers(guild, roleId, remove, by).catch((error: unknown) => {
+    logger.warn({ error, guildId, roleId }, "Role powers could not be removed");
+    throw new ModerationAuthError(409, error instanceof Error && !("code" in error) ? error.message : "Discord a refuzat schimbarea rolului.");
+  });
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
 router.post("/guilds/:guildId/guard/prepare", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const { guild } = await guardAccess(req, guildId, true);

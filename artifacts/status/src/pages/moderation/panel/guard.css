@@ -26,3 +26,12 @@
 .pn .gd-picks legend { padding: 0 6px; color: var(--pn-ink-2); font-size: 13px; }
 .pn .gd-picks label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--pn-ink); overflow-wrap: anywhere; }
 .pn .gd-picks label span { display: grid; }
+.pn .gd-lead { margin: 0 0 12px; color: var(--pn-ink-2); font-size: 14px; }
+.pn .gd-full { grid-column: 1 / -1; margin: 4px 0 0; justify-self: start; }
+.pn .gd-drill { display: grid; margin: 14px 0 0; padding: 0; list-style: none; }
+.pn .gd-drill li { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--pn-line); }
+.pn .gd-drill .sa-badge { justify-self: start; }
+.pn .gd-drill b { color: var(--pn-ink); }
+.pn .gd-drill small { display: block; margin-top: 2px; color: var(--pn-ink-2); font-size: 13px; }
+.pn .gd-drill small + small { color: var(--pn-ink-3); }
+@media (max-width: 620px) { .pn .gd-drill li { grid-template-columns: 1fr; gap: 6px; } }

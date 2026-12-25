@@ -10,6 +10,7 @@ import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, NoteRow, NumField, Pill, SectionCard, Seg, Spinner, SwitchField } from "./fields";
+import { GuardAuditCards } from "./guard-audit";
 import {
   GUARD_LIMITS, KIND_LABEL, STATUS_LABEL, defaultPicks, guardProblem, nothingToRestore, picksToBody, type Diff, type DiffItem, type GuardData, type GuardSettings,
 } from "./guard-model";
@@ -224,6 +225,7 @@ function Module({ guildId, savedOn }: { guildId: string; savedOn: boolean }) {
       {data && readOnly ? <Note tone="warn">Doar owner-ul serverului poate schimba garda, ca un cont de admin furat să n-o poată opri. Tu poți doar să vezi.</Note> : null}
       {!data && !error ? <p className="sa-empty"><Spinner /> Se încarcă starea gărzii…</p> : null}
       {data ? <StatusCard data={data} busy={busy} run={run} guildId={guildId} enabled={savedOn} /> : null}
+      {data ? <GuardAuditCards guildId={guildId} isOwner={data.isOwner} /> : null}
       {data ? <PeopleCard data={data} guildId={guildId} busy={busy} run={run} /> : null}
       <SettingsCards readOnly={readOnly} />
       {data ? <BackupsCard data={data} guildId={guildId} busy={busy} run={run} readOnly={readOnly} /> : null}
