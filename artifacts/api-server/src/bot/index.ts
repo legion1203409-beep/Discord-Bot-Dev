@@ -4819,6 +4819,11 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleTicketButton(interaction);
   }
 
+  if (id.startsWith("guard_")) {
+    const { handleGuardButton } = await import("./guard");
+    return handleGuardButton(interaction);
+  }
+
   if (id.startsWith("heat_")) {
     return handleChatHeatButton(interaction);
   }
@@ -5806,6 +5811,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("staffrank_") ||
         customId.startsWith("sugg_") ||
         customId.startsWith("heat_") ||
+        customId.startsWith("guard_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
         customId === DAILY_XP_TOP_BUTTON_ID ||
@@ -6426,6 +6432,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("heat_") ||
+          interaction.customId.startsWith("guard_") ||
           interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;

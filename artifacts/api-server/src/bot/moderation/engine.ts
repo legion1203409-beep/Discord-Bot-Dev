@@ -69,9 +69,12 @@ export type ModerationActionInput = {
   evidence?: unknown[];
   /** Required for externally initiated actions; incident keys are generated for internal events. */
   idempotencyKey?: string;
+  /** Al doilea om din staff care a aprobat (regula celor doi). */
+  approvedBy?: string;
 };
 
-export type ModerationActionResult = { caseId?: string; actionId?: string; summary?: string };
+/** `pending` = nu s-a aplicat nimic încă: așteaptă aprobarea altcuiva. */
+export type ModerationActionResult = { caseId?: string; actionId?: string; summary?: string; pending?: boolean };
 export class ModerationActionUncertainError extends Error {
   readonly code = "MODERATION_ACTION_UNCERTAIN";
   constructor(message = "Acțiunea Discord poate fi aplicată, însă registrul nu a putut fi finalizat.") {
@@ -382,6 +385,18 @@ function validateManualPermission(config: ModerationConfig, actor: GuildMember, 
   const specialRole = actor.roles.cache.some((role) => config.roles.specialPermissionRoleIds.includes(role.id));
   if (!hasDiscordPermission(actor, type) && !specialRole && !hasManualGrant(actor, type, { [type]: grant })) {
     throw new Error("Nu ai permisiunea necesară pentru această comandă de moderare.");
+  }
+}
+
+/** De ce nu poate cineva folosi o comandă manuală; null dacă poate. */
+export async function manualRefusal(guildId: string, userId: string, type: ModerationActionInput["type"]): Promise<string | null> {
+  const guild = await getGuild(guildId);
+  const member = await getMember(guild, userId);
+  try {
+    validateManualPermission(await getConfig(guildId), member, type as ModerationActionType);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Nu ai permisiunea necesară.";
   }
 }
 
@@ -831,6 +846,11 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
       throw new Error("Botului îi lipsește permisiunea Discord necesară pentru această acțiune.");
     }
   }
+  if (!isAutomatic && !input.approvedBy && (input.type === "ban" || input.type === "kick")) {
+    const { askSecondPerson } = await import("../guard");
+    const waiting = await askSecondPerson(guild, input);
+    if (waiting) return { pending: true, summary: waiting };
+  }
   let bulkRolePlan: BulkRolePlan | undefined;
   if (bulkRoleAction) {
     if (!input.roleId) throw new Error("Este necesar un rol.");
@@ -1054,6 +1074,12 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
   }
 
   discordEffectApplied = true;
+  if (!isAutomatic && target && (input.type === "ban" || input.type === "kick")) {
+    const { id, displayName } = target;
+    const kind = input.type;
+    void import("../guard").then(({ noteBotAction }) => noteBotAction(guild, input.actorId, kind, id, displayName))
+      .catch((error: unknown) => logger.warn({ error, guildId: input.guildId }, "Guard could not count a staff action"));
+  }
   if (sanctionDm && (input.type === "warn" || input.type === "mute")) {
     dmDelivered = await sendSanctionDm(target!.user, sanctionDm(), input.guildId);
   }
@@ -1660,6 +1686,8 @@ export function attachModeration(client: Client): void {
   const attached = client as Client & { __moderationAttached?: boolean };
   if (attached.__moderationAttached) return;
   attached.__moderationAttached = true;
+  void import("../guard").then(({ attachGuard }) => attachGuard(client))
+    .catch((error: unknown) => logger.error({ error }, "Guard could not start"));
   attachBanEvasion(client, { getConfig, executeModerationAction });
   attachModerationEvents(client, {
     getConfig,

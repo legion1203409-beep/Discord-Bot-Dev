@@ -1,0 +1,28 @@
+/* Garda Regatului — sub .pn */
+.pn .gd-set { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+.pn .gd-set:disabled .pn-card { opacity: .72; }
+.pn .gd-checks { display: grid; gap: 8px; margin: 4px 0 14px; padding: 0; list-style: none; color: var(--pn-ink-2); font-size: 14px; }
+.pn .gd-checks li { padding-left: 26px; position: relative; }
+.pn .gd-checks li::before { position: absolute; left: 0; }
+.pn .gd-checks .is-ok::before { content: "✅"; }
+.pn .gd-checks .is-bad::before { content: "⚠️"; }
+.pn .gd-checks b { color: var(--pn-ink); }
+.pn .gd-people { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pn .gd-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 28px; }
+.pn .gd-incidents { display: grid; gap: 8px; margin-top: 10px; }
+.pn .gd-incidents details { padding: 12px 14px; border: 1px solid var(--pn-line); border-radius: 14px; background: rgba(0, 0, 0, .22); color: var(--pn-ink-2); font-size: 14px; }
+.pn .gd-incidents summary { cursor: pointer; }
+.pn .gd-incidents summary b { color: var(--pn-ink); margin-right: 6px; }
+.pn .gd-incidents summary small { display: block; margin-top: 3px; color: var(--pn-ink-3); font-size: 13px; }
+.pn .gd-incidents p { margin: 10px 0 0; }
+.pn .gd-incidents ol { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; max-height: 260px; overflow: auto; }
+.pn .gd-incidents time { color: var(--pn-ink-3); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.pn .gd-backups { display: grid; margin: 0; padding: 0; list-style: none; max-height: 320px; overflow: auto; }
+.pn .gd-backups li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--pn-line); }
+.pn .gd-backups span { display: grid; }
+.pn .gd-backups small, .pn .gd-picks small { color: var(--pn-ink-3); font-size: 12.5px; }
+.pn .gd-diff { display: grid; gap: 12px; }
+.pn .gd-picks { margin: 0; padding: 8px 12px 12px; border: 1px solid var(--pn-line); border-radius: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 6px 14px; min-width: 0; }
+.pn .gd-picks legend { padding: 0 6px; color: var(--pn-ink-2); font-size: 13px; }
+.pn .gd-picks label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--pn-ink); overflow-wrap: anywhere; }
+.pn .gd-picks label span { display: grid; }

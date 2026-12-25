@@ -118,7 +118,7 @@ export async function handleModerationCommand(interaction: ChatInputCommandInter
     await interaction.editReply(`❌ ${moderationCommandErrorText(error)}`).catch(() => undefined);
     return true;
   }
-  await interaction.editReply(`✅ ${result.summary ?? "Acțiunea de moderare a fost aplicată."}${result.caseId ? ` Caz: \`${result.caseId}\`.` : ""}`);
+  await interaction.editReply(`${result.pending ? "⏳" : "✅"} ${result.summary ?? "Acțiunea de moderare a fost aplicată."}${result.caseId ? ` Caz: \`${result.caseId}\`.` : ""}`);
   return true;
 }
 

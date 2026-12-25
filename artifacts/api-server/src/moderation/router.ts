@@ -2994,6 +2994,80 @@ router.post("/guilds/:guildId/staff-activity/members/:userId/promote", asyncRout
   }
 }));
 
+async function guardAccess(req: AuthenticatedRequest, guildId: string, owner: boolean) {
+  const session = await sessionAndGuild(req, guildId, "config", owner);
+  const guild = await staffGuild(guildId);
+  const { isGuardOwner } = await import("../bot/guard");
+  const isOwner = isGuardOwner(guild, session.userId);
+  if (owner && !isOwner) throw new ModerationAuthError(403, "Doar owner-ul serverului poate face asta.");
+  return { session, guild, isOwner };
+}
+const guardId = z.string().regex(/^\d{1,18}$/);
+
+router.get("/guilds/:guildId/guard", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const { guild, isOwner } = await guardAccess(req, guildId, false);
+  const [{ guardHealth, quarantineSetup, quarantineSetupJob }, { listBackups, listIncidents, listQuarantined }, { restoreJob }] = await Promise.all([
+    import("../bot/guard"), import("../bot/guard-store"), import("../bot/guard-backup"),
+  ]);
+  const [incidents, quarantined, backups, setup] = await Promise.all([listIncidents(guildId), listQuarantined(guildId), listBackups(guildId), quarantineSetup(guild)]);
+  res.set("Cache-Control", "no-store").json({
+    isOwner, ready: Boolean(setup), setupJob: quarantineSetupJob(guildId), health: guardHealth(guild), incidents, backups, restore: restoreJob(guildId),
+    quarantined: quarantined.map((item) => ({ ...item, roles: item.roleIds.map((id) => guild.roles.cache.get(id)?.name ?? "rol șters") })),
+  });
+}));
+
+router.post("/guilds/:guildId/guard/prepare", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const { guild } = await guardAccess(req, guildId, true);
+  const { prepareQuarantine } = await import("../bot/guard");
+  void prepareQuarantine(guild).catch((error: unknown) => logger.warn({ error, guildId }, "Quarantine could not be prepared"));
+  res.status(202).json({ started: true });
+}));
+
+router.post("/guilds/:guildId/guard/quarantine/:userId/release", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const userId = parse(snowflake, req.params.userId);
+  const { guild, session } = await guardAccess(req, guildId, true);
+  const { releaseMember } = await import("../bot/guard");
+  const by = guild.members.cache.get(session.userId)?.user.username ?? session.userId;
+  const result = await releaseMember(guild, userId, by).catch((error: unknown) => {
+    logger.warn({ error, guildId, userId }, "Quarantine release failed");
+    throw new ModerationAuthError(502, "Discord a refuzat să dea rolurile înapoi. Verifică dacă rolul botului e deasupra lor.");
+  });
+  if (!result.ok) throw new ModerationAuthError(409, result.text);
+  res.set("Cache-Control", "no-store").json({ text: result.text });
+}));
+
+router.post("/guilds/:guildId/guard/backups", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const { guild } = await guardAccess(req, guildId, true);
+  const { takeBackup } = await import("../bot/guard-backup");
+  res.status(201).json({ id: await takeBackup(guild, "manual") });
+}));
+
+router.get("/guilds/:guildId/guard/backups/:backupId", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const { guild } = await guardAccess(req, guildId, false);
+  const { compareBackup } = await import("../bot/guard-backup");
+  const diff = await compareBackup(guild, parse(guardId, req.params.backupId));
+  if (!diff) throw new ModerationAuthError(404, "Copia de siguranță nu mai există.");
+  res.set("Cache-Control", "no-store").json(diff);
+}));
+
+router.post("/guilds/:guildId/guard/backups/:backupId/restore", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const backupId = parse(guardId, req.params.backupId);
+  const wanted = parse(z.object({ roleIds: z.array(snowflake).max(250), channelIds: z.array(snowflake).max(500) }).strict(), req.body);
+  if (!wanted.roleIds.length && !wanted.channelIds.length) throw new ModerationAuthError(400, "Alege cel puțin un rol sau un canal.");
+  const { guild } = await guardAccess(req, guildId, true);
+  const { startRestore, restoreJob } = await import("../bot/guard-backup");
+  if (restoreJob(guildId)?.running) throw new ModerationAuthError(409, "O refacere e deja în lucru. Așteaptă să termine.");
+  // Merge în fundal; pagina citește mersul din GET /guard. Nu se așteaptă aici, ca să nu expire cererea.
+  void startRestore(guild, backupId, wanted).catch((error: unknown) => logger.warn({ error, guildId }, "Guard restore did not start"));
+  res.status(202).json({ started: true });
+}));
+
 const assistantChatRequest = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000) }).strict()).min(1).max(30),
   context: z.object({
@@ -3319,6 +3393,13 @@ function rejectUnknownConfigFields(input: unknown, parsed: unknown, path = "conf
   }
 }
 
+/** Un cont de admin furat nu trebuie să poată opri garda sau să se treacă singur „de încredere”. */
+async function assertGuardOwner(guildId: string, userId: string, before: { guard: unknown }, after: { guard: unknown }) {
+  if (JSON.stringify(before.guard) === JSON.stringify(after.guard)) return;
+  const { isGuardOwner } = await import("../bot/guard");
+  if (!isGuardOwner(await staffGuild(guildId), userId)) throw new ModerationAuthError(403, "Garda Regatului o schimbă doar owner-ul serverului.");
+}
+
 router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
@@ -3327,6 +3408,7 @@ router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
   const revision = expectedRevision(req);
   const previous = await moderationStore.getConfig(guildId);
   if (previous.version !== revision) throw new ModerationRevisionConflictError();
+  await assertGuardOwner(guildId, session.userId, previous.config, config);
   await validateConfigTargets(guildId, config, previous.config);
   let activityLogProvisioning: { created: unknown[]; reused: unknown[] } | null = null;
   if (config.activityLog.enabled && JSON.stringify(config.activityLog) !== JSON.stringify(previous.config.activityLog)) {
@@ -3359,6 +3441,15 @@ router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
     }
   }
   const result = await moderationStore.putConfig(guildId, config, session.userId, revision);
+  if (JSON.stringify(previous.config.guard) !== JSON.stringify(result.config.guard)) {
+    const { forgetCachedConfig } = await import("../bot/config-cache");
+    forgetCachedConfig(guildId);
+    const guild = getModerationClient()?.guilds.cache?.get(guildId);
+    if (guild && result.config.guard.enabled) {
+      const { prepareQuarantine } = await import("../bot/guard");
+      void prepareQuarantine(guild).catch((error: unknown) => logger.warn({ error, guildId }, "Quarantine could not be prepared"));
+    }
+  }
   const notification = await notifyNewlyEnabledModules(guildId, session.userId, previous.config, result.config);
   const nativeAutoMod = await syncNativeAutoModForResponse(guildId, result.config);
   res.set("Cache-Control", "no-store").set("ETag", `"${result.version}"`).json({

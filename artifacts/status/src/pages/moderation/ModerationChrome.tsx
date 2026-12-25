@@ -45,6 +45,7 @@ const primaryItems: NavigationItem[] = [
   { id: "staff-activity", label: "Activitatea staffului", description: "Grade, cerințe și propuneri", href: "/activitate-staff", icon: TrendingUp, tint: "violet", keywords: "staff activitate grade helper moderator promovare retrogradare" },
   { id: "achievements", label: "Realizări", description: "Ce câștigă membrii și rolul primit", href: "/realizari", icon: Award, tint: "gold", keywords: "realizari realizări achievements insigne roluri trofee podium" },
   { id: "suggestions", label: "Sugestii", description: "Membrii propun idei, ceilalți votează", href: "/sugestii", icon: Lightbulb, tint: "gold", keywords: "sugestii sugestie idei voturi propuneri cutie" },
+  { id: "guard", label: "Garda Regatului", description: "Oprește atacurile din staff și reface serverul", href: "/garda", icon: ShieldAlert, tint: "blue", keywords: "garda anti nuke carantina atac backup copie siguranta refacere incident aprobare doi" },
   { id: "chat-heat", label: "Termometrul chatului", description: "Anunță staff-ul când se încinge o ceartă", href: "/termometru", icon: Thermometer, tint: "blue", keywords: "termometru cearta conflict chat tensiune alerta staff slowmode" },
   { id: "thanks", label: "Mulțumiri", description: "Puncte de respect cu /multumesc", href: "/multumiri", icon: HeartHandshake, tint: "gold", keywords: "multumiri multumesc respect puncte ajutor" },
   { id: "fazan", label: "Fazan", description: "Jocul de cuvinte pe chat", href: "/fazan", icon: Bird, tint: "gold", keywords: "fazan joc cuvinte chat litere" },

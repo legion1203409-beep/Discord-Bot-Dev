@@ -49,6 +49,7 @@ export function blockedReason(store: AssistantStore, path: string): string | nul
   if (store === "moderation" && parts[0] === "permissions" && parts[1] !== "staffRoleIds") {
     return "Accesul la panou (permissions) îl schimbi doar tu, din Setări → Acces.";
   }
+  if (store === "moderation" && parts[0] === "guard") return "Garda Regatului o schimbă doar owner-ul, din pagina ei.";
   if (store === "bot" && (parts[0] === "provisioningPermissions" || parts[0] === "discordLive" || parts[0] === "provisioning")) {
     return "Permisiunile Discord și stările citite din Discord nu se schimbă de aici.";
   }

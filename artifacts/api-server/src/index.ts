@@ -197,6 +197,7 @@ app.listen(port, (err) => {
     import("./bot/daily-stats").then(({ ensureHourlyMessagesTable }) => ensureHourlyMessagesTable()),
     import("./bot/daily-stats").then(({ ensureMemberActivityTable }) => ensureMemberActivityTable()),
     import("./bot/invite-stats").then(({ ensureInviteStatsTables }) => ensureInviteStatsTables()),
+    import("./bot/guard-store").then(({ ensureGuardTables }) => ensureGuardTables()),
     import("./bot/thanks").then(({ ensureThanksTable }) => ensureThanksTable()),
     import("./bot/suggestions").then(({ ensureSuggestionsTables }) => ensureSuggestionsTables()),
     import("./moderation/config-assistant").then(({ ensureAssistantTable }) => ensureAssistantTable()),

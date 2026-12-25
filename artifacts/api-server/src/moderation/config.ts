@@ -295,6 +295,33 @@ export const ModerationConfigSchema = z.object({
     /** Câte minute trebuie să aștepte un membru între două sugestii. */
     cooldownMinutes: z.number().int().min(0).max(1_440).default(10),
   }).prefault({}),
+  // Garda Regatului: oprește pe cineva din staff care strică serverul. O schimbă doar owner-ul.
+  guard: z.object({
+    enabled: z.boolean().default(false),
+    /** quarantine = îi ia rolurile imediat; alert = doar anunță. */
+    mode: z.enum(["quarantine", "alert"]).default("quarantine"),
+    /** Oprește și alți boți (îi scoate); altfel doar anunță. */
+    actOnBots: z.boolean().default(false),
+    alertChannelId: snowflake.nullable().default(null),
+    trustedUserIds: z.array(snowflake).max(20).default([]),
+    windowSeconds: z.number().int().min(10).max(600).default(60),
+    /** Câte sunt permise în fereastra de timp; 0 = nu urmărește. */
+    limits: z.object({
+      channelDelete: z.number().int().min(0).max(100).default(3),
+      channelCreate: z.number().int().min(0).max(100).default(10),
+      roleDelete: z.number().int().min(0).max(100).default(2),
+      ban: z.number().int().min(0).max(100).default(5),
+      kick: z.number().int().min(0).max(100).default(5),
+      webhook: z.number().int().min(0).max(100).default(3),
+      botAdd: z.number().int().min(0).max(100).default(1),
+      adminGrant: z.number().int().min(0).max(100).default(2),
+    }).prefault({}),
+    backups: z.boolean().default(true),
+    twoPerson: z.object({
+      enabled: z.boolean().default(false),
+      actions: z.array(z.enum(["ban", "kick"])).max(2).default(["ban"]),
+    }).prefault({}),
+  }).prefault({}),
   // Termometrul chatului: anunță staff-ul când se încinge o ceartă. Nu sancționează.
   chatHeat: z.object({
     enabled: z.boolean().default(false),

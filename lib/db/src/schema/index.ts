@@ -18,3 +18,4 @@ export * from "./directory";
 export * from "./voice-ai";
 export * from "./suggestions";
 export * from "./member-thanks";
+export * from "./guard";
