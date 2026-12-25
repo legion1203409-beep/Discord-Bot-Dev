@@ -11,6 +11,7 @@
  * Nu șterge și nu mută nimic. La punerea la loc, un canal pe care cineva l-a
  * redenumit între timp de mână rămâne cum l-a lăsat omul.
  */
+import { isVoiceRoom } from "./voice-rooms";
 import { ChannelType, PermissionFlagsBits, type Client, type Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { z } from "zod";
@@ -153,7 +154,7 @@ const THEMABLE = new Set<number>([ChannelType.GuildText, ChannelType.GuildVoice,
 
 export function themableChannels(guild: Guild) {
   return [...guild.channels.cache.values()]
-    .filter((channel) => THEMABLE.has(channel.type))
+    .filter((channel) => THEMABLE.has(channel.type) && !isVoiceRoom(channel.id))
     .sort((a, b) => ("rawPosition" in a ? a.rawPosition : 0) - ("rawPosition" in b ? b.rawPosition : 0))
     .map((channel) => ({ id: channel.id, name: channel.name, type: channel.type, parentId: channel.parentId ?? null }));
 }

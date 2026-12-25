@@ -19,3 +19,4 @@ export * from "./voice-ai";
 export * from "./suggestions";
 export * from "./member-thanks";
 export * from "./guard";
+export * from "./voice-rooms";

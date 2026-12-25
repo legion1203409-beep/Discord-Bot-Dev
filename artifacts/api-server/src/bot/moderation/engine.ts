@@ -1688,6 +1688,8 @@ export function attachModeration(client: Client): void {
   attached.__moderationAttached = true;
   void import("../guard").then(({ attachGuard }) => attachGuard(client))
     .catch((error: unknown) => logger.error({ error }, "Guard could not start"));
+  void import("../voice-rooms").then(({ attachVoiceRooms }) => attachVoiceRooms(client))
+    .catch((error: unknown) => logger.error({ error }, "Voice rooms could not start"));
   attachBanEvasion(client, { getConfig, executeModerationAction });
   attachModerationEvents(client, {
     getConfig,

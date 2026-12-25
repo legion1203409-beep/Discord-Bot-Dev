@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake, HeartHandshake, Thermometer,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake, HeartHandshake, Thermometer, Volume2,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
 import { SeerEye } from "./SeerEye";
@@ -48,6 +48,7 @@ const primaryItems: NavigationItem[] = [
   { id: "guard", label: "Garda Regatului", description: "Oprește atacurile din staff și reface serverul", href: "/garda", icon: ShieldAlert, tint: "blue", keywords: "garda anti nuke carantina atac backup copie siguranta refacere incident aprobare doi" },
   { id: "chat-heat", label: "Termometrul chatului", description: "Anunță staff-ul când se încinge o ceartă", href: "/termometru", icon: Thermometer, tint: "blue", keywords: "termometru cearta conflict chat tensiune alerta staff slowmode" },
   { id: "thanks", label: "Mulțumiri", description: "Puncte de respect cu /multumesc", href: "/multumiri", icon: HeartHandshake, tint: "gold", keywords: "multumiri multumesc respect puncte ajutor" },
+  { id: "voice-rooms", label: "Camera ta", description: "Camere vocale proprii și Caut coechipieri", href: "/camere", icon: Volume2, tint: "gold", keywords: "camera camere voce voice vocal canal temporar coechipieri lfg" },
   { id: "fazan", label: "Fazan", description: "Jocul de cuvinte pe chat", href: "/fazan", icon: Bird, tint: "gold", keywords: "fazan joc cuvinte chat litere" },
   { id: "season", label: "Teme de sezon", description: "Canalele decorate de sărbători, cu AI", href: "/teme-sezon", icon: Snowflake, tint: "gold", keywords: "teme sezon craciun halloween paste sarbatori decor canale ai" },
   { id: "oracle", label: "Oracol", description: "Conversația AI, tonul și profețiile", href: "/oracol", icon: MessageCircle, tint: "violet", keywords: "oracol oracle ai chat conversatie ton profetie startai stopai" },

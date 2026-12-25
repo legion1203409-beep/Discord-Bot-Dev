@@ -5,11 +5,14 @@
 import { ChannelType, OverwriteType, PermissionFlagsBits, type Guild, type GuildBasedChannel, type GuildChannelCreateOptions } from "discord.js";
 import { logger } from "../lib/logger";
 import { diffSnapshots, extendIdMap, remapSnapshot, type SavedChannel, type SavedRole, type Snapshot, type SnapshotDiff } from "./guard-core";
+import { isVoiceRoom } from "./voice-rooms";
 import { guardState, listQuarantined, loadBackup, saveBackup, setGuardState } from "./guard-store";
 
 const mapKey = (guildId: string) => `guard_ids:${guildId}`;
 
 function channelOf(channel: GuildBasedChannel): SavedChannel | null {
+  // Camerele membrilor dispar singure; n-au ce căuta într-o copie.
+  if (isVoiceRoom(channel.id)) return null;
   if (channel.isThread() || !("permissionOverwrites" in channel)) return null;
   const raw = channel as unknown as { topic?: string | null; nsfw?: boolean; rateLimitPerUser?: number | null; bitrate?: number; userLimit?: number; rawPosition: number };
   return {

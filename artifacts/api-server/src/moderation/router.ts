@@ -2717,6 +2717,8 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   "suggestions.staff",
   "suggestions.post",
   "fazan.channel",
+  "voiceRooms.hub",
+  "voiceRooms.lfg",
 ] as const;
 
 router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
@@ -2746,7 +2748,14 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
   let channel: { key: string; id: string; name: string; type: "text" };
   let created = false;
   try {
-    if (destination === "fazan.channel") {
+    if (destination === "voiceRooms.hub" || destination === "voiceRooms.lfg") {
+      const { provisionVoiceRooms } = await import("../bot/voice-rooms");
+      const hub = destination === "voiceRooms.hub";
+      const made = await provisionVoiceRooms(guild, config, hub ? "hub" : "lfg");
+      config = { ...config, voiceRooms: { ...config.voiceRooms, [hub ? "hubChannelId" : "lfgChannelId"]: made.id } };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination === "fazan.channel") {
       const existing = config.fazan.channelId ? guild.channels.cache.get(config.fazan.channelId) : null;
       const made = existing && existing.type === ChannelType.GuildText
         ? { id: existing.id, name: existing.name, created: false }
@@ -3467,6 +3476,10 @@ router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
     }
   }
   const result = await moderationStore.putConfig(guildId, config, session.userId, revision);
+  if (JSON.stringify(previous.config.voiceRooms) !== JSON.stringify(result.config.voiceRooms)) {
+    const { forgetCachedConfig } = await import("../bot/config-cache");
+    forgetCachedConfig(guildId);
+  }
   if (JSON.stringify(previous.config.guard) !== JSON.stringify(result.config.guard)) {
     const { forgetCachedConfig } = await import("../bot/config-cache");
     forgetCachedConfig(guildId);
@@ -4453,6 +4466,14 @@ router.get("/guilds/:guildId/invite-stats", asyncRoute(async (req, res) => {
   const range = parse(z.enum(["7", "30", "90", "all"]), typeof req.query.range === "string" ? req.query.range : "7");
   const stats = await getInviteStats(guildId, range);
   res.set("Cache-Control", "no-store").json(stats);
+}));
+
+router.get("/guilds/:guildId/voice-rooms", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const { openRooms } = await import("../bot/voice-rooms");
+  const guild = getModerationClient()?.guilds.cache?.get(guildId);
+  res.set("Cache-Control", "no-store").json({ rooms: guild ? openRooms(guild) : [] });
 }));
 
 router.get("/guilds/:guildId/invite-sources", asyncRoute(async (req, res) => {

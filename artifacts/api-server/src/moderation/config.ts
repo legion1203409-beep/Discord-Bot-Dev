@@ -332,6 +332,19 @@ export const ModerationConfigSchema = z.object({
     /** Canale sau categorii pe care nu le urmărește. */
     ignoredChannelIds: z.array(snowflake).max(100).default([]),
   }).prefault({}),
+  // Camera ta: intri pe un canal și botul îți face camera ta vocală.
+  voiceRooms: z.object({
+    enabled: z.boolean().default(false),
+    /** Canalul vocal „Fă-ți camera”. Camerele apar în aceeași categorie. */
+    hubChannelId: snowflake.nullable().default(null),
+    /** Unde apar anunțurile „Caut coechipieri”. */
+    lfgChannelId: snowflake.nullable().default(null),
+    lfgRoleId: snowflake.nullable().default(null),
+    /** Limita camerelor noi; 0 = fără limită. */
+    defaultLimit: z.number().int().min(0).max(99).default(0),
+    maxRooms: z.number().int().min(1).max(45).default(25),
+    cooldownSeconds: z.number().int().min(0).max(600).default(30),
+  }).prefault({}),
   // Mulțumiri: /multumesc dă un punct de respect celui care a ajutat.
   thanks: z.object({
     enabled: z.boolean().default(true),

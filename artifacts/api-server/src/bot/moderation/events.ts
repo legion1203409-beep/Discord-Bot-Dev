@@ -1,3 +1,4 @@
+import { isVoiceRoom } from "../voice-rooms";
 import {
   AuditLogEvent,
   ChannelType,
@@ -1174,6 +1175,8 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
       ? isExcludedChannel(config, entity.id)
       : config.roles.protectedRoleIds.includes(entity.id) || config.roles.ignoredAutoModRoleIds.includes(entity.id);
     const actor = await findAuditActor(entity.guild, config, auditAction, entity.id);
+    // Camerele membrilor apar și dispar des; nu umplem jurnalul cu ele.
+    if (targetType === "channel" && isVoiceRoom(entity.id)) return;
     const fields = targetType === "channel"
       ? ["name", "type", "parentId", "topic", "nsfw", "rateLimitPerUser"]
       : ["name", "color", "hoist", "mentionable", "permissions", "position"];
@@ -1243,6 +1246,8 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
     const channelChanged = oldState.channelId !== newState.channelId;
     // Who joins or leaves voice is not logged; only moves between channels and changes of state.
     if (channelChanged && (!oldState.channelId || !newState.channelId)) return;
+    // Botul te mută singur în camera ta.
+    if (channelChanged && oldState.channelId === config.voiceRooms.hubChannelId && isVoiceRoom(newState.channelId)) return;
     const stateChange = channelChanged ? null : voiceStateChangeText(oldState, newState);
     if (!channelChanged && !stateChange) return;
     const actor = channelChanged

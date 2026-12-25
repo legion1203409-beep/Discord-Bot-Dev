@@ -64,6 +64,8 @@ export const HUB_HALLS: readonly HubHall[] = [
         keywords: "sugestii sugestie idei voturi propuneri cutie" },
       { id: "thanks", title: "Mulțumiri", text: "Cine ajută primește puncte de respect, cu /multumesc.", href: "/multumiri", icon: "star",
         keywords: "multumiri multumesc respect puncte ajutor reputatie" },
+      { id: "voice-rooms", title: "Camera ta", text: "Fiecare își face camera lui vocală și poate căuta coechipieri.", href: "/camere", icon: "users",
+        keywords: "camera camere voce voice vocal canal temporar coechipieri lfg" },
       { id: "fazan", title: "Fazan", text: "Jocul de cuvinte pe chat: botul îl pornește și e arbitru.", href: "/fazan", icon: "message",
         keywords: "fazan joc cuvinte chat litere" },
       { id: "season", title: "Teme de sezon", text: "AI-ul decorează canalele de sărbători; botul le pune la loc singur.", href: "/teme-sezon", icon: "star",

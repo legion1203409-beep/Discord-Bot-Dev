@@ -81,6 +81,7 @@ import {
 import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
 import { recordInviteLeave } from "./invite-sources";
 import { handleChatHeat, handleChatHeatButton } from "./chat-heat";
+import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import {
@@ -5743,6 +5744,11 @@ export async function startBot(onReady?: () => void): Promise<void> {
       );
     }
 
+    if (isRoomInteraction(interaction)) {
+      dispatch(handleRoomInteraction(interaction));
+      return;
+    }
+
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "errors") {
         dispatch(handleErrorCommand(interaction as ChatInputCommandInteraction));
@@ -6386,6 +6392,11 @@ export async function startBot(onReady?: () => void): Promise<void> {
           }
         },
       );
+    }
+
+    if (isRoomInteraction(interaction)) {
+      dispatch(handleRoomInteraction(interaction));
+      return;
     }
 
     if (interaction.guildId && isGuildGameStopped(interaction.guildId)) {
