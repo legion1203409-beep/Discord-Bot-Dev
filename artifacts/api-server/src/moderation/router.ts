@@ -848,6 +848,7 @@ export const botControlSchema = z.object(
     reportWeekday: z.number().int().min(1).max(7),
     reportTimeZone: z.enum(INVITE_REPORT_TIME_ZONES),
     reportTopLimit: z.number().int().min(3).max(10),
+    partnerReportChannelId: snowflake.or(z.literal("")).optional(),
     recruitment: z.object({
       enabled: z.boolean(),
       inviteChannelId: snowflake.or(z.literal("")),
@@ -1694,6 +1695,14 @@ async function validateInviteTrackingTargets(guildId: string, config: z.infer<ty
 
   
 }
+
+  if (config.enabled && config.partnerReportChannelId) {
+    const channel = await guild.channels.fetch(config.partnerReportChannelId).catch(() => null);
+    if (!channel?.isTextBased()) throw new ModerationAuthError(400, "Alege un canal text din acest server pentru topul partenerilor.");
+    if (!channel.permissionsFor(botMember)?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+      throw new ModerationAuthError(403, "Botul nu poate trimite mesaje cu embed în canalul topului partenerilor.");
+    }
+  }
 
   if (config.joinLogChannelId) {
     const channel = await guild.channels.fetch(config.joinLogChannelId).catch(() => null);
@@ -4349,28 +4358,47 @@ const inviteLabel = z.string().trim().max(60);
 router.put("/guilds/:guildId/invite-sources/:code", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const code = parse(z.string().regex(/^[A-Za-z0-9-]{2,100}$/), req.params.code);
-  const { label } = parse(z.object({ label: inviteLabel }).strict(), req.body);
+  const { label, partner } = parse(z.object({ label: inviteLabel, partner: z.boolean() }).strict(), req.body);
   await sessionAndGuild(req, guildId, "config", true);
   const { labelInvite } = await import("../bot/invite-sources");
-  if (!(await labelInvite(guildId, code, label))) throw new ModerationAuthError(404, "Linkul nu mai există în listă. Apasă „Sincronizează”.");
+  if (!(await labelInvite(guildId, code, label, partner))) throw new ModerationAuthError(404, "Linkul nu mai există în listă. Apasă „Sincronizează”.");
   res.set("Cache-Control", "no-store").json({ ok: true });
 }));
 
 router.post("/guilds/:guildId/invite-sources", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
-  const body = parse(z.object({ label: inviteLabel.min(1), channelId: snowflake }).strict(), req.body);
+  const body = parse(z.object({ label: inviteLabel.min(1), channelId: snowflake, partner: z.boolean() }).strict(), req.body);
   await sessionAndGuild(req, guildId, "config", true);
   const guild = await staffGuild(guildId);
   if (!guild.channels.cache.has(body.channelId)) throw new ModerationAuthError(404, "Canalul ales nu e pe acest server.");
   const { createNamedInvite } = await import("../bot/invite-sources");
   try {
-    res.status(201).set("Cache-Control", "no-store").json(await createNamedInvite(guild, body.channelId, body.label));
+    res.status(201).set("Cache-Control", "no-store").json(await createNamedInvite(guild, body.channelId, body.label, body.partner));
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? Number(error.code) : null;
     if (code === 50013 || code === 50001) throw new ModerationAuthError(403, "Botul are nevoie de permisiunea „Creează invitație” pe canalul ales.");
     if (code === 30016) throw new ModerationAuthError(409, "Serverul a ajuns la numărul maxim de linkuri. Șterge din cele vechi în Discord.");
     throw error;
   }
+}));
+
+/** Trimite acum topul partenerilor pe canalul salvat. */
+router.post("/guilds/:guildId/partner-top", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const guild = await staffGuild(guildId);
+  const { partnerReportChannelId } = await loadInviteTrackingConfig(guildId);
+  if (!partnerReportChannelId) throw new ModerationAuthError(409, "Alege canalul topului și salvează întâi.");
+  const { sendPartnerTopNow } = await import("../bot/partner-top");
+  let messageId: string | null;
+  try {
+    messageId = await sendPartnerTopNow(guild, partnerReportChannelId);
+  } catch (error) {
+    req.log?.warn({ error, guildId }, "Partner top could not be sent");
+    throw new ModerationAuthError(502, "Discord n-a primit topul. Verifică dacă botul poate scrie pe canalul ales.");
+  }
+  if (!messageId) throw new ModerationAuthError(409, "Niciun partener n-a adus membri în ultimele 30 de zile, deci nu e ce posta.");
+  res.set("Cache-Control", "no-store").json({ messageId });
 }));
 
 router.post("/guilds/:guildId/invite-stats/sync", asyncRoute(async (req, res) => {

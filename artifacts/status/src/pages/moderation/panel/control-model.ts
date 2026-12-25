@@ -26,7 +26,7 @@ export type ControlModuleDef = {
   paths: readonly string[];
 };
 
-const INVITE_PATHS = ["enabled", "joinLogChannelId", "reportEnabled", "reportChannelId", "reportFrequency", "reportTime", "reportWeekday", "reportTimeZone", "reportTopLimit"]
+const INVITE_PATHS = ["enabled", "joinLogChannelId", "reportEnabled", "reportChannelId", "reportFrequency", "reportTime", "reportWeekday", "reportTimeZone", "reportTopLimit", "partnerReportChannelId"]
   .map((key) => `inviteTracking.${key}`);
 
 export const CONTROL_MODULES: readonly ControlModuleDef[] = [
@@ -463,6 +463,7 @@ export function controlDraftError(config: any): string | null {
     if (tracking.reportEnabled && !tracking.enabled) return "Invitații — Pornește urmărirea invitațiilor ca să trimiți raportul.";
     if (tracking.reportEnabled && !tracking.reportChannelId) return "Invitații — Alege canalul raportului.";
     if (tracking.reportChannelId && !isDiscordId(tracking.reportChannelId)) return `Invitații — „${tracking.reportChannelId}” nu este un ID de canal.`;
+    if (tracking.partnerReportChannelId && !isDiscordId(tracking.partnerReportChannelId)) return `Invitații — „${tracking.partnerReportChannelId}” nu este un ID de canal.`;
     if (!isClockTime(String(tracking.reportTime ?? ""))) return "Invitații — Ora raportului are forma HH:MM.";
     if (!isValidInteger(tracking.reportTopLimit, 3, 10)) return "Invitații — Raportul arată între 3 și 10 linkuri.";
     const recruitment = recruitmentProblem(tracking.recruitment);

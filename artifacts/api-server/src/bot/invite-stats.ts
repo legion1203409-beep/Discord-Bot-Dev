@@ -57,6 +57,7 @@ const INVITE_SYNC_TABLES_SQL = `
   CREATE INDEX IF NOT EXISTS discord_invite_daily_guild_day_idx
     ON discord_invite_daily (guild_id, day);
   ALTER TABLE discord_invite_links ADD COLUMN IF NOT EXISTS label text;
+  ALTER TABLE discord_invite_links ADD COLUMN IF NOT EXISTS is_partner boolean NOT NULL DEFAULT false;
   CREATE TABLE IF NOT EXISTS discord_invite_joins (
     guild_id text NOT NULL,
     user_id text NOT NULL,
@@ -853,7 +854,7 @@ export function buildInviteStatsEmbed(
     .setTimestamp(new Date(`${period.endDay}T12:00:00.000Z`));
 }
 
-async function claimReport(guildId: string, reportKey: string, token: string): Promise<boolean> {
+export async function claimReport(guildId: string, reportKey: string, token: string): Promise<boolean> {
   const result = await pool.query<{ claim_token: string }>(
     `INSERT INTO discord_invite_reports
        (guild_id, report_key, claim_token, claim_expires_at, updated_at)
@@ -870,7 +871,7 @@ async function claimReport(guildId: string, reportKey: string, token: string): P
   return result.rows[0]?.claim_token === token;
 }
 
-async function releaseReportClaim(guildId: string, reportKey: string, token: string): Promise<void> {
+export async function releaseReportClaim(guildId: string, reportKey: string, token: string): Promise<void> {
   await pool.query(
     `UPDATE discord_invite_reports
         SET claim_token = NULL, claim_expires_at = NULL, updated_at = now()
@@ -879,7 +880,7 @@ async function releaseReportClaim(guildId: string, reportKey: string, token: str
   );
 }
 
-async function markReportSent(guildId: string, reportKey: string, token: string, messageId: string): Promise<void> {
+export async function markReportSent(guildId: string, reportKey: string, token: string, messageId: string): Promise<void> {
   await pool.query(
     `UPDATE discord_invite_reports
         SET message_id = $4, reported_at = now(), claim_token = NULL,
@@ -932,6 +933,8 @@ function startInviteStatsReportScheduler(client: Client, guildId: string): void 
     void publishScheduledInviteStatsReport(client, guildId).catch((error) =>
       logger.warn({ error, guildId }, "Scheduled Discord invite report failed"),
     );
+    void import("./partner-top").then(({ publishScheduledPartnerTop }) => publishScheduledPartnerTop(client, guildId))
+      .catch((error: unknown) => logger.warn({ error, guildId }, "Monthly partner top failed"));
   }, REPORT_CHECK_INTERVAL_MS);
   timer.unref?.();
   reportTimers.set(guildId, timer);
@@ -988,7 +991,7 @@ export async function applyInviteTrackingConfig(
       logger.warn({ error, guildId }, "Could not initialize Discord invite snapshot");
     }
   }
-  if (client?.isReady() && config.enabled && config.reportEnabled) {
+  if (client?.isReady() && config.enabled && (config.reportEnabled || config.partnerReportChannelId)) {
     startInviteStatsReportScheduler(client, guildId);
   } else {
     stopInviteStatsReportScheduler(guildId);

@@ -297,6 +297,7 @@ export interface InviteTrackingConfig {
   reportWeekday: number;
   reportTimeZone: "Europe/Bucharest" | "Europe/Paris" | "UTC";
   reportTopLimit: number;
+  partnerReportChannelId?: string;
   recruitment: InviteRecruitmentConfig;
 }
 

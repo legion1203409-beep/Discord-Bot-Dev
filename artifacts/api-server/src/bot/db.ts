@@ -2525,6 +2525,8 @@ export interface InviteTrackingConfig {
   reportWeekday: number;
   reportTimeZone: InviteReportTimeZone;
   reportTopLimit: number;
+  /** Unde apare lunar topul partenerilor; gol = nu se postează. */
+  partnerReportChannelId?: string;
   recruitment: InviteRecruitmentConfig;
 }
 
@@ -2640,6 +2642,8 @@ export function normalizeInviteTrackingConfig(value: unknown): InviteTrackingCon
     reportWeekday,
     reportTimeZone,
     reportTopLimit,
+    ...(typeof input.partnerReportChannelId === "string" && /^\d{5,25}$/.test(input.partnerReportChannelId.trim())
+      ? { partnerReportChannelId: input.partnerReportChannelId.trim() } : {}),
     recruitment: normalizeInviteRecruitmentConfig(input.recruitment),
   };
 }

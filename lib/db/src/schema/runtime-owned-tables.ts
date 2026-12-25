@@ -53,6 +53,7 @@ export const discordInviteLinksTable = pgTable(
     inviterId: text("inviter_id"),
     inviterName: text("inviter_name"),
     label: text("label"),
+    isPartner: boolean("is_partner").notNull().default(false),
     discordUses: integer("discord_uses").notNull().default(0),
     maxUses: integer("max_uses"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),

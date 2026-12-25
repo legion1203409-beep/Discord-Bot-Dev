@@ -31,8 +31,8 @@ describe("de unde vin membrii", () => {
     const { rows, since } = await getInviteSources(GUILD, "30", now);
     expect(since).toBe("2026-12-10T10:00:00.000Z");
     expect(rows).toEqual([
-      { code: "aaa", label: "Partener X", inviterId: "11", inviterName: "Ana", active: true, joined: 3, here: 2, mature: 2, kept: 1, wrote: 1, messages: 10 },
-      { code: null, label: null, inviterId: null, inviterName: null, active: false, joined: 1, here: 1, mature: 1, kept: 1, wrote: 0, messages: 0 },
+      { code: "aaa", label: "Partener X", inviterId: "11", inviterName: "Ana", active: true, partner: true, joined: 3, here: 2, mature: 2, kept: 1, wrote: 1, messages: 10 },
+      { code: null, label: null, inviterId: null, inviterName: null, active: false, partner: false, joined: 1, here: 1, mature: 1, kept: 1, wrote: 0, messages: 0 },
     ]);
     const people = await recentInvitePeople(GUILD);
     expect(people).toHaveLength(4);

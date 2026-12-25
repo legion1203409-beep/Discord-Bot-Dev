@@ -21,6 +21,8 @@ export type InviteSource = {
   inviterId: string | null;
   inviterName: string | null;
   active: boolean;
+  /** Link dat unui server partener: intră în topul partenerilor. */
+  partner: boolean;
   joined: number;
   here: number;
   /** Cei intrați de cel puțin 7 zile; doar despre ei se poate spune dacă au rămas. */
@@ -75,7 +77,7 @@ export async function getInviteSources(guildId: string, range: SourceRange, now 
   const from = range === "all" ? null : new Date(now.getTime() - Number(range) * 86_400_000);
   const [sources, first] = await Promise.all([
     pool.query<{
-      invite_code: string | null; label: string | null; inviter_id: string | null; inviter_name: string | null; active: boolean | null;
+      invite_code: string | null; label: string | null; inviter_id: string | null; inviter_name: string | null; active: boolean | null; is_partner: boolean | null;
       joined: number; here: number; mature: number; kept: number; wrote: number; messages: number;
     }>(
       `WITH people AS (
@@ -87,7 +89,7 @@ export async function getInviteSources(guildId: string, range: SourceRange, now 
          JOIN discord_daily_users d ON d.guild_id = $1 AND d.user_id = p.user_id AND d.day >= to_char(p.joined_at AT TIME ZONE $4, 'YYYY-MM-DD')
          GROUP BY p.user_id
        )
-       SELECT p.invite_code, l.label, l.inviter_id, l.inviter_name, l.active,
+       SELECT p.invite_code, l.label, l.inviter_id, l.inviter_name, l.active, l.is_partner,
               COUNT(*)::int AS joined,
               COUNT(*) FILTER (WHERE p.left_at IS NULL)::int AS here,
               COUNT(*) FILTER (WHERE p.joined_at <= $3::timestamptz - make_interval(days => $5))::int AS mature,
@@ -98,22 +100,22 @@ export async function getInviteSources(guildId: string, range: SourceRange, now 
          FROM people p
          LEFT JOIN written w ON w.user_id = p.user_id
          LEFT JOIN discord_invite_links l ON l.guild_id = $1 AND l.invite_code = p.invite_code
-        GROUP BY p.invite_code, l.label, l.inviter_id, l.inviter_name, l.active
+        GROUP BY p.invite_code, l.label, l.inviter_id, l.inviter_name, l.active, l.is_partner
         ORDER BY wrote DESC, here DESC, joined DESC, p.invite_code LIMIT 250`,
       [guildId, from, now, STATS_TIME_ZONE, KEPT_DAYS],
     ),
     pool.query<{ since: Date | null }>("SELECT MIN(joined_at) AS since FROM discord_invite_joins WHERE guild_id = $1", [guildId]),
   ]);
   const rows = sources.rows.map((row): InviteSource => ({
-    code: row.invite_code, label: row.label, inviterId: row.inviter_id, inviterName: row.inviter_name, active: row.active ?? false,
+    code: row.invite_code, label: row.label, inviterId: row.inviter_id, inviterName: row.inviter_name, active: row.active ?? false, partner: row.is_partner ?? false,
     joined: row.joined, here: row.here, mature: row.mature, kept: row.kept, wrote: row.wrote, messages: row.messages,
   }));
   // Linkurile cu nume apar și înainte să aducă pe cineva.
   const known = new Set(rows.map((row) => row.code));
-  const named = await pool.query<{ invite_code: string; label: string; inviter_id: string | null; inviter_name: string | null; active: boolean }>(
-    "SELECT invite_code, label, inviter_id, inviter_name, active FROM discord_invite_links WHERE guild_id = $1 AND label IS NOT NULL AND active ORDER BY label LIMIT 250", [guildId]);
+  const named = await pool.query<{ invite_code: string; label: string; inviter_id: string | null; inviter_name: string | null; active: boolean; is_partner: boolean }>(
+    "SELECT invite_code, label, inviter_id, inviter_name, active, is_partner FROM discord_invite_links WHERE guild_id = $1 AND label IS NOT NULL AND active ORDER BY label LIMIT 250", [guildId]);
   for (const row of named.rows) {
-    if (!known.has(row.invite_code)) rows.push({ code: row.invite_code, label: row.label, inviterId: row.inviter_id, inviterName: row.inviter_name, active: row.active, joined: 0, here: 0, mature: 0, kept: 0, wrote: 0, messages: 0 });
+    if (!known.has(row.invite_code)) rows.push({ code: row.invite_code, label: row.label, inviterId: row.inviter_id, inviterName: row.inviter_name, active: row.active, partner: row.is_partner, joined: 0, here: 0, mature: 0, kept: 0, wrote: 0, messages: 0 });
   }
   return { since: first.rows[0]?.since?.toISOString() ?? null, rows };
 }
@@ -163,20 +165,21 @@ export async function inviteLabels(guildId: string, codes: ReadonlyArray<string 
 }
 
 /** Numele unui link; gol îl scoate. false dacă linkul nu e cunoscut. */
-export async function labelInvite(guildId: string, code: string, label: string): Promise<boolean> {
+export async function labelInvite(guildId: string, code: string, label: string, partner = true): Promise<boolean> {
   await ensureInviteStatsTables();
-  const result = await pool.query("UPDATE discord_invite_links SET label = $3 WHERE guild_id = $1 AND invite_code = $2", [guildId, code, label.trim().slice(0, LABEL_MAX) || null]);
+  const name = label.trim().slice(0, LABEL_MAX) || null;
+  const result = await pool.query("UPDATE discord_invite_links SET label = $3, is_partner = $4 WHERE guild_id = $1 AND invite_code = $2", [guildId, code, name, partner && name !== null]);
   return (result.rowCount ?? 0) > 0;
 }
 
 /** Un link nou, permanent, doar pentru o sursă. */
-export async function createNamedInvite(guild: Guild, channelId: string, label: string): Promise<{ code: string; url: string }> {
+export async function createNamedInvite(guild: Guild, channelId: string, label: string, partner = true): Promise<{ code: string; url: string }> {
   const invite = await guild.invites.create(channelId, { maxAge: 0, maxUses: 0, unique: true, reason: `Link pentru: ${label}`.slice(0, 500) });
   await recordCreatedInvite(invite);
   await pool.query(
-    `INSERT INTO discord_invite_links (guild_id, invite_code, channel_id, inviter_id, inviter_name, label) VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (guild_id, invite_code) DO UPDATE SET label = EXCLUDED.label`,
-    [guild.id, invite.code, channelId, invite.inviter?.id ?? null, invite.inviter?.username ?? null, label.trim().slice(0, LABEL_MAX)],
+    `INSERT INTO discord_invite_links (guild_id, invite_code, channel_id, inviter_id, inviter_name, label, is_partner) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (guild_id, invite_code) DO UPDATE SET label = EXCLUDED.label, is_partner = EXCLUDED.is_partner`,
+    [guild.id, invite.code, channelId, invite.inviter?.id ?? null, invite.inviter?.username ?? null, label.trim().slice(0, LABEL_MAX), partner],
   );
   return { code: invite.code, url: `https://discord.gg/${invite.code}` };
 }

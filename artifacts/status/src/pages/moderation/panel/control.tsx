@@ -192,7 +192,8 @@ function InvitesModule() {
         <OffNote testId="control-invites-off" text="Oprit: botul nu numără intrările pe linkuri, nu scrie jurnalul și nu trimite raportul." action="Pornește urmărirea" onTurnOn={() => setTracking("enabled", true)} />
       ) : null}
       <ModuleNotes><InviteNeeds /></ModuleNotes>
-      {draft.guildId ? <InviteSourcesCard key={draft.guildId} guildId={draft.guildId} channels={channels} enabled={Boolean(draft.saved?.inviteTracking?.enabled)} /> : null}
+      {draft.guildId ? <InviteSourcesCard key={draft.guildId} guildId={draft.guildId} channels={channels} enabled={Boolean(draft.saved?.inviteTracking?.enabled)}
+        topChannelId={tracking.partnerReportChannelId ?? ""} savedTopChannelId={draft.saved?.inviteTracking?.partnerReportChannelId ?? ""} onTopChannel={(next) => setTracking("partnerReportChannelId", next)} /> : null}
       <SectionCard title="Jurnalul intrărilor" testId="control-invites-log">
         <Fields>
           <ChannelField

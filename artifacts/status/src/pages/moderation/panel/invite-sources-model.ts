@@ -1,6 +1,6 @@
 /** Logica pentru „De unde vin membrii”. */
 export type InviteSource = {
-  code: string | null; label: string | null; inviterId?: string | null; inviterName: string | null; active: boolean;
+  code: string | null; label: string | null; inviterId?: string | null; inviterName: string | null; active: boolean; partner?: boolean;
   joined: number; here: number; mature: number; kept: number; wrote: number; messages: number;
 };
 
@@ -38,4 +38,34 @@ export function byInviter(rows: readonly InviteSource[]): Inviter[] {
     out.set(key, item);
   }
   return [...out.values()].sort((a, b) => b.wrote - a.wrote || b.here - a.here || b.joined - a.joined);
+}
+
+export type Partner = Pick<InviteSource, "joined" | "here" | "mature" | "kept" | "wrote" | "messages"> & { name: string };
+
+/** Topul partenerilor, cu aceeași ordine ca pe Discord: scriu, sunt aici, au intrat. */
+export function partnerRanking(rows: readonly InviteSource[]): Partner[] {
+  const out = new Map<string, Partner>();
+  for (const row of rows) {
+    if (!row.partner || !row.label) continue;
+    const key = row.label.toLowerCase();
+    const item = out.get(key) ?? { name: row.label, joined: 0, here: 0, mature: 0, kept: 0, wrote: 0, messages: 0 };
+    for (const field of ["joined", "here", "mature", "kept", "wrote", "messages"] as const) item[field] += row[field];
+    out.set(key, item);
+  }
+  return [...out.values()].sort((a, b) => b.wrote - a.wrote || b.here - a.here || b.joined - a.joined || a.name.localeCompare(b.name, "ro"));
+}
+
+/** Ce merită făcut cu un partener, pe scurt; fără verdict cât sunt prea puține intrări. */
+export function partnerAdvice(item: Partner): string {
+  if (!item.joined) return "n-a adus pe nimeni";
+  if (item.joined < 5) return "prea puține intrări";
+  if (item.wrote / item.joined >= 0.4) return "merită repostat";
+  if (item.wrote / item.joined < 0.15) return "vin, dar nu scriu";
+  return "merge bine";
+}
+
+/** Partenerii cu alianța publicată care n-au încă linkul lor. */
+export function partnersWithoutLink(partners: readonly string[], rows: readonly InviteSource[]): string[] {
+  const named = new Set(rows.filter((row) => row.label).map((row) => row.label!.toLowerCase()));
+  return partners.filter((name) => !named.has(name.toLowerCase()));
 }

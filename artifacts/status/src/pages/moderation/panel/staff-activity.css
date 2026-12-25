@@ -43,6 +43,7 @@
 .pn .sa-reqs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
 .pn .sa-reqs fieldset { margin: 0; padding: 8px 10px 4px; border: 1px dashed var(--pn-line); border-radius: 12px; min-width: 0; }
 .pn .sa-reqs legend { padding: 0 6px; color: var(--pn-ink-2); font-size: 12.5px; }
+.pn .sa-place { min-width: 24px; text-align: center; }
 .pn .sa-top { margin: 0; align-self: center; color: var(--pn-ink-3); font-size: 13px; }
 .pn .sa-sum { display: block; }
 @media (max-width: 760px) {

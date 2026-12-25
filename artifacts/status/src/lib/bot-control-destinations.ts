@@ -110,6 +110,7 @@ export function clearBotControlDestinations(
           enabled: false,
           joinLogChannelId: "",
           reportChannelId: "",
+          ...(config.inviteTracking.partnerReportChannelId ? { partnerReportChannelId: "" } : {}),
           reportEnabled: false,
         }
       : config.inviteTracking,
