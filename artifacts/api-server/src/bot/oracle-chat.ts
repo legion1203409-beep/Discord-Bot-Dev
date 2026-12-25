@@ -5,6 +5,7 @@
 // mood. Never logs or echoes message content beyond length metadata.
 
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import type { Client, Message } from "discord.js";
 import { PermissionFlagsBits } from "discord.js";
 import { logger } from "../lib/logger";
@@ -114,7 +115,7 @@ function envModel(name: string, fallback: string): string {
 // gpt-5-mini: a good balance of creative Romanian prose and cost for chat volume.
 // Operators can override the model without a code change via ORACLE_AI_MODEL.
 // An unrecognised name (typo) is caught at startup and falls back to the default.
-const MODEL = envModel("ORACLE_AI_MODEL", "gpt-5-mini");
+const MODEL = envModel("ORACLE_AI_MODEL", "gpt-5.4-mini");
 
 // Guardrails so a popular channel can't spam the model or rack up cost. All four
 // are tunable via env vars so a server owner can adjust responsiveness/cost
@@ -198,7 +199,7 @@ const prophecyLastAt = new Map<string, number>();
 
 function getClient(): OpenAI | null {
   if (!AI_ENABLED) return null;
-  if (!openaiClient && oracleOpenAIConfig) openaiClient = new OpenAI(oracleOpenAIConfig);
+  if (!openaiClient && oracleOpenAIConfig) openaiClient = resilientOpenAI();
   return openaiClient;
 }
 

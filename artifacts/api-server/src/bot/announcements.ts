@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { AttachmentBuilder, ChannelType, EmbedBuilder, PermissionFlagsBits, type Client, type Guild } from "discord.js";
+import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 
 export interface AnnouncementInput {
@@ -17,6 +18,20 @@ export interface AnnouncementInput {
   mention: string;
   /** Design automat: banner animat cu titlul, secțiuni separate, antet și subsol. */
   design?: boolean;
+  /** O imagine încărcată din panou (data URL png/jpeg/gif/webp); are întâietate față de link. */
+  imageData?: string;
+}
+
+const UPLOAD_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+export const ANNOUNCEMENT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Imaginea încărcată, ca fișier; null dacă nu e o imagine bună. */
+export function decodeAnnouncementImage(dataUrl: string): { buffer: Buffer; name: string } | null {
+  const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
+  if (!match) return null;
+  const buffer = Buffer.from(match[2]!, "base64");
+  if (!buffer.length || buffer.length > ANNOUNCEMENT_IMAGE_MAX_BYTES) return null;
+  return { buffer, name: `imagine.${UPLOAD_TYPES[match[1]!]}` };
 }
 
 export interface AnnouncementSection {
@@ -91,7 +106,9 @@ export function buildAnnouncement(
   }
   // Cu banner, titlul e deja pe imagine; altfel rămâne titlul embed-ului.
   if (input.title.trim() && !design?.banner) embed.setTitle(input.title.trim().slice(0, ANNOUNCEMENT_LIMITS.title));
-  if (input.imageUrl) embed.setImage(input.imageUrl);
+  const upload = input.imageData ? decodeAnnouncementImage(input.imageData) : null;
+  if (upload) embed.setImage(`attachment://${upload.name}`);
+  else if (input.imageUrl) embed.setImage(input.imageUrl);
   if (design) {
     embed.setAuthor({ name: design.botName, iconURL: design.botAvatar ?? undefined });
     embed.setFooter({ text: `${design.guildName} · anunț oficial`, iconURL: design.guildIcon ?? undefined });
@@ -101,7 +118,10 @@ export function buildAnnouncement(
     content,
     embeds: [embed],
     // Atașamentele apar deasupra embed-ului: bannerul e „coperta” anunțului.
-    files: design?.banner ? [new AttachmentBuilder(design.banner, { name: BANNER })] : [],
+    files: [
+      ...(design?.banner ? [new AttachmentBuilder(design.banner, { name: BANNER })] : []),
+      ...(upload ? [new AttachmentBuilder(upload.buffer, { name: upload.name })] : []),
+    ],
     allowedMentions: input.mention === "everyone"
       ? { parse: ["everyone" as const] }
       : { parse: [] as never[], roles: input.mention ? [input.mention] : [] },
@@ -135,6 +155,87 @@ export async function sendAnnouncement(client: Client | null, guildId: string, i
   const design = input.design === false ? undefined : await designFor(client, guild, input);
   const sent = await channel.send(buildAnnouncement(input, design));
   return { ok: true, messageId: sent.id, url: sent.url };
+}
+
+/**
+ * Editează un anunț trimis de bot: același text, altă formă. Fără imagine nouă,
+ * imaginea încărcată data trecută rămâne; bannerul se desenează din nou după titlu.
+ */
+export async function editAnnouncement(client: Client | null, guildId: string, messageId: string, input: AnnouncementInput): Promise<AnnouncementResult> {
+  if (!client?.isReady()) return { ok: false, status: 503, error: "Botul nu e online acum. Încearcă din nou în câteva momente." };
+  const guild = await client.guilds.fetch(guildId).catch(() => null);
+  if (!guild) return { ok: false, status: 404, error: "Botul nu este în serverul selectat." };
+  const channel = await guild.channels.fetch(input.channelId).catch(() => null);
+  if (!channel || channel.guildId !== guildId || !channel.isTextBased()) return { ok: false, status: 400, error: "Canalul anunțului nu mai există." };
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  if (!message) return { ok: false, status: 404, error: "Anunțul nu mai există (poate a fost șters)." };
+  if (message.author.id !== client.user?.id) return { ok: false, status: 400, error: "Pot edita doar anunțurile trimise de bot." };
+  const design = input.design === false ? undefined : await designFor(client, guild, input);
+  const payload = buildAnnouncement(input, design);
+  // Imaginea încărcată data trecută rămâne, dacă nu vine alta și nu e pus un link.
+  const keep = !input.imageData && !input.imageUrl
+    ? [...message.attachments.values()].filter((attachment) => /^imagine\.(png|jpg|gif|webp)$/.test(attachment.name))
+    : [];
+  if (keep[0]) payload.embeds[0]!.setImage(`attachment://${keep[0].name}`);
+  const edited = await message.edit({
+    content: payload.content ?? "",
+    embeds: payload.embeds,
+    files: payload.files,
+    attachments: keep,
+    allowedMentions: { parse: [] },
+  });
+  return { ok: true, messageId: edited.id, url: edited.url };
+}
+
+/**
+ * Ultimele anunțuri trimise din panou, cu textul lor, ca să poată fi editate.
+ * Cele trimise înainte ca panoul să păstreze textul sunt refăcute din mesajul
+ * de pe Discord (titlul de pe banner nu se poate citi înapoi: rămâne gol).
+ */
+export async function listRecentAnnouncements(guildId: string, client: Client | null = null, limit = 10) {
+  const { rows } = await pool.query<{ target_id: string; detail: Record<string, unknown>; created_at: Date }>(
+    `SELECT target_id, detail, created_at FROM moderation_audit_logs
+     WHERE guild_id = $1 AND event_type = 'announcement.published'
+     ORDER BY created_at DESC LIMIT $2`,
+    [guildId, limit * 2],
+  ).catch(() => ({ rows: [] }));
+  const seen = new Set<string>();
+  const items: Array<{ channelId: string; messageId: string; sentAt: string; input: Record<string, unknown>; recovered?: boolean }> = [];
+  for (const row of rows) {
+    if (items.length >= limit) break;
+    const detail = row.detail ?? {};
+    const messageId = typeof detail.messageId === "string" ? detail.messageId : null;
+    if (!messageId || seen.has(messageId)) continue;
+    seen.add(messageId);
+    const stored = detail.input && typeof detail.input === "object" ? detail.input as Record<string, unknown> : null;
+    const input = stored ?? await recoverAnnouncement(client, guildId, row.target_id, messageId);
+    if (!input) continue;
+    items.push({ channelId: row.target_id, messageId, sentAt: new Date(row.created_at).toISOString(), input, ...(stored ? {} : { recovered: true }) });
+  }
+  return items;
+}
+
+/** Reface textul unui anunț vechi din mesajul de pe Discord; null dacă mesajul nu mai există. */
+async function recoverAnnouncement(client: Client | null, guildId: string, channelId: string, messageId: string): Promise<Record<string, unknown> | null> {
+  if (!client?.isReady()) return null;
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !("guildId" in channel) || channel.guildId !== guildId) return null;
+  const message = await channel.messages.fetch(messageId).catch(() => null);
+  const embed = message?.embeds[0];
+  if (!message || !embed) return null;
+  const sections = embed.fields.map((field) => `${field.name.startsWith("**") ? field.name : `**${field.name}**`}\n${field.value}`);
+  const body = [embed.description ?? "", ...sections].filter(Boolean).join("\n\n").slice(0, ANNOUNCEMENT_LIMITS.body);
+  const role = /<@&(\d+)>/.exec(message.content ?? "")?.[1];
+  const imageUrl = embed.image?.url && !/\/imagine\.(png|jpg|gif|webp)/.test(embed.image.url) ? embed.image.url : "";
+  return {
+    title: embed.title ?? "",
+    body,
+    color: `#${(embed.color ?? 0xe2b467).toString(16).padStart(6, "0")}`,
+    imageUrl,
+    mention: (message.content ?? "").includes("@everyone") ? "everyone" : role ?? "",
+    design: Boolean(embed.author),
+    hadUpload: [...message.attachments.values()].some((attachment) => /^imagine\./.test(attachment.name)),
+  };
 }
 
 async function designFor(client: Client, guild: Guild, input: AnnouncementInput) {

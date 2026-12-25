@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
 import { SeerEye } from "./SeerEye";
@@ -44,6 +44,9 @@ const primaryItems: NavigationItem[] = [
   { id: "config-ai", label: "Asistent AI", description: "Setează singur ce îi ceri; poți anula", href: "/asistent-ai", icon: Wand2, tint: "violet", keywords: "asistent ai configurare helper rol comenzi" },
   { id: "staff-activity", label: "Activitatea staffului", description: "Grade, cerințe și propuneri", href: "/activitate-staff", icon: TrendingUp, tint: "violet", keywords: "staff activitate grade helper moderator promovare retrogradare" },
   { id: "achievements", label: "Realizări", description: "Ce câștigă membrii și rolul primit", href: "/realizari", icon: Award, tint: "gold", keywords: "realizari realizări achievements insigne roluri trofee podium" },
+  { id: "suggestions", label: "Sugestii", description: "Membrii propun idei, ceilalți votează", href: "/sugestii", icon: Lightbulb, tint: "gold", keywords: "sugestii sugestie idei voturi propuneri cutie" },
+  { id: "fazan", label: "Fazan", description: "Jocul de cuvinte pe chat", href: "/fazan", icon: Bird, tint: "gold", keywords: "fazan joc cuvinte chat litere" },
+  { id: "season", label: "Teme de sezon", description: "Canalele decorate de sărbători, cu AI", href: "/teme-sezon", icon: Snowflake, tint: "gold", keywords: "teme sezon craciun halloween paste sarbatori decor canale ai" },
   { id: "oracle", label: "Oracol", description: "Conversația AI, tonul și profețiile", href: "/oracol", icon: MessageCircle, tint: "violet", keywords: "oracol oracle ai chat conversatie ton profetie startai stopai" },
   { id: "settings", label: "Setări bot", description: "Acces staff, notificări și mesajele către membri", href: "/setari", icon: Settings2, tint: "ember", keywords: "setari config settings acces staff notificari embed privat dm bun venit plecare" },
   { id: "assistant", label: "Asistent", description: "Ajutor offline și navigare în panou", href: "/asistent", icon: Bot, tint: "gold", keywords: "assistant help cauta" },

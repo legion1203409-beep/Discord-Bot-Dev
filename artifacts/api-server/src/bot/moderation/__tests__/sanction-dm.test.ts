@@ -46,6 +46,23 @@ describe("the private message on a sanction", () => {
     expect(payload.components).toEqual([]);
   });
 
+  it("on a warn or timeout, adds a Contestă button that opens the appeal ticket when the server has appeal tickets", () => {
+    const caseId = "0f5f8e57-2f0e-4a49-9a3c-0c1d7a8f1e22";
+    const payload = buildSanctionDm(config({ enabled: true }), {
+      type: "warn", guildName: "Regatul Cenușii", reason: "Spam", caseId, appealTicketGuildId: "1382035307607883816",
+    });
+    const button = payload.components[0]!.components[0]! as { custom_id?: string; label: string };
+    expect(button.label).toBe("Contestă");
+    expect(button.custom_id).toBe(`ticket_appealcase_1382035307607883816_${caseId}`);
+    expect(button.custom_id!.length).toBeLessThanOrEqual(100);
+    expect(payload.embeds[0]!.fields.at(-1)!.value).toContain("Apasă **Contestă**");
+    // No button for a kick, without a case or when the server set its own link.
+    expect(buildSanctionDm(config({ enabled: true }), { type: "kick", guildName: "R", reason: "x", caseId, appealTicketGuildId: "1" }).components).toEqual([]);
+    expect(buildSanctionDm(config({ enabled: true }), { type: "mute", guildName: "R", reason: "x", appealTicketGuildId: "1" }).components).toEqual([]);
+    const own = buildSanctionDm(config({ enabled: true, appealUrl: "https://forms.example.com/apel" }), { type: "mute", guildName: "R", reason: "x", caseId, appealTicketGuildId: "1" });
+    expect((own.components[0]!.components[0]! as { url?: string }).url).toBe("https://forms.example.com/apel");
+  });
+
   it("after a kick or a ban, uses the other appeal text, can hide the reason and adds the appeal link", () => {
     const payload = buildSanctionDm(config({
       enabled: true, showReason: false, showModerator: true, removedAppealText: "Scrie la {guild}, cazul {case}.", appealUrl: "https://apel.example.com",

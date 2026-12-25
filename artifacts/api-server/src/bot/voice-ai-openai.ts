@@ -26,7 +26,7 @@ export interface VoiceAi {
 export class VoiceAiUnavailable extends Error {}
 
 const TRANSCRIBE_MODEL = process.env.VOICE_AI_TRANSCRIBE_MODEL?.trim() || "gpt-4o-mini-transcribe";
-const CHAT_MODEL = process.env.VOICE_AI_MODEL?.trim() || process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini";
+const CHAT_MODEL = process.env.VOICE_AI_MODEL?.trim() || process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini";
 const SPEECH_MODEL = process.env.VOICE_AI_SPEECH_MODEL?.trim() || "gpt-audio";
 
 function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {

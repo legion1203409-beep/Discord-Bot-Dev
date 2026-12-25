@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import { Events, type Client, type GuildMember, type TextChannel } from "discord.js";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
@@ -47,7 +48,7 @@ function getOpenAiClient(): OpenAI {
 
   const configKey = `${config.baseURL ?? ""}\n${config.apiKey}`;
   if (!openAiClient || cachedOpenAiConfigKey !== configKey) {
-    openAiClient = new OpenAI(config);
+    openAiClient = resilientOpenAI() ?? new OpenAI(config);
     cachedOpenAiConfigKey = configKey;
   }
   return openAiClient;
@@ -105,7 +106,7 @@ function fallbackWelcomeMessage(style: MemberMessageStyle): string {
 async function generateMemberMessage(event: MemberMessageEvent, style: MemberMessageStyle, customStyle: string): Promise<string> {
   const response = await getOpenAiClient().chat.completions.create(
     {
-      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
+      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
       max_completion_tokens: 8_192,
       messages: [{ role: "system", content: buildMemberMessagePrompt(event, style, customStyle) }],
     },

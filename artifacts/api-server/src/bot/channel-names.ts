@@ -43,7 +43,7 @@ export async function suggestChannelNames(theme: string, language = "română"):
   try {
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await client.chat.completions.create({
-      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
+      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
       max_completion_tokens: 4096,
       response_format: { type: "json_object" },
       messages: [

@@ -42,6 +42,7 @@ import {
   type ModerationActionType,
 } from "./policy";
 import { attachModerationEvents, deliverActivityLog } from "./events";
+import { getTicketConfig } from "../ticket-config";
 
 export type ModerationActionInput = {
   guildId: string;
@@ -269,7 +270,7 @@ async function detectWithAi(config: ModerationConfig, message: Message): Promise
   aiClient ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   try {
     const enabled = (Object.keys(config.ai.categories) as AiCategory[]).filter((key) => config.ai.categories[key]);
-    const model = process.env.MODERATION_AI_MODEL?.trim() || "gpt-5-mini";
+    const model = process.env.MODERATION_AI_MODEL?.trim() || "gpt-5.4-mini";
     const response = await aiClient.chat.completions.create({
       model,
       ...(model.startsWith("gpt-5") ? { reasoning_effort: "minimal" as const } : {}),
@@ -885,6 +886,7 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
         durationMinutes: input.type === "mute" ? Math.max(1, Math.min(40_320, Math.floor(input.durationMinutes ?? 10))) : undefined,
         caseId,
         appealPageUrl: getAppealWebsiteUrl(input.guildId),
+        appealTicketGuildId: getTicketConfig(input.guildId).categories.appeal ? input.guildId : null,
         moderator: isAutomatic ? "Moderarea automată" : actor.displayName || actor.user.username,
       })
     : null;
@@ -1670,6 +1672,8 @@ export function attachModeration(client: Client): void {
       moderationStore.recordMemberJoin({ guildId, userId, joinedAt }),
     getMemberJoinAt: (guildId, userId) =>
       moderationStore.getMemberJoinAt(guildId, userId),
+    getMemberPresenceHistory: (guildId, userId) =>
+      moderationStore.getMemberPresenceHistory(guildId, userId),
     clearMemberJoinAt: (guildId, userId, joinedAt) =>
       moderationStore.clearMemberJoinAt(guildId, userId, joinedAt),
   });

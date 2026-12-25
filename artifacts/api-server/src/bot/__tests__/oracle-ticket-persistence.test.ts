@@ -206,6 +206,7 @@ describe("persistent alliance publication flow", () => {
     expect(confirmPayload.components[0]!.toJSON().components.map((button) => button.custom_id)).toEqual([
       "ticket_alliance_post_101",
       "ticket_alliance_edit_101",
+      "ticket_alliance_reject_101",
     ]);
 
     const edit = makeInteraction("ticket_alliance_edit_101", "restart-ticket");
@@ -226,7 +227,7 @@ describe("persistent alliance publication flow", () => {
     });
   }, 15_000);
 
-  it("publishes the completed partnership form automatically without a staff click", async () => {
+  it("waits for staff after the partnership form is complete and shows the announcement preview", async () => {
     const channelId = "automatic-partnership-ticket";
     const applicantId = "909";
     persistence.records.set(`${channelId}:${applicantId}`, {
@@ -289,17 +290,19 @@ describe("persistent alliance publication flow", () => {
 
     expect(await handleTicketModal(interaction as unknown as ModalSubmitInteraction)).toBe(true);
 
-    expect(publicSend).toHaveBeenCalledOnce();
-    expect(finalResponseEdit).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("publicată automat"),
-      components: [],
-    }));
-    expect(persistence.records.get(`${channelId}:${applicantId}`)).toMatchObject({
-      status: "completed",
-      alliancePosted: true,
-      alliancePublishing: false,
-      alliancePublicMessageId: "auto-public-message",
-    });
+    expect(publicSend).not.toHaveBeenCalled();
+    const review = (finalResponseEdit.mock.calls.at(-1) ?? responseEdit.mock.calls.at(-1))?.[0] as {
+      content: string; embeds: { toJSON(): { author?: { name?: string } } }[]; components: { toJSON(): { components: { custom_id?: string }[] } }[];
+    };
+    expect(review.content).toContain("Formular complet");
+    expect(review.embeds.at(-1)!.toJSON().author?.name).toContain("Previzualizare");
+    expect(review.components[0]!.toJSON().components.map((button) => button.custom_id)).toEqual([
+      `ticket_alliance_post_${applicantId}`,
+      `ticket_alliance_edit_${applicantId}`,
+      `ticket_alliance_reject_${applicantId}`,
+    ]);
+    expect(persistence.records.get(`${channelId}:${applicantId}`)).toMatchObject({ status: "completed" });
+    expect(persistence.records.get(`${channelId}:${applicantId}`)?.alliancePosted).not.toBe(true);
   });
 
   it("lets alliance staff refuse a completed pact and prevents publication", async () => {

@@ -10,6 +10,7 @@ import { moderationStore } from "../moderation/store";
 import { getConfig } from "./moderation/engine";
 import { ensureBotStateTable } from "./db";
 import { ensureDailyStatsTables, statsDay } from "./daily-stats";
+import { staffDetailsFor, type StaffDetails } from "./staff-activity-details";
 
 /** Zilele din statistici sunt zile din România; la fel și pentru acțiunile de moderare. */
 const STATS_TIME_ZONE = process.env.DISCORD_STATS_TIMEZONE || "Europe/Bucharest";
@@ -130,7 +131,7 @@ export async function staffMembers(guild: Guild, settings: StaffRanksSettings): 
 
 export type StaffActivityRow = {
   userId: string; name: string; avatarUrl: string | null; rankId: string; rankIndex: number;
-  stats: WeekStats; standing: StaffStanding;
+  stats: WeekStats; standing: StaffStanding; details: StaffDetails | null;
 };
 
 /** Ce arată pagina: fiecare membru din staff, cifrele lui pe ultimele 7 zile încheiate și unde stă. */
@@ -138,12 +139,18 @@ export async function staffActivity(guild: Guild, settings: StaffRanksSettings, 
   const days = previousWeekDays(statsDay(now.getTime()));
   const members = await staffMembers(guild, settings);
   const stats = await weekStatsFor(guild.id, members.map((item) => item.member.id), days);
+  // Detaliile sunt în plus: dacă pică, pagina arată tot ce arăta și înainte.
+  const details = await staffDetailsFor(guild, members.map((item) => item.member), now).catch((err: unknown) => {
+    logger.warn({ err, guildId: guild.id }, "Staff activity details failed");
+    return new Map<string, StaffDetails>();
+  });
   const rows = members.map(({ member, rankIndex }) => {
     const week = stats.get(member.id) ?? { messages: 0, voiceMinutes: 0, actions: 0 };
     return {
       userId: member.id, name: member.displayName, avatarUrl: member.displayAvatarURL({ size: 64 }),
       rankId: settings.ranks[rankIndex]!.id, rankIndex, stats: week,
       standing: standingFor(settings.ranks, rankIndex, week, settings.mode),
+      details: details.get(member.id) ?? null,
     };
   }).sort((a, b) => b.rankIndex - a.rankIndex || b.stats.messages - a.stats.messages);
   return { period: periodKey(days), rows };

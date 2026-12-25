@@ -78,6 +78,8 @@ import {
   getOracleTicketKindFromParentId,
   isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
+import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
+import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import {
   handleTicketButton,
   handleTicketModal,
@@ -680,6 +682,12 @@ const slashCommands = [
     .setName("invita")
     .setDescription("🔗 Creează o invitație personală și urmărește recrutările verificate."),
   new SlashCommandBuilder()
+    .setName("fazan")
+    .setDescription("🐦 Pornește un joc de fazan pe canalul de fazan."),
+  new SlashCommandBuilder()
+    .setName("sugestie")
+    .setDescription("💡 Propune o idee pentru server; ceilalți membri o votează."),
+  new SlashCommandBuilder()
     .setName("realizari")
     .setDescription("🏆 Realizările tale din regat și cât mai ai până la următoarea.")
     .addUserOption((option) => option
@@ -1031,6 +1039,15 @@ async function awardActivityToMember(
   if (!award) return;
   await afterActivityAward(client, guildId, userId, award, member, config);
 }
+
+// XP-ul din fazan intră în același XP de activitate (când XP-ul e pornit pe server).
+setFazanXp(async (guildId, userId, amount, member) => {
+  const config = await getActivityRankConfig(guildId);
+  if (!config.enabled || amount <= 0) return;
+  const award = await awardActivityXp(guildId, userId, "daily", new Date(), { amount });
+  if (!award || !botClient) return;
+  await afterActivityAward(botClient, guildId, userId, award, member, config);
+});
 
 async function countDailyXpMessage(message: Message): Promise<void> {
   const guildId = message.guildId;
@@ -4792,6 +4809,10 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleTicketButton(interaction);
   }
 
+  if (id.startsWith("sugg_")) {
+    return handleSuggestionButton(interaction);
+  }
+
   if (id.startsWith("evasion_")) {
     return handleBanEvasionButton(interaction);
   }
@@ -5224,6 +5245,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
   );
 
   client.once(Events.ClientReady, async (c) => {
+    void import("./season-themes").then(({ startSeasonThemeScheduler }) => startSeasonThemeScheduler(client))
+      .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
     if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     void botErrorManager.markComponentRecovered("discord-gateway");
@@ -5424,6 +5447,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void handleFazanMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
+    );
     void countDailyXpMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId, userId: message.author.id }, "Daily XP message count failed"),
     );
@@ -5439,7 +5465,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     const channelName = "name" in message.channel && typeof message.channel.name === "string"
       ? message.channel.name
       : message.channelId;
-    void recordDailyMessage(message.guildId, message.author.id, message.channelId, channelName).catch((err) =>
+    void recordDailyMessage(message.guildId, message.author.id, message.channelId, channelName, undefined, message.id).catch((err) =>
       logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Daily message statistics update failed"),
     );
     // Realizările secrete legate de ora sau ziua mesajului (Bufnița, Crăciunul...).
@@ -5723,6 +5749,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "profetie") dispatch(handleProfetie(interaction));
@@ -5755,6 +5783,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("help_") ||
         customId.startsWith("council_") ||
         customId.startsWith("staffrank_") ||
+        customId.startsWith("sugg_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
         customId === DAILY_XP_TOP_BUTTON_ID ||
@@ -5788,6 +5817,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("tichet_")) {
         handled = true;
         dispatch(handleSupportTicketInteraction(interaction));
+      }
+      if (interaction.customId.startsWith("sugg_")) {
+        handled = true;
+        dispatch(handleSuggestionModal(interaction));
       }
       if (interaction.customId.startsWith("ticket_answer_")) {
         handled = true;
@@ -5989,6 +6022,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
   let yieldedLeadership = false;
 
   client.once(Events.ClientReady, async (c) => {
+    void import("./season-themes").then(({ startSeasonThemeScheduler }) => startSeasonThemeScheduler(client))
+      .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     botClient = client;
     setModerationClient(client);
@@ -6127,6 +6162,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void handleFazanMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
+    );
     try {
       recordMessage(
         message.author.id,
@@ -6335,6 +6373,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "analizeaza-ticket",
           "analiza",
           "realizari",
+          "sugestie",
+          "fazan",
           "topinvitatii",
           "topactivi",
           "setcanal",
@@ -6359,6 +6399,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("help_") ||
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
+          interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;
       } else if (interaction.isStringSelectMenu()) {
@@ -6367,6 +6408,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         allowedWhileStopped =
           interaction.customId.startsWith("ticket_") ||
           interaction.customId.startsWith("tichet_") ||
+          interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("help_question_");
       }
 
@@ -6395,6 +6437,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "analizeaza-ticket") dispatch(handleStaffCopilotCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "analiza") dispatch(handleMemberAnalysisCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "realizari") dispatch(handleAchievementsCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));
@@ -6445,6 +6489,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("tichet_")) {
         handled = true;
         dispatch(handleSupportTicketInteraction(interaction));
+      }
+      if (interaction.customId.startsWith("sugg_")) {
+        handled = true;
+        dispatch(handleSuggestionModal(interaction));
       }
       if (interaction.customId.startsWith("ticket_answer_")) {
         handled = true;

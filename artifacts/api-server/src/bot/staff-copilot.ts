@@ -13,6 +13,7 @@
  * Nu schimbă nimic: nu sancționează, nu închide, doar citește.
  */
 import OpenAI from "openai";
+import { resilientOpenAI } from "../lib/openai-resilient";
 import {
   EmbedBuilder,
   MessageFlags,
@@ -227,7 +228,7 @@ function getOpenAiClient(): OpenAI | null {
   if (!config) return null;
   const configKey = `${config.baseURL ?? ""}\n${config.apiKey}`;
   if (openAiClient?.configKey !== configKey) {
-    openAiClient = { configKey, client: new OpenAI(config) };
+    openAiClient = { configKey, client: resilientOpenAI() ?? new OpenAI(config) };
   }
   return openAiClient.client;
 }
@@ -260,7 +261,7 @@ async function aiAnalysis(input: {
   if (!client) return null;
   try {
     const response = await client.chat.completions.create({
-      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5-mini",
+      model: process.env.ORACLE_AI_MODEL?.trim() || "gpt-5.4-mini",
       max_completion_tokens: 8_192,
       response_format: { type: "json_object" },
       messages: [

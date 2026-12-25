@@ -697,10 +697,25 @@ export function buildActivityLogPresentation(
     } else if (!isJoin) {
       addField("Durata pe server", "Nu poate fi calculată fără data intrării.");
     }
+    const previousJoins = typeof detail.previousJoins === "number" ? detail.previousJoins : null;
+    const previousLeaves = typeof detail.previousLeaves === "number" ? detail.previousLeaves : null;
+    const returning = isJoin && ((previousJoins ?? 0) > 0 || (previousLeaves ?? 0) > 0);
+    if (previousJoins !== null && previousLeaves !== null) {
+      const joins = previousJoins + (isJoin ? 1 : 0);
+      const leaves = previousLeaves + (isJoin ? 0 : 1);
+      const times = (count: number) => (count === 1 ? "o dată" : `de ${count} ori`);
+      const lines = [`A intrat **${times(joins)}** și a ieșit **${times(leaves)}**${joins + leaves > 1 ? " (cu asta)" : ""}.`];
+      const lastLeft = timestampMillis(detail.lastLeftAt);
+      if (isJoin && lastLeft) lines.push(`Ultima plecare: ${discordTimestamp(lastLeft, "F")} · ${discordTimestamp(lastLeft, "R")}`);
+      const firstSeen = timestampMillis(detail.firstSeenAt);
+      if (firstSeen && joins > 1) lines.push(`Prima intrare știută: ${discordTimestamp(firstSeen, "F")}`);
+      if (isJoin && !returning) lines.splice(0, lines.length, "Nu: e prima lui intrare de când botul ține jurnalul.");
+      addField(isJoin ? "A mai fost pe server?" : "Intrări și ieșiri", lines.join("\n"));
+    }
     addField("Cont Discord creat", memberAccountCreationValue(detail, eventAt));
     return {
       description: isJoin
-        ? "Un membru nou s-a alăturat serverului."
+        ? returning ? "Un membru s-a întors pe server." : "Un membru nou s-a alăturat serverului."
         : "Membrul a părăsit serverul.",
       fields,
       thumbnailUrl: safeDiscordAvatarUrl(detail.memberAvatarUrl) ?? undefined,

@@ -76,6 +76,43 @@ function dayParts(timestamp: number): { year: number; month: number; day: number
   };
 }
 
+/** The hour of the day (0–23) in the stats time zone. */
+export function statsHour(timestamp = Date.now()): number {
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: STATS_TIME_ZONE, hour: "2-digit", hourCycle: "h23" }).format(new Date(timestamp)));
+  return Number.isFinite(hour) ? hour % 24 : 0;
+}
+
+/**
+ * The hourly table is new; the API creates it at startup so the dev database
+ * has it before Publish compares schemas (Drizzle schema: discordHourlyMessagesTable).
+ */
+export async function ensureHourlyMessagesTable(): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS discord_hourly_messages (
+      guild_id text NOT NULL,
+      day text NOT NULL,
+      hour integer NOT NULL,
+      message_count integer NOT NULL DEFAULT 0,
+      CONSTRAINT discord_hourly_messages_guild_id_day_hour_pk PRIMARY KEY (guild_id, day, hour)
+    )`);
+}
+
+let memberActivityReady: Promise<void> | null = null;
+/** When each member last wrote and was last counted in voice (Drizzle schema: discordMemberActivityTable). */
+export function ensureMemberActivityTable(): Promise<void> {
+  memberActivityReady ??= pool.query(`
+    CREATE TABLE IF NOT EXISTS discord_member_activity (
+      guild_id text NOT NULL,
+      user_id text NOT NULL,
+      last_message_at timestamptz,
+      last_message_channel_id text,
+      last_message_id text,
+      last_voice_at timestamptz,
+      CONSTRAINT discord_member_activity_guild_id_user_id_pk PRIMARY KEY (guild_id, user_id)
+    )`).then(() => undefined).catch((error: unknown) => { memberActivityReady = null; throw error; });
+  return memberActivityReady;
+}
+
 export function statsDay(timestamp = Date.now()): string {
   const parts = dayParts(timestamp);
   return `${parts.year.toString().padStart(4, "0")}-${parts.month.toString().padStart(2, "0")}-${parts.day.toString().padStart(2, "0")}`;
@@ -182,6 +219,7 @@ export async function recordDailyMessage(
   channelId: string,
   channelName: string,
   timestamp = Date.now(),
+  messageId: string | null = null,
 ): Promise<void> {
   await ensureDailyStatsTables();
   const day = statsDay(timestamp);
@@ -212,6 +250,23 @@ export async function recordDailyMessage(
       [guildId, day, userId],
     );
     await client.query("COMMIT");
+    // Outside the transaction: a missing hourly table must never lose the message count.
+    await pool.query(
+      `INSERT INTO discord_hourly_messages (guild_id, day, hour, message_count)
+       VALUES ($1, $2, $3, 1)
+       ON CONFLICT (guild_id, day, hour) DO UPDATE
+       SET message_count = discord_hourly_messages.message_count + 1`,
+      [guildId, day, statsHour(timestamp)],
+    ).catch(() => undefined);
+    await ensureMemberActivityTable().then(() => pool.query(
+      `INSERT INTO discord_member_activity (guild_id, user_id, last_message_at, last_message_channel_id, last_message_id)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (guild_id, user_id) DO UPDATE
+       SET last_message_at = EXCLUDED.last_message_at, last_message_channel_id = EXCLUDED.last_message_channel_id,
+           last_message_id = EXCLUDED.last_message_id
+       WHERE discord_member_activity.last_message_at IS NULL OR discord_member_activity.last_message_at <= EXCLUDED.last_message_at`,
+      [guildId, userId, new Date(timestamp), channelId, messageId],
+    )).catch(() => undefined);
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -232,6 +287,12 @@ export async function recordDailyVoiceMinutes(guildId: string, userIds: string[]
      SET minutes = discord_daily_voice.minutes + 1`,
     [guildId, statsDay(timestamp), unique],
   );
+  await ensureMemberActivityTable().then(() => pool.query(
+    `INSERT INTO discord_member_activity (guild_id, user_id, last_voice_at)
+     SELECT $1, user_id, $3 FROM unnest($2::text[]) AS user_id
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET last_voice_at = EXCLUDED.last_voice_at`,
+    [guildId, unique, new Date(timestamp)],
+  )).catch(() => undefined);
 }
 
 export async function recordDailyJoin(guildId: string, timestamp = Date.now()): Promise<void> {
@@ -854,4 +915,71 @@ export function stopDailyStatsScheduler(guildId: string): void {
   if (!timer) return;
   clearInterval(timer);
   schedulerTimers.delete(guildId);
+}
+
+export interface ServerTrends {
+  /** Last 30 days, oldest first. */
+  days: Array<{ day: string; messages: number; joins: number; leaves: number }>;
+  /** Last 6 calendar months, oldest first ("2026-12"). */
+  months: Array<{ month: string; joins: number; leaves: number }>;
+  /** Messages per hour of the day over the last 30 days (24 values). */
+  hours: number[];
+  /** The most active channels over the last 30 days. */
+  topChannels: Array<{ channelId: string; channelName: string; messages: number }>;
+  /** Members who wrote at least once in the last 30 days. */
+  activeMembers: number;
+}
+
+/** Trends for the public server page: a month of activity, half a year of arrivals, the busy hours. */
+export async function getServerTrends(guildId: string, today = statsDay()): Promise<ServerTrends> {
+  const days = daysEndingAt(today, 30);
+  const from = days[0]!;
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const months: string[] = [];
+  for (let back = 5; back >= 0; back -= 1) {
+    const date = new Date(Date.UTC(year, month - 1 - back, 1));
+    months.push(date.toISOString().slice(0, 7));
+  }
+  const [daily, monthly, hourly, channels, active] = await Promise.all([
+    pool.query<{ day: string; message_count: number; joins: number; leaves: number }>(
+      `SELECT day, message_count, joins, leaves FROM discord_daily_stats WHERE guild_id = $1 AND day >= $2 AND day <= $3`,
+      [guildId, from, today],
+    ),
+    pool.query<{ month: string; joins: string; leaves: string }>(
+      `SELECT substring(day, 1, 7) AS month, SUM(joins) AS joins, SUM(leaves) AS leaves
+       FROM discord_daily_stats WHERE guild_id = $1 AND day >= $2 GROUP BY 1`,
+      [guildId, `${months[0]}-01`],
+    ),
+    pool.query<{ hour: number; messages: string }>(
+      `SELECT hour, SUM(message_count) AS messages FROM discord_hourly_messages
+       WHERE guild_id = $1 AND day >= $2 AND day <= $3 GROUP BY hour`,
+      [guildId, from, today],
+    ).catch(() => ({ rows: [] as Array<{ hour: number; messages: string }> })),
+    pool.query<{ channel_id: string; channel_name: string; messages: string }>(
+      `SELECT channel_id, (array_agg(channel_name ORDER BY day DESC))[1] AS channel_name, SUM(message_count) AS messages
+       FROM discord_daily_channels WHERE guild_id = $1 AND day >= $2 AND day <= $3
+       GROUP BY channel_id ORDER BY SUM(message_count) DESC LIMIT 5`,
+      [guildId, from, today],
+    ),
+    pool.query<{ count: string }>(
+      `SELECT COUNT(DISTINCT user_id) AS count FROM discord_daily_users WHERE guild_id = $1 AND day >= $2 AND day <= $3`,
+      [guildId, from, today],
+    ),
+  ]);
+  const byDay = new Map(daily.rows.map((row) => [row.day, row]));
+  const byMonth = new Map(monthly.rows.map((row) => [row.month, row]));
+  const hours = Array.from({ length: 24 }, () => 0);
+  for (const row of hourly.rows) if (row.hour >= 0 && row.hour < 24) hours[row.hour] = Number(row.messages);
+  return {
+    days: days.map((day) => ({
+      day,
+      messages: Number(byDay.get(day)?.message_count ?? 0),
+      joins: Number(byDay.get(day)?.joins ?? 0),
+      leaves: Number(byDay.get(day)?.leaves ?? 0),
+    })),
+    months: months.map((month) => ({ month, joins: Number(byMonth.get(month)?.joins ?? 0), leaves: Number(byMonth.get(month)?.leaves ?? 0) })),
+    hours,
+    topChannels: channels.rows.map((row) => ({ channelId: row.channel_id, channelName: row.channel_name, messages: Number(row.messages) })),
+    activeMembers: Number(active.rows[0]?.count ?? 0),
+  };
 }

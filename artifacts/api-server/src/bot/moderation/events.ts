@@ -72,8 +72,27 @@ export type ModerationEventHelpers = {
   auditExternal(guildId: string, eventType: string, targetType: string, targetId: string, detail: Record<string, unknown>): Promise<void>;
   recordMemberJoin(guildId: string, userId: string, joinedAt: Date): Promise<void>;
   getMemberJoinAt(guildId: string, userId: string): Promise<Date | null>;
+  /** Intrările și ieșirile de dinainte ale membrului (opțional: fără el, jurnalul nu le arată). */
+  getMemberPresenceHistory?(guildId: string, userId: string): Promise<{ joins: number; leaves: number; lastLeftAt: Date | null; firstJoinAt: Date | null }>;
   clearMemberJoinAt(guildId: string, userId: string, joinedAt: Date): Promise<void>;
 };
+
+/** Cât a mai intrat și ieșit membrul până acum; nimic dacă jurnalul nu poate fi citit. */
+async function presenceHistory(helpers: ModerationEventHelpers, guildId: string, userId: string): Promise<Record<string, unknown>> {
+  if (!helpers.getMemberPresenceHistory) return {};
+  try {
+    const history = await helpers.getMemberPresenceHistory(guildId, userId);
+    return {
+      previousJoins: history.joins,
+      previousLeaves: history.leaves,
+      lastLeftAt: history.lastLeftAt?.toISOString() ?? null,
+      firstSeenAt: history.firstJoinAt?.toISOString() ?? null,
+    };
+  } catch (error) {
+    logger.warn({ error, guildId, memberId: userId }, "Failed to read member join/leave history");
+    return {};
+  }
+}
 
 type AuditActor = { id: string; bot: boolean; staff: boolean | null; verified: boolean };
 type RateSample = { at: number; count: number };
@@ -763,12 +782,14 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
         logger.warn({ error, guildId: member.guild.id, memberId: member.id }, "Failed to persist member join time");
       }
     }
+    const history = await presenceHistory(helpers, member.guild.id, member.id);
     await recordAudit(helpers, config, member.guild, "discord.member_join", "member", member.id,
       auditDetail(config, null, {
         actorVerified: false,
         channelId: null,
         ...identity,
         serverJoinedAt: joinedAt.toISOString(),
+        ...history,
       }),
       activityDisplayDetail,
     );
@@ -871,6 +892,7 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
     const activityDisplayDetail = memberActivityLogSelected(config)
       ? { memberAvatarUrl: member.displayAvatarURL({ size: 256 }) }
       : {};
+    const history = await presenceHistory(helpers, member.guild.id, member.id);
     await recordAudit(helpers, config, member.guild, "discord.member_leave", "member", member.id,
       auditDetail(config, null, {
         actorVerified: false,
@@ -878,6 +900,7 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
         ...identity,
         serverJoinedAt: joinedAt?.toISOString() ?? null,
         serverLeftAt: leftAt.toISOString(),
+        ...history,
       }),
       activityDisplayDetail,
     );

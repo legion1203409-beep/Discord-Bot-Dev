@@ -1,0 +1,19 @@
+/* Sugestii: previzualizarea ca pe Discord */
+.pn .sg-pv { margin: 16px 0 0; padding: 14px; border-radius: 14px; background: #313338; color: #dbdee1; font: 14px/1.4 "gg sans", "DM Sans", system-ui, sans-serif; }
+.pn .sg-pv p { margin: 0; }
+.pn .sg-pv-embed { display: grid; gap: 8px; max-width: 520px; padding: 12px 14px; border-radius: 4px; background: #2b2d31; border-left: 4px solid #e2b467; }
+.pn .sg-pv-author { color: #f2f3f5; font-size: 13px; font-weight: 600; }
+.pn .sg-pv-body { color: #dbdee1; }
+.pn .sg-pv-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pn .sg-pv-fields div { display: grid; gap: 2px; }
+.pn .sg-pv-fields b { color: #f2f3f5; font-size: 13px; }
+.pn .sg-pv-foot { color: #949ba4; font-size: 12px; }
+.pn .sg-pv-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pn .sg-pv-btns span { padding: 4px 12px; border-radius: 4px; background: #4e5058; color: #fff; font-size: 13.5px; font-weight: 500; }
+.pn .sg-pv-btns .is-up { background: #248046; }
+.pn .sg-pv-btns .is-down { background: #da373c; }
+.pn .sg-pv figcaption { margin-top: 10px; color: #b5bac1; font-size: 12.5px; }
+/* Fazan: conversația de exemplu */
+.pn .fz-pv-chat { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.pn .fz-pv-chat b { color: #f2f3f5; margin-right: 6px; }
+.pn .fz-pv-chat small { display: block; color: #949ba4; font-size: 12.5px; margin-left: 2px; }

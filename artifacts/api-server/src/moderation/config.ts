@@ -269,6 +269,39 @@ export const ModerationConfigSchema = z.object({
     /** Realizare → rolul primit. Cheia e ID-ul realizării. */
     roles: z.record(z.string(), snowflake).default({}),
   }).prefault({}),
+  // Cutia cu sugestii: membrii propun idei cu /sugestie, ceilalți votează, staffului decide.
+  suggestions: z.object({
+    enabled: z.boolean().default(false),
+    /** Canalul unde botul pune sugestiile (îl poate crea botul din panou). */
+    channelId: snowflake.nullable().default(null),
+    /** Unde apar sugestiile la vot (canal text sau forum); gol = în canalul cu butonul. */
+    postChannelId: snowflake.nullable().default(null),
+    /** Unde ajung sugestiile populare, pentru staff; gol = nicăieri. */
+    staffChannelId: snowflake.nullable().default(null),
+    /** De la câte voturi (👍 minus 👎) sugestia ajunge la staff. */
+    threshold: z.number().int().min(1).max(1_000).default(10),
+    /** Fiecare sugestie primește un fir de discuție. */
+    threads: z.boolean().default(true),
+    /** Câte minute trebuie să aștepte un membru între două sugestii. */
+    cooldownMinutes: z.number().int().min(0).max(1_440).default(10),
+  }).prefault({}),
+  // Fazan pe chat: botul pornește din când în când jocul, verifică singur cuvintele.
+  fazan: z.object({
+    enabled: z.boolean().default(false),
+    channelId: snowflake.nullable().default(null),
+    /** Botul pornește singur jocul când e lume pe chat. */
+    autoStart: z.boolean().default(true),
+    maxPerDay: z.number().int().min(0).max(10).default(2),
+    /** Între ce ore poate porni singur (ora României); sfârșitul nu e inclus. */
+    startHour: z.number().int().min(0).max(23).default(12),
+    endHour: z.number().int().min(0).max(23).default(23),
+    /** Câte secunde fără cuvânt bun până se închide runda. */
+    closeSeconds: z.number().int().min(20).max(600).default(60),
+    xpWinner: z.number().int().min(0).max(1_000).default(50),
+    xpPerWord: z.number().int().min(0).max(100).default(3),
+    /** AI-ul verifică dacă e un cuvânt românesc adevărat. */
+    aiCheck: z.boolean().default(true),
+  }).prefault({}),
   // 7. Audit
   audit: z.object({
     enabled: z.boolean().default(false),

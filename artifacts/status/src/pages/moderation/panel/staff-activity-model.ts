@@ -30,8 +30,24 @@ export type StaffRanksSettings = {
 export type WeekStats = { messages: number; voiceMinutes: number; actions: number };
 export type Standing = "ok" | "below" | "promote";
 
+export type LastSeen = { at: string | null; day: string | null };
+export type StaffDetails = {
+  presence: "online" | "idle" | "dnd" | "offline" | null;
+  inVoice: string | null;
+  joinedAt: string | null;
+  lastActive: LastSeen & { kind: "message" | "voice" | "action" | null };
+  lastMessage: LastSeen & { channelId: string | null; channelName: string | null; url: string | null };
+  lastVoice: LastSeen;
+  lastAction: { at: string; type: string } | null;
+  today: WeekStats;
+  previous: WeekStats;
+  month: WeekStats & { activeDays: number };
+  days: Array<{ day: string; messages: number; voiceMinutes: number }>;
+};
+
 export type ActivityRow = {
   userId: string; name: string; avatarUrl: string | null; rankId: string; rankIndex: number; stats: WeekStats; standing: Standing;
+  details?: StaffDetails | null;
 };
 
 export type Proposal = {
@@ -139,4 +155,77 @@ export function periodLabel(key: string | null): string {
   const format = (day: string, withMonth: boolean) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", ...(withMonth ? { month: "long" } : {}), timeZone: "UTC" })
     .format(new Date(`${day}T12:00:00Z`));
   return `${format(first, first.slice(0, 7) !== last.slice(0, 7))} – ${format(last, true)}`;
+}
+
+const ZONE = "Europe/Bucharest";
+const dayKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+const count = (value: number, one: string, many: string) => (value === 1 ? one : `${value % 100 >= 20 || (value > 0 && value % 100 === 0) ? `${value} de` : value} ${many}`);
+
+/** „acum 5 minute”, „ieri”, „acum 3 zile”; „niciodată” dacă nu știm nimic. */
+export function agoText(seen: LastSeen, now = new Date()): string {
+  if (seen.at) {
+    const minutes = Math.max(0, Math.floor((now.getTime() - new Date(seen.at).getTime()) / 60_000));
+    if (minutes < 2) return "chiar acum";
+    if (minutes < 60) return `acum ${count(minutes, "un minut", "minute")}`;
+    if (minutes < 24 * 60) return `acum ${count(Math.floor(minutes / 60), "o oră", "ore")}`;
+  }
+  const day = seen.at ? dayKey(new Date(seen.at)) : seen.day;
+  if (!day) return "niciodată";
+  const days = Math.max(0, Math.round((Date.parse(`${dayKey(now)}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 86_400_000));
+  if (days === 0) return "azi";
+  if (days === 1) return "ieri";
+  return `acum ${count(days, "o zi", "zile")}`;
+}
+
+/** „24 decembrie 2026, 21:40” sau doar ziua, când ora nu se știe. */
+export function whenText(seen: LastSeen): string {
+  const date = { day: "numeric", month: "long", year: "numeric" } as const;
+  if (seen.at) return new Intl.DateTimeFormat("ro-RO", { ...date, hour: "2-digit", minute: "2-digit", timeZone: ZONE }).format(new Date(seen.at));
+  if (seen.day) return new Intl.DateTimeFormat("ro-RO", { ...date, timeZone: "UTC" }).format(new Date(`${seen.day}T12:00:00Z`));
+  return "";
+}
+
+const ACTIONS: Record<string, string> = {
+  warn: "avertisment", mute: "timeout", kick: "kick", ban: "ban", unmute: "timeout ridicat", unban: "ban ridicat",
+  purge: "curățare de mesaje", nick: "poreclă schimbată", role: "rol dat",
+};
+export const actionText = (type: string) => ACTIONS[type] ?? type;
+
+export type PromotionPart = { key: keyof WeekStats; have: number; need: number; missing: string };
+export type Promotion = { row: ActivityRow; next: StaffRank; ready: boolean; blocked: boolean; progress: number; parts: PromotionPart[] };
+
+/** Cine poate urca: întâi cei gata, apoi cei mai aproape. Fără cei de pe ultimul grad și fără gradele fără cerință. */
+export function promotions(rows: readonly ActivityRow[], settings: StaffRanksSettings): Promotion[] {
+  const out: Promotion[] = [];
+  for (const row of rows) {
+    const index = settings.ranks.findIndex((rank) => rank.id === row.rankId);
+    const rank = settings.ranks[index];
+    const next = settings.ranks[index + 1];
+    if (!rank || !next) continue;
+    const need = promoteOf(rank);
+    const parts = (Object.keys(need) as Array<keyof WeekStats>).filter((key) => need[key] > 0).map((key) => {
+      const gap = Math.max(0, need[key] - row.stats[key]);
+      return { key, have: row.stats[key], need: need[key], missing: gap ? requirementText({ messages: 0, voiceMinutes: 0, actions: 0, [key]: gap }, "any") : "" };
+    });
+    if (!parts.length) continue;
+    const ratios = parts.map((part) => Math.min(1, part.have / part.need));
+    // Botul decide cine e gata (standing); aici doar explicăm.
+    const ready = row.standing === "promote";
+    const progress = settings.mode === "all" ? ratios.reduce((sum, value) => sum + value, 0) / ratios.length : Math.max(...ratios);
+    out.push({ row, next, ready, blocked: row.standing === "below", progress: ready ? 1 : progress, parts });
+  }
+  return out.sort((a, b) => Number(b.ready) - Number(a.ready) || b.progress - a.progress);
+}
+
+/** „Mai trebuie 40 mesaje sau 1 h pe voice” */
+export function missingText(item: Promotion, mode: "any" | "all"): string {
+  const missing = item.parts.map((part) => part.missing).filter(Boolean);
+  if (item.ready || !missing.length) return "";
+  return `Mai trebuie ${missing.join(mode === "all" ? " și " : " sau ")}`;
+}
+
+/** Diferența față de săptămâna dinainte: „+40”, „−12”, „la fel”. */
+export function deltaText(now: number, before: number, format: (value: number) => string = fmt): string {
+  if (now === before) return "la fel";
+  return `${now > before ? "+" : "−"}${format(Math.abs(now - before))}`;
 }

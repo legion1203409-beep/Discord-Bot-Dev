@@ -41,6 +41,15 @@ function fakeAccess(initial: Record<string, unknown>) {
 
 const call = (id: string, name: string, args: unknown) => ({ id, type: "function" as const, function: { name, arguments: JSON.stringify(args) } });
 
+describe("config assistant OpenAI key", () => {
+  it("uses only the direct OpenAI API key for the moderation assistant", async () => {
+    const { resolveConfigAssistantApiKey } = await import("../config-assistant");
+    expect(resolveConfigAssistantApiKey({ OPENAI_API_KEY: "  sk-test  " })).toBe("sk-test");
+    expect(resolveConfigAssistantApiKey({ OPENAI_API_KEY: "  " })).toBeNull();
+    expect(resolveConfigAssistantApiKey({})).toBeNull();
+  });
+});
+
 describe("config assistant core", () => {
   it("reads and writes paths without touching the original", () => {
     const root = { a: { b: [1, { c: 2 }] } };

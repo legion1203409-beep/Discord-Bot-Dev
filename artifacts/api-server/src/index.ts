@@ -194,6 +194,9 @@ app.listen(port, (err) => {
   // test și cea live au aceleași tabele, iar Publish nu mai cere migrări.
   void Promise.all([
     import("./bot/staff-ranks").then(({ ensureStaffRanksTable }) => ensureStaffRanksTable()),
+    import("./bot/daily-stats").then(({ ensureHourlyMessagesTable }) => ensureHourlyMessagesTable()),
+    import("./bot/daily-stats").then(({ ensureMemberActivityTable }) => ensureMemberActivityTable()),
+    import("./bot/suggestions").then(({ ensureSuggestionsTables }) => ensureSuggestionsTables()),
     import("./moderation/config-assistant").then(({ ensureAssistantTable }) => ensureAssistantTable()),
   ]).catch((error) => logger.warn({ err: error }, "Could not prepare staff rank / assistant tables"));
 });

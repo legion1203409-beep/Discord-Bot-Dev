@@ -254,6 +254,7 @@ describe("Oracle ticket categories", () => {
     expect(publishButtons.map((button) => "custom_id" in button ? button.custom_id : undefined)).toEqual([
       "ticket_alliance_post_123",
       "ticket_alliance_edit_123",
+      "ticket_alliance_reject_123",
     ]);
   });
 

@@ -28,7 +28,7 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
-import { ANNOUNCEMENT_LIMITS, sendAnnouncement } from "../bot/announcements";
+import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
   ModerationSetActivityRankChannelBotAccessBody,
@@ -60,6 +60,7 @@ import
 
   TextChannel,
  GatewayIntentBits,
+  ChannelType,
   PermissionFlagsBits,
  Routes,
 }
@@ -952,6 +953,15 @@ export const botControlSchema = z.object(
     allianceAnnouncementImageUrl: z.string().trim().max(2_000).refine((value) => isMessageImageUrl(value), "Imaginea trebuie să fie HTTPS sau încărcată în storage.").optional(),
     allianceAnnouncementThumbnailUrl: z.string().trim().max(2_000).refine((value) => isMessageImageUrl(value), "Thumbnail-ul trebuie să fie HTTPS sau încărcat în storage.").optional(),
     allianceAnnouncementImageMode: z.enum(["none", "large", "thumbnail"]).optional(),
+    allianceMention: z.union([z.literal(""), z.literal("everyone"), z.literal("here"), snowflake]).optional(),
+    allianceRules: z.object({
+      minMembers: z.number().int().min(0).max(10_000_000),
+      minOnline: z.number().int().min(0).max(10_000_000),
+      permanentInvite: z.boolean(),
+      noNsfw: z.boolean(),
+      community: z.boolean(),
+      notDuplicate: z.boolean(),
+    }).strict().optional(),
     incompleteTimeoutMinutes: z.number().int().min(10).max(240),
     firstWarningMinutes: z.number().int().min(1).max(180),
     secondWarningMinutes: z.number().int().min(2).max(239),
@@ -2689,6 +2699,10 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   "activityLog.security",
   "activityLog.invites",
   ...MODERATION_DESTINATION_KEYS,
+  "suggestions.channel",
+  "suggestions.staff",
+  "suggestions.post",
+  "fazan.channel",
 ] as const;
 
 router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
@@ -2718,7 +2732,40 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
   let channel: { key: string; id: string; name: string; type: "text" };
   let created = false;
   try {
-    if (destination.startsWith("activityLog.")) {
+    if (destination === "fazan.channel") {
+      const existing = config.fazan.channelId ? guild.channels.cache.get(config.fazan.channelId) : null;
+      const made = existing && existing.type === ChannelType.GuildText
+        ? { id: existing.id, name: existing.name, created: false }
+        : await guild.channels.create({
+            name: "🐦・fazan",
+            type: ChannelType.GuildText,
+            topic: "Fazan: un cuvânt care începe cu ultimele 2 litere ale celui de dinainte. Pornește cu /fazan.",
+            rateLimitPerUser: 2,
+            reason: "Canalul de fazan, creat din panou",
+          }).then((created) => ({ id: created.id, name: created.name, created: true }));
+      config = { ...config, fazan: { ...config.fazan, channelId: made.id } };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination === "suggestions.post") {
+      const { provisionSuggestionsPostChannel } = await import("../bot/suggestions");
+      const made = await provisionSuggestionsPostChannel(guild, config);
+      config = { ...config, suggestions: { ...config.suggestions, postChannelId: made.id } };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination === "suggestions.channel" || destination === "suggestions.staff") {
+      const { provisionSuggestionsChannel, provisionSuggestionsStaffChannel } = await import("../bot/suggestions");
+      const made = destination === "suggestions.channel"
+        ? await provisionSuggestionsChannel(guild, config)
+        : await provisionSuggestionsStaffChannel(guild, config);
+      config = {
+        ...config,
+        suggestions: destination === "suggestions.channel"
+          ? { ...config.suggestions, channelId: made.id }
+          : { ...config.suggestions, staffChannelId: made.id },
+      };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination.startsWith("activityLog.")) {
       const category = ActivityLogCategorySchema.parse(destination.slice("activityLog.".length));
       const provisioned = await provisionActivityLogChannels(guild, {
         activityLog: {
@@ -2812,6 +2859,93 @@ router.post("/guilds/:guildId/staff-activity/check", asyncRoute(async (req, res)
     detail: { proposals: proposals.length },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json({ proposals: proposals.length });
+}));
+
+/** Teme de sezon: canalele și rolurile serverului, plus tema aplicată acum. */
+async function seasonGuild(guildId: string) {
+  const client = getModerationClient();
+  if (!client?.isReady()) throw new ModerationAuthError(503, "Botul Discord nu este conectat.");
+  const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
+  if (!guild) throw new ModerationAuthError(503, "Botul Discord nu poate accesa serverul.");
+  return guild;
+}
+
+router.get("/guilds/:guildId/season-theme", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const themes = await import("../bot/season-themes");
+  const guild = await seasonGuild(guildId);
+  res.set("Cache-Control", "no-store").json({
+    seasons: themes.SEASON_IDS.map((id) => ({ id, ...themes.SEASONS[id], defaultEnd: themes.defaultSeasonEnd(id) })),
+    active: await themes.loadActiveTheme(guildId),
+    job: themes.themeJob(guildId),
+    guildName: guild.name,
+    gradients: themes.supportsRoleGradients(guild),
+    channels: themes.themableChannels(guild),
+    roles: themes.themableRoles(guild),
+  });
+}));
+
+router.post("/guilds/:guildId/season-theme/generate", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  const body = parse(z.object({ season: z.enum(themes.SEASON_IDS as [string, ...string[]]), wish: z.string().max(300).default("") }).strict(), req.body);
+  const guild = await seasonGuild(guildId);
+  try {
+    res.set("Cache-Control", "no-store").json(await themes.generateThemePlan(guild, body.season as never, body.wish));
+  } catch (error) {
+    logger.warn({ err: error, guildId }, "Season theme generation failed");
+    throw new ModerationAuthError(502, `AI-ul nu a putut face propunerea. ${(error as Error)?.message ?? ""}`.trim());
+  }
+}));
+
+router.post("/guilds/:guildId/season-theme/apply", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  const input = parse(themes.ThemeApplySchema, req.body);
+  const guild = await seasonGuild(guildId);
+  let job;
+  try {
+    job = await themes.startApplyTheme(guild, input, session.userId);
+  } catch (error) {
+    throw new ModerationAuthError(409, (error as Error)?.message ?? "Tema nu a putut fi aplicată.");
+  }
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "season_theme.applied", targetType: "guild", targetId: guildId,
+    detail: { season: input.season, channels: input.channels.length, roles: input.roles.length, endsAt: input.endsAt },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").status(202).json({ job });
+}));
+
+router.post("/guilds/:guildId/season-theme/retry", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  let job;
+  try {
+    job = await themes.startRetryTheme(await seasonGuild(guildId), session.userId);
+  } catch (error) {
+    throw new ModerationAuthError(409, (error as Error)?.message ?? "Nu s-a putut relua tema.");
+  }
+  res.set("Cache-Control", "no-store").status(202).json({ job });
+}));
+
+router.post("/guilds/:guildId/season-theme/revert", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const themes = await import("../bot/season-themes");
+  let job;
+  try {
+    job = await themes.startRevertTheme(await seasonGuild(guildId));
+  } catch (error) {
+    throw new ModerationAuthError(409, (error as Error)?.message ?? "Tema nu a putut fi pusă la loc.");
+  }
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "season_theme.reverted", targetType: "guild", targetId: guildId, detail: {},
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").status(202).json({ job });
 }));
 
 router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", asyncRoute(async (req, res) => {
@@ -3351,18 +3485,37 @@ router.post("/guilds/:guildId/recruitment-panel/publish", asyncRoute(async (req,
   res.set("Cache-Control", "no-store").json({ config: result.config, edited: result.edited });
 }));
 
+const announcementSchema = z.object({
+  channelId: snowflake,
+  title: z.string().max(ANNOUNCEMENT_LIMITS.title),
+  body: z.string().trim().min(1).max(ANNOUNCEMENT_LIMITS.body),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  imageUrl: z.string().max(2_000).refine((value) => !value || /^https:\/\/\S+$/i.test(value), "Imaginea trebuie să fie un link HTTPS."),
+  mention: z.union([z.literal(""), z.literal("everyone"), snowflake]),
+  design: z.boolean().optional(),
+  imageData: z.string().max(12_000_000).optional(),
+}).strict();
+
+function checkUpload(input: { imageData?: string }) {
+  if (input.imageData && !decodeAnnouncementImage(input.imageData)) {
+    throw new ModerationAuthError(400, "Imaginea încărcată trebuie să fie PNG, JPG, GIF sau WEBP, de cel mult 8 MB.");
+  }
+}
+
+/** Ce se păstrează în jurnal ca anunțul să poată fi editat (fără imaginea încărcată). */
+const storedAnnouncement = ({ imageData, ...rest }: z.infer<typeof announcementSchema>) => ({ ...rest, hadUpload: Boolean(imageData) });
+
+router.get("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json({ items: await listRecentAnnouncements(guildId, getModerationClient()) });
+}));
+
 router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const session = await sessionAndGuild(req, guildId, "config", true);
-  const input = parse(z.object({
-    channelId: snowflake,
-    title: z.string().max(ANNOUNCEMENT_LIMITS.title),
-    body: z.string().trim().min(1).max(ANNOUNCEMENT_LIMITS.body),
-    color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    imageUrl: z.string().max(2_000).refine((value) => !value || /^https:\/\/\S+$/i.test(value), "Imaginea trebuie să fie un link HTTPS."),
-    mention: z.union([z.literal(""), z.literal("everyone"), snowflake]),
-    design: z.boolean().optional(),
-  }).strict(), req.body);
+  const input = parse(announcementSchema, req.body);
+  checkUpload(input);
   const result = await sendAnnouncement(getModerationClient(), guildId, input);
   if (!result.ok) throw new ModerationAuthError(result.status, result.error);
   await moderationStore.writeAudit({
@@ -3371,7 +3524,26 @@ router.post("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
     eventType: "announcement.published",
     targetType: "channel",
     targetId: input.channelId,
-    detail: { messageId: result.messageId },
+    detail: { messageId: result.messageId, input: storedAnnouncement(input) },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
+router.put("/guilds/:guildId/announcements/:messageId", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const messageId = parse(snowflake, req.params.messageId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(announcementSchema, req.body);
+  checkUpload(input);
+  const result = await editAnnouncement(getModerationClient(), guildId, messageId, input);
+  if (!result.ok) throw new ModerationAuthError(result.status, result.error);
+  await moderationStore.writeAudit({
+    guildId,
+    actorId: session.userId,
+    eventType: "announcement.published",
+    targetType: "channel",
+    targetId: input.channelId,
+    detail: { messageId, edited: true, input: storedAnnouncement(input) },
   }).catch(() => undefined);
   res.set("Cache-Control", "no-store").json(result);
 }));

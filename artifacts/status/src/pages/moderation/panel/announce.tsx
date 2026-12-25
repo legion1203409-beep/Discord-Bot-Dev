@@ -13,6 +13,9 @@ import { EMPTY_ANNOUNCE, bannerTitle, splitSections, updateTemplate, type Announ
 import { boldParts } from "./xp-model";
 
 const TEXT_TYPES: Array<number | string> = [0, 5, "GuildText", "GuildAnnouncement"];
+
+type SentAnnouncement = { channelId: string; messageId: string; sentAt: string; recovered?: boolean; input: Partial<AnnounceDraft> & { hadUpload?: boolean } };
+const sentLabel = (iso: string) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const key = (guildId: string) => `oc_announce_draft:${guildId}`;
 
 function loadDraft(guildId: string): AnnounceDraft {
@@ -48,6 +51,11 @@ export function AnnouncePage() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [note, setNote] = useState<{ tone: "plain" | "bad"; text: string; url?: string } | null>(null);
+  /** Imaginea încărcată de pe calculator/telefon (nu se ține în ciornă: e prea mare). */
+  const [upload, setUpload] = useState<{ dataUrl: string; name: string } | null>(null);
+  /** Anunțul trimis pe care îl editezi acum. */
+  const [editing, setEditing] = useState<SentAnnouncement | null>(null);
+  const [sent, setSent] = useState<SentAnnouncement[]>([]);
   const active = useRef(guildId);
   active.current = guildId;
 
@@ -55,6 +63,8 @@ export function AnnouncePage() {
     setNote(null); setConfirm(false);
     if (!guildId) return;
     setDraft(loadDraft(guildId));
+    setUpload(null); setEditing(null);
+    void loadSent(guildId);
     const controller = new AbortController();
     void apiFetchWithMeta<{ config: DailyXpFacts }>(`/guilds/${guildId}/daily-xp`, { signal: controller.signal })
       .then(({ data }) => { if (!controller.signal.aborted) setFacts(data.config); })
@@ -74,16 +84,48 @@ export function AnnouncePage() {
   const set = <K extends keyof AnnounceDraft>(k: K, v: AnnounceDraft[K]) => { setNote(null); setConfirm(false); setDraft((d) => ({ ...d, [k]: v })); };
   const problem = !draft.channelId ? "Alege canalul." : !draft.body.trim() ? "Scrie textul anunțului." : draft.body.length > 4000 ? "Textul are peste 4000 de caractere." : draft.imageUrl && !/^https:\/\/\S+$/i.test(draft.imageUrl) ? "Imaginea trebuie să fie un link https." : "";
 
+  async function loadSent(forGuild: string) {
+    try {
+      const { data } = await apiFetchWithMeta<{ items: SentAnnouncement[] }>(`/guilds/${forGuild}/announcements`);
+      if (active.current === forGuild) setSent(data.items);
+    } catch { /* lista e doar un ajutor */ }
+  }
+
+  const pickImage = (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) { setNote({ tone: "bad", text: "Alege o imagine PNG, JPG, GIF sau WEBP." }); return; }
+    if (file.size > 8 * 1024 * 1024) { setNote({ tone: "bad", text: "Imaginea are peste 8 MB. Alege una mai mică." }); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setNote(null); setConfirm(false); setUpload({ dataUrl: String(reader.result), name: file.name }); };
+    reader.readAsDataURL(file);
+  };
+
+  const startEdit = (item: SentAnnouncement) => {
+    setNote(null); setConfirm(false); setUpload(null);
+    setEditing(item);
+    const { hadUpload: _hadUpload, ...input } = item.input;
+    // Doar câmpurile ciornei (serverul refuză altele).
+    const picked = Object.fromEntries(Object.entries(input).filter(([field]) => field in EMPTY_ANNOUNCE)) as Partial<AnnounceDraft>;
+    setDraft({ ...EMPTY_ANNOUNCE, ...picked, channelId: item.channelId });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să trimiți anunțuri.</p></div>;
 
   const send = async () => {
     const forGuild = guildId;
     setBusy(true); setNote(null);
     try {
-      const { data } = await apiFetchWithMeta<{ messageId: string; url: string }>(`/guilds/${forGuild}/announcements`, { method: "POST", body: JSON.stringify(draft) });
+      const body = JSON.stringify({ ...draft, ...(upload ? { imageData: upload.dataUrl, imageUrl: "" } : {}) });
+      const { data } = editing
+        ? await apiFetchWithMeta<{ messageId: string; url: string }>(`/guilds/${forGuild}/announcements/${editing.messageId}`, { method: "PUT", body })
+        : await apiFetchWithMeta<{ messageId: string; url: string }>(`/guilds/${forGuild}/announcements`, { method: "POST", body });
       if (active.current !== forGuild) return;
-      setNote({ tone: "plain", text: `Anunțul a fost postat în #${channel?.name ?? "canal"}.`, url: data.url });
+      setNote({ tone: "plain", text: editing ? "Anunțul a fost modificat pe Discord." : `Anunțul a fost postat în #${channel?.name ?? "canal"}.`, url: data.url });
       setConfirm(false);
+      setUpload(null);
+      setEditing(null);
+      void loadSent(forGuild);
     } catch (e) {
       if (active.current === forGuild) setNote({ tone: "bad", text: e instanceof Error ? e.message : "Anunțul nu a putut fi trimis." });
     } finally {
@@ -107,9 +149,15 @@ export function AnnouncePage() {
             </button>
             {draft.body || draft.title ? <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setDraft((d) => ({ ...EMPTY_ANNOUNCE, channelId: d.channelId }))}><Ico name="x" />Golește</button> : null}
           </div>
+          {editing ? (
+            <div className="an-editing" data-testid="announce-editing">
+              <span>✏️ Editezi anunțul trimis în <b>#{channels.find((c) => c.id === editing.channelId)?.name ?? "canal"}</b>, {sentLabel(editing.sentAt)}. Fără ping din nou.{editing.recovered && !editing.input.title ? " Titlul de pe banner nu se poate citi înapoi: scrie-l din nou." : ""}</span>
+              <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => { setEditing(null); setUpload(null); setDraft((d) => ({ ...EMPTY_ANNOUNCE, channelId: d.channelId })); }}>Renunță</button>
+            </div>
+          ) : null}
           <Fields>
             <Fld wide label="Canalul">
-              <select className="pn-inp" aria-label="Canalul anunțului" data-testid="announce-channel" value={draft.channelId} onChange={(e) => set("channelId", e.target.value)}>
+              <select className="pn-inp" aria-label="Canalul anunțului" data-testid="announce-channel" value={draft.channelId} disabled={Boolean(editing)} onChange={(e) => set("channelId", e.target.value)}>
                 <option value="">Alege un canal</option>
                 {channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}
               </select>
@@ -121,8 +169,23 @@ export function AnnouncePage() {
               <textarea className="pn-inp an-body" rows={12} maxLength={4000} value={draft.body} onChange={(e) => set("body", e.target.value)} aria-label="Textul anunțului" data-testid="announce-body" />
               <span className="xp-count">{draft.body.length}/4000</span>
             </Fld>
-            <Fld wide label="Imagine" hint="Opțional: un link https spre o imagine sau un GIF.">
-              <input className="pn-inp" value={draft.imageUrl} placeholder="https://…" onChange={(e) => set("imageUrl", e.target.value.trim())} aria-label="Imaginea anunțului" />
+            <Fld wide label="Imagine" hint="Opțional: încarcă o imagine de pe calculator sau telefon (până la 8 MB), sau pune un link https.">
+              {upload ? (
+                <div className="an-upload" data-testid="announce-upload">
+                  <img src={upload.dataUrl} alt="" />
+                  <span>{upload.name}</span>
+                  <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setUpload(null)}><Ico name="x" />Scoate</button>
+                </div>
+              ) : (
+                <div className="an-upload-row">
+                  <label className="pn-btn-ghost pn-btn-sm an-file">
+                    <Ico name="plus" />Încarcă o imagine
+                    <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} data-testid="announce-file" />
+                  </label>
+                  <input className="pn-inp" value={draft.imageUrl} placeholder="sau un link https://…" onChange={(e) => set("imageUrl", e.target.value.trim())} aria-label="Linkul imaginii anunțului" />
+                </div>
+              )}
+              {editing?.input.hadUpload && !upload && !draft.imageUrl ? <span className="pn-fh">Imaginea încărcată data trecută rămâne, dacă nu alegi alta.</span> : null}
             </Fld>
             <SwitchField label="Design automat" hint="Banner animat cu titlul, secțiuni separate pentru fiecare rând **îngroșat**, antet și subsol cu numele serverului." checked={draft.design} onChange={(v) => set("design", v)} testId="announce-design" />
             <Fld label="Culoarea">
@@ -168,7 +231,7 @@ export function AnnouncePage() {
                 ) : (
                   <div className="an-d">{draft.body ? <Rich text={draft.body} channels={channels} /> : <i>Textul anunțului apare aici.</i>}</div>
                 )}
-                {draft.imageUrl && !problem.includes("Imaginea") ? <img className="an-img" src={draft.imageUrl} alt="" /> : null}
+                {upload ? <img className="an-img" src={upload.dataUrl} alt="" /> : draft.imageUrl && !problem.includes("Imaginea") ? <img className="an-img" src={draft.imageUrl} alt="" /> : null}
                 {draft.design ? <div className="an-foot">{guildName} · anunț oficial · azi</div> : null}
               </div>
             </div>
@@ -186,14 +249,32 @@ export function AnnouncePage() {
         {problem ? <span className="pn-fh">{problem}</span> : null}
         {confirm ? (
           <span className="an-confirm">
-            Trimiți anunțul în <b>#{channel?.name}</b>{mentionLabel ? <> cu ping la <b>@{mentionLabel.replace(/^@/, "")}</b></> : null}?
+            {editing ? <>Modifici anunțul din <b>#{channel?.name}</b>?</> : <>Trimiți anunțul în <b>#{channel?.name}</b>{mentionLabel ? <> cu ping la <b>@{mentionLabel.replace(/^@/, "")}</b></> : null}?</>}
             <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirm(false)}>Nu</button>
-            <button type="button" className={cx("pn-btn pn-btn-sm")} data-testid="announce-send-yes" disabled={busy} onClick={() => void send()}>{busy ? <Spinner /> : <Ico name="send" />}Da, trimite</button>
+            <button type="button" className={cx("pn-btn pn-btn-sm")} data-testid="announce-send-yes" disabled={busy} onClick={() => void send()}>{busy ? <Spinner /> : <Ico name="send" />}{editing ? "Da, modifică" : "Da, trimite"}</button>
           </span>
         ) : (
-          <button type="button" className="pn-btn" data-testid="announce-send" disabled={Boolean(problem) || busy} onClick={() => setConfirm(true)}><Ico name="send" />Trimite anunțul</button>
+          <button type="button" className="pn-btn" data-testid="announce-send" disabled={Boolean(problem) || busy} onClick={() => setConfirm(true)}><Ico name="send" />{editing ? "Salvează modificările" : "Trimite anunțul"}</button>
         )}
       </div>
+
+      {sent.length ? (
+        <section className="pn-card an-sent" aria-labelledby="an-sent-t" data-testid="announce-sent">
+          <h3 className="pn-card-t" id="an-sent-t">Anunțuri trimise</h3>
+          <ul>
+            {sent.map((item) => (
+              <li key={item.messageId} className={cx(editing?.messageId === item.messageId && "is-on")}>
+                <div>
+                  <b>{String(item.input.title || "").trim() || String(item.input.body || "").split("\n")[0]!.replace(/[*#]/g, "").slice(0, 70) || "Anunț"}</b>
+                  <small>#{channels.find((c) => c.id === item.channelId)?.name ?? "canal"} · {sentLabel(item.sentAt)}</small>
+                </div>
+                <a className="pn-btn-ghost pn-btn-sm" href={`https://discord.com/channels/${guildId}/${item.channelId}/${item.messageId}`} target="_blank" rel="noreferrer">Vezi</a>
+                <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => startEdit(item)} data-testid="announce-edit"><Ico name="send" />Editează</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

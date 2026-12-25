@@ -1,0 +1,46 @@
+/* Teme de sezon */
+.pn .ss-seasons { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 4px 0 18px; }
+.pn .ss-season { display: grid; justify-items: start; gap: 6px; padding: 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.1); background: linear-gradient(150deg, color-mix(in srgb, var(--c1) 22%, #14110f), #0d0c0e 70%); color: var(--pn-ink, #f6f1ea); text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
+.pn .ss-season:hover { transform: translateY(-2px); }
+.pn .ss-season.is-on { border-color: var(--c1); box-shadow: 0 0 0 1px var(--c1), 0 10px 30px -14px var(--c1); }
+.pn .ss-season:focus-visible { outline: 2px solid #e2b467; outline-offset: 2px; }
+.pn .ss-emoji { font-size: 26px; line-height: 1; }
+.pn .ss-season b { font-size: 14.5px; font-weight: 600; }
+.pn .ss-actions, .pn .ss-bulk { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.pn .ss-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 520px; overflow: auto; }
+.pn .ss-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.2fr); align-items: center; gap: 10px; padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.pn .ss-list.is-compact li { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); max-height: none; }
+.pn .ss-list li.is-off { opacity: .45; }
+.pn .ss-list input[type="checkbox"] { width: 18px; height: 18px; accent-color: #e2b467; }
+.pn .ss-before { color: var(--pn-ink-3, #8f8b86); overflow-wrap: anywhere; font-size: 14px; }
+.pn .ss-after { color: var(--pn-ink, #f6f1ea); overflow-wrap: anywhere; font-size: 14px; }
+.pn .ss-arrow { color: #e2b467; }
+.pn .ss-after-inp { min-width: 0; }
+.pn .ss-more { margin: 8px 0 0; color: var(--pn-ink-3, #8f8b86); font-size: 13px; }
+.pn .ss-active-lede { margin: 0 0 12px; }
+.pn .ss-roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.pn .ss-role { display: inline-flex; align-items: center; gap: 4px; }
+.pn .ss-role button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: inherit; font-size: 13px; cursor: pointer; }
+.pn .ss-role.is-on button { border-color: #e2b467; background: rgba(226,180,103,.12); }
+.pn .ss-role i { width: 10px; height: 10px; border-radius: 50%; }
+.pn .ss-role input[type="color"] { width: 28px; height: 24px; padding: 0; border: 0; background: none; }
+.pn .ss-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0; padding: 14px 18px; border-radius: 16px; border: 1px solid rgba(226,180,103,.35); background: rgba(226,180,103,.06); }
+.pn .ss-apply p { margin: 0; }
+@media (max-width: 640px) {
+  .pn .ss-list li { grid-template-columns: auto minmax(0, 1fr); }
+  .pn .ss-list li .ss-arrow { display: none; }
+  .pn .ss-list li .ss-after-inp { grid-column: 2; }
+}
+.pn .ss-role button.ss-mini { padding: 2px 8px; border-radius: 8px; font-size: 12px; }
+.pn .ss-job { margin: 0 0 16px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(226,180,103,.35); background: rgba(226,180,103,.06); }
+.pn .ss-job-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pn .ss-job-bar { margin-top: 10px; height: 8px; border-radius: 999px; background: rgba(255,255,255,.07); overflow: hidden; }
+.pn .ss-job-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff6b3d, #ffb45e); transition: width .4s ease; }
+.pn .ss-job-note { margin: 8px 0 0; color: var(--pn-ink-2, #b7b3ad); font-size: 13.5px; }
+.pn .ss-job-fail { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.pn .ss-job-fail li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: rgba(237,66,69,.08); border: 1px solid rgba(237,66,69,.25); }
+.pn .ss-job-fail small { color: var(--pn-ink-3, #8f8b86); overflow-wrap: anywhere; }
+.pn .ss-season:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+.pn .ss-cats { margin: 0 0 14px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.pn .ss-cats p { margin: 0 0 8px; font-weight: 600; }
+.pn .ss-cats small { font-weight: 400; color: var(--pn-ink-3, #8f8b86); }
