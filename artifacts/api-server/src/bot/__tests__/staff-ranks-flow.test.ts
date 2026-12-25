@@ -18,7 +18,7 @@ const GUILD = "999000000000000321";
 function member(id: string, name: string, roleIds: string[]) {
   const roles = new Set(roleIds);
   return {
-    id, displayName: name, user: { bot: false },
+    id, displayName: name, user: { bot: false, username: name.toLowerCase() },
     displayAvatarURL: () => "https://cdn.discordapp.com/embed/avatars/0.png",
     roles: {
       cache: { keys: () => roles.keys(), has: (r: string) => roles.has(r) },
@@ -95,8 +95,18 @@ describe("verificarea staffului, cap-coadă", () => {
     me.comparePositionTo = () => 1;
     await expect(promoteStaffMember(guild as never, "404", "moderator", "585841275765522442", now)).rejects.toThrow("s-a schimbat");
     await expect(promoteStaffMember(guild as never, "403", "helper", "585841275765522442", now)).rejects.toThrow("Nu mai îndeplinește");
+    Object.assign(settings, { announceChannelId: "300000000000000008", promoteMessage: "{membru} e {grad}" });
+    Object.assign(guild, { iconURL: () => null });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    send.mockClear();
     expect((await promoteStaffMember(guild as never, "404", "helper", "585841275765522442", now)).status).toBe("approved");
     expect([...dana._roles]).toEqual(["222222222222222222"]);
+    vi.unstubAllGlobals();
+    // Anunțul are cardul desenat, chiar dacă avatarul nu s-a putut lua.
+    const announced = (send.mock.calls[0] as unknown[])[0] as { content: string; files: Array<{ name: string; attachment: Buffer }> };
+    expect(announced.content).toBe("<@404> e Moderator");
+    expect(announced.files[0]!.name).toBe("grad.gif");
+    expect(announced.files[0]!.attachment.length).toBeGreaterThan(1000);
     ana._roles.clear(); ana._roles.add("111111111111111111");
     await expect(promoteStaffMember(guild as never, "401", "helper", "585841275765522442", now)).rejects.toThrow("urcat deja");
   });

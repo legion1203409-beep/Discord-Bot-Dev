@@ -241,6 +241,8 @@ export const ModerationConfigSchema = z.object({
     mode: z.enum(["any", "all"]).default("any"),
     /** După aprobare, botul anunță aici schimbarea și îi dă tag membrului. Gol = fără anunț. */
     announceChannelId: snowflake.nullable().default(null),
+    /** Imaginea făcută automat (avatar, siglă, gradul nou) sub anunț. */
+    announceImage: z.boolean().default(true),
     promoteMessage: z.string().trim().max(1500).overwrite((text) => (text === OLD_PROMOTE_MESSAGE ? PROMOTE_MESSAGE : text)).default(PROMOTE_MESSAGE),
     demoteMessage: z.string().trim().max(1500).overwrite((text) => (text === OLD_DEMOTE_MESSAGE ? DEMOTE_MESSAGE : text)).default(DEMOTE_MESSAGE),
     /** De la cel mai mic grad la cel mai mare. */

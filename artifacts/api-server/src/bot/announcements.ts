@@ -68,6 +68,20 @@ const BANNER = "anunt.gif";
 
 /** Bannerul animat (Python). null dacă nu se poate desena: anunțul pleacă oricum, fără el. */
 export function renderAnnouncementBanner(title: string, kicker: string): Promise<Buffer | null> {
+  return renderBanner({ title, kicker });
+}
+
+export type RankCardInput = {
+  kind: "promote" | "demote"; name: string; username: string; from: string; to: string;
+  avatar: Buffer | null; icon: Buffer | null;
+};
+
+/** Cardul de urcare sau coborâre în grad. null dacă nu se poate desena: anunțul pleacă doar cu text. */
+export function renderRankCard(input: RankCardInput): Promise<Buffer | null> {
+  return renderBanner({ ...input, avatar: input.avatar?.toString("base64") ?? null, icon: input.icon?.toString("base64") ?? null });
+}
+
+function renderBanner(input: object): Promise<Buffer | null> {
   return new Promise((resolve) => {
     const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", "render.py")], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
@@ -80,7 +94,9 @@ export function renderAnnouncementBanner(title: string, kicker: string): Promise
       clearTimeout(timer);
       resolve(code === 0 && bytes > 0 && bytes <= 4_000_000 ? Buffer.concat(out) : null);
     });
-    child.stdin.end(JSON.stringify({ title, kicker }));
+    // Dacă Python moare înainte să citească tot, „close” se ocupă; fără asta ar pica procesul (EPIPE).
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(JSON.stringify(input));
   });
 }
 

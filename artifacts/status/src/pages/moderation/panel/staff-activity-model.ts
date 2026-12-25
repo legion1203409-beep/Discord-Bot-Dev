@@ -21,6 +21,7 @@ export type StaffRanksSettings = {
   enabled: boolean;
   reportChannelId: string | null;
   announceChannelId?: string | null;
+  announceImage?: boolean;
   promoteMessage?: string;
   demoteMessage?: string;
   mode: "any" | "all";

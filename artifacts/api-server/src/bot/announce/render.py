@@ -1,14 +1,19 @@
 """Bannerul animat pentru anunțurile din site: fundal întunecat, jar, titlul auriu.
 
 Primește JSON pe stdin {title, kicker} și scrie un GIF pe stdout (1040x320).
+Cu {kind: "promote"|"demote", name, from, to, avatar, icon} desenează cardul de
+grad: avatarul membrului, sigla serverului și gradul vechi ➜ gradul nou.
 """
+import base64
+import io
 import json
 import math
 import random
 import sys
+import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H = 1040, 320
 GOLD = (243, 208, 142)
@@ -111,10 +116,117 @@ def plain(text):
     return " ".join(kept.split())
 
 
+def picture(encoded, size):
+    """Imagine rotundă din base64; None dacă lipsește sau e stricată."""
+    if not encoded:
+        return None
+    try:
+        img = Image.open(io.BytesIO(base64.b64decode(encoded)))
+        if img.width * img.height > 16_000_000:
+            return None
+        img = ImageOps.fit(img.convert("RGBA"), (size, size), Image.Resampling.LANCZOS)
+    except Exception:
+        return None
+    mask = Image.new("L", (size * 4, size * 4), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+    out = Image.new("RGBA", (size, size), (28, 20, 17, 255))
+    out.alpha_composite(img)
+    out.putalpha(mask.resize((size, size), Image.Resampling.LANCZOS))
+    return out
+
+
+def disc(layer, cx, cy, radius, fill):
+    """Cerc neted, fără margini zimțate."""
+    side = radius * 2
+    mask = Image.new("L", (side * 4, side * 4), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, side * 4 - 1, side * 4 - 1), fill=255)
+    layer.paste(Image.new("RGBA", (side, side), fill), (cx - radius, cy - radius), mask.resize((side, side), Image.Resampling.LANCZOS))
+
+
+def fitted(draw, text, name, size, smallest, width):
+    """Cea mai mare literă la care încape textul; la nevoie îl scurtează."""
+    while size > smallest and draw.textlength(text, font=font(name, size)) > width:
+        size -= 2
+    fnt = font(name, size)
+    if draw.textlength(text, font=fnt) > width:
+        while text and draw.textlength(text + "…", font=fnt) > width:
+            text = text[:-1]
+        text = text.rstrip() + "…"
+    return text, fnt
+
+
+def rank_layer(data, up):
+    accent = GOLD if up else (176, 184, 200)
+    line = (150, 110, 50) if up else (92, 98, 114)
+    label = lambda key: plain(unicodedata.normalize("NFKC", str(data.get(key) or "")))
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+    cx, cy, radius = 180, 160, 92
+    halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(halo).ellipse((cx - 112, cy - 112, cx + 112, cy + 112), fill=(255, 122, 52, 150) if up else (120, 132, 160, 90))
+    layer = Image.alpha_composite(layer, halo.filter(ImageFilter.GaussianBlur(22)))
+    disc(layer, cx, cy, radius + 7, accent + (255,))
+    disc(layer, cx, cy, radius + 3, (16, 11, 9, 255))
+    avatar = picture(data.get("avatar"), radius * 2)
+    name = label("name") or label("username") or "Un membru"
+    if avatar:
+        layer.alpha_composite(avatar, (cx - radius, cy - radius))
+    else:
+        disc(layer, cx, cy, radius, (58, 30, 20, 255) if up else (40, 44, 54, 255))
+        ImageDraw.Draw(layer).text((cx, cy), name[:1].upper(), font=font("announce-font-serif.ttf", 92), fill=accent, anchor="mm")
+    icon = picture(data.get("icon"), 56)
+    if icon:
+        disc(layer, cx + 68, cy + 68, 34, accent + (255,))
+        disc(layer, cx + 68, cy + 68, 31, (16, 11, 9, 255))
+        layer.alpha_composite(icon, (cx + 40, cy + 40))
+
+    d = ImageDraw.Draw(layer)
+    x, width = 322, W - 322 - 62
+    kicker = " ".join("AVANSARE ÎN GRAD" if up else "SCHIMBARE DE GRAD")
+    small = font("announce-font-sans.ttf", 17)
+    d.text((x, 76), kicker, font=small, fill=(226, 180, 103) if up else (160, 168, 186), anchor="lm")
+    start = x + d.textlength(kicker, font=small) + 18
+    d.line((start, 76, W - 62, 76), fill=line, width=2)
+
+    title, big = fitted(d, name, "announce-font-serif.ttf", 66, 34, width)
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).text((x, 143), title, font=big, fill=(255, 107, 61, 170) if up else (90, 104, 140, 120), anchor="lm")
+    layer = Image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(10)), layer)
+    d = ImageDraw.Draw(layer)
+    d.text((x, 140), title, font=big, fill=accent, anchor="lm")
+
+    # gradul vechi -> gradul nou
+    y, gap, pad = 226, 66, 24
+    room = (width - gap - pad * 4) / 2
+    old, old_font = fitted(d, label("from") or "—", "announce-font-sans.ttf", 26, 18, room)
+    new, new_font = fitted(d, label("to") or "Membru", "announce-font-sans.ttf", 26, 18, room)
+    old_w = d.textlength(old, font=old_font) + pad * 2
+    new_w = d.textlength(new, font=new_font) + pad * 2
+    d.rounded_rectangle((x, y - 26, x + old_w, y + 26), radius=26, fill=(20, 15, 13, 230), outline=line, width=2)
+    d.text((x + pad, y), old, font=old_font, fill=(176, 160, 142), anchor="lm")
+    ax = x + old_w + 14
+    d.line((ax, y, ax + 32, y), fill=accent, width=3)
+    d.polygon([(ax + 38, y), (ax + 26, y - 8), (ax + 26, y + 8)], fill=accent)
+    nx = x + old_w + gap
+    d.rounded_rectangle((nx, y - 26, nx + new_w, y + 26), radius=26, fill=(196, 74, 32, 255) if up else (62, 68, 84, 255), outline=accent, width=2)
+    d.text((nx + pad, y), new, font=new_font, fill=(255, 244, 226), anchor="lm")
+    return layer
+
+
 def render(data):
     base = background()
+    kind = data.get("kind")
+    if kind in ("promote", "demote"):
+        if kind == "demote":
+            # Coborârea e sobră: același fundal, dar aproape fără culoare.
+            base = Image.blend(ImageOps.grayscale(base).convert("RGB"), base, 0.25)
+        return animate(base, rank_layer(data, kind == "promote"), kind == "promote")
     title = plain(str(data.get("title") or "")) or "Anunț"
     text = text_layer(title[:140], plain(str(data.get("kicker") or "Anunț"))[:60] or "Anunț")
+    return animate(base, text)
+
+
+def animate(base, text, warm=True):
     rnd = random.Random(11)
     embers = [(rnd.uniform(40, W - 40), rnd.uniform(0, 1), rnd.uniform(1.2, 3.2), rnd.uniform(0.6, 1.4), rnd.uniform(0, 6.28)) for _ in range(46)]
     frames = []
@@ -128,8 +240,8 @@ def render(data):
             y = H - 30 - p * (H - 40)
             xx = x + math.sin(p * 6 + ph) * 12
             a = int(255 * math.sin(p * math.pi))
-            fd.ellipse((xx - r * 2.4, y - r * 2.4, xx + r * 2.4, y + r * 2.4), fill=(255, 120, 50, a // 4))
-            fd.ellipse((xx - r, y - r, xx + r, y + r), fill=(255, 210, 140, a))
+            fd.ellipse((xx - r * 2.4, y - r * 2.4, xx + r * 2.4, y + r * 2.4), fill=((255, 120, 50) if warm else (120, 128, 150)) + (a // 4,))
+            fd.ellipse((xx - r, y - r, xx + r, y + r), fill=((255, 210, 140) if warm else (170, 176, 190)) + (a if warm else a // 2,))
         frame = Image.alpha_composite(frame, fx.filter(ImageFilter.GaussianBlur(0.6)))
         frame = Image.alpha_composite(frame, text)
         frames.append(frame.convert("RGB"))

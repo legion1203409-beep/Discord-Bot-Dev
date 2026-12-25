@@ -23,6 +23,7 @@ function useSettings(): [StaffRanksSettings, (path: string[], value: unknown) =>
     enabled: Boolean(config?.staffRanks?.enabled),
     reportChannelId: config?.staffRanks?.reportChannelId ?? null,
     announceChannelId: config?.staffRanks?.announceChannelId ?? null,
+    announceImage: config?.staffRanks?.announceImage ?? true,
     promoteMessage: config?.staffRanks?.promoteMessage ?? "",
     demoteMessage: config?.staffRanks?.demoteMessage ?? "",
     mode: config?.staffRanks?.mode === "all" ? "all" : "any",
@@ -396,6 +397,7 @@ function AnnounceCard() {
           hint="După ce aprobi, botul scrie aici și îi dă tag membrului. Gol = fără anunț."
           value={settings.announceChannelId ?? null} channels={channels} onChange={(next) => set(["announceChannelId"], next)}
         />
+        <SwitchField label="Imagine făcută automat" hint="Sub mesaj apare un banner animat cu avatarul membrului, sigla serverului și gradul vechi → gradul nou." checked={settings.announceImage !== false} onChange={(v) => set(["announceImage"], v)} testId="staff-announce-image" />
         <Fld label="Mesajul când urcă" wide htmlFor="sa-promote-msg" hint="{membru} = tag, {grad} = gradul nou, {gradVechi} = gradul de dinainte. Gol = nu anunță urcările.">
           <textarea id="sa-promote-msg" className="pn-inp sa-msg" rows={6} maxLength={1500} value={settings.promoteMessage ?? ""} onChange={(event) => set(["promoteMessage"], event.target.value)} />
           <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="staff-promote-text" onClick={() => set(["promoteMessage"], nextText(PROMOTE_TEXTS, settings.promoteMessage ?? ""))}><Ico name="refresh" />Alt text</button>

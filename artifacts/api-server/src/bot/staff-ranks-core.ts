@@ -19,6 +19,8 @@ export type StaffRanksSettings = {
   reportChannelId: string | null;
   mode: "any" | "all";
   announceChannelId?: string | null;
+  /** Imaginea făcută automat (avatar, siglă, gradul nou) sub anunț. */
+  announceImage?: boolean;
   promoteMessage?: string;
   demoteMessage?: string;
   ranks: StaffRank[];

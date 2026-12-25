@@ -344,7 +344,40 @@ async function announceRankChange(guild: Guild, settings: StaffRanksSettings, pr
   if (!text) return;
   const channel = guild.channels.cache.get(settings.announceChannelId) ?? await guild.channels.fetch(settings.announceChannelId).catch(() => null);
   if (!channel?.isTextBased() || !("send" in channel)) return;
-  await channel.send({ content: text, allowedMentions: { users: [proposal.userId] } });
+  const card = settings.announceImage === false ? null : await rankCardFor(guild, settings, proposal)
+    .catch((error: unknown) => { logger.warn({ error, guildId: guild.id }, "Staff rank card failed"); return null; });
+  await channel.send({
+    content: text, allowedMentions: { users: [proposal.userId] },
+    ...(card ? { files: [{ attachment: card, name: "grad.gif" }] } : {}),
+  });
+}
+
+/** O poză mică de pe Discord (avatar, siglă); null dacă nu vine repede. */
+async function smallImage(url: string | null | undefined): Promise<Buffer | null> {
+  if (!url) return null;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) return null;
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return buffer.length && buffer.length <= 4_000_000 ? buffer : null;
+  } catch {
+    return null;
+  }
+}
+
+async function rankCardFor(guild: Guild, settings: StaffRanksSettings, proposal: StaffProposal): Promise<Buffer | null> {
+  const member = guild.members.cache.get(proposal.userId);
+  if (!member) return null;
+  const { renderRankCard } = await import("./announcements");
+  const name = (id: string | null) => (id ? settings.ranks.find((rank) => rank.id === id)?.name ?? id : "Membru");
+  const [avatar, icon] = await Promise.all([
+    smallImage(member.displayAvatarURL({ extension: "png", forceStatic: true, size: 256 })),
+    smallImage(guild.iconURL({ extension: "png", forceStatic: true, size: 128 })),
+  ]);
+  return renderRankCard({
+    kind: proposal.kind, name: member.displayName, username: member.user.username,
+    from: name(proposal.fromRank), to: name(proposal.toRank), avatar, icon,
+  });
 }
 
 /** Butoanele din canalul staffului. Doar cine poate administra serverul decide. */

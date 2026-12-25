@@ -81,3 +81,14 @@ describe("designul automat", () => {
     expect(embed.footer.text).toContain("Regatul Cenușii");
   });
 });
+
+describe("cardul de grad", () => {
+  it("se desenează cu și fără poze, iar o poză stricată nu-l oprește", async () => {
+    const { renderRankCard } = await import("../announcements");
+    const base = { name: "𝓣𝓸𝔁𝓲𝓬 🖤", username: "toxic", from: "Helper", to: "Moderator" };
+    for (const card of [
+      await renderRankCard({ ...base, kind: "promote", avatar: null, icon: null }),
+      await renderRankCard({ ...base, kind: "demote", avatar: Buffer.from("nu e poză"), icon: null }),
+    ]) expect(card?.subarray(0, 6).toString("latin1")).toBe("GIF89a");
+  }, 30_000);
+});
