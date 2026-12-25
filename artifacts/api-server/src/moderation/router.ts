@@ -2964,6 +2964,22 @@ router.post("/guilds/:guildId/staff-activity/proposals/:proposalId/:decision", a
   }
 }));
 
+router.post("/guilds/:guildId/staff-activity/members/:userId/promote", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const userId = parse(snowflake, req.params.userId);
+  const { fromRank } = parse(z.object({ fromRank: z.string().min(1).max(64) }).strict(), req.body);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const guild = await staffGuild(guildId);
+  const { promoteStaffMember, StaffRankError } = await import("../bot/staff-ranks");
+  try {
+    const decided = await promoteStaffMember(guild, userId, fromRank, session.userId);
+    res.set("Cache-Control", "no-store").json({ status: decided.status });
+  } catch (error) {
+    if (error instanceof StaffRankError) throw new ModerationAuthError(409, error.message);
+    throw error;
+  }
+}));
+
 const assistantChatRequest = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000) }).strict()).min(1).max(30),
   context: z.object({

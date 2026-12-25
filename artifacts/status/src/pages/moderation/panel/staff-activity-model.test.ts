@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoText, missingText, promotions, keepProgress, moveRank, newRank, periodLabel, rankIdFrom, requirementText, staffRanksProblem, staffSummary, voiceText } from "./staff-activity-model";
+import { PROMOTE_TEXTS, nextText, agoText, missingText, promotions, keepProgress, moveRank, newRank, periodLabel, rankIdFrom, requirementText, staffRanksProblem, staffSummary, voiceText } from "./staff-activity-model";
 
 const helper = { ...newRank("Helper", "111111111111111111", []), keepMessages: 100, keepVoiceMinutes: 180 };
 
@@ -62,4 +62,10 @@ describe("detalii și urcări", () => {
     expect(missingText(list[1]!, "any")).toBe("Mai trebuie 50 mesaje sau 5 h pe voice");
     expect(list[2]!.blocked).toBe(true);
   });
+});
+
+it("„Alt text” trece prin toate și se întoarce la primul", () => {
+  expect(nextText(PROMOTE_TEXTS, "textul meu")).toBe(PROMOTE_TEXTS[0]);
+  expect(nextText(PROMOTE_TEXTS, PROMOTE_TEXTS[0])).toBe(PROMOTE_TEXTS[1]);
+  expect(nextText(PROMOTE_TEXTS, PROMOTE_TEXTS[2])).toBe(PROMOTE_TEXTS[0]);
 });

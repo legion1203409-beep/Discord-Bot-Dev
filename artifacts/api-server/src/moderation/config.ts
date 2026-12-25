@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { ACTIVITY_LOG_TEMPLATE_KEYS, type ActivityLogTextTemplate } from "./activity-log-template-definitions";
 
+/** Anunțurile staffului. Textul vechi, dacă nu l-a schimbat nimeni, devine cel nou. */
+const OLD_PROMOTE_MESSAGE = "🎉 {membru} a urcat la **{grad}**! Felicitări pentru activitate.";
+const OLD_DEMOTE_MESSAGE = "{membru} a trecut de la **{gradVechi}** la **{grad}**, pentru că n-a îndeplinit cerințele săptămânii.";
+export const PROMOTE_MESSAGE = "👑 **Regatul are un nou {grad}!**\n\n{membru}, munca ta n-a trecut neobservată. De azi lași în urmă gradul de **{gradVechi}** și porți rangul de **{grad}**.\n\nFelicitări și mult spor! 🔥";
+export const DEMOTE_MESSAGE = "📜 **Schimbare în staff**\n\n{membru} trece de la **{gradVechi}** la **{grad}**, fiindcă activitatea din ultima săptămână a fost sub cerințe.\n\nÎți mulțumim pentru ce ai făcut până acum. Drumul înapoi rămâne deschis! 🔥";
+
 // Keep this boundary structurally simple: the config schema is inferred by
 // many large schemas and routes throughout the bot.
 const activityLogTemplatesSchema: z.ZodType<
@@ -235,8 +241,8 @@ export const ModerationConfigSchema = z.object({
     mode: z.enum(["any", "all"]).default("any"),
     /** După aprobare, botul anunță aici schimbarea și îi dă tag membrului. Gol = fără anunț. */
     announceChannelId: snowflake.nullable().default(null),
-    promoteMessage: z.string().trim().max(1500).default("🎉 {membru} a urcat la **{grad}**! Felicitări pentru activitate."),
-    demoteMessage: z.string().trim().max(1500).default("{membru} a trecut de la **{gradVechi}** la **{grad}**, pentru că n-a îndeplinit cerințele săptămânii."),
+    promoteMessage: z.string().trim().max(1500).overwrite((text) => (text === OLD_PROMOTE_MESSAGE ? PROMOTE_MESSAGE : text)).default(PROMOTE_MESSAGE),
+    demoteMessage: z.string().trim().max(1500).overwrite((text) => (text === OLD_DEMOTE_MESSAGE ? DEMOTE_MESSAGE : text)).default(DEMOTE_MESSAGE),
     /** De la cel mai mic grad la cel mai mare. */
     ranks: z.array(z.object({
       id: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/),

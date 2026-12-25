@@ -11,7 +11,7 @@ import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, NumField, Note, SectionCard, Seg, Spinner, SwitchField, cx, roleOptions } from "./fields";
 import {
-  STAFF_ACTIVITY_SECTIONS, STANDING_LABEL, actionText, agoText, deltaText, missingText, promotions, whenText, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
+  STAFF_ACTIVITY_SECTIONS, DEMOTE_TEXTS, PROMOTE_TEXTS, STANDING_LABEL, actionText, agoText, deltaText, missingText, nextText, promotions, whenText, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
   staffRanksProblem, staffSummary, voiceText, type ActivityRow, type LastSeen, type Promotion, type Proposal, type StaffActivityData, type StaffRank, type StaffRanksSettings,
 } from "./staff-activity-model";
 
@@ -188,12 +188,15 @@ function MemberDetails({ row }: { row: ActivityRow }) {
   );
 }
 
-function PromotionCard({ rows, settings, pending }: { rows: ActivityRow[]; settings: StaffRanksSettings; pending: Set<string> }) {
+function PromotionCard({ rows, settings, promoted, busy, onPromote }: {
+  rows: ActivityRow[]; settings: StaffRanksSettings; promoted: Set<string>; busy: string | null; onPromote: (item: Promotion) => void;
+}) {
   const items = promotions(rows, settings);
-  const ready = items.filter((item) => item.ready).length;
+  const ready = items.filter((item) => item.ready && !promoted.has(item.row.userId)).length;
   const name = (id: string) => settings.ranks.find((rank) => rank.id === id)?.name ?? id;
   const status = (item: Promotion) => {
-    if (item.ready) return pending.has(item.row.userId) ? "Are deja o propunere de aprobat, sus." : "Îndeplinește cerințele. Apasă „Verifică acum” ca să primești propunerea.";
+    if (promoted.has(item.row.userId)) return "A urcat deja pentru săptămâna asta. Următoarea urcare se socotește din activitatea nouă.";
+    if (item.ready) return `Îndeplinește cerințele. La aprobare primește rolul ${item.next.name}.`;
     if (item.blocked) return `${missingText(item, settings.mode)}. Acum e sub cerințele gradului lui.`;
     return `${missingText(item, settings.mode)}.`;
   };
@@ -216,7 +219,14 @@ function PromotionCard({ rows, settings, pending }: { rows: ActivityRow[]; setti
                   </div>
                 ))}
               </div>
-              <small>{status(item)}</small>
+              <div className="sa-promo-foot">
+                <small>{status(item)}</small>
+                {item.ready && !promoted.has(item.row.userId) ? (
+                  <button type="button" className="pn-btn pn-btn-sm" disabled={busy !== null} onClick={() => onPromote(item)} data-testid={`staff-promote-${item.row.userId}`}>
+                    {busy === `promote:${item.row.userId}` ? <Spinner /> : <Ico name="check" />}Aprobă urcarea
+                  </button>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -262,6 +272,18 @@ function ActivityCard() {
       setBusy(null);
     }
   };
+  const promote = async (item: Promotion) => {
+    setBusy(`promote:${item.row.userId}`); setNotice(""); setError("");
+    try {
+      await apiFetchWithMeta(`/guilds/${guildId}/staff-activity/members/${item.row.userId}/promote`, { method: "POST", body: JSON.stringify({ fromRank: item.row.rankId }) });
+      setNotice(`Gata: ${item.row.name} a urcat la ${item.next.name}.`);
+      await load();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Nu am putut aproba urcarea.");
+    } finally {
+      setBusy(null);
+    }
+  };
   const checkNow = async () => {
     setChecking(true); setNotice("");
     try {
@@ -302,7 +324,8 @@ function ActivityCard() {
       </SectionCard>
 
       {data?.rows.length ? (
-        <PromotionCard rows={data.rows} settings={settings} pending={new Set(pending.filter((item) => item.kind === "promote").map((item) => item.userId))} />
+        <PromotionCard rows={data.rows} settings={settings} busy={busy} onPromote={(item) => void promote(item)}
+          promoted={new Set(data.proposals.filter((item) => item.kind === "promote" && item.status === "approved" && item.period === data.period).map((item) => item.userId))} />
       ) : null}
 
       <SectionCard title="Activitatea pe 7 zile" small={data?.period ? periodLabel(data.period) : undefined} testId="staff-activity-table">
@@ -374,10 +397,12 @@ function AnnounceCard() {
           value={settings.announceChannelId ?? null} channels={channels} onChange={(next) => set(["announceChannelId"], next)}
         />
         <Fld label="Mesajul când urcă" wide htmlFor="sa-promote-msg" hint="{membru} = tag, {grad} = gradul nou, {gradVechi} = gradul de dinainte. Gol = nu anunță urcările.">
-          <textarea id="sa-promote-msg" className="pn-inp sa-msg" rows={2} maxLength={1500} value={settings.promoteMessage ?? ""} onChange={(event) => set(["promoteMessage"], event.target.value)} />
+          <textarea id="sa-promote-msg" className="pn-inp sa-msg" rows={6} maxLength={1500} value={settings.promoteMessage ?? ""} onChange={(event) => set(["promoteMessage"], event.target.value)} />
+          <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="staff-promote-text" onClick={() => set(["promoteMessage"], nextText(PROMOTE_TEXTS, settings.promoteMessage ?? ""))}><Ico name="refresh" />Alt text</button>
         </Fld>
         <Fld label="Mesajul când coboară" wide htmlFor="sa-demote-msg" hint="Aceleași etichete. Gol = nu anunță coborârile.">
-          <textarea id="sa-demote-msg" className="pn-inp sa-msg" rows={2} maxLength={1500} value={settings.demoteMessage ?? ""} onChange={(event) => set(["demoteMessage"], event.target.value)} />
+          <textarea id="sa-demote-msg" className="pn-inp sa-msg" rows={6} maxLength={1500} value={settings.demoteMessage ?? ""} onChange={(event) => set(["demoteMessage"], event.target.value)} />
+          <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="staff-demote-text" onClick={() => set(["demoteMessage"], nextText(DEMOTE_TEXTS, settings.demoteMessage ?? ""))}><Ico name="refresh" />Alt text</button>
         </Fld>
       </Fields>
     </SectionCard>

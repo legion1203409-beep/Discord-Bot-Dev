@@ -9,7 +9,7 @@ vi.mock("../moderation/engine", () => ({ getConfig: vi.fn(async () => ({ staffRa
 vi.mock("../../moderation/store", () => ({ moderationStore: { writeAudit: vi.fn(async () => undefined) } }));
 
 import { pool } from "@workspace/db";
-import { decideStaffProposal, listStaffProposals, runWeeklyStaffCheck, ensureStaffRanksTable } from "../staff-ranks";
+import { decideStaffProposal, promoteStaffMember, listStaffProposals, runWeeklyStaffCheck, ensureStaffRanksTable } from "../staff-ranks";
 import { ensureDailyStatsTables } from "../daily-stats";
 import { previousWeekDays } from "../staff-ranks-core";
 
@@ -81,5 +81,23 @@ describe("verificarea staffului, cap-coadă", () => {
     const demote = (await listStaffProposals(GUILD)).find((p) => p.userId === "402")!;
     expect((await decideStaffProposal(guild as never, demote.id, false, "585841275765522442")).status).toBe("rejected");
     expect([...bogdan._roles]).toEqual(["111111111111111111"]);
+
+    // Aprobarea directă din „Cine poate urca”: Dana e gata, Cristi nu; Ana a urcat deja.
+    const dana = member("404", "Dana", ["111111111111111111"]);
+    all.push(dana);
+    helperRole.members.set("404", dana);
+    guild.members.cache.set("404", dana);
+    for (const day of days) await pool.query("INSERT INTO discord_daily_users (guild_id, day, user_id, message_count) VALUES ($1, $2, '404', 40)", [GUILD, day]);
+    const me = guild.members.me.roles.highest;
+    me.comparePositionTo = () => -1;
+    await expect(promoteStaffMember(guild as never, "404", "helper", "585841275765522442", now)).rejects.toThrow("sub rolul botului");
+    expect((await listStaffProposals(GUILD)).filter((p) => p.userId === "404")).toHaveLength(0);
+    me.comparePositionTo = () => 1;
+    await expect(promoteStaffMember(guild as never, "404", "moderator", "585841275765522442", now)).rejects.toThrow("s-a schimbat");
+    await expect(promoteStaffMember(guild as never, "403", "helper", "585841275765522442", now)).rejects.toThrow("Nu mai îndeplinește");
+    expect((await promoteStaffMember(guild as never, "404", "helper", "585841275765522442", now)).status).toBe("approved");
+    expect([...dana._roles]).toEqual(["222222222222222222"]);
+    ana._roles.clear(); ana._roles.add("111111111111111111");
+    await expect(promoteStaffMember(guild as never, "401", "helper", "585841275765522442", now)).rejects.toThrow("urcat deja");
   });
 });

@@ -229,3 +229,20 @@ export function deltaText(now: number, before: number, format: (value: number) =
   if (now === before) return "la fel";
   return `${now > before ? "+" : "−"}${format(Math.abs(now - before))}`;
 }
+
+/** Texte gata făcute pentru anunț; primul e cel implicit al botului. */
+export const PROMOTE_TEXTS = [
+  "👑 **Regatul are un nou {grad}!**\n\n{membru}, munca ta n-a trecut neobservată. De azi lași în urmă gradul de **{gradVechi}** și porți rangul de **{grad}**.\n\nFelicitări și mult spor! 🔥",
+  "⚔️ **Avansare în grad!**\n\n{membru} trece de la **{gradVechi}** la **{grad}**. Activitatea și implicarea se văd, iar regatul îți mulțumește.\n\nLăsați-i o felicitare! 🎉",
+  "🔥 Flacăra lui {membru} arde mai tare!\n\n**{gradVechi}** ➜ **{grad}**\n\nAi meritat fiecare treaptă. Ține-o tot așa! 👑",
+] as const;
+export const DEMOTE_TEXTS = [
+  "📜 **Schimbare în staff**\n\n{membru} trece de la **{gradVechi}** la **{grad}**, fiindcă activitatea din ultima săptămână a fost sub cerințe.\n\nÎți mulțumim pentru ce ai făcut până acum. Drumul înapoi rămâne deschis! 🔥",
+  "🕯️ {membru}, flacăra s-a mai domolit săptămâna asta.\n\n**{gradVechi}** ➜ **{grad}**\n\nNu e un rămas-bun: când revii la activitate, poți urca din nou.",
+  "⬇️ **Actualizare de grad**\n\n{membru}: **{gradVechi}** ➜ **{grad}**\nMotiv: cerințele săptămânii nu au fost îndeplinite.\n\nMulțumim pentru timpul dedicat regatului.",
+] as const;
+
+/** Următorul text din listă; dacă omul are textul lui, începe cu primul. */
+export function nextText(texts: readonly string[], current: string): string {
+  return texts[(texts.indexOf(current.trim()) + 1) % texts.length]!;
+}

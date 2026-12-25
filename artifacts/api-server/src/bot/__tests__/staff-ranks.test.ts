@@ -117,3 +117,13 @@ describe("rank announcement", () => {
     expect(rankAnnouncementText({ ...settings, demoteMessage: "" }, { userId: "1", kind: "demote", fromRank: "mod", toRank: "helper" })).toBeNull();
   });
 });
+
+describe("textele de anunț", () => {
+  it("înlocuiesc textul vechi implicit, dar nu și pe cel scris de om", async () => {
+    const { DEMOTE_MESSAGE, PROMOTE_MESSAGE, ModerationConfigSchema } = await import("../../moderation/config");
+    const parse = (staffRanks: object) => ModerationConfigSchema.shape.staffRanks.parse(staffRanks) as { promoteMessage: string; demoteMessage: string };
+    expect(parse({})).toMatchObject({ promoteMessage: PROMOTE_MESSAGE, demoteMessage: DEMOTE_MESSAGE });
+    expect(parse({ promoteMessage: "🎉 {membru} a urcat la **{grad}**! Felicitări pentru activitate.", demoteMessage: "al meu" }))
+      .toMatchObject({ promoteMessage: PROMOTE_MESSAGE, demoteMessage: "al meu" });
+  });
+});

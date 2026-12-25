@@ -79,7 +79,6 @@
 .pn .sa-promo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--pn-ink-2); font-size: 14px; }
 .pn .sa-promo-head b { color: var(--pn-ink); }
 .pn .sa-promo-head .sa-badge { margin-left: auto; }
-.pn .sa-promo > small { color: var(--pn-ink-2); font-size: 13px; }
 .pn .sa-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 18px; font-size: 13px; color: var(--pn-ink-2); }
 .pn .sa-parts .sa-meter { width: 100%; }
 .pn .sa-parts .sa-meter > i, .pn .sa-promo.is-ready .sa-meter > i { background: var(--pn-gold-2); }
@@ -88,3 +87,5 @@
   .pn .sa-details { position: sticky; left: 10px; width: calc(100vw - 110px); }
   .pn .sa-facts { grid-template-columns: 1fr; }
 }
+.pn .sa-promo-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.pn .sa-promo-foot small { color: var(--pn-ink-2); font-size: 13px; }

@@ -280,6 +280,52 @@ export async function decideStaffProposal(guild: Guild, proposalId: string, appr
   return fromRow(updated.rows[0]);
 }
 
+/**
+ * „Aprobă urcarea” din „Cine poate urca”: face propunerea pe loc (sau o ia pe cea
+ * existentă) și o aprobă. Cerințele se verifică din nou aici, nu se ia de bun ce arată pagina.
+ */
+export async function promoteStaffMember(guild: Guild, userId: string, fromRank: string, actorId: string, now = new Date()): Promise<StaffProposal> {
+  await ensureStaffRanksTable();
+  const settings = (await getConfig(guild.id)).staffRanks;
+  const days = previousWeekDays(statsDay(now.getTime()));
+  const period = periodKey(days);
+  const found = (await staffMembers(guild, settings)).find((item) => item.member.id === userId);
+  if (!found) throw new StaffRankError("Membrul nu mai are un grad din scară.");
+  // Pagina veche rămasă deschisă nu urcă omul de două ori.
+  if (settings.ranks[found.rankIndex]?.id !== fromRank) throw new StaffRankError("Gradul lui s-a schimbat între timp. Reîncarcă pagina.");
+  const already = await pool.query(
+    "SELECT 1 FROM staff_rank_proposals WHERE guild_id = $1 AND user_id = $2 AND kind = 'promote' AND status = 'approved' AND period = $3 LIMIT 1",
+    [guild.id, userId, period],
+  );
+  if (already.rows.length) throw new StaffRankError("A urcat deja o dată pentru săptămâna asta.");
+  const stats = (await weekStatsFor(guild.id, [userId], days)).get(userId)!;
+  const draft = proposeChanges(settings, [{ userId, rankIndex: found.rankIndex, stats }])[0];
+  if (draft?.kind !== "promote") throw new StaffRankError("Nu mai îndeplinește cerințele de urcare.");
+
+  const pending = (await pool.query<{ id: string }>(
+    `SELECT id FROM staff_rank_proposals WHERE guild_id = $1 AND user_id = $2 AND kind = 'promote' AND status = 'pending'
+       AND period = $3 AND from_rank = $4 AND to_rank = $5 LIMIT 1`,
+    [guild.id, userId, period, draft.fromRank, draft.toRank],
+  )).rows[0];
+  const id = pending?.id ?? (await pool.query<{ id: string }>(
+    `INSERT INTO staff_rank_proposals (guild_id, user_id, kind, from_rank, to_rank, period, stats, reason)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [guild.id, userId, draft.kind, draft.fromRank, draft.toRank, period, JSON.stringify(draft.stats), draft.reason],
+  )).rows[0]!.id;
+  let decided: StaffProposal;
+  try {
+    decided = await decideStaffProposal(guild, String(id), true, actorId);
+  } catch (error) {
+    // N-a mers (de ex. rolul e peste bot): nu lăsăm în urmă o propunere făcută doar pentru apăsarea asta.
+    if (!pending) await pool.query("DELETE FROM staff_rank_proposals WHERE guild_id = $1 AND id = $2 AND status = 'pending'", [guild.id, id]).catch(() => undefined);
+    throw error;
+  }
+  // Propunerile vechi despre același om pornesc de la gradul dinainte: nu mai sunt valabile.
+  await pool.query("UPDATE staff_rank_proposals SET status = 'expired' WHERE guild_id = $1 AND user_id = $2 AND status = 'pending'", [guild.id, userId])
+    .catch((error: unknown) => logger.warn({ error, guildId: guild.id }, "Old staff proposals could not be expired"));
+  return decided;
+}
+
 /** Textul anunțului, cu {membru}, {grad}, {gradVechi} înlocuite. */
 export function rankAnnouncementText(settings: Pick<StaffRanksSettings, "ranks" | "promoteMessage" | "demoteMessage">, proposal: Pick<StaffProposal, "userId" | "kind" | "fromRank" | "toRank">) {
   const name = (id: string | null) => (id ? settings.ranks.find((rank) => rank.id === id)?.name ?? id : "membru (fără grad de staff)");
