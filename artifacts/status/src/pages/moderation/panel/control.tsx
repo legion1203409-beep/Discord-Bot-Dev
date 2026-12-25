@@ -22,6 +22,7 @@ import {
   REPORT_TIME_ZONES, ROLE_PRESETS, WEEKDAYS, accessSummary, dailyProblem, inviteReportSummary, isClockTime, permissionOf, presetRole,
   recruitmentProblem, renderDailyText, roleAccessOf, withRole, withRoleAccess, type ControlModuleId, type ProvisionKey, type RoleAccess,
 } from "./control-model";
+import { InviteSourcesCard } from "./invite-sources";
 import { ModuleNotes, ModuleView } from "./rules";
 import { isMessageImageUrl } from "./verification-model";
 
@@ -69,7 +70,7 @@ function InviteNeeds() {
       <p>Ca să știe cine a adus pe cine, botul are nevoie de permisiunea <b>Manage Server</b> și de intenția <b>Server Members</b>, pornită din Discord Developer Portal.</p>
       {capabilities?.canManageGuild === false ? <p><b>Botului îi lipsește acum Manage Server.</b></p> : null}
       {capabilities?.guildMembers === false ? <p><b>Intenția Server Members e oprită: intrările nu se văd.</b></p> : null}
-      <p>Când Discord nu poate confirma invitația, intrarea apare ca neatribuită. Statisticile nu păstrează ID-urile membrilor.</p>
+      <p>Când Discord nu poate confirma invitația, intrarea apare ca neatribuită. Ca să vezi cine rămâne, botul ține minte pe ce link a intrat fiecare membru și când a plecat.</p>
     </Note>
   );
 }
@@ -180,6 +181,7 @@ function InviteStats() {
 }
 
 function InvitesModule() {
+  const draft = useBotDraft();
   const { tracking, setTracking } = useTracking();
   const { channels } = usePanel();
   return (
@@ -190,11 +192,12 @@ function InvitesModule() {
         <OffNote testId="control-invites-off" text="Oprit: botul nu numără intrările pe linkuri, nu scrie jurnalul și nu trimite raportul." action="Pornește urmărirea" onTurnOn={() => setTracking("enabled", true)} />
       ) : null}
       <ModuleNotes><InviteNeeds /></ModuleNotes>
+      {draft.guildId ? <InviteSourcesCard key={draft.guildId} guildId={draft.guildId} channels={channels} enabled={Boolean(draft.saved?.inviteTracking?.enabled)} /> : null}
       <SectionCard title="Jurnalul intrărilor" testId="control-invites-log">
         <Fields>
           <ChannelField
             label="Canalul jurnalului" selectLabel="Canalul jurnalului de intrări" value={tracking.joinLogChannelId || null} channels={channels}
-            hint="La fiecare intrare, botul scrie cine a intrat și cine l-a invitat. Fără canal, nu scrie jurnalul."
+            hint="La fiecare intrare, botul scrie cine a intrat, cine l-a invitat și de pe ce server vine, dacă linkul are un nume. Fără canal, nu scrie jurnalul."
             onChange={(next) => setTracking("joinLogChannelId", next ?? "")}
           />
         </Fields>

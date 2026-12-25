@@ -4329,6 +4329,50 @@ router.get("/guilds/:guildId/invite-stats", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "no-store").json(stats);
 }));
 
+router.get("/guilds/:guildId/invite-sources", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const range = parse(z.enum(["7", "30", "90", "all"]), typeof req.query.range === "string" ? req.query.range : "30");
+  const { getInviteSources, partnerServerNames, recentInvitePeople, reconcileLeavers } = await import("../bot/invite-sources");
+  const { getTicketConfig } = await import("../bot/ticket-config");
+  const guild = getModerationClient()?.guilds.cache?.get(guildId);
+  if (guild) await reconcileLeavers(guild).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({
+    ...(await getInviteSources(guildId, range)),
+    people: await recentInvitePeople(guildId),
+    // Tichetele de alianță țin doar de serverul care le publică.
+    partners: getTicketConfig(guildId).allianceOwnerGuildId === guildId ? await partnerServerNames().catch(() => []) : [],
+  });
+}));
+
+const inviteLabel = z.string().trim().max(60);
+router.put("/guilds/:guildId/invite-sources/:code", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const code = parse(z.string().regex(/^[A-Za-z0-9-]{2,100}$/), req.params.code);
+  const { label } = parse(z.object({ label: inviteLabel }).strict(), req.body);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { labelInvite } = await import("../bot/invite-sources");
+  if (!(await labelInvite(guildId, code, label))) throw new ModerationAuthError(404, "Linkul nu mai există în listă. Apasă „Sincronizează”.");
+  res.set("Cache-Control", "no-store").json({ ok: true });
+}));
+
+router.post("/guilds/:guildId/invite-sources", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const body = parse(z.object({ label: inviteLabel.min(1), channelId: snowflake }).strict(), req.body);
+  await sessionAndGuild(req, guildId, "config", true);
+  const guild = await staffGuild(guildId);
+  if (!guild.channels.cache.has(body.channelId)) throw new ModerationAuthError(404, "Canalul ales nu e pe acest server.");
+  const { createNamedInvite } = await import("../bot/invite-sources");
+  try {
+    res.status(201).set("Cache-Control", "no-store").json(await createNamedInvite(guild, body.channelId, body.label));
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? Number(error.code) : null;
+    if (code === 50013 || code === 50001) throw new ModerationAuthError(403, "Botul are nevoie de permisiunea „Creează invitație” pe canalul ales.");
+    if (code === 30016) throw new ModerationAuthError(409, "Serverul a ajuns la numărul maxim de linkuri. Șterge din cele vechi în Discord.");
+    throw error;
+  }
+}));
+
 router.post("/guilds/:guildId/invite-stats/sync", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config", true);

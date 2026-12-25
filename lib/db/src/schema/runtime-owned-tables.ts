@@ -52,6 +52,7 @@ export const discordInviteLinksTable = pgTable(
     channelId: text("channel_id"),
     inviterId: text("inviter_id"),
     inviterName: text("inviter_name"),
+    label: text("label"),
     discordUses: integer("discord_uses").notNull().default(0),
     maxUses: integer("max_uses"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
@@ -60,6 +61,23 @@ export const discordInviteLinksTable = pgTable(
   },
   (table) => [
     primaryKey({ name: "discord_invite_links_pkey", columns: [table.guildId, table.inviteCode] }),
+  ],
+);
+
+/** Pe ce link a intrat fiecare membru și când a plecat (bot/invite-sources.ts). */
+export const discordInviteJoinsTable = pgTable(
+  "discord_invite_joins",
+  {
+    guildId: text("guild_id").notNull(),
+    userId: text("user_id").notNull(),
+    inviteCode: text("invite_code"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull(),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    userName: text("user_name"),
+  },
+  (table) => [
+    primaryKey({ name: "discord_invite_joins_pkey", columns: [table.guildId, table.userId, table.joinedAt] }),
+    index("discord_invite_joins_guild_joined_idx").on(table.guildId, table.joinedAt),
   ],
 );
 

@@ -79,6 +79,7 @@ import {
   isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
 import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
+import { recordInviteLeave } from "./invite-sources";
 import { handleChatHeat, handleChatHeatButton } from "./chat-heat";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
@@ -5544,6 +5545,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.GuildMemberRemove, (member) => {
     void recordDailyLeave(member.guild.id).catch((err) =>
       logger.warn({ err, guildId: member.guild.id }, "Daily leave statistics update failed"),
+    );
+    void recordInviteLeave(member.guild.id, member.id).catch((err) =>
+      logger.warn({ err, guildId: member.guild.id }, "Invite source leave could not be recorded"),
     );
   });
 

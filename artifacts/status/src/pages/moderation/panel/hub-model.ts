@@ -90,8 +90,8 @@ export const HUB_HALLS: readonly HubHall[] = [
     id: "vestitor", title: "Anunțuri și activitate", text: "Ce postează botul și ce numără pe server.", tint: "#FF6B3D",
     cards: [
       { id: "announce", title: "Anunțuri", text: "Scrii textul, botul îl postează cu banner animat.", href: "/anunturi", icon: "mega", keywords: "anunt update postare" },
-      { id: "invites", title: "Invitații și recrutare", text: "Cine a adus pe cine, /invita, puncte și praguri.", href: "/control/invitatii", icon: "users",
-        links: [{ label: "Recrutare", href: "/control/recrutare" }], keywords: "invitatii recrutare puncte" },
+      { id: "invites", title: "Invitații și recrutare", text: "De unde vin membrii și câți rămân, /invita, puncte și praguri.", href: "/control/invitatii", icon: "users",
+        links: [{ label: "Recrutare", href: "/control/recrutare" }], keywords: "invitatii recrutare puncte surse de unde vin membrii parteneri linkuri" },
       { id: "daily", title: "Raport zilnic și top activi", text: "Statisticile zilei și cei mai activi membri.", href: "/control/raport", icon: "calendar",
         links: [{ label: "Top activi", href: "/control/top-activi" }], keywords: "raport statistici top activi" },
       { id: "translate", title: "Traducere", text: "Anunțurile traduse automat în română.", href: "/control/traducere", icon: "message", keywords: "traducere engleza romana" },

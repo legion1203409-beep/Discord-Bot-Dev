@@ -20,6 +20,7 @@ import {
   recordRecruitmentAttributions,
 } from "./invite-recruitment";
 import { statsDay } from "./daily-stats";
+import { inviteLabels, recordInviteJoins } from "./invite-sources";
 
 const INVITE_SYNC_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS discord_invite_links (
@@ -55,6 +56,18 @@ const INVITE_SYNC_TABLES_SQL = `
   );
   CREATE INDEX IF NOT EXISTS discord_invite_daily_guild_day_idx
     ON discord_invite_daily (guild_id, day);
+  ALTER TABLE discord_invite_links ADD COLUMN IF NOT EXISTS label text;
+  CREATE TABLE IF NOT EXISTS discord_invite_joins (
+    guild_id text NOT NULL,
+    user_id text NOT NULL,
+    invite_code text,
+    joined_at timestamptz NOT NULL,
+    left_at timestamptz,
+    user_name text,
+    CONSTRAINT discord_invite_joins_pkey PRIMARY KEY (guild_id, user_id, joined_at)
+  );
+  CREATE INDEX IF NOT EXISTS discord_invite_joins_guild_joined_idx
+    ON discord_invite_joins (guild_id, joined_at);
 `;
 
 const JOIN_DEBOUNCE_MS = 900;
@@ -418,6 +431,12 @@ function scheduleJoinFlush(guild: Guild, state: GuildInviteState): void {
   state.flushTimer.unref?.();
 }
 
+/** Sursa fiecărui membru; dacă scrierea pică, numărătoarea pe linkuri merge mai departe. */
+async function rememberSources(guild: Guild, members: GuildMember[], codes: ReadonlyArray<string | null>): Promise<void> {
+  await recordInviteJoins(guild, members, codes).catch((error: unknown) =>
+    logger.warn({ error, guildId: guild.id }, "Invite sources could not be stored"));
+}
+
 export function queueInviteJoin(guild: Guild, member: GuildMember): void {
   if (!inviteTrackingActive(activeConfigs.get(guild.id))) return;
   const state = stateFor(guild.id);
@@ -449,6 +468,7 @@ export async function flushQueuedInviteJoins(guild: Guild): Promise<void> {
         state.usesByCode = new Map(rows.map((row) => [row.code, row.uses]));
         state.snapshotReady = true;
         counts.set("", joinCount);
+        await rememberSources(guild, members, []);
         await persistDailyCounts(guild.id, counts);
         await publishInviteJoinLogs(guild, members, new Map(), rowsForLog);
         return;
@@ -487,6 +507,7 @@ export async function flushQueuedInviteJoins(guild: Guild): Promise<void> {
         counts.set(code, count);
       }
       const resolvedCodes = resolveInviteCodesForJoinBatch(joinCount, creditsForResolution);
+      await rememberSources(guild, members, resolvedCodes);
       if (config?.recruitment.enabled) {
         await recordRecruitmentAttributions(
           guild.id,
@@ -504,6 +525,7 @@ export async function flushQueuedInviteJoins(guild: Guild): Promise<void> {
     } catch (error) {
       counts.clear();
       counts.set("", joinCount);
+      await rememberSources(guild, members, []);
       await persistDailyCounts(guild.id, counts).catch((persistError) =>
         logger.error({ error: persistError, guildId: guild.id }, "Could not store unattributed invite joins"),
       );
@@ -710,6 +732,8 @@ export function buildInviteJoinLogEmbed(
     inviteUses?: number | null;
     inviteMaxUses?: number | null;
     guildIconUrl?: string | null;
+    /** Numele dat linkului în panou: serverul partener sau rețeaua. */
+    source?: string | null;
   },
 ): EmbedBuilder {
   const known = Boolean(data.inviterId || data.inviterName);
@@ -740,6 +764,7 @@ export function buildInviteJoinLogEmbed(
     )
     .setFooter({ text: "🎟️ Jurnalul invitațiilor" })
     .setTimestamp(new Date());
+  if (data.source) embed.addFields({ name: "🌍 Vine de la", value: safeEmbedText(data.source, 100), inline: true });
   if (data.accountCreatedAt) {
     const created = Math.floor(data.accountCreatedAt.getTime() / 1_000);
     const days = Math.max(0, Math.floor((Date.now() - data.accountCreatedAt.getTime()) / 86_400_000));
@@ -767,6 +792,7 @@ async function publishInviteJoinLogs(
     const inviteByCode = new Map(inviteRows.map((row) => [row.code, row]));
     const attributionAmbiguous = inviteUseDeltas.size > 1
       || (inviteUseDeltas.size === 1 && [...inviteUseDeltas.values()][0] !== members.length);
+    const labels = await inviteLabels(guild.id, codes).catch(() => new Map<string, string>());
     for (const [index, member] of members.entries()) {
       const inviteCode = codes[index] ?? null;
       const invite = inviteCode ? inviteByCode.get(inviteCode) : null;
@@ -783,6 +809,7 @@ async function publishInviteJoinLogs(
           inviteUses: invite?.uses ?? null,
           inviteMaxUses: invite?.maxUses ?? null,
           guildIconUrl: guild.iconURL?.() ?? null,
+          source: inviteCode ? labels.get(inviteCode) ?? null : null,
         })],
         allowedMentions: { parse: [] },
       });
