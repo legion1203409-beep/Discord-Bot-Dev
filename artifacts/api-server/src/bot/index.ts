@@ -79,6 +79,7 @@ import {
   isOracleAiReady as isOracleAiConfigured,
 } from "./oracle-chat";
 import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
+import { handleChatHeat, handleChatHeatButton } from "./chat-heat";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import {
@@ -4817,6 +4818,10 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleTicketButton(interaction);
   }
 
+  if (id.startsWith("heat_")) {
+    return handleChatHeatButton(interaction);
+  }
+
   if (id.startsWith("sugg_")) {
     return handleSuggestionButton(interaction);
   }
@@ -5455,6 +5460,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void handleChatHeat(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
+    );
     void handleFazanMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
     );
@@ -5793,6 +5801,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("council_") ||
         customId.startsWith("staffrank_") ||
         customId.startsWith("sugg_") ||
+        customId.startsWith("heat_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
         customId === DAILY_XP_TOP_BUTTON_ID ||
@@ -6171,6 +6180,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    void handleChatHeat(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
+    );
     void handleFazanMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
     );
@@ -6409,6 +6421,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("help_") ||
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
+          interaction.customId.startsWith("heat_") ||
           interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("verification_") ||
           interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;

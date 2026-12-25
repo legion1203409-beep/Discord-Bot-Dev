@@ -33,6 +33,7 @@ import {
   type TicketProgressRecord,
 } from "./db";
 import type { OracleTicketKind } from "./oracle-chat";
+import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./staff-test";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
 import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
 import { isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
@@ -570,6 +571,17 @@ export function ticketRejectReasonModal(kind: DecidableTicketKind, applicantId: 
           .setRequired(false),
       ),
     );
+}
+
+/** După formularul de staff complet: testul cu situații. Dacă pică, aplicația rămâne valabilă fără el. */
+async function beginStaffTest(interaction: ModalSubmitInteraction, withDecision: boolean): Promise<void> {
+  const channel = interaction.channel;
+  if (!channel?.isTextBased() || !("send" in channel)) return;
+  try {
+    await startStaffTest(channel as never, interaction.user.id, getTicketConfig(interaction.guildId).staffTest, withDecision);
+  } catch (err) {
+    logger.warn({ err, channelId: interaction.channelId }, "Staff test could not be started");
+  }
 }
 
 /** Anunță decizia în ticket, blochează butoanele și încearcă un mesaj privat către membru. */
@@ -2535,6 +2547,12 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     return true;
   }
 
+  if (interaction.customId.startsWith("ticket_stest_")) {
+    return handleStaffTestButton(interaction, () =>
+      memberHasStaffReviewRole(interaction.member, getTicketConfig(interaction.guildId).staffReviewRoleId)
+      || canAnalyzeMembers(interaction.member as GuildMember | null, interaction.memberPermissions, interaction.guildId));
+  }
+
   const ticketDecision = interaction.customId.match(/^ticket_decide_(accept|reject)_(staff|help_report)_(\d{5,25})$/);
   if (ticketDecision) {
     const accepted = ticketDecision[1] === "accept";
@@ -3282,6 +3300,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
       if (complete) {
         await lockTicketPanel(interaction, kind, "completed");
       }
+      if (complete && kind === "staff") await beginStaffTest(interaction, true);
       await dismissTicketSuccess(interaction);
     } catch (err) {
       logger.error({ err, guildId: interaction.guildId, channelId: interaction.channelId }, "Custom ticket answer could not be posted");
@@ -3399,6 +3418,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
     if (finalPartnership) {
       await showAllianceReview(interaction, responseMessage);
     }
+    if (kind === "staff" && isLastQuestion && !rejectedForTag) await beginStaffTest(interaction, false);
     await dismissTicketSuccess(interaction);
   } catch (err) {
     logger.error(
@@ -3414,6 +3434,12 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
 
 export async function handleTicketModal(interaction: ModalSubmitInteraction): Promise<boolean> {
   if (await handleWebAppealModal(interaction)) return true;
+  if (interaction.customId.startsWith("ticket_form_stest_")) {
+    return handleStaffTestModal(interaction, {
+      staffRoleId: getTicketConfig(interaction.guildId).staffReviewRoleId,
+      decisionRow: (applicantId) => ticketDecisionRow("staff", applicantId),
+    });
+  }
   const ticketDecisionModal = interaction.customId.match(/^ticket_form_decide_(staff|help_report)_(\d{5,25})$/);
   if (ticketDecisionModal) {
     const kind = ticketDecisionModal[1] as DecidableTicketKind;
@@ -3965,6 +3991,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
             getTicketConfig(interaction.guildId).staffReviewRoleId,
           ),
         );
+        await beginStaffTest(interaction, true);
       }
       await dismissTicketSuccess(interaction);
     } catch (err) {

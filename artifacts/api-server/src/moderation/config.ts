@@ -295,6 +295,16 @@ export const ModerationConfigSchema = z.object({
     /** Câte minute trebuie să aștepte un membru între două sugestii. */
     cooldownMinutes: z.number().int().min(0).max(1_440).default(10),
   }).prefault({}),
+  // Termometrul chatului: anunță staff-ul când se încinge o ceartă. Nu sancționează.
+  chatHeat: z.object({
+    enabled: z.boolean().default(false),
+    /** Canalul staff-ului unde vin anunțurile. */
+    channelId: snowflake.nullable().default(null),
+    pingRoleId: snowflake.nullable().default(null),
+    sensitivity: z.enum(["low", "normal", "high"]).default("normal"),
+    /** Canale sau categorii pe care nu le urmărește. */
+    ignoredChannelIds: z.array(snowflake).max(100).default([]),
+  }).prefault({}),
   // Mulțumiri: /multumesc dă un punct de respect celui care a ajutat.
   thanks: z.object({
     enabled: z.boolean().default(true),

@@ -166,6 +166,7 @@ export interface BotControlConfig {
     allianceAnnouncementImageMode: "none" | "large" | "thumbnail";
     allianceMention?: string;
     allianceRules?: { minMembers: number; minOnline: number; permanentInvite: boolean; noNsfw: boolean; community: boolean; notDuplicate: boolean };
+    staffTest?: { enabled: boolean; count: number; scenarios: string[] };
     incompleteTimeoutMinutes: number;
     firstWarningMinutes: number;
     secondWarningMinutes: number;

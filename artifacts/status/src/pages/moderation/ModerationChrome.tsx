@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake, HeartHandshake,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake, HeartHandshake, Thermometer,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
 import { SeerEye } from "./SeerEye";
@@ -45,6 +45,7 @@ const primaryItems: NavigationItem[] = [
   { id: "staff-activity", label: "Activitatea staffului", description: "Grade, cerințe și propuneri", href: "/activitate-staff", icon: TrendingUp, tint: "violet", keywords: "staff activitate grade helper moderator promovare retrogradare" },
   { id: "achievements", label: "Realizări", description: "Ce câștigă membrii și rolul primit", href: "/realizari", icon: Award, tint: "gold", keywords: "realizari realizări achievements insigne roluri trofee podium" },
   { id: "suggestions", label: "Sugestii", description: "Membrii propun idei, ceilalți votează", href: "/sugestii", icon: Lightbulb, tint: "gold", keywords: "sugestii sugestie idei voturi propuneri cutie" },
+  { id: "chat-heat", label: "Termometrul chatului", description: "Anunță staff-ul când se încinge o ceartă", href: "/termometru", icon: Thermometer, tint: "blue", keywords: "termometru cearta conflict chat tensiune alerta staff slowmode" },
   { id: "thanks", label: "Mulțumiri", description: "Puncte de respect cu /multumesc", href: "/multumiri", icon: HeartHandshake, tint: "gold", keywords: "multumiri multumesc respect puncte ajutor" },
   { id: "fazan", label: "Fazan", description: "Jocul de cuvinte pe chat", href: "/fazan", icon: Bird, tint: "gold", keywords: "fazan joc cuvinte chat litere" },
   { id: "season", label: "Teme de sezon", description: "Canalele decorate de sărbători, cu AI", href: "/teme-sezon", icon: Snowflake, tint: "gold", keywords: "teme sezon craciun halloween paste sarbatori decor canale ai" },

@@ -51,6 +51,8 @@ export interface TicketConfig {
   allianceMention: string;
   /** Regulile pe care botul le verifică la serverul partener. */
   allianceRules: AllianceRules;
+  /** Situațiile de după formularul de aplicare la staff. */
+  staffTest: StaffTestConfig;
   incompleteTimeoutMinutes: number;
   firstWarningMinutes: number;
   secondWarningMinutes: number;
@@ -62,6 +64,7 @@ function envString(name: string, fallback: string): string {
   return raw === undefined || raw.trim() === "" ? fallback : raw.trim();
 }
 
+import { DEFAULT_STAFF_TEST, normalizeStaffTest, type StaffTestConfig } from "./staff-test-config";
 import { DEFAULT_ALLIANCE_RULES, normalizeAllianceRules, type AllianceRules } from "./alliance-rules";
 
 export const DEFAULT_TICKET_CONFIG: TicketConfig = {
@@ -95,6 +98,7 @@ export const DEFAULT_TICKET_CONFIG: TicketConfig = {
   allianceAnnouncementImageMode: "none",
   allianceMention: "",
   allianceRules: DEFAULT_ALLIANCE_RULES,
+  staffTest: DEFAULT_STAFF_TEST,
   incompleteTimeoutMinutes: 60,
   firstWarningMinutes: 20,
   secondWarningMinutes: 50,
@@ -312,6 +316,7 @@ export function normalizeTicketConfig(value: unknown): TicketConfig {
       ? raw.allianceMention as string
       : "",
     allianceRules: normalizeAllianceRules(raw.allianceRules),
+    staffTest: normalizeStaffTest(raw.staffTest),
     incompleteTimeoutMinutes: numberOrDefault(raw.incompleteTimeoutMinutes, DEFAULT_TICKET_CONFIG.incompleteTimeoutMinutes, 10, 240),
     firstWarningMinutes: numberOrDefault(raw.firstWarningMinutes, DEFAULT_TICKET_CONFIG.firstWarningMinutes, 1, 180),
     secondWarningMinutes: numberOrDefault(raw.secondWarningMinutes, DEFAULT_TICKET_CONFIG.secondWarningMinutes, 2, 239),

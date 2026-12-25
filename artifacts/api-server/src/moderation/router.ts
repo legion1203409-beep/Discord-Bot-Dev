@@ -962,6 +962,11 @@ export const botControlSchema = z.object(
       community: z.boolean(),
       notDuplicate: z.boolean(),
     }).strict().optional(),
+    staffTest: z.object({
+      enabled: z.boolean(),
+      count: z.number().int().min(3).max(8),
+      scenarios: z.array(z.string().trim().min(1).max(400)).max(30),
+    }).strict().optional(),
     incompleteTimeoutMinutes: z.number().int().min(10).max(240),
     firstWarningMinutes: z.number().int().min(1).max(180),
     secondWarningMinutes: z.number().int().min(2).max(239),

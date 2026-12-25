@@ -16,6 +16,9 @@ import {
   ticketQuestionModal,
 } from "../ticket-ui";
 
+const startStaffTest = vi.hoisted(() => vi.fn(async () => true));
+vi.mock("../staff-test", async (original) => ({ ...await original<typeof import("../staff-test")>(), startStaffTest }));
+
 type StoredProgress = {
   currentStep: number;
   panelMessageId: string;
@@ -802,6 +805,7 @@ describe("custom ticket flows in Discord", () => {
         [kind]: customFlow(kind, completionAction, [questionConfig(`${kind}_only`)]),
       });
       const channelId = `action-${kind}-channel`;
+      startStaffTest.mockClear();
       persistence.records.set(`${channelId}:${USER_ID}`, {
         currentStep: 0,
         panelMessageId: "panel-1",
@@ -823,6 +827,9 @@ describe("custom ticket flows in Discord", () => {
 
       expect(answer.channel.messages.fetch).toHaveBeenCalledWith("panel-1");
       expect(answer.panel.edit).toHaveBeenCalled();
+      // Doar aplicația de staff continuă cu testul.
+      expect(startStaffTest).toHaveBeenCalledTimes(kind === "staff" ? 1 : 0);
+      if (kind === "staff") expect(startStaffTest).toHaveBeenCalledWith(answer.channel, USER_ID, DEFAULT_TICKET_CONFIG.staffTest, true);
     },
   );
 

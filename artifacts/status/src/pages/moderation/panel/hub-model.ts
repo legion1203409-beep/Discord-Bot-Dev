@@ -30,6 +30,8 @@ export const HUB_HALLS: readonly HubHall[] = [
       { id: "protection", title: "Protecție", text: "AutoMod, spam, flood, raid și comportament suspect.", href: "/protectie", icon: "shield",
         links: [{ label: "AutoMod", href: "/automod" }, { label: "Anti-spam", href: "/anti-spam" }, { label: "Anti-flood", href: "/anti-flood" }, { label: "Anti-raid", href: "/anti-raid" }, { label: "Comportament suspect", href: "/comportament-suspect" }],
         keywords: "automod spam flood raid filtru linkuri" },
+      { id: "chat-heat", title: "Termometrul chatului", text: "Staff-ul află când se încinge o ceartă, înainte să fie nevoie de mute.", href: "/termometru", icon: "info",
+        keywords: "termometru cearta conflict chat tensiune alerta slowmode" },
       { id: "judge", title: "Judecător AI", text: "Moderarea cu AI și criteriile după care judecă.", href: "/ai", icon: "scale", keywords: "ai judecator moderare" },
     ],
   },

@@ -274,6 +274,43 @@ function FinishCard({ kind }: { kind: FlowKind }) {
 
 const DEFAULT_ALLIANCE_RULES = { minMembers: 50, minOnline: 0, permanentInvite: true, noNsfw: true, community: false, notDuplicate: true };
 
+const MAX_SCENARIOS = 30;
+
+/** Testul cu situații, pus de bot în tichet după formularul de aplicare. */
+function StaffTestCard() {
+  const { config, set } = usePanel();
+  const test: { enabled: boolean; count: number; scenarios: string[] } = config.tickets.staffTest ?? { enabled: true, count: 5, scenarios: [] };
+  const change = (patch: Partial<typeof test>) => set(["tickets", "staffTest"], { ...test, ...patch });
+  return (
+    <SectionCard title="Testul de staff" small={test.enabled ? `${Math.min(test.count, test.scenarios.length)} situații` : "oprit"} testId="tickets-staff-test">
+      <Fields>
+        <SwitchField
+          label="Test după formular" testId="tickets-staff-test-switch"
+          hint="Când formularul e gata, candidatul primește în tichet câteva situații și scrie ce ar face."
+          checked={test.enabled} onChange={(next) => change({ enabled: next })}
+        />
+        <NumField label="Câte situații primește" hint="Alese la întâmplare din lista de mai jos." testId="tickets-staff-test-count" value={test.count} min={3} max={8} onChange={(next) => change({ count: next })} />
+        {test.scenarios.map((scenario, index) => (
+          <Fld key={index} label={`Situația ${index + 1}`} wide>
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start", width: "100%" }}>
+              <textarea
+                className="pn-inp" rows={3} maxLength={400} value={scenario} aria-label={`Situația ${index + 1}`} style={{ flex: 1, minWidth: 0, width: "100%", maxWidth: "none", minHeight: 92, fieldSizing: "content", resize: "vertical", font: "inherit" } as React.CSSProperties}
+                onChange={(event) => change({ scenarios: test.scenarios.map((item, at) => (at === index ? event.target.value : item)) })}
+              />
+              <button type="button" className="pn-btn-ghost pn-btn-sm" aria-label={`Scoate situația ${index + 1}`} disabled={test.scenarios.length <= 3} onClick={() => change({ scenarios: test.scenarios.filter((_item, at) => at !== index) })}><Ico name="trash" /></button>
+            </div>
+            {!scenario.trim() ? <p className="pn-err" role="alert">Scrie situația sau scoate-o; goală nu se poate salva.</p> : null}
+          </Fld>
+        ))}
+        <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="tickets-staff-test-add" disabled={test.scenarios.length >= MAX_SCENARIOS} onClick={() => change({ scenarios: [...test.scenarios, ""] })}><Ico name="plus" />Adaugă o situație</button>
+        <NoteRow tone="plain">
+          La final, staff-ul apasă <b>🎓 Vezi răspunsurile și rezumatul</b> și le vede în privat, cu ce a făcut bine, ce e de urmărit și ce să-l întrebați. AI-ul nu dă note și nu hotărăște.
+        </NoteRow>
+      </Fields>
+    </SectionCard>
+  );
+}
+
 function AlliancesCard() {
   const draft = useBotDraft();
   const { config, set, channels } = usePanel();
@@ -462,6 +499,7 @@ function FlowModule({ kind }: { kind: FlowKind }) {
       <PanelTextsCard kind={kind} />
       <QuestionsCard kind={kind} />
       <FinishCard kind={kind} />
+      {kind === "staff" ? <StaffTestCard /> : null}
       {kind === "partnership" ? <AlliancesCard /> : null}
       <TryFlow key={kind} kind={kind} />
     </ModuleView>
