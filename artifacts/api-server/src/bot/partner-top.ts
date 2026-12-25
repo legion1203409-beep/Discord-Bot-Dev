@@ -10,7 +10,8 @@ import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import { renderAnnouncementBanner } from "./announcements";
 import { ensureDailyStatsTables, shiftStatsDay, statsDay } from "./daily-stats";
-import { loadInviteTrackingConfig } from "./db";
+import { ensureBotStateTable, loadInviteTrackingConfig } from "./db";
+import { partnerServerNames } from "./invite-sources";
 import { claimReport, ensureInviteStatsTables, markReportSent, releaseReportClaim } from "./invite-stats";
 
 const TIME_ZONE = process.env.DISCORD_STATS_TIMEZONE || "Europe/Bucharest";
@@ -43,6 +44,22 @@ export async function partnerTop(guildId: string, fromDay: string, toDay: string
     [guildId, fromDay, toDay, TIME_ZONE, limit],
   );
   return rows;
+}
+
+export type PublicPartners = { top: Array<{ name: string; joined: number; here: number; wrote: number }>; others: string[] };
+
+/** Pentru pagina publică: topul pe 30 de zile, apoi partenerii cu alianța publicată care nu-s încă în el. */
+export async function publicPartners(guildId: string, now = Date.now()): Promise<PublicPartners> {
+  const today = statsDay(now);
+  const [rows, names] = await Promise.all([
+    partnerTop(guildId, shiftStatsDay(today, -29), today, 5),
+    ensureBotStateTable().then(() => partnerServerNames()),
+  ]);
+  const shown = new Set(rows.map((row) => row.name.toLowerCase()));
+  return {
+    top: rows.map(({ name, joined, here, wrote }) => ({ name, joined, here, wrote })),
+    others: names.filter((name) => !shown.has(name.toLowerCase())).slice(0, 12),
+  };
 }
 
 const people = (value: number, one: string, many: string) =>

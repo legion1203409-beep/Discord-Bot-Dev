@@ -6,6 +6,7 @@
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useServerTrends, type ServerTrends } from "../../../hooks/public/use-server-trends";
+import { usePartners } from "../../../hooks/public/use-partners";
 import { useThanksTop } from "../../../hooks/public/use-thanks-top";
 import { CountUp } from "./LiveNumbers";
 import { Eyebrow, Lede, MONO, SERIF, SectionTitle, StateCard, sectionBox } from "./parts";
@@ -234,6 +235,31 @@ function ChannelsCard({ data }: { data: ServerTrends }) {
   );
 }
 
+/** Topul partenerilor; fără intrări încă, arată doar cu cine avem alianță. */
+function PartnersCard() {
+  const data = usePartners();
+  if (!data || (!data.top.length && !data.others.length)) return null;
+  return (
+    <div className="card" data-testid="partner-top" style={{ ...card, marginTop: "14px" }}>
+      <CardHead title={data.top.length ? "Topul partenerilor" : "Partenerii regatului"} readout={data.top.length ? "ultimele 30 de zile" : ""} />
+      {data.top.length ? (
+        <ol style={{ margin: "14px 0 0", padding: 0, listStyle: "none" }}>
+          {data.top.map((row, index) => (
+            <li key={row.name} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 14px", padding: "11px 0", borderTop: index ? "1px solid rgba(255,255,255,.08)" : "none" }}>
+              <span aria-hidden="true" style={{ width: "30px", textAlign: "center", fontSize: index < 3 ? "21px" : "15px", color: ink2 }}>{["🥇", "🥈", "🥉"][index] ?? index + 1}</span>
+              <span style={{ flex: "1 1 150px", minWidth: 0, overflowWrap: "anywhere", fontSize: "16px", fontWeight: 500, color: index === 0 ? "#E2B467" : "#F6F1EA" }}>{row.name}</span>
+              <span style={{ fontFamily: MONO, fontSize: "12.5px", color: ink2 }}>{plural(row.joined, "membru nou", "membri noi")}{row.wrote ? (row.wrote === 1 ? ", unul scrie" : `, ${row.wrote} scriu`) : ""}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {data.others.length ? (
+        <p style={{ margin: "14px 0 0", color: ink2, overflowWrap: "anywhere" }}>{data.top.length ? "Suntem parteneri și cu " : "Suntem parteneri cu "}{data.others.join(", ")}.</p>
+      ) : null}
+    </div>
+  );
+}
+
 /** Cine a ajutat cel mai mult; nu apare dacă mulțumirile sunt oprite sau nu se pot citi. */
 function ThanksCard() {
   const data = useThanksTop();
@@ -304,6 +330,7 @@ export function TrendsSection() {
         <Lede>Cât se scrie, la ce oră e lume, câți vin în fiecare lună și unde se adună toată lumea.</Lede>
       </div>
       {body}
+      <PartnersCard />
       <ThanksCard />
     </section>
   );

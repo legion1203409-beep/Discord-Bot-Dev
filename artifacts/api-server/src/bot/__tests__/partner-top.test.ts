@@ -3,7 +3,7 @@ import { pool } from "@workspace/db";
 import { ensureDailyStatsTables } from "../daily-stats";
 import { DEFAULT_INVITE_TRACKING_CONFIG, normalizeInviteTrackingConfig, saveInviteTrackingConfig } from "../db";
 import { ensureInviteStatsTables } from "../invite-stats";
-import { duePartnerMonth, partnerTop, partnerTopEmbed, publishScheduledPartnerTop, sendPartnerTopNow } from "../partner-top";
+import { duePartnerMonth, partnerTop, publicPartners, partnerTopEmbed, publishScheduledPartnerTop, sendPartnerTopNow } from "../partner-top";
 
 const GUILD = "999000000000000889";
 const CHANNEL = "999000000000000890";
@@ -37,6 +37,17 @@ describe("topul partenerilor", () => {
     const text = partnerTopEmbed(rows, "Decembrie 2026").toJSON().description!;
     expect(text).toContain("omi\\*nos");
     expect(text).toContain("2 membri noi · 2 sunt încă aici · unul a scris");
+  });
+
+  it("pe site arată topul și restul partenerilor, fără linkurile care nu-s de partener", async () => {
+    await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ('ticket_progress:889901:1', $1, now()), ('ticket_progress:889902:1', $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+      [JSON.stringify({ alliancePosted: true, answers: { server_name: "MARE" } }), JSON.stringify({ alliancePosted: true, answers: { server_name: "ZZ Nou" } })]);
+    const shown = await publicPartners(GUILD, Date.parse("2026-12-31T21:00:00Z"));
+    await pool.query("DELETE FROM bot_state WHERE key LIKE 'ticket_progress:88990%'");
+    expect(shown.top.map((row) => row.name.toLowerCase())).toEqual(["domi*nos", "mare"]);
+    expect(shown.top[0]).toEqual({ name: expect.any(String), joined: 2, here: 2, wrote: 1 });
+    expect(shown.others).toContain("ZZ Nou");
+    expect(shown.others).not.toContain("MARE");
   });
 
   it("știe când e vremea: 1–3 ale lunii, pe 1 după prânz", () => {

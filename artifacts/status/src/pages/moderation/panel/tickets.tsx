@@ -322,7 +322,7 @@ function AlliancesCard() {
   return (
     <>
     <SectionCard title="🏆 Topul partenerilor" testId="tickets-partner-top">
-      <p className="pn-fh" style={{ marginBottom: 12 }}>Ce parteneri îți aduc oameni care chiar scriu. Fă câte un link pentru fiecare partener, ca botul să știe de unde vine lumea.</p>
+      <p className="pn-fh" style={{ marginBottom: 12 }}>Ce parteneri îți aduc oameni care chiar scriu. Fă câte un link pentru fiecare partener, ca botul să știe de unde vine lumea. Topul apare și pe pagina publică a serverului.</p>
       <Link href="/control/invitatii" className="pn-btn-ghost pn-btn-sm" data-testid="link-partner-top">Vezi topul și fă linkuri</Link>
     </SectionCard>
     <SectionCard title="Publicarea alianțelor" testId="tickets-alliances">

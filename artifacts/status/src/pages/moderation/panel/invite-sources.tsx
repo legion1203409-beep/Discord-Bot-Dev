@@ -172,7 +172,7 @@ export function InviteSourcesCard({ guildId, channels, enabled, topChannelId, sa
         </button>
         <ChannelField
           label="Topul partenerilor pe Discord" selectLabel="Canalul topului partenerilor" value={topChannelId || null} channels={channels} onChange={(next) => onTopChannel(next ?? "")}
-          hint="Pe 1 ale lunii, după ora 12, botul postează aici topul lunii trecute, cu banner. Fără canal, nu postează."
+          hint="Pe 1 ale lunii, după ora 12, botul postează aici topul lunii trecute, cu banner. Fără canal, topul apare doar pe pagina serverului de pe site."
         />
         <Fld label="Trimite topul acum" hint={topChannelId !== savedTopChannelId ? "Salvează întâi canalul ales." : "Pe ultimele 30 de zile. Nu dă tag nimănui."}>
           <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="partner-top-send" disabled={busy || !enabled || !savedTopChannelId || topChannelId !== savedTopChannelId} onClick={() => void sendTop()}>
