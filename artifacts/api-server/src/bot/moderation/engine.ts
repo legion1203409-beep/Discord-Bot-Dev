@@ -1512,7 +1512,7 @@ export async function handleModerationMessage(client: Client, message: Message):
     const places = [message.channelId, parent?.id, parent && "parentId" in parent ? parent.parentId : null];
     // În tichete se vorbește despre parteneriate, deci acolo linkurile sunt la locul lor.
     const allowed = places.some((id) => id && promoRule.allowedChannelIds.includes(id)) || places.some((id) => isTicketCategoryParentId(id, message.guildId));
-    const promo = allowed ? null : await detectSelfPromo({ client, guild: message.guild, userId: message.author.id, content });
+    const promo = allowed ? null : await detectSelfPromo({ client, guild: message.guild, userId: message.author.id, channelId: message.channelId, content });
     if (promo && await applyAutomatic(message.guild, config, message, promo, promoRule)) return true;
   }
   // The rule acts when anything is ticked: a deletion or a staff alert alone

@@ -81,7 +81,7 @@ export function AutoModModule() {
             selected={auto.promoFilter?.allowedChannelIds ?? []} onChange={(next) => set(["autoMod", "promoFilter", "allowedChannelIds"], next)}
           />
           <NoteRow tone="plain">
-            Mesajele care par o chemare merg la AI, ca o discuție obișnuită să nu fie ștearsă. Linkul serverului vostru e permis.
+            Mesajele care par o chemare merg la AI, ca o discuție obișnuită să nu fie ștearsă. Prinde și mesajele codate, ca „s3rv3r” sau „știu eu un server”, și chemările împărțite în mai multe mesaje. Linkul serverului vostru e permis.
           </NoteRow>
         </RuleCard>
         <RuleCard module={module} def={ruleOf(module, "scamFilter")} channelId={log}>
