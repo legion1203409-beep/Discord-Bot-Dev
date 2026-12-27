@@ -18,6 +18,7 @@ import {
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
+import { avatarOf, canAttach, quickCard, renderCard, type CardFile } from "./cards";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
 
 /* ------------------------------------------------------------------ */
@@ -305,11 +306,16 @@ async function openTicket(
     .setDescription(category.welcome.replaceAll("{user}", `<@${interaction.user.id}>`).slice(0, 4_000))
     .setFooter({ text: `Tichet #${id} · „Preia” e pentru staff, „Închide” pentru oricine din tichet` })
     .setTimestamp();
+  const card = canAttach(channel) ? await quickCard(async () => renderCard({
+    kind: "ticket", id, type: category.id, label: category.label, avatar: await avatarOf(interaction.user),
+    name: (interaction.member as GuildMember | null)?.displayName ?? interaction.user.globalName ?? interaction.user.username,
+  })) : null;
   if (reason) embed.addFields({ name: "📝 Despre ce e vorba", value: reason.slice(0, 1_024) });
   await channel.send({
     content: [`<@${interaction.user.id}>`, ...staff.map((roleId) => `<@&${roleId}>`)].join(" "),
     embeds: [embed],
     components: [ticketButtons(id, null)],
+    ...(card ? { files: [card] } : {}),
     allowedMentions: { users: [interaction.user.id], roles: staff },
   });
   await interaction.editReply(`✅ Tichetul tău e gata: <#${channel.id}>`);
@@ -463,6 +469,22 @@ export function ratingPrompt(config: SupportTicketsConfig, row: Pick<SupportTick
   };
 }
 
+type ClosedTicket = Pick<SupportTicketRow, "id" | "category_label"> & Partial<Pick<SupportTicketRow, "guild_id" | "category_id" | "opened_at" | "closed_at">>;
+/** „Te-a ajutat…”: cine a răspuns, cât a durat și stelele date (0 = încă niciuna). */
+async function closedTicketCard(client: Client, row: ClosedTicket, helper: string, given: number): Promise<CardFile | null> {
+  if (!row.opened_at) return null;
+  const opened = new Date(row.opened_at).getTime();
+  const ended = row.closed_at ? new Date(row.closed_at).getTime() : Date.now();
+  return quickCard(async () => {
+    const member = row.guild_id ? await client.guilds.cache.get(row.guild_id)?.members.fetch(helper).catch(() => null) : null;
+    const user = member?.user ?? await client.users.fetch(helper).catch(() => null);
+    return renderCard({
+      kind: "ticket-done", id: row.id, type: (row.category_id ?? "").replace(/^ext:/, ""), label: row.category_label, stars: given,
+      name: member?.displayName ?? user?.globalName ?? user?.username ?? "Staff-ul", duration: minutesText(ended - opened), avatar: await avatarOf(member ?? user),
+    });
+  });
+}
+
 /** Whether a member still sees a channel; without the member cached, their own overwrite decides. */
 export function memberCanSee(channel: TextChannel, userId: string): boolean {
   const perms = channel.permissionsFor?.(userId);
@@ -482,19 +504,21 @@ export function ratingPlaces(where: RatingWhere): Array<"dm" | "ticket"> {
  * is only used when the member can still see it. Says where it went, or null.
  */
 export async function askForRating(
-  client: Client, config: SupportTicketsConfig, row: Pick<SupportTicketRow, "id" | "opener_id" | "category_label">,
+  client: Client, config: SupportTicketsConfig, row: ClosedTicket & Pick<SupportTicketRow, "opener_id">,
   helper: string, guildName: string, channel: TextChannel | null,
 ): Promise<"dm" | "ticket" | null> {
   await pool.query(`UPDATE support_tickets SET rated_staff_id = $2 WHERE id = $1`, [row.id, helper]);
   const prompt = ratingPrompt(config, row, helper, guildName);
+  const card = await closedTicketCard(client, row, helper, 0);
+  const files = card ? { files: [card] } : {};
   for (const place of ratingPlaces(config.rating.where)) {
     if (place === "dm") {
       const opener = await client.users.fetch(row.opener_id).catch(() => null);
-      if (await opener?.send(prompt).catch(() => null)) return "dm";
+      if (await opener?.send({ ...prompt, ...files }).catch(() => null)) return "dm";
       continue;
     }
     const canSee = channel ? memberCanSee(channel, row.opener_id) : false;
-    if (channel && canSee && await channel.send({ content: `<@${row.opener_id}>`, ...prompt, allowedMentions: { users: [row.opener_id] } }).catch(() => null)) return "ticket";
+    if (channel && canSee && await channel.send({ content: `<@${row.opener_id}>`, ...prompt, ...(canAttach(channel) ? files : {}), allowedMentions: { users: [row.opener_id] } }).catch(() => null)) return "ticket";
   }
   return null;
 }
@@ -522,6 +546,12 @@ async function recordRating(interaction: ButtonInteraction, id: number, value: n
     )],
   });
   const client = interaction.client;
+  // Același card, acum cu stelele aprinse.
+  if (interaction.message?.attachments?.size) {
+    void closedTicketCard(client, row, row.rated_staff_id!, value)
+      .then((card) => card ? interaction.editReply({ files: [card], attachments: [] }) : null)
+      .catch(() => undefined);
+  }
   if (interaction.channelId !== row.channel_id) {
     await postTicketReview(client, row, value).catch((error) => {
       logger.warn({ error, guildId: row.guild_id, channelId: row.channel_id, ticketId: row.id }, "Ticket review could not be posted in its ticket channel");

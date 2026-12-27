@@ -10,6 +10,8 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   leave       {name, avatar, stayed}                          cine a plecat, aproape fără culoare
   boost       {name, avatar, count, tier, next}               mulțumirea pentru boost
   sanction    {type, name, avatar, server, duration}          mesajul privat la avertisment, mute, kick, ban
+  ticket      {id, type, label, name, avatar}                 biletul de la deschiderea tichetului
+  ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -513,7 +515,93 @@ def stamp(layer, text, color, cx, cy):
     layer.alpha_composite(shape, (cx - shape.width // 2, cy - shape.height // 2))
 
 
-KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
+TICKETS = {
+    "staff": ((255, 214, 130), (150, 62, 24)),
+    "partnership": ((140, 196, 255), (26, 64, 128)),
+    "help_report": ((140, 224, 160), (22, 94, 58)),
+    "appeal": ((204, 168, 255), (78, 40, 128)),
+}
+
+
+def star(d, cx, cy, radius, **paint):
+    d.polygon([(cx + math.sin(k * math.pi / 5) * radius * (0.45 if k % 2 else 1), cy - math.cos(k * math.pi / 5) * radius * (0.45 if k % 2 else 1)) for k in range(10)], **paint)
+
+
+def ticket_card(data, tag, halo, color):
+    """Un bilet adevărat: cotorul din dreapta se rupe pe linia punctată."""
+    left, top, right, bottom, cut = 42, 40, W - 42, base.H - 40, W - 268
+    s = 3
+    mask = Image.new("L", (W * s, base.H * s), 0)
+    m = ImageDraw.Draw(mask)
+    m.rounded_rectangle((left * s, top * s, right * s, bottom * s), radius=24 * s, fill=255)
+    for y in (top, bottom):
+        m.ellipse(((cut - 20) * s, (y - 20) * s, (cut + 20) * s, (y + 20) * s), fill=0)
+    mask = mask.resize((W, base.H), Image.Resampling.LANCZOS)
+    rim = Image.composite(Image.new("L", mask.size, 0), mask, mask.filter(ImageFilter.MinFilter(5)))
+    layer = blank()
+    layer.paste(Image.new("RGBA", mask.size, (20, 14, 12, 236)), (0, 0), mask)
+    stub = blank()
+    ImageDraw.Draw(stub).rectangle((cut, top, right, bottom), fill=halo + (150,))
+    layer = Image.alpha_composite(layer, Image.composite(stub, blank(), mask))
+    layer.paste(Image.new("RGBA", mask.size, color + (255,)), (0, 0), rim)
+    d = ImageDraw.Draw(layer)
+    for y in range(top + 34, bottom - 26, 16):
+        d.line((cut, y, cut, y + 8), fill=tuple(c * 3 // 4 for c in color), width=3)
+    name = label(data.get("name"), "Un membru")
+    portrait(layer, 158, base.H // 2, 76, color, data.get("avatar"), name)
+    d = ImageDraw.Draw(layer)
+    x, end = 270, cut - 34
+    text, small = base.fitted(d, " ".join(tag.upper()), SANS, 17, 11, end - x)
+    d.text((x, 88), text, font=small, fill=color, anchor="lm")
+    return layer, d, name, x, end, (cut + right) // 2, right - cut - 40
+
+
+def ticket(data):
+    base.H = 320
+    color, halo = TICKETS.get(data.get("type"), (GOLD, (128, 52, 22)))
+    layer, d, name, x, end, middle, width = ticket_card(data, "Tichet deschis", halo, color)
+    title, big = base.fitted(d, label(data.get("label"), "Tichet"), SERIF, 52, 21, end - x)
+    d.text((x, 144), title, font=big, fill=(255, 240, 214), anchor="lm")
+    line, fnt = base.fitted(d, f"Deschis de {name}", SANS, 23, 15, end - x)
+    d.text((x, 200), line, font=fnt, fill=(224, 208, 186), anchor="lm")
+    line, fnt = base.fitted(d, "Vizibil doar pentru tine și staff", SANS, 19, 13, end - x)
+    d.text((x, 238), line, font=fnt, fill=(176, 158, 136), anchor="lm")
+    number = int(data.get("id") or 0)
+    if number:
+        d.text((middle, 112), "N R .", font=base.font(SANS, 18), fill=color, anchor="mm")
+        text, fnt = base.fitted(d, str(number), SERIF, 84, 30, width)
+        d.text((middle, 172), text, font=fnt, fill=(255, 246, 230), anchor="mm")
+    else:
+        text, fnt = base.fitted(d, "Tichet nou", SERIF, 36, 20, width)
+        d.text((middle, 160), text, font=fnt, fill=(255, 246, 230), anchor="mm")
+    return base.animate(base.background(), layer)
+
+
+def ticket_done(data):
+    base.H = 320
+    color, halo = TICKETS.get(data.get("type"), (GOLD, (128, 52, 22)))
+    number = int(data.get("id") or 0)
+    layer, d, name, x, end, middle, width = ticket_card(data, f"Tichet închis #{number}" if number else "Tichet închis", halo, color)
+    d.text((x, 124), "Te-a ajutat", font=base.font(SANS, 21), fill=(200, 182, 158), anchor="lm")
+    title, big = base.fitted(d, name, SERIF, 50, 26, end - x)
+    d.text((x, 166), title, font=big, fill=(255, 240, 214), anchor="lm")
+    given = min(5, max(0, int(data.get("stars") or 0)))
+    for k in range(5):
+        if k < given:
+            star(d, x + 20 + k * 46, 230, 20, fill=(255, 205, 92))
+        else:
+            star(d, x + 20 + k * 46, 230, 20, fill=(46, 35, 28), outline=(142, 116, 80))
+    if given:
+        d.text((x + 246, 232), f"{given} din 5", font=base.font(SANS, 22), fill=(255, 224, 150), anchor="lm")
+    d.text((middle, 116), "A DURAT", font=base.font(SANS, 18), fill=color, anchor="mm")
+    text, fnt = base.fitted(d, label(data.get("duration"), "–"), SERIF, 44, 22, width)
+    d.text((middle, 164), text, font=fnt, fill=(255, 246, 230), anchor="mm")
+    text, fnt = base.fitted(d, label(data.get("label"), "Tichet"), SANS, 18, 12, width)
+    d.text((middle, 214), text, font=fnt, fill=(222, 206, 184), anchor="mm")
+    return base.animate(base.background(), layer)
+
+
+KINDS = {"ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
 
 
 def main():

@@ -831,9 +831,10 @@ export async function postTicketPanelIfMissing(
 
     let interactiveSent = false;
     try {
-      await channel.send(
-        channelTicketPanelPayload(channel, kind),
-      );
+      // Biletul stă liber deasupra panoului, ca editările de mai târziu ale panoului să nu-l piardă.
+      const { externalTicketCard } = await import("./external-ticket-rating");
+      const card = await externalTicketCard(channel, kind).catch(() => null);
+      await channel.send({ ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card] } : {}) });
       interactiveSent = true;
     } catch (err) {
       logger.error(

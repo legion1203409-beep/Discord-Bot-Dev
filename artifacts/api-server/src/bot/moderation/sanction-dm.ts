@@ -9,7 +9,7 @@
  * server comun cu membrul și Discord nu mai lasă mesajul să ajungă.
  */
 import type { User } from "discord.js";
-import { avatarOf, renderCard, type CardFile } from "../cards";
+import { avatarOf, quickCard, renderCard, type CardFile } from "../cards";
 import { logger } from "../../lib/logger";
 import { defaultModerationConfig, type ModerationConfig } from "../../moderation/config";
 
@@ -121,18 +121,13 @@ export function humanDuration(minutes: number): string {
   return some(minutes, "un minut", "minute");
 }
 
-let drawing = 0;
 /** Cardul sancțiunii. Decor: la un val de sancțiuni sau dacă întârzie, mesajul pleacă fără el. */
 export async function sanctionCard(config: ModerationConfig, input: Pick<SanctionDmInput, "type" | "guildName" | "durationMinutes">, user: User, name: string): Promise<CardFile | null> {
-  if (!config.sanctionDm.showCard || drawing >= 3) return null;
-  drawing++;
-  const made = avatarOf(user).then((avatar) => renderCard({
-    kind: "sanction", type: input.type, name, server: input.guildName, avatar,
+  if (!config.sanctionDm.showCard) return null;
+  return quickCard(async () => renderCard({
+    kind: "sanction", type: input.type, name, server: input.guildName, avatar: await avatarOf(user),
     duration: input.type === "mute" && input.durationMinutes ? humanDuration(input.durationMinutes) : null,
-  })).catch(() => null).finally(() => { drawing--; });
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 2_500); });
-  return Promise.race([made, late]).finally(() => clearTimeout(timer));
+  }));
 }
 
 /** Pune cardul în mesajul deja făcut. */

@@ -18,6 +18,8 @@ type CardInput =
   | { kind: "leave"; name: string; stayed: string | null; avatar: Buffer | null }
   | { kind: "boost"; name: string; count: number; tier: number; next: number | null; avatar: Buffer | null }
   | { kind: "sanction"; type: "warn" | "mute" | "kick" | "ban"; name: string; server: string; duration: string | null; avatar: Buffer | null }
+  | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
+  | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;
@@ -29,6 +31,17 @@ export async function renderCard(input: CardInput): Promise<CardFile | null> {
   const { renderBanner } = await import("./announcements");
   const image = await renderBanner(data, "cards.py").catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
   return image ? { attachment: image, name: `${input.kind}.gif` } : null;
+}
+
+let quick = 0;
+/** Card pentru un mesaj care nu poate aștepta: la aglomerație sau dacă întârzie, mesajul pleacă fără el. */
+export async function quickCard(make: () => Promise<CardFile | null>, ms = 2_500): Promise<CardFile | null> {
+  if (quick >= 3) return null;
+  quick++;
+  const made = make().catch(() => null).finally(() => { quick--; });
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  return Promise.race([made, late]).finally(() => clearTimeout(timer));
 }
 
 /** Fără dreptul de a atașa fișiere, Discord ar refuza tot mesajul. */

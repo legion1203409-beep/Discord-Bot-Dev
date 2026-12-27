@@ -22,7 +22,9 @@ import {
   memberCanSee,
   type ExternalTicketKind,
 } from "./support-tickets";
+import { avatarOf, canAttach, quickCard, renderCard, type CardFile } from "./cards";
 import { getTicketConfig } from "./ticket-config";
+import { isTicketLobbyTopic, ticketOwnerFromTopic } from "./ticket-lobby";
 
 /** Discord's overwrite type for a member (OverwriteType.Member). */
 const MEMBER_OVERWRITE = 1;
@@ -132,8 +134,8 @@ export async function closeExternalTicket(channel: unknown, client: Client, dele
   if (!deleted && !lostAccess(channel, ticket.openerId)) return;
   tracked.delete(candidate.id);
   try {
-    const closed = await pool.query<{ id: number; opener_id: string; category_label: string; claimed_by: string | null }>(
-      `UPDATE support_tickets SET status = 'closed', closed_at = now() WHERE id = $1 AND status = 'open' RETURNING id, opener_id, category_label, claimed_by`,
+    const closed = await pool.query<{ id: number; opener_id: string; category_label: string; claimed_by: string | null; guild_id: string; category_id: string; opened_at: Date; closed_at: Date }>(
+      `UPDATE support_tickets SET status = 'closed', closed_at = now() WHERE id = $1 AND status = 'open' RETURNING id, opener_id, category_label, claimed_by, guild_id, category_id, opened_at, closed_at`,
       [ticket.id],
     );
     const row = closed.rows[0];
@@ -171,6 +173,26 @@ export async function loadOpenExternalTickets(client: Client): Promise<void> {
 /** For tests. */
 export function trackedExternalTicket(channelId: string): Tracked | undefined {
   return tracked.get(channelId);
+}
+
+/** Biletul de deasupra panoului, la deschidere. Null în canalul public, fără dreptul de atașare sau dacă nu iese la timp. */
+export async function externalTicketCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
+  const target = channel as TextChannel & { topic?: string | null };
+  if (!canAttach(target) || isTicketLobbyTopic(target.topic)) return null;
+  const client = target.client;
+  await trackExternalTicket(target, client);
+  if (!tracked.has(target.id)) {
+    // Celălalt bot îi dă membrului acces la o clipă după ce face canalul.
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await trackExternalTicket(target, client);
+  }
+  const ticket = tracked.get(target.id);
+  const openerId = ticket?.openerId ?? ticketOwnerFromTopic(target.topic)?.userId;
+  if (!openerId) return null;
+  return quickCard(async () => {
+    const member = await target.guild.members.fetch(openerId).catch(() => null);
+    return member ? renderCard({ kind: "ticket", id: ticket?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, avatar: await avatarOf(member) }) : null;
+  });
 }
 
 /** Hooks the following of external tickets onto the client's events. */
