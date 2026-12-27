@@ -127,7 +127,7 @@ export async function sendPartnerTop(guild: Guild, channelId: string, fromDay: s
   const podium = canAttach(channel) ? await renderCard({
     kind: "podium", title: "Topul partenerilor", period,
     rows: rows.slice(0, 3).map((row) => ({ name: row.name, value: row.wrote ? people(row.wrote, "1 om a scris", "oameni au scris") : people(row.joined, "1 om a intrat", "oameni au intrat") })),
-  }) : null;
+  }, guild.id) : null;
   const embed = partnerTopEmbed(rows, period);
   if (podium) embed.setImage(`attachment://${podium.name}`);
   const message = await channel.send({

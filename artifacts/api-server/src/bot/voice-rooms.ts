@@ -167,7 +167,7 @@ async function panelWithCard(channel: VoiceChannel, room: VoiceRoom) {
     return renderCard({
       kind: "room", name: channel.name, owner: owner?.displayName ?? "Un membru", avatar: await avatarOf(owner),
       state: room.hidden ? "hidden" : room.locked ? "locked" : "open", limit: channel.userLimit,
-    });
+    }, channel.guild.id);
   })() : null;
   const panel = roomPanel(room, channel.userLimit);
   if (card) panel.embeds[0]!.setImage(`attachment://${card.name}`);
@@ -315,7 +315,7 @@ async function adWithCard(channel: VoiceBasedChannel, target: Parameters<typeof 
   const card = canAttach(target) ? await renderCard({
     kind: "lfg", game, details, here, total,
     faces: await Promise.all(humans(channel).slice(0, 8).map(async (member) => ({ name: member.displayName, avatar: await avatarOf(member) }))),
-  }) : null;
+  }, channel.guild.id) : null;
   if (card) message.embeds[0]!.setImage(`attachment://${card.name}`);
   return { ...message, ...(card ? { files: [card] } : {}) };
 }

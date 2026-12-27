@@ -29,12 +29,13 @@ type CardInput =
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;
 
-export async function renderCard(input: CardInput): Promise<CardFile | null> {
+/** `guildId` aduce tema serverului; fără el, culorile obișnuite. */
+export async function renderCard(input: CardInput, guildId?: string | null): Promise<CardFile | null> {
   const data = input.kind === "podium" ? { ...input, rows: input.rows.map((row) => ({ ...row, avatar: encode(row.avatar) })) }
     : input.kind === "lfg" ? { ...input, faces: input.faces.map((face) => ({ ...face, avatar: encode(face.avatar) })) }
     : "avatar" in input ? { ...input, avatar: encode(input.avatar) } : input;
   const { renderBanner } = await import("./announcements");
-  const image = await renderBanner(data, "cards.py").catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
+  const image = await renderBanner(data, "cards.py", guildId).catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
   return image ? { attachment: image, name: `${input.kind}.gif` } : null;
 }
 
@@ -68,5 +69,5 @@ export async function memberPodium(guild: Guild, title: string, period: string, 
     const member = row.userId ? guild.members.cache.get(row.userId) ?? await guild.members.fetch(row.userId).catch(() => null) : null;
     return { name: member?.displayName ?? row.name ?? "Fost membru", value: row.value, avatar: await avatarOf(member) };
   }));
-  return renderCard({ kind: "podium", title, period, rows: top });
+  return renderCard({ kind: "podium", title, period, rows: top }, guild.id);
 }

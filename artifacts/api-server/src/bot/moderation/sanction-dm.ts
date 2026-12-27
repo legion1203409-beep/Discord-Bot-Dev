@@ -122,12 +122,12 @@ export function humanDuration(minutes: number): string {
 }
 
 /** Cardul sancțiunii. Decor: la un val de sancțiuni sau dacă întârzie, mesajul pleacă fără el. */
-export async function sanctionCard(config: ModerationConfig, input: Pick<SanctionDmInput, "type" | "guildName" | "durationMinutes">, user: User, name: string): Promise<CardFile | null> {
+export async function sanctionCard(config: ModerationConfig, input: Pick<SanctionDmInput, "type" | "guildName" | "durationMinutes">, user: User, name: string, guildId?: string): Promise<CardFile | null> {
   if (!config.sanctionDm.showCard) return null;
   return quickCard(async () => renderCard({
     kind: "sanction", type: input.type, name, server: input.guildName, avatar: await avatarOf(user),
     duration: input.type === "mute" && input.durationMinutes ? humanDuration(input.durationMinutes) : null,
-  }));
+  }, guildId));
 }
 
 /** Pune cardul în mesajul deja făcut. */

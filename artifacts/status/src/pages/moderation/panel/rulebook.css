@@ -53,3 +53,4 @@
 .rb-wish .pn-inp { flex: 1 1 220px; min-width: 0; }
 .rb-colors label { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 10px; background: rgba(255, 255, 255, .04); font-size: 13px; }
 .rb-colors input { width: 30px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.rb-wait { display: grid; place-items: center; min-height: 110px; border: 1px dashed rgba(255, 255, 255, .14); border-radius: 8px; color: #949ba4; font-size: 13px; }

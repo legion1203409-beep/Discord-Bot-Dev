@@ -112,7 +112,7 @@ const words = (count: number) => (count === 1 ? "1 cuvânt" : `${count} ${count 
 
 async function boardFiles(channel: TextBasedChannel, word: string, spoken = 0) {
   if (!canAttach(channel)) return {};
-  const card = await renderCard({ kind: "fazan", word, note: `Următorul cuvânt începe cu ${fazanEnding(word).toUpperCase()}${spoken ? ` · ${words(spoken)} până acum` : ""}` });
+  const card = await renderCard({ kind: "fazan", word, note: `Următorul cuvânt începe cu ${fazanEnding(word).toUpperCase()}${spoken ? ` · ${words(spoken)} până acum` : ""}` }, "guildId" in channel ? channel.guildId : null);
   return card ? { files: [card] } : {};
 }
 
@@ -151,7 +151,7 @@ async function finish(game: Game, channel: TextBasedChannel) {
   const card = canAttach(channel) ? await renderCard({
     kind: "fazan-win", name: game.lastMember?.displayName ?? "Câștigătorul", word: game.state.current, avatar: await avatarOf(game.lastMember),
     detail: `${words(game.state.used.size - 1)} în rundă${game.settings.xpWinner ? ` · +${game.settings.xpWinner} XP` : ""}`,
-  }) : null;
+  }, "guildId" in channel ? channel.guildId : null) : null;
   if (card) embed.setImage(`attachment://${card.name}`);
   await sendTo(channel, { embeds: [embed], ...(card ? { files: [card] } : {}), allowedMentions: { parse: [] } });
 }

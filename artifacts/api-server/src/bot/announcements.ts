@@ -7,6 +7,7 @@ import path from "node:path";
 import { AttachmentBuilder, ChannelType, EmbedBuilder, PermissionFlagsBits, type Client, type Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
+import { loadCardTheme } from "./card-theme";
 
 export interface AnnouncementInput {
   channelId: string;
@@ -67,8 +68,8 @@ export function splitSections(body: string): { intro: string; sections: Announce
 const BANNER = "anunt.gif";
 
 /** Bannerul animat (Python). null dacă nu se poate desena: anunțul pleacă oricum, fără el. */
-export function renderAnnouncementBanner(title: string, kicker: string): Promise<Buffer | null> {
-  return renderBanner({ title, kicker });
+export function renderAnnouncementBanner(title: string, kicker: string, guildId?: string): Promise<Buffer | null> {
+  return renderBanner({ title, kicker }, "render.py", guildId);
 }
 
 export type RankCardInput = {
@@ -77,11 +78,12 @@ export type RankCardInput = {
 };
 
 /** Cardul de urcare sau coborâre în grad. null dacă nu se poate desena: anunțul pleacă doar cu text. */
-export function renderRankCard(input: RankCardInput): Promise<Buffer | null> {
-  return renderBanner({ ...input, avatar: input.avatar?.toString("base64") ?? null, icon: input.icon?.toString("base64") ?? null });
+export function renderRankCard(input: RankCardInput, guildId?: string): Promise<Buffer | null> {
+  return renderBanner({ ...input, avatar: input.avatar?.toString("base64") ?? null, icon: input.icon?.toString("base64") ?? null }, "render.py", guildId);
 }
 
-export function renderBanner(input: object, script: "render.py" | "cards.py" = "render.py"): Promise<Buffer | null> {
+export async function renderBanner(card: object, script: "render.py" | "cards.py" = "render.py", guildId?: string | null): Promise<Buffer | null> {
+  const input = guildId && !("theme" in card && card.theme) ? { ...card, theme: await loadCardTheme(guildId) } : card;
   return new Promise((resolve) => {
     const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", script)], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
@@ -255,7 +257,7 @@ async function recoverAnnouncement(client: Client | null, guildId: string, chann
 }
 
 async function designFor(client: Client, guild: Guild, input: AnnouncementInput) {
-  const banner = input.title.trim() ? await renderAnnouncementBanner(input.title, `Anunț · ${guild.name}`) : null;
+  const banner = input.title.trim() ? await renderAnnouncementBanner(input.title, `Anunț · ${guild.name}`, guild.id) : null;
   return {
     banner,
     guildName: guild.name,

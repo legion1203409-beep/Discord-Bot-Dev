@@ -3,8 +3,9 @@ import { pool } from "@workspace/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../cards", () => ({ renderCard: vi.fn(async () => ({ attachment: Buffer.from("x"), name: "rulebook.gif" })) }));
 import { renderCard } from "../cards";
+import { DEFAULT_THEME, saveCardTheme, themeFromWish } from "../card-theme";
 import { ModerationConfigSchema } from "../../moderation/config";
-import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, roman, textPages, decoratedTitle, ruleLines, rulebookPreview, rulebookSchema, saveRulebook, themeFromWish, DEFAULT_THEME, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
+import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, roman, textPages, decoratedTitle, ruleLines, rulebookPreview, rulebookSchema, saveRulebook, handleRulesAccept, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
 
 const OLD = "# 📜 Regulament\n━━━━━━━━\n**💬 Chat**\n1. Fără injurii.\n2) Fără spam\nSancțiune: mute o oră\n\n**🔊 Voce**\n• Nu striga în microfon";
 const G = "880000000000000001", CH = "880000000000000002", CH2 = "880000000000000003";
@@ -90,11 +91,47 @@ describe("tema pergamentelor", () => {
   it("tema aleasă ajunge pe pergamentele postate și se păstrează", async () => {
     const { client } = world();
     const theme = { ...DEFAULT_THEME, name: "Gheață", seal: "#1f6fb2" };
-    await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], theme });
+    await saveCardTheme(G, theme);
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A")] });
     vi.mocked(renderCard).mockClear();
-    await publishRulebook(client, G);
-    for (const [card] of vi.mocked(renderCard).mock.calls) expect(card).toMatchObject({ theme });
-    expect((await loadRulebook(G)).theme).toEqual(theme);
+    const { book } = await publishRulebook(client, G);
+    // Pozele își iau tema după server; cardul de text ia culoarea sigiliului.
+    for (const [, guildId] of vi.mocked(renderCard).mock.calls) expect(guildId).toBe(G);
+    expect(book.posted?.messageIds).toHaveLength(2);
+    await saveCardTheme(G, DEFAULT_THEME);
+  });
+});
+
+describe("Am citit și accept", () => {
+  const role = (over: object = {}) => ({ id: "990000000000000001", name: "Citit", managed: false, permissions: { has: () => false }, comparePositionTo: () => -1, ...over });
+  const setRole = (channels: Record<string, any>, value: any) => {
+    const guild = channels[CH].guild;
+    guild.members.me = { permissions: { has: () => true }, roles: { highest: {} } };
+    guild.roles = { fetch: async () => value, create: vi.fn(async () => role()) };
+    return guild;
+  };
+  it("face singur rolul, pune butonul doar pe ultimul mesaj și refuză un rol cu puteri", async () => {
+    const { channels, client } = world();
+    const guild = setRole(channels, role());
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], accept: { enabled: true, roleId: "" } });
+    const { book } = await publishRulebook(client, G);
+    expect(book.accept.roleId).toBe("990000000000000001");
+    expect(guild.roles.create).toHaveBeenCalledWith(expect.objectContaining({ permissions: [] }));
+    expect(channels[CH].send.mock.calls.map(([payload]: any) => payload.components.length)).toEqual([0, 0, 1]);
+    setRole(channels, role({ permissions: { has: () => true } }));
+    await expect(publishRulebook(client, G)).rejects.toThrow("permisiuni de staff");
+  });
+  it("dă rolul o singură dată", async () => {
+    const { channels } = world();
+    const guild = setRole(channels, role());
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], accept: { enabled: true, roleId: "990000000000000001" } });
+    const has = new Set<string>();
+    const add = vi.fn(async (value: any) => { has.add(value.id); });
+    guild.members.fetch = async () => ({ roles: { cache: has, add } });
+    const press = async () => { const editReply = vi.fn(async (_text: string) => undefined); await handleRulesAccept({ customId: "rules_accept", guild, user: { id: "1" }, deferReply: vi.fn(), editReply } as never); return editReply.mock.calls[0]![0]; };
+    expect(await press()).toContain("ai primit rolul");
+    expect(await press()).toContain("deja");
+    expect(add).toHaveBeenCalledTimes(1);
   });
 });
 

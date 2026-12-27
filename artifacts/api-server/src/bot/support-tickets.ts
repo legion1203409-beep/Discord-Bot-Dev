@@ -284,7 +284,7 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   }
   const card = canAttach(channel) ? await quickCard(() => renderCard({
     kind: "ticket-panel", type: (single && formKindOf(guildId, single.parentId)) ?? "", title: single?.label ?? config.panelTitle, note: single?.description || "Alege mai jos ce te aduce aici",
-  }), 8_000) : null;
+  }, guildId), 8_000) : null;
   if (messageId && "messages" in channel) {
     const existing = await channel.messages.fetch(messageId).catch(() => null);
     if (existing) {
@@ -403,7 +403,7 @@ async function openTicket(
   const card = canAttach(channel) ? await quickCard(async () => renderCard({
     kind: "ticket", id, type: formKindOf(guild.id, parentId) ?? category.id, label: category.label, avatar: await avatarOf(interaction.user),
     name: (interaction.member as GuildMember | null)?.displayName ?? interaction.user.globalName ?? interaction.user.username,
-  })) : null;
+  }, guild.id)) : null;
   if (reason) embed.addFields({ name: "📝 Despre ce e vorba", value: reason.slice(0, 1_024) });
   await channel.send({
     content: [`<@${interaction.user.id}>`, ...staff.map((roleId) => `<@&${roleId}>`)].join(" "),
@@ -642,7 +642,7 @@ async function closedTicketCard(client: Client, row: ClosedTicket, helper: strin
     return renderCard({
       kind: "ticket-done", id: row.id, type: (row.category_id ?? "").replace(/^ext:/, ""), label: row.category_label, stars: given,
       name: member?.displayName ?? user?.globalName ?? user?.username ?? "Staff-ul", duration: minutesText(ended - opened), avatar: await avatarOf(member ?? user),
-    });
+    }, row.guild_id);
   });
 }
 

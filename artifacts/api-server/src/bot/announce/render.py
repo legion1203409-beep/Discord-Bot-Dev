@@ -251,6 +251,9 @@ def animate(base, text, warm=True):
 
 def main():
     data = json.loads(sys.stdin.buffer.read() or b"{}")
+    sys.path.insert(0, str(Path(__file__).parent))
+    import theme as skin
+    skin.apply(sys.modules[__name__], data.get("theme"))
     out = render(data)
     out[0].save(sys.stdout.buffer, format="GIF", save_all=True, append_images=out[1:], duration=90, loop=0, disposal=1)
 

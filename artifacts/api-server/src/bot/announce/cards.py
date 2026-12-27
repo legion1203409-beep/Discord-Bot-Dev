@@ -30,6 +30,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import render as base  # noqa: E402
+import theme as skin  # noqa: E402
+from theme import ACTIVE, luminance, shade  # noqa: E402
 from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 
 W = base.W
@@ -165,6 +167,8 @@ def fazan(data):
 
 def animated(ground, still, change):
     """Ca `render.animate`, dar cu o parte care se schimbă la fiecare cadru."""
+    if ACTIVE["look"]:
+        return skin.drift(ground, still, ACTIVE["look"], base.FRAMES, change)
     rnd = random.Random(11)
     embers = [(rnd.uniform(40, W - 40), rnd.uniform(0, 1), rnd.uniform(1.2, 3.2), rnd.choice((1, 1, 2)), rnd.uniform(0, 6.28)) for _ in range(46)]
     frames = []
@@ -534,6 +538,7 @@ def star(d, cx, cy, radius, **paint):
 
 def ticket_card(data, tag, halo, color):
     """Un bilet adevărat: cotorul din dreapta se rupe pe linia punctată."""
+    halo, color = skin.paint(halo), skin.paint(color)
     left, top, right, bottom, cut = 42, 40, W - 42, base.H - 40, W - 268
     s = 3
     mask = Image.new("L", (W * s, base.H * s), 0)
@@ -690,71 +695,19 @@ def ticket_panel(data):
     return base.animate(base.background(), layer)
 
 
-SCROLL = {"paper": "#dec292", "ink": "#422210", "roll": "#e6b480", "seal": "#9e1e1a", "glow": "#a83c14", "sparks": "#ffb060", "motion": "embers"}
-
-
-def shade(color, factor):
-    return tuple(max(0, min(255, int(c * factor))) for c in color)
-
-
-def luminance(color):
-    channel = [c / 255 / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in color]
-    return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2]
-
-
-def contrast(a, b):
-    high, low = sorted((luminance(a), luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
 def theme(data):
     """Culorile pergamentului. Cerneala care nu s-ar citi pe hârtia aleasă e schimbată."""
-    given = {**SCROLL, **(data.get("theme") or {})}
-    look = {key: tuple(int(str(given[key])[k:k + 2], 16) for k in (1, 3, 5)) for key in SCROLL if key != "motion"}
+    given = {**skin.SCROLL, **(data.get("theme") or {})}
+    look = {key: skin.rgb(given[key]) for key in skin.SCROLL if key != "motion"}
     look["motion"] = given["motion"]
-    if contrast(look["ink"], look["paper"]) < 5:
+    if skin.contrast(look["ink"], look["paper"]) < 5:
         look["ink"] = (36, 20, 12) if luminance(look["paper"]) > 0.2 else (250, 240, 222)
-    mix = lambda k: tuple(int(a * k + b * (1 - k)) for a, b in zip(look["ink"], look["paper"]))
-    look["faded"], look["line"] = mix(0.72), mix(0.45)
+    look["faded"], look["line"] = skin.blend(look["ink"], look["paper"], 0.72), skin.blend(look["ink"], look["paper"], 0.45)
     return look
 
 
 def themed(layer, look):
-    """Fundalul în culoarea temei și scântei care urcă, fulgi care cad sau stele care clipesc."""
-    ground = Image.new("RGB", (W, base.H), shade(look["glow"], 0.07))
-    light = Image.new("RGB", (W, base.H), (0, 0, 0))
-    g = ImageDraw.Draw(light)
-    g.ellipse((-200, base.H * 0.35, 520, base.H * 1.7), fill=shade(look["glow"], 0.7))
-    g.ellipse((640, -base.H * 0.7, 1300, base.H * 0.75), fill=shade(look["glow"], 0.42))
-    g.ellipse((300, base.H * 0.6, 900, base.H * 1.6), fill=shade(look["glow"], 0.85))
-    ground = Image.blend(ground, light.filter(ImageFilter.GaussianBlur(90)), 0.8)
-    d = ImageDraw.Draw(ground)
-    d.rectangle((14, 14, W - 15, base.H - 15), outline=shade(look["roll"], 0.55), width=2)
-    d.rectangle((22, 22, W - 23, base.H - 23), outline=shade(look["roll"], 0.3), width=1)
-    rnd = random.Random(11)
-    motion, spark = look["motion"], look["sparks"]
-    bits = [(rnd.uniform(20, W - 20), rnd.uniform(0, 1), rnd.uniform(1.2, 3.4), rnd.choice((1, 1, 2)), rnd.uniform(0, 6.28), rnd.uniform(12, base.H - 12)) for _ in range(64)]
-    frames = []
-    for n in range(base.FRAMES):
-        t = n / base.FRAMES
-        back, front = blank(), blank()
-        for k, (x, phase, r, speed, ph, still_y) in enumerate(bits):
-            p = (phase + t * speed) % 1
-            if motion == "none":
-                break
-            if motion == "stars":
-                xx, y, a = x, still_y, int(255 * (0.5 + 0.5 * math.sin((t * speed + phase) * 6.28)))
-            else:
-                y = 10 + p * (base.H - 20) if motion == "snow" else base.H - 20 - p * (base.H - 30)
-                xx, a = x + math.sin(p * 6.28 + ph) * 12, int(255 * math.sin(p * math.pi))
-            # Fulgii trec și prin fața pergamentului; restul rămân în spate.
-            fd = ImageDraw.Draw(front if motion == "snow" and k % 3 == 0 else back)
-            fd.ellipse((xx - r * 2.4, y - r * 2.4, xx + r * 2.4, y + r * 2.4), fill=spark + (a // 4,))
-            fd.ellipse((xx - r, y - r, xx + r, y + r), fill=shade(spark, 1.25) + (a,))
-        frame = Image.alpha_composite(ground.convert("RGBA"), back.filter(ImageFilter.GaussianBlur(0.6)))
-        frames.append(Image.alpha_composite(Image.alpha_composite(frame, layer), front).convert("RGB"))
-    palette = frames[base.FRAMES // 2].quantize(colors=250, method=Image.Quantize.MEDIANCUT)
-    return [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+    return skin.drift(skin.ground(W, base.H, look), layer, look, base.FRAMES)
 
 
 def parchment(left, top, right, bottom, look):
@@ -903,6 +856,9 @@ KINDS = {"penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_
 
 def main():
     data = json.loads(sys.stdin.buffer.read() or b"{}")
+    # Pergamentele își iau singure culorile din temă; restul pozelor sunt recolorate.
+    if data.get("kind") not in ("rulebook", "penalties"):
+        skin.apply(base, data.get("theme"))
     out = KINDS[data.get("kind")](data)
     out[0].save(sys.stdout.buffer, format="GIF", save_all=True, append_images=out[1:], duration=90, loop=0, disposal=1)
 

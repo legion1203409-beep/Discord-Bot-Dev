@@ -64,6 +64,8 @@ export const HUB_HALLS: readonly HubHall[] = [
         keywords: "sugestii sugestie idei voturi propuneri cutie" },
       { id: "rulebook", title: "Regulament", text: "Regulile serverului pe capitole și ce primești dacă le încalci.", href: "/regulament", icon: "scroll",
         keywords: "regulament reguli rules pergament capitole sanctiuni" },
+      { id: "card-theme", title: "Tema pozelor", text: "O singură temă pentru toate pozele botului; o poate face și AI-ul.", href: "/tema-poze", icon: "star",
+        keywords: "tema poze culori imagini design card ai" },
       { id: "thanks", title: "Mulțumiri", text: "Cine ajută primește puncte de respect, cu /multumesc.", href: "/multumiri", icon: "star",
         keywords: "multumiri multumesc respect puncte ajutor reputatie" },
       { id: "voice-rooms", title: "Camera ta", text: "Fiecare își face camera lui vocală și poate căuta coechipieri.", href: "/camere", icon: "users",

@@ -194,7 +194,7 @@ export async function externalTicketCard(channel: unknown, kind: ExternalTicketK
   if (!openerId) return null;
   return quickCard(async () => {
     const member = await target.guild.members.fetch(openerId).catch(() => null);
-    return member ? renderCard({ kind: "ticket", id: ticket?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, avatar: await avatarOf(member) }) : null;
+    return member ? renderCard({ kind: "ticket", id: ticket?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, avatar: await avatarOf(member) }, target.guild.id) : null;
   });
 }
 
@@ -209,7 +209,7 @@ const LOBBY_CARDS: Record<ExternalTicketKind, { title: string; note: string }> =
 export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel;
   if (!isTicketLobbyTopic(target.topic) || !canAttach(target)) return null;
-  return quickCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }), 8_000);
+  return quickCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }, target.guild.id), 8_000);
 }
 
 /** Biletul cu ștampilă: formular complet, apoi hotărârea staff-ului. */
@@ -218,7 +218,7 @@ export async function ticketVerdictCard(channel: unknown, kind: ExternalTicketKi
   if (!canAttach(target)) return null;
   return quickCard(async () => {
     const member = await target.guild.members.fetch(userId).catch(() => null);
-    return member ? renderCard({ kind: "ticket-verdict", id: tracked.get(target.id)?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, verdict, avatar: await avatarOf(member) }) : null;
+    return member ? renderCard({ kind: "ticket-verdict", id: tracked.get(target.id)?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, verdict, avatar: await avatarOf(member) }, target.guild.id) : null;
   });
 }
 

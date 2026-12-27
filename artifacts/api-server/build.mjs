@@ -142,6 +142,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   await mkdir(announceDir, { recursive: true });
   await cp(path.join(artifactDir, "src/bot/announce/render.py"), path.join(announceDir, "render.py"));
   await cp(path.join(artifactDir, "src/bot/announce/cards.py"), path.join(announceDir, "cards.py"));
+  await cp(path.join(artifactDir, "src/bot/announce/theme.py"), path.join(announceDir, "theme.py"));
   await cp(path.join(artifactDir, "assets/announce-font-serif.ttf"), path.join(announceDir, "announce-font-serif.ttf"));
   await cp(path.join(artifactDir, "assets/announce-font-sans.ttf"), path.join(announceDir, "announce-font-sans.ttf"));
   await cp(path.join(artifactDir, "assets/activity-rank-font-license.txt"), path.join(announceDir, "font-license.txt"));

@@ -1,5 +1,6 @@
 import { isTicketCategoryParentId } from "../ticket-categories";
 import { detectSelfPromo } from "./self-promo";
+import { falseAlarmRow } from "./false-alarm";
 import { createHash, randomUUID } from "node:crypto";
 import {
   AutoModerationActionType,
@@ -655,6 +656,8 @@ export type ModerationNotifyOptions = {
   pingStaff?: boolean;
   /** A ready-made embed (with the files it shows) used instead of the template embed. */
   rich?: { embed: EmbedBuilder; files?: AttachmentBuilder[]; extraEmbeds?: EmbedBuilder[] };
+  /** Buttons under the alert. */
+  components?: Array<ReturnType<typeof falseAlarmRow>>;
 };
 
 /** The staff roles that "Anunță staff-ul" mentions: the configured ones, no duplicates, a sane maximum. */
@@ -717,7 +720,7 @@ export async function notify(
   const allowedMentions = pingRoles.length ? { parse: [] as never[], roles: pingRoles } : { parse: [] as never[] };
   const mentions = pingRoles.map((roleId) => `<@&${roleId}>`).join(" ");
   await channel.send(embed
-    ? { ...(mentions ? { content: mentions } : {}), embeds: [embed, ...(options?.rich?.extraEmbeds ?? [])], ...(options?.rich?.files?.length ? { files: options.rich.files } : {}), allowedMentions }
+    ? { ...(mentions ? { content: mentions } : {}), ...(options?.components ? { components: options.components } : {}), embeds: [embed, ...(options?.rich?.extraEmbeds ?? [])], ...(options?.rich?.files?.length ? { files: options.rich.files } : {}), allowedMentions }
     : { content: `${mentions ? `${mentions}\n` : ""}**${title}**\n${description}`.slice(0, 2_000), allowedMentions },
   ).then(() => {
     notificationDestinationIssues.delete(destinationKey);
@@ -912,7 +915,7 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
         appealTicketGuildId: getTicketConfig(input.guildId).categories.appeal ? input.guildId : null,
         moderator: isAutomatic ? "Moderarea automată" : actor.displayName || actor.user.username,
       };
-      return withSanctionCard(buildSanctionDm(config, details), await sanctionCard(config, details, target!.user, target!.displayName ?? target!.user.username));
+      return withSanctionCard(buildSanctionDm(config, details), await sanctionCard(config, details, target!.user, target!.displayName ?? target!.user.username, input.guildId));
     }
     : null;
   // A kick or a ban is announced first: afterwards the member cannot be reached.
@@ -1304,6 +1307,8 @@ async function applyAutomaticSerialized(
       },
       {
         ...(plan.alertStaff ? { pingStaff: true } : {}),
+        // Doar dacă s-a luat vreo măsură are ce anula staff-ul.
+        ...(deleteMessage || plan.primary ? { components: [falseAlarmRow(message.author.id, message.id)] } : {}),
         rich: await buildAutomodEmbed({
           guild, kind: detection.kind, detail: why, userId: message.author.id, channelId: message.channelId,
           actionSummary: describeRulePlan(plan, { deletionSucceeded }) + escalationNote(step),
@@ -1581,6 +1586,7 @@ export async function handleModerationMessage(client: Client, message: Message):
       // The AI log is the only notice for this finding, so the staff ping rides on it.
       {
         ...(aiPlan.alertStaff ? { pingStaff: true } : {}),
+        ...(aiPlan.deleteMessage || aiPlan.primary ? { components: [falseAlarmRow(message.author.id, message.id)] } : {}),
         rich: await buildAutomodEmbed({
           guild: message.guild, kind: "ai", detail: aiFinding.detail, userId: message.author.id, channelId: message.channelId,
           actionSummary: describeConfiguredPlan(aiPlan), messageContent: evidence.messageContent,

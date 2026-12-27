@@ -380,7 +380,7 @@ async function rankCardFor(guild: Guild, settings: StaffRanksSettings, proposal:
   return renderRankCard({
     kind: proposal.kind, name: member.displayName, username: member.user.username,
     from: name(proposal.fromRank), to: name(proposal.toRank), avatar, icon,
-  });
+  }, guild.id);
 }
 
 /** Butoanele din canalul staffului. Doar cine poate administra serverul decide. */

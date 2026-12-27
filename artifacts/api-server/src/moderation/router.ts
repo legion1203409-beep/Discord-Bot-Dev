@@ -28,7 +28,8 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
-import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, saveRulebook, themeFromWish, themeSchema, writeRulebook } from "../bot/rulebook";
+import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
+import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
@@ -3692,13 +3693,14 @@ const rulebookCall = async <T>(run: () => Promise<T>): Promise<T> => {
 router.get("/guilds/:guildId/rulebook", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");
-  res.set("Cache-Control", "no-store").json(await loadRulebook(guildId));
+  const book = await loadRulebook(guildId);
+  res.set("Cache-Control", "no-store").json({ ...book, theme: await loadCardTheme(guildId), accepted: acceptedCount(getModerationClient(), guildId, book) });
 }));
 
 router.put("/guilds/:guildId/rulebook", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config", true);
-  res.set("Cache-Control", "no-store").json(await saveRulebook(guildId, parse(rulebookSchema, req.body)));
+  res.set("Cache-Control", "no-store").json({ ...await saveRulebook(guildId, parse(rulebookSchema, req.body)), theme: await loadCardTheme(guildId) });
 }));
 
 /** Regulile de acum din canal, propuse pe capitole; nu salvează nimic. */
@@ -3720,12 +3722,45 @@ router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
 }));
 
-/** „Albastru, cu gheață” → o temă nouă pentru pergamente; nu salvează nimic. */
-router.post("/guilds/:guildId/rulebook/theme", asyncRoute(async (req, res) => {
+/** Tema tuturor pozelor botului pe serverul ăsta. */
+router.get("/guilds/:guildId/card-theme", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json({ theme: await loadCardTheme(guildId), standard: DEFAULT_THEME });
+}));
+
+router.put("/guilds/:guildId/card-theme", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { theme } = parse(z.object({ theme: themeSchema }).strict(), req.body);
+  const saved = await saveCardTheme(guildId, theme);
+  await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "card_theme.updated", targetType: "guild", targetId: guildId, detail: { name: saved.name } }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ theme: saved });
+}));
+
+/** „Albastru, cu gheață” → o temă propusă; nu salvează nimic. */
+router.post("/guilds/:guildId/card-theme/wish", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config", true);
   const { wish, current } = parse(z.object({ wish: z.string().trim().min(2, "Scrie cum vrei să arate.").max(300), current: themeSchema }).strict(), req.body);
-  res.set("Cache-Control", "no-store").json({ theme: await rulebookCall(() => themeFromWish(wish, current)) });
+  try {
+    res.set("Cache-Control", "no-store").json({ theme: await themeFromWish(wish, current) });
+  } catch (error) {
+    if (error instanceof ThemeError) throw new ModerationAuthError(503, error.message);
+    throw error;
+  }
+}));
+
+/** O poză de probă în tema cerută: ?sample=welcome&theme=<JSON>. */
+router.get("/guilds/:guildId/card-theme/sample", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const sample = parse(z.enum(Object.keys(THEME_SAMPLES) as [ThemeSample, ...ThemeSample[]]), req.query.sample);
+  let raw: unknown;
+  try { raw = JSON.parse(String(req.query.theme ?? "").slice(0, 1_000)); } catch { throw new ModerationAuthError(400, "Tema nu e validă."); }
+  const image = await drawPreview({ ...THEME_SAMPLES[sample], theme: parse(themeSchema, raw) });
+  if (!image) throw new ModerationAuthError(503, "Poza nu s-a putut desena acum.");
+  res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
 }));
 
 /** AI-ul scrie regulamentul (sau doar treptele, din setările botului); omul verifică și salvează. */
@@ -3748,7 +3783,7 @@ router.post("/guilds/:guildId/rulebook/publish", asyncRoute(async (req, res) => 
   await moderationStore.writeAudit({
     guildId, actorId: session.userId, eventType: "rulebook.published", targetType: "channel", targetId: book.channelId, detail: { chapters: book.chapters.length },
   }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json({ ...book, url });
+  res.set("Cache-Control", "no-store").json({ ...book, url, theme: await loadCardTheme(guildId), accepted: acceptedCount(getModerationClient(), guildId, book) });
 }));
 
 router.get("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {

@@ -4829,6 +4829,16 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleChatHeatButton(interaction);
   }
 
+  if (id === "rules_accept") {
+    const { handleRulesAccept } = await import("./rulebook");
+    return handleRulesAccept(interaction);
+  }
+
+  if (id.startsWith("falsealarm_")) {
+    const { handleFalseAlarmButton } = await import("./moderation/false-alarm");
+    return handleFalseAlarmButton(interaction);
+  }
+
   if (id.startsWith("sugg_")) {
     return handleSuggestionButton(interaction);
   }
@@ -5822,6 +5832,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("staffrank_") ||
         customId.startsWith("sugg_") ||
         customId.startsWith("heat_") ||
+        customId.startsWith("falsealarm_") ||
+        customId.startsWith("rules_") ||
         customId.startsWith("guard_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
@@ -6452,6 +6464,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("heat_") ||
+          interaction.customId.startsWith("falsealarm_") ||
+          interaction.customId.startsWith("rules_") ||
           interaction.customId.startsWith("guard_") ||
           interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("verification_") ||

@@ -186,7 +186,7 @@ async function suggestionCard(channel: Parameters<typeof canAttach>[0], suggesti
   return renderCard({
     kind: "suggestion", id: suggestion.id, status: suggestion.status, up: votes.up, down: votes.down,
     name: author?.globalName ?? author?.username ?? "Un membru", avatar: await avatarOf(author),
-  });
+  }, suggestion.guildId);
 }
 
 export function suggestionEmbed(

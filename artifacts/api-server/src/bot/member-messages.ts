@@ -160,9 +160,9 @@ export async function inviterOf(member: MemberMessageMember, tries = 4): Promise
 async function memberCard(member: MemberMessageMember, event: MemberMessageEvent): Promise<CardFile | null> {
   const name = member.displayName ?? "Un membru";
   const avatar = await avatarOf(member as GuildMember);
-  if (event === "leave") return renderCard({ kind: "leave", name, stayed: stayedFor(member.joinedTimestamp), avatar });
+  if (event === "leave") return renderCard({ kind: "leave", name, stayed: stayedFor(member.joinedTimestamp), avatar }, member.guild.id);
   const inviter = await inviterOf(member).catch(() => null);
-  return renderCard({ kind: "welcome", name, avatar, number: member.guild.memberCount, server: member.guild.name, inviter });
+  return renderCard({ kind: "welcome", name, avatar, number: member.guild.memberCount, server: member.guild.name, inviter }, member.guild.id);
 }
 
 /** Câte boost-uri cere nivelul următor; null când e deja ultimul. */
@@ -189,7 +189,7 @@ export async function sendBoostThanks(member: GuildMember, now = Date.now(), set
   await new Promise((resolve) => setTimeout(resolve, settleMs));
   const count = Math.max(1, member.guild.premiumSubscriptionCount ?? 1);
   const card = config.cards && canAttach(channel)
-    ? await renderCard({ kind: "boost", name: member.displayName, count, ...nextBoostGoal(count), avatar: await avatarOf(member) }) : null;
+    ? await renderCard({ kind: "boost", name: member.displayName, count, ...nextBoostGoal(count), avatar: await avatarOf(member) }, member.guild.id) : null;
   await (channel as TextChannel).send({
     content: `💎 <@${member.id}> a dat boost serverului! Îți mulțumim din suflet.`,
     ...(card ? { files: [card] } : {}), allowedMentions: { parse: [], users: [member.id] },
