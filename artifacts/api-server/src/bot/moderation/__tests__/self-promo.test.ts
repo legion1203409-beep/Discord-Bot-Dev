@@ -66,6 +66,26 @@ describe("autopromovare fără link", () => {
     expect(await say("pe un server", 200_000)).toBeNull();
   });
 
+  it("nu leagă o supărare de un „hai toți dm” (caz real), nici cu un AI prea sigur pe el", async () => {
+    const judge = says(true, 99);
+    const chat = async (userId: string, ...lines: string[]) => {
+      let hit: unknown = null;
+      for (const [index, content] of lines.entries()) hit ??= await detectSelfPromo({ client: {} as never, guild: { id: "g", name: "R" }, userId, channelId: "c", content, now: 1_000 * (index + 1) }, judge as never);
+      return hit;
+    };
+    expect(await chat("graur", "Aaaa ce rost mai are un server??", "Hai toti dm nu?")).toBeNull();
+    expect(await chat("b", "serverul asta e mort", "hai pe voce")).toBeNull();
+    expect(judge).not.toHaveBeenCalled();
+    expect(await chat("c", "am un server de gta", "hai toti dm")).not.toBeNull();
+    expect(await chat("d", "intrati si voi", "pe serverul lui vlad")).not.toBeNull();
+  });
+
+  it("mesajele legate cer mai multă siguranță decât unul întreg", async () => {
+    const say = (content: string, now: number, confidence: number) => detectSelfPromo({ client: {} as never, guild: { id: "g", name: "R" }, userId: `prag${confidence}`, channelId: "c", content, now }, says(true, confidence) as never);
+    await say("cine vrea sa intre", 1_000, 80); expect(await say("pe un server", 2_000, 80)).toBeNull();
+    await say("cine vrea sa intre", 1_000, 95); expect(await say("pe un server", 2_000, 95)).not.toBeNull();
+  });
+
   it("e oprită la început; pornită, șterge, avertizează și anunță staff-ul", () => {
     expect(ModerationConfigSchema.parse({}).autoMod.promoFilter).toMatchObject({ enabled: false, action: "warn", deleteMessage: true, alertStaff: true, allowedChannelIds: [] });
   });
