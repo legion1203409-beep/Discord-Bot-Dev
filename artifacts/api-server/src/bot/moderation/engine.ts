@@ -28,7 +28,7 @@ import { buildAutomodEmbed } from "./automod-embed";
 import { shouldApplyLinkBlockInChannel } from "./automod-policy";
 import { describeConfiguredPlan, describeMemberActions, describeRulePlan, planRuleActions, ruleHasEffect, type RuleActionPlan, type RuleActionSettings } from "./rule-actions";
 import { deliverWarningInGuild } from "./warning-delivery";
-import { announceThenRemove, buildSanctionDm, sendSanctionDm, shouldSendSanctionDm } from "./sanction-dm";
+import { announceThenRemove, buildSanctionDm, sanctionCard, sendSanctionDm, shouldSendSanctionDm, withSanctionCard, type SanctionDmInput } from "./sanction-dm";
 import type { AutoModerationActionExecution } from "discord.js";
 import { NATIVE_AUTOMOD_KEYWORD_RULE_NAME } from "../native-automod";
 import { detectContent, detectScamContent, detectScamImageText, SlidingRateLimiter, SlidingUniqueMessageRateLimiter, type ContentThresholds, type Detection } from "./detectors";
@@ -901,7 +901,8 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
   // The private message to the sanctioned member, when the server turned it on.
   let dmDelivered: boolean | undefined;
   const sanctionDm = target && shouldSendSanctionDm(config, input.type, input.source)
-    ? () => buildSanctionDm(config, {
+    ? async () => {
+      const details: SanctionDmInput = {
         type: input.type as "warn" | "mute" | "kick" | "ban",
         guildName: guild.name,
         reason: reason(input),
@@ -910,11 +911,13 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
         appealPageUrl: getAppealWebsiteUrl(input.guildId),
         appealTicketGuildId: getTicketConfig(input.guildId).categories.appeal ? input.guildId : null,
         moderator: isAutomatic ? "Moderarea automată" : actor.displayName || actor.user.username,
-      })
+      };
+      return withSanctionCard(buildSanctionDm(config, details), await sanctionCard(config, details, target!.user, target!.displayName ?? target!.user.username));
+    }
     : null;
   // A kick or a ban is announced first: afterwards the member cannot be reached.
   const removeAfterDm = async (remove: () => Promise<unknown>) => {
-    dmDelivered = await announceThenRemove(target!.user, sanctionDm?.() ?? null, remove, guild.name, input.guildId);
+    dmDelivered = await announceThenRemove(target!.user, sanctionDm ? await sanctionDm() : null, remove, guild.name, input.guildId);
   };
   try {
   caseId = await createCase(input, "pending", { actionId });
@@ -1083,7 +1086,7 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
       .catch((error: unknown) => logger.warn({ error, guildId: input.guildId }, "Guard could not count a staff action"));
   }
   if (sanctionDm && (input.type === "warn" || input.type === "mute")) {
-    dmDelivered = await sendSanctionDm(target!.user, sanctionDm(), input.guildId);
+    dmDelivered = await sendSanctionDm(target!.user, await sanctionDm(), input.guildId);
   }
   if (dmDelivered !== undefined) {
     actionAuditDetails = { ...actionAuditDetails, privateMessage: dmDelivered ? "trimis" : "nu a ajuns (mesajele private închise)" };

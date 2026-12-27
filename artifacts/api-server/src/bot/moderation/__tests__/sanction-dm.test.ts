@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ModerationConfigSchema, type ModerationConfig } from "../../../moderation/config";
-import { announceThenRemove, buildSanctionDm, sendSanctionDm, shouldSendSanctionDm } from "../sanction-dm";
+import { avatarOf, renderCard } from "../../cards";
+import { defaultModerationConfig } from "../../../moderation/config";
+import { announceThenRemove, buildSanctionDm, humanDuration, sanctionCard, sendSanctionDm, shouldSendSanctionDm, withSanctionCard } from "../sanction-dm";
 
 const config = (sanctionDm: Record<string, unknown> = {}, embeds: Record<string, unknown> = {}): ModerationConfig =>
   ModerationConfigSchema.parse({ sanctionDm, embeds });
@@ -112,5 +114,33 @@ describe("the private message on a sanction", () => {
     calls.length = 0;
     expect(await announceThenRemove(user as never, null, async () => { calls.push("ban"); }, "Regatul", "9")).toBeUndefined();
     expect(calls).toEqual(["ban"]);
+  });
+});
+
+describe("cardul sancțiunii", () => {
+  const user = { id: "1" } as never;
+  const on = { ...defaultModerationConfig, sanctionDm: { ...defaultModerationConfig.sanctionDm, enabled: true } };
+
+  // Prima încărcare a modulelor de desen e lentă doar în teste; pe server totul e deja într-un fișier.
+  beforeAll(async () => { await avatarOf(null); await renderCard({ kind: "sanction", type: "warn", name: "x", server: "x", duration: null, avatar: null }); }, 30_000);
+
+  it("apare deasupra detaliilor și nu schimbă restul mesajului", async () => {
+    const input = { type: "mute" as const, guildName: "Regatul", reason: "Spam", durationMinutes: 30, caseId: "c" };
+    const plain = buildSanctionDm(on, input);
+    const full = withSanctionCard(plain, await sanctionCard(on, input, user, "Ana")) as typeof plain & { files: Array<{ name: string }> };
+    expect(full.files[0]!.name).toBe("sanction.gif");
+    expect(full.embeds[0]).toEqual({ ...plain.embeds[0], image: { url: "attachment://sanction.gif" } });
+    expect(withSanctionCard(plain, null)).toBe(plain);
+  }, 15_000);
+
+  it("se poate opri, iar la un val se desenează cel mult trei deodată", async () => {
+    const input = { type: "warn" as const, guildName: "Regatul" };
+    expect(await sanctionCard({ ...on, sanctionDm: { ...on.sanctionDm, showCard: false } }, input, user, "Ana")).toBeNull();
+    const made = await Promise.all(Array.from({ length: 8 }, () => sanctionCard(on, input, user, "Ana")));
+    expect(made.slice(3)).toEqual([null, null, null, null, null]);
+  }, 15_000);
+
+  it("spune durata pe românește", () => {
+    expect([1, 10, 30, 60, 90, 120, 1_440, 10_080, 40_320].map(humanDuration)).toEqual(["un minut", "10 minute", "30 de minute", "o oră", "90 de minute", "2 ore", "o zi", "7 zile", "28 de zile"]);
   });
 });

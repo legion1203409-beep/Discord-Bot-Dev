@@ -2,12 +2,12 @@
 import "./staff-activity.css";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetchWithMeta, type InviteStatsRange } from "../../../hooks/use-moderation-api";
-import { ChannelField, Fields, Fld, Ico, NoteRow, SectionCard, Seg, Spinner, SwitchField } from "./fields";
+import { ChannelField, Fields, Fld, Ico, NoteRow, Pill, SectionCard, Seg, Spinner, SwitchField } from "./fields";
 import type { ChannelOption } from "./fields";
 import { bestSource, byInviter, partnerAdvice, partnerRanking, partnersWithoutLink, shareText, sourceName, type InvitePerson, type InviteSource } from "./invite-sources-model";
 
 const RANGES: ReadonlyArray<readonly [InviteStatsRange, string]> = [["7", "7 zile"], ["30", "30 de zile"], ["90", "90 de zile"], ["all", "Tot"]];
-type Data = { since: string | null; rows: InviteSource[]; people: InvitePerson[]; partners: string[] };
+type Data = { since: string | null; rows: InviteSource[]; people: InvitePerson[]; partners: string[]; hiddenPartners?: string[] };
 const VIEWS = [["partners", "🏆 Top parteneri"], ["sources", "Servere și linkuri"], ["inviters", "Cine a invitat"], ["people", "Ultimii intrați"]] as const;
 const day = (iso: string) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const fmt = (value: number) => value.toLocaleString("ro-RO");
@@ -54,6 +54,10 @@ export function InviteSourcesCard({ guildId, channels, enabled, topChannelId, sa
     setLabel("");
   }, "Nu am putut face linkul.");
 
+  const showOnSite = (name: string, shown: boolean) => run(async () => {
+    await apiFetchWithMeta(`/guilds/${guildId}/partner-visibility`, { method: "PUT", body: JSON.stringify({ name, hidden: !shown }) });
+    setNotice(shown ? `„${name}” apare din nou pe site.` : `„${name}” nu mai apare pe site.`);
+  }, "Nu am putut schimba ce se vede pe site.");
   const sendTop = () => run(async () => {
     await apiFetchWithMeta(`/guilds/${guildId}/partner-top`, { method: "POST", body: JSON.stringify({}) });
     setNotice("Topul partenerilor a fost trimis pe Discord.");
@@ -61,6 +65,7 @@ export function InviteSourcesCard({ guildId, channels, enabled, topChannelId, sa
 
   const ranking = data ? partnerRanking(data.rows) : [];
   const missing = data ? partnersWithoutLink(data.partners, data.rows) : [];
+  const onSite = [...new Map([...ranking.map((item) => item.name), ...(data?.partners ?? [])].map((name) => [name.trim().toLowerCase(), name])).values()].sort((a, b) => a.localeCompare(b, "ro"));
   const best = data ? bestSource(data.rows) : null;
   return (
     <SectionCard title="De unde vin membrii" small={data?.since ? `urmărit din ${new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "long", year: "numeric" }).format(new Date(data.since))}` : undefined} testId="invite-sources">
@@ -158,6 +163,15 @@ export function InviteSourcesCard({ guildId, channels, enabled, topChannelId, sa
           <Fld label="Parteneri fără link" hint="Au alianța publicată, dar nu se știe câți aduc. Apasă pe unul și fă-i linkul mai jos." wide>
             <div className="sa-who" style={{ flexWrap: "wrap" }}>
               {missing.slice(0, 20).map((name) => <button key={name} type="button" className="pn-btn-ghost pn-btn-sm" aria-pressed={label === name} onClick={() => { setLabel(name); setPartner(true); }}>{name}</button>)}
+            </div>
+          </Fld>
+        ) : null}
+        {view === "partners" && onSite.length ? (
+          <Fld label="Apar pe pagina publică" hint="Debifează un partener ca să nu mai apară pe codelinked.app/server. Se salvează pe loc; alianța rămâne, iar pe Discord nu se schimbă nimic." wide>
+            <div className="sa-who" style={{ flexWrap: "wrap" }} data-testid="partner-visibility">
+              {onSite.map((name) => (
+                <Pill key={name} checked={!data?.hiddenPartners?.includes(name.trim().toLowerCase())} label={`${name} apare pe site`} onChange={(next) => { if (!busy) void showOnSite(name, next); }}>{name}</Pill>
+              ))}
             </div>
           </Fld>
         ) : null}

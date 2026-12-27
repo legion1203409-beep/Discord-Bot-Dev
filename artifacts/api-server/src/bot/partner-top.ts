@@ -46,19 +46,56 @@ export async function partnerTop(guildId: string, fromDay: string, toDay: string
   return rows;
 }
 
+const hiddenKey = (guildId: string) => `hidden_partners:${guildId}`;
+const sameName = (name: string) => name.trim().toLowerCase();
+
+/** Partenerii pe care staff-ul i-a scos de pe pagina publică (nume cu litere mici). */
+export async function hiddenPartners(guildId: string): Promise<string[]> {
+  await ensureBotStateTable();
+  const { rows } = await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [hiddenKey(guildId)]);
+  try {
+    const list: unknown = JSON.parse(rows[0]?.value ?? "[]");
+    return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [];
+  } catch { return []; }
+}
+
+export async function setPartnerHidden(guildId: string, name: string, hidden: boolean): Promise<string[]> {
+  const next = (await hiddenPartners(guildId)).filter((item) => item !== sameName(name));
+  if (hidden) next.push(sameName(name));
+  await pool.query(
+    "INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+    [hiddenKey(guildId), JSON.stringify(next.slice(-200))]);
+  publicCache.delete(guildId);
+  return next;
+}
+
+const publicCache = new Map<string, { at: number; value: PublicPartners }>();
+
+/** Ca `publicPartners`, dar recalculat cel mult o dată la 5 minute; o ascundere se vede imediat. */
+export async function cachedPublicPartners(guildId: string): Promise<PublicPartners> {
+  const known = publicCache.get(guildId);
+  if (known && Date.now() - known.at < 5 * 60_000) return known.value;
+  const value = await publicPartners(guildId);
+  publicCache.set(guildId, { at: Date.now(), value });
+  return value;
+}
+
 export type PublicPartners = { top: Array<{ name: string; joined: number; here: number; wrote: number }>; others: string[] };
 
 /** Pentru pagina publică: topul pe 30 de zile, apoi partenerii cu alianța publicată care nu-s încă în el. */
 export async function publicPartners(guildId: string, now = Date.now()): Promise<PublicPartners> {
   const today = statsDay(now);
-  const [rows, names] = await Promise.all([
-    partnerTop(guildId, shiftStatsDay(today, -29), today, 5),
+  const [all, names, hiddenList] = await Promise.all([
+    partnerTop(guildId, shiftStatsDay(today, -29), today, 50),
     ensureBotStateTable().then(() => partnerServerNames()),
+    hiddenPartners(guildId),
   ]);
+  const hidden = new Set(hiddenList);
+  const rows = all.filter((row) => !hidden.has(sameName(row.name))).slice(0, 5);
   const shown = new Set(rows.map((row) => row.name.toLowerCase()));
   return {
     top: rows.map(({ name, joined, here, wrote }) => ({ name, joined, here, wrote })),
-    others: names.filter((name) => !shown.has(name.toLowerCase())).slice(0, 12),
+    others: names.filter((name) => !shown.has(name.toLowerCase()) && !hidden.has(sameName(name))).slice(0, 12),
   };
 }
 

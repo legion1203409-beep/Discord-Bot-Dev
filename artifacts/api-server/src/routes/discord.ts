@@ -5,7 +5,7 @@ import { getBotClient, GUILD_ID, isBotOnline } from "../bot/index";
 import { fetchDiscordGuildStats, fetchDiscordGuildStatsViaRest } from "./discord-stats";
 import { completedStatsDay, getDailyStats, getServerTrends, type ServerTrends } from "../bot/daily-stats";
 import { getConfigCached } from "../bot/config-cache";
-import { publicPartners, type PublicPartners } from "../bot/partner-top";
+import { cachedPublicPartners } from "../bot/partner-top";
 import { publicRooms } from "../bot/voice-rooms";
 import { thanksTop, type ThanksTop } from "../bot/thanks";
 
@@ -54,11 +54,9 @@ router.get("/discord/server-trends", async (req, res) => {
 });
 
 /** Topul partenerilor pentru pagina serverului; recalculat cel mult o dată la 5 minute. */
-let partnersCache: { at: number; value: PublicPartners } | null = null;
 router.get("/discord/partners", async (req, res) => {
   try {
-    if (!partnersCache || Date.now() - partnersCache.at > 5 * 60_000) partnersCache = { at: Date.now(), value: await publicPartners(GUILD_ID) };
-    res.set("Cache-Control", "public, max-age=120").status(200).json(partnersCache.value);
+    res.set("Cache-Control", "public, max-age=30").status(200).json(await cachedPublicPartners(GUILD_ID));
   } catch (err) {
     req.log.error({ err }, "Failed to compute the partner top");
     res.status(503).json({ error: "Topul partenerilor nu e disponibil momentan." });

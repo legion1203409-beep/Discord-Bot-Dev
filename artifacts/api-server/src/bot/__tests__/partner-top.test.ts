@@ -3,7 +3,7 @@ import { pool } from "@workspace/db";
 import { ensureDailyStatsTables } from "../daily-stats";
 import { DEFAULT_INVITE_TRACKING_CONFIG, normalizeInviteTrackingConfig, saveInviteTrackingConfig } from "../db";
 import { ensureInviteStatsTables } from "../invite-stats";
-import { duePartnerMonth, partnerTop, publicPartners, partnerTopEmbed, publishScheduledPartnerTop, sendPartnerTopNow } from "../partner-top";
+import { cachedPublicPartners, hiddenPartners, setPartnerHidden, duePartnerMonth, partnerTop, publicPartners, partnerTopEmbed, publishScheduledPartnerTop, sendPartnerTopNow } from "../partner-top";
 
 const GUILD = "999000000000000889";
 const CHANNEL = "999000000000000890";
@@ -48,6 +48,19 @@ describe("topul partenerilor", () => {
     expect(shown.top[0]).toEqual({ name: expect.any(String), joined: 2, here: 2, wrote: 1 });
     expect(shown.others).toContain("ZZ Nou");
     expect(shown.others).not.toContain("MARE");
+  });
+
+  it("scoate de pe site doar partenerul ascuns și îl pune la loc", async () => {
+    const seen = async () => { const { top, others } = await cachedPublicPartners(GUILD); return [...top.map((row) => row.name), ...others].map((name) => name.toLowerCase()); };
+    const before = await seen();
+    const target = before[0]!;
+    await setPartnerHidden(GUILD, ` ${target.toUpperCase()} `, true);
+    expect(await seen()).toEqual(before.filter((name) => name !== target));
+    await setPartnerHidden(GUILD, "ZZ Nou", true);
+    expect(await seen()).not.toContain("zz nou");
+    await setPartnerHidden(GUILD, target, false); await setPartnerHidden(GUILD, "zz nou", false);
+    expect(await hiddenPartners(GUILD)).toEqual([]);
+    expect(await seen()).toEqual(before);
   });
 
   it("știe când e vremea: 1–3 ale lunii, pe 1 după prânz", () => {

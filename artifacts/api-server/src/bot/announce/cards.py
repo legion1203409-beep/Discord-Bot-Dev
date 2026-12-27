@@ -9,6 +9,7 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   welcome     {name, avatar, number, server, inviter}         cine a intrat; inviter e fraza întreagă
   leave       {name, avatar, stayed}                          cine a plecat, aproape fără culoare
   boost       {name, avatar, count, tier, next}               mulțumirea pentru boost
+  sanction    {type, name, avatar, server, duration}          mesajul privat la avertisment, mute, kick, ban
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -387,6 +388,72 @@ def boost(data):
     return base.animate(ground, layer)
 
 
+SANCTIONS = {
+    "warn": ("AVERTISMENT", (255, 196, 92), (120, 72, 10), "Ai grijă la regulile serverului"),
+    "mute": ("MUTE", (140, 178, 240), (28, 46, 92), "Nu poți scrie și vorbi"),
+    "kick": ("SCOS DE PE SERVER", (255, 150, 92), (120, 46, 12), "Poți reveni cu o invitație"),
+    "ban": ("BANAT", (244, 106, 98), (110, 16, 20), "Nu mai poți intra pe server"),
+}
+
+
+def sanction_mark(layer, kind, cx, cy, color):
+    """Semnul din colțul avatarului, desenat, fiindcă fontul nu are emoji."""
+    base.disc(layer, cx, cy, 40, tuple(color) + (255,))
+    base.disc(layer, cx, cy, 36, DARK)
+    s = 240
+    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    p = lambda *points: [(x * s, y * s) for x, y in points]
+    if kind == "warn":
+        d.polygon(p((0.5, 0.1), (0.95, 0.88), (0.05, 0.88)), fill=color)
+        d.rounded_rectangle((0.45 * s, 0.36 * s, 0.55 * s, 0.62 * s), radius=8, fill=DARK)
+        d.ellipse((0.44 * s, 0.68 * s, 0.56 * s, 0.8 * s), fill=DARK)
+    elif kind == "mute":
+        d.polygon(p((0.08, 0.36), (0.28, 0.36), (0.52, 0.14), (0.52, 0.86), (0.28, 0.64), (0.08, 0.64)), fill=color)
+        d.line(p((0.64, 0.36), (0.92, 0.64)), fill=color, width=22)
+        d.line(p((0.92, 0.36), (0.64, 0.64)), fill=color, width=22)
+    elif kind == "kick":
+        d.rounded_rectangle((0.1 * s, 0.1 * s, 0.56 * s, 0.9 * s), radius=14, outline=color, width=20)
+        d.line(p((0.34, 0.5), (0.82, 0.5)), fill=color, width=22)
+        d.polygon(p((0.74, 0.3), (0.98, 0.5), (0.74, 0.7)), fill=color)
+    else:
+        d.ellipse((0.08 * s, 0.08 * s, 0.92 * s, 0.92 * s), outline=color, width=26)
+        d.line(p((0.22, 0.22), (0.78, 0.78)), fill=color, width=26)
+    size = 44
+    layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (cx - size // 2, cy - size // 2))
+
+
+def sanction(data):
+    base.H = 360
+    kind = data.get("type") if data.get("type") in SANCTIONS else "warn"
+    title, color, halo, note = SANCTIONS[kind]
+    name = label(data.get("name"), "Un membru")
+    layer = glow(blank(), lambda g: g.ellipse((62, 46, 322, 306), fill=halo + (235,)), 28)
+    portrait(layer, 192, 176, 104, color, data.get("avatar"), name)
+    sanction_mark(layer, kind, 270, 252, color)
+    d = ImageDraw.Draw(layer)
+    x, right = 352, W - 62
+    text, small = base.fitted(d, " ".join(label(data.get("server"), "Server").upper()), SANS, 17, 12, right - x)
+    d.text((x, 86), text, font=small, fill=tuple((c + 170) // 2 for c in color), anchor="lm")
+    end = x + d.textlength(text, font=small) + 18
+    if end < right - 20:
+        d.line((end, 86, right, 86), fill=tuple(c // 2 for c in color), width=2)
+    title, big = base.fitted(d, title, SERIF, 66, 32, right - x)
+    layer = glow(layer, lambda g: g.text((x, 157), title, font=big, fill=halo + (255,), anchor="lm"), 12)
+    d = ImageDraw.Draw(layer)
+    d.text((x, 154), title, font=big, fill=color, anchor="lm")
+    duration = label(data.get("duration"))
+    y = 232
+    if duration:
+        pill(layer, x, y, f"Durează {duration}", halo + (255,), color, (255, 248, 238), right - x)
+        d = ImageDraw.Draw(layer)
+        y = 290
+    line, fnt = base.fitted(d, f"{name}  ·  {note}", SANS, 22, 15, right - x)
+    d.text((x, y), line, font=fnt, fill=(222, 212, 200), anchor="lm")
+    ground = Image.blend(base.ImageOps.grayscale(base.background()).convert("RGB"), Image.new("RGB", (W, base.H), tuple(c // 3 for c in halo)), 0.55)
+    return base.animate(ground, layer, kind != "mute")
+
+
 def suggestion(data):
     base.H = 320
     status = data.get("status")
@@ -446,7 +513,7 @@ def stamp(layer, text, color, cx, cy):
     layer.alpha_composite(shape, (cx - shape.width // 2, cy - shape.height // 2))
 
 
-KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost}
+KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
 
 
 def main():

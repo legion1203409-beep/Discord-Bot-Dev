@@ -4504,6 +4504,7 @@ router.get("/guilds/:guildId/invite-sources", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "no-store").json({
     ...(await getInviteSources(guildId, range)),
     people: await recentInvitePeople(guildId),
+    hiddenPartners: await import("../bot/partner-top").then(({ hiddenPartners }) => hiddenPartners(guildId)),
     // Tichetele de alianță țin doar de serverul care le publică.
     partners: getTicketConfig(guildId).allianceOwnerGuildId === guildId ? await partnerServerNames().catch(() => []) : [],
   });
@@ -4535,6 +4536,15 @@ router.post("/guilds/:guildId/invite-sources", asyncRoute(async (req, res) => {
     if (code === 30016) throw new ModerationAuthError(409, "Serverul a ajuns la numărul maxim de linkuri. Șterge din cele vechi în Discord.");
     throw error;
   }
+}));
+
+/** Ascunde sau arată un partener pe pagina publică a serverului. */
+router.put("/guilds/:guildId/partner-visibility", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const body = parse(z.object({ name: inviteLabel.min(1), hidden: z.boolean() }).strict(), req.body);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { setPartnerHidden } = await import("../bot/partner-top");
+  res.set("Cache-Control", "no-store").json({ hiddenPartners: await setPartnerHidden(guildId, body.name, body.hidden) });
 }));
 
 /** Trimite acum topul partenerilor pe canalul salvat. */

@@ -17,6 +17,7 @@ type CardInput =
   | { kind: "welcome"; name: string; number: number; server: string; inviter: string | null; avatar: Buffer | null }
   | { kind: "leave"; name: string; stayed: string | null; avatar: Buffer | null }
   | { kind: "boost"; name: string; count: number; tier: number; next: number | null; avatar: Buffer | null }
+  | { kind: "sanction"; type: "warn" | "mute" | "kick" | "ban"; name: string; server: string; duration: string | null; avatar: Buffer | null }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;

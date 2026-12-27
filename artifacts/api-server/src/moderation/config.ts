@@ -559,6 +559,8 @@ export const ModerationConfigSchema = z.object({
     automatic: z.boolean().default(true),
     showReason: z.boolean().default(true),
     showModerator: z.boolean().default(false),
+    /** Cardul animat cu sancțiunea, deasupra detaliilor. */
+    showCard: z.boolean().default(true),
     /** How to appeal while still on the server (warning, timeout). */
     appealText: z.string().trim().max(1_000).default(DEFAULT_SANCTION_DM_APPEAL_TEXT),
     /** How to appeal after a kick or a ban, when the server's tickets are out of reach. */

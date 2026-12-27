@@ -9,6 +9,7 @@
  * server comun cu membrul și Discord nu mai lasă mesajul să ajungă.
  */
 import type { User } from "discord.js";
+import { avatarOf, renderCard, type CardFile } from "../cards";
 import { logger } from "../../lib/logger";
 import { defaultModerationConfig, type ModerationConfig } from "../../moderation/config";
 
@@ -108,6 +109,35 @@ export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput
         : [],
     allowedMentions: { parse: [] as never[] },
   };
+}
+
+const some = (value: number, one: string, many: string) => (value === 1 ? one : `${value} ${value % 100 >= 20 || value % 100 === 0 ? "de " : ""}${many}`);
+
+/** „30 de minute”, „2 ore”, „7 zile”. */
+export function humanDuration(minutes: number): string {
+  if (minutes >= 1_440 && minutes % 1_440 === 0) return some(minutes / 1_440, "o zi", "zile");
+  if (minutes >= 60 && minutes % 60 === 0) return some(minutes / 60, "o oră", "ore");
+  return some(minutes, "un minut", "minute");
+}
+
+let drawing = 0;
+/** Cardul sancțiunii. Decor: la un val de sancțiuni sau dacă întârzie, mesajul pleacă fără el. */
+export async function sanctionCard(config: ModerationConfig, input: Pick<SanctionDmInput, "type" | "guildName" | "durationMinutes">, user: User, name: string): Promise<CardFile | null> {
+  if (!config.sanctionDm.showCard || drawing >= 3) return null;
+  drawing++;
+  const made = avatarOf(user).then((avatar) => renderCard({
+    kind: "sanction", type: input.type, name, server: input.guildName, avatar,
+    duration: input.type === "mute" && input.durationMinutes ? humanDuration(input.durationMinutes) : null,
+  })).catch(() => null).finally(() => { drawing--; });
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 2_500); });
+  return Promise.race([made, late]).finally(() => clearTimeout(timer));
+}
+
+/** Pune cardul în mesajul deja făcut. */
+export function withSanctionCard<T extends ReturnType<typeof buildSanctionDm>>(payload: T, card: CardFile | null): T {
+  if (!card) return payload;
+  return { ...payload, files: [card], embeds: payload.embeds.map((embed) => ({ ...embed, image: { url: `attachment://${card.name}` } })) } as T;
 }
 
 /** Sends the message; a member with closed DMs simply does not get it. Returns whether it arrived. */

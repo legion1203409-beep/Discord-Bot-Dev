@@ -312,6 +312,7 @@ function ContentCard() {
   return (
     <SectionCard title="Ce scrie" testId="settings-dm-content">
       <Fields>
+        <SwitchField label="Card animat" testId="settings-dm-card" checked={dm.showCard} hint="O imagine cu poza membrului, sancțiunea și cât durează." onChange={(next) => setDm({ showCard: next })} />
         <SwitchField label="Motivul" testId="settings-dm-reason" checked={dm.showReason} hint="Motivul trecut în caz." onChange={(next) => setDm({ showReason: next })} />
         <SwitchField
           label="Cine a dat-o" testId="settings-dm-moderator" checked={dm.showModerator}

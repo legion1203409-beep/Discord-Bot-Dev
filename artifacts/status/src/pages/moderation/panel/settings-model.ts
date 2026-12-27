@@ -142,7 +142,7 @@ export function renderTemplate(template: string, values: Record<string, string> 
 export type SanctionKind = "warn" | "mute" | "kick" | "ban";
 
 export type DmSettings = {
-  enabled: boolean; actions: SanctionKind[]; automatic: boolean; showReason: boolean; showModerator: boolean;
+  enabled: boolean; actions: SanctionKind[]; automatic: boolean; showReason: boolean; showModerator: boolean; showCard: boolean;
   appealText: string; removedAppealText: string; appealUrl: string | null;
 };
 
@@ -151,7 +151,7 @@ export const DEFAULT_REMOVED_APPEAL_TEXT = "Dacă vrei să contești, scrie-i un
 
 /** The bot's defaults (moderation/config.ts): off, for every sanction. */
 export const DEFAULT_DM: DmSettings = {
-  enabled: false, actions: ["warn", "mute", "kick", "ban"], automatic: true, showReason: true, showModerator: false,
+  enabled: false, actions: ["warn", "mute", "kick", "ban"], automatic: true, showReason: true, showModerator: false, showCard: true,
   appealText: DEFAULT_APPEAL_TEXT, removedAppealText: DEFAULT_REMOVED_APPEAL_TEXT, appealUrl: null,
 };
 
