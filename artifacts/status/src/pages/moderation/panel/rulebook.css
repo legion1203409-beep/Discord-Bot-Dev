@@ -37,3 +37,8 @@
 .rb-scroll li span { font-size: 12px; }
 @media (max-width: 560px) { .rb-step { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .pn .rb-step select.pn-inp, .pn .rb-step input.pn-inp { width: 100%; min-width: 0; max-width: none; }
+.rb-embed.is-page { margin-top: 0; gap: 5px; }
+.rb-embed h4 { margin: 0 0 4px; color: #f2f3f5; font: 700 19px/1.25 'gg sans', 'Noto Sans', system-ui, sans-serif; }
+.rb-embed h4.is-big { font-size: 24px; }
+.rb-embed code { padding: 1px 5px; border-radius: 4px; background: #1e1f22; font-size: 12px; }
+.rb-quote { margin-top: 8px !important; padding-left: 10px; border-left: 4px solid #4e5058; }

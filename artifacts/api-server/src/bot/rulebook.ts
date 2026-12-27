@@ -1,6 +1,6 @@
 /**
- * Regulamentul ca pergament: capitolele scrise în panou, fiecare cu bannerul
- * lui, postate în ordine. Poate citi regulile vechi din canal: AI-ul doar
+ * Regulamentul: capitolele scrise în panou, fiecare un mesaj frumos
+ * aranjat (sau cu un pergament desenat), postate în ordine. Poate citi regulile vechi din canal: AI-ul doar
  * grupează rândurile pe capitole, textul rămâne exact cel de pe server.
  */
 import { AttachmentBuilder, ChannelType, EmbedBuilder, PermissionFlagsBits, type Client, type Message, type TextChannel } from "discord.js";
@@ -34,6 +34,8 @@ export const NO_PENALTIES: RulePenalties = { enabled: false, steps: [], note: ""
 export const PENALTY_NAMES = { warn: "Avertisment", mute: "Mute", kick: "Dat afară", ban: "Ban" } as const;
 
 export const rulebookSchema = z.object({
+  /** „scroll”: pergament desenat și, sub el, scrisul aranjat; „text”: doar scrisul. */
+  style: z.enum(["text", "scroll"]).default("scroll"),
   channelId: snowflake.or(z.literal("")),
   chapters: z.array(chapterSchema).max(RULEBOOK_LIMITS.chapters, `Cel mult ${RULEBOOK_LIMITS.chapters} capitole.`),
   penalties: penaltiesSchema.default(NO_PENALTIES),
@@ -58,10 +60,10 @@ export async function loadRulebook(guildId: string): Promise<Rulebook> {
   const { rows } = await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [stateKey(guildId)]);
   try {
     const raw = JSON.parse(rows[0]?.value ?? "{}") as Record<string, unknown>;
-    const draft = rulebookSchema.parse({ channelId: raw.channelId ?? "", chapters: raw.chapters ?? [], penalties: raw.penalties ?? NO_PENALTIES });
+    const draft = rulebookSchema.parse({ style: raw.style, channelId: raw.channelId ?? "", chapters: raw.chapters ?? [], penalties: raw.penalties ?? NO_PENALTIES });
     const posted = z.object({ channelId: snowflake, messageIds: z.array(snowflake).max(50) }).nullable().catch(null).parse(raw.posted ?? null);
     return { ...draft, posted };
-  } catch { return { channelId: "", chapters: [], penalties: NO_PENALTIES, posted: null }; }
+  } catch { return { style: "scroll", channelId: "", chapters: [], penalties: NO_PENALTIES, posted: null }; }
 }
 
 async function store(guildId: string, book: Rulebook): Promise<void> {
@@ -72,8 +74,8 @@ async function store(guildId: string, book: Rulebook): Promise<void> {
   );
 }
 
-export async function saveRulebook(guildId: string, draft: RulebookDraft): Promise<Rulebook> {
-  const book = { ...draft, posted: (await loadRulebook(guildId)).posted };
+export async function saveRulebook(guildId: string, draft: z.input<typeof rulebookSchema>): Promise<Rulebook> {
+  const book = { ...rulebookSchema.parse(draft), posted: (await loadRulebook(guildId)).posted };
   await store(guildId, book);
   return book;
 }
@@ -301,7 +303,41 @@ export function chapterText(chapter: RuleChapter): string {
   return chapter.sanction ? `${rules}\n\n⚖️ **Sancțiune:** ${chapter.sanction}` : rules;
 }
 
-export const penaltyLines = (penalties: RulePenalties) => penalties.steps.map((step) => `**${step.when}** → ${PENALTY_NAMES[step.action]}${step.detail ? ` (${step.detail})` : ""}`).join("\n");
+const CHAPTER_LOOK: ReadonlyArray<readonly [RegExp, string]> = [
+  [/respect|comport|civiliz|limbaj|politet/, "🤝"], [/voce|vocal|voice|microfon/, "🎙️"], [/reclam|promov|link|publicit/, "📢"], [/sigur|protec|date|confiden|varst/, "🛡️"],
+  [/staff|echip|moder|admin/, "👑"], [/tichet|ajutor|suport/, "🎫"], [/partener|alian/, "🤝"], [/profil|nume|poz|identit|avatar/, "🪪"], [/bot|comenz/, "🤖"], [/joc|event|eveniment/, "🎲"], [/chat|mesaj|scris|canal|text|spam/, "💬"],
+];
+const COLORS = [0xe2a857, 0x5b9bd5, 0x57b894, 0xb07cd8, 0xe07a5f, 0x4fb3bf, 0xd4697e, 0x8fae5d];
+
+/** Titlul cu emoji: al omului dacă a pus unul, altfel unul potrivit. */
+export function decoratedTitle(title: string): string {
+  if (/^\p{Extended_Pictographic}/u.test(title)) return title;
+  const key = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return `${CHAPTER_LOOK.find(([pattern]) => pattern.test(key))?.[1] ?? "📖"} ${title}`;
+}
+
+const STEP_EMOJI = { warn: "⚠️", mute: "🔇", kick: "🚪", ban: "⛔" } as const;
+
+/** Scrisul: coperta cu cuprins, câte un card colorat de capitol, treptele la final. `titled` e false când titlul e deja pe pergament. */
+export function textPages(guildName: string, chapters: RuleChapter[], penalties: RulePenalties | null, titled = true): EmbedBuilder[] {
+  const heading = (text: string) => titled ? [text] : [];
+  return [
+    new EmbedBuilder().setColor(0xc9a063).setDescription([
+      ...heading("# 📜 Regulament"), `Bine ai venit pe **${guildName}**! Citește regulile înainte să scrii. Dacă rămâi pe server, înseamnă că le accepți.`, "",
+      ...chapters.map((chapter, index) => `\`${roman(index + 1).padStart(4)}\` ${decoratedTitle(chapter.title)}`),
+    ].join("\n")),
+    ...chapters.map((chapter, index) => new EmbedBuilder().setColor(COLORS[index % COLORS.length]!).setDescription([
+      ...heading(`## ${decoratedTitle(chapter.title)}`),
+      ...chapter.rules.map((rule, at) => `**${at + 1}.** ${rule}`),
+      ...(chapter.sanction ? ["", `> ⚖️ **Sancțiune:** ${chapter.sanction}`] : []),
+    ].join("\n"))),
+    ...(penalties ? [new EmbedBuilder().setColor(0xc0392b).setDescription([
+      ...heading("## ⚖️ Ce primești dacă încalci"),
+      ...penalties.steps.map((step) => `${STEP_EMOJI[step.action]} **${step.when}** ➜ ${PENALTY_NAMES[step.action]}${step.detail ? ` · ${step.detail}` : ""}`),
+      ...(penalties.note ? ["", ...penalties.note.split("\n").map((line) => `> ${line}`)] : []),
+    ].join("\n"))] : []),
+  ];
+}
 
 const publishing = new Set<string>();
 
@@ -328,30 +364,24 @@ export async function publishRulebook(client: Client | null, guildId: string): P
       else known = alive;
     }
     const penalties = book.penalties.enabled && book.penalties.steps.length ? book.penalties : null;
-    const pages: Array<{ card: Parameters<typeof renderCard>[0]; embed: EmbedBuilder | null; title: string; plain?: string }> = [
-      { card: { kind: "rulebook", number: "", title: "Regulamentul", note: channel.guild.name }, embed: null, title: `📜 Regulamentul · ${channel.guild.name}` },
-      ...chapters.map((chapter, index) => ({
-        card: { kind: "rulebook" as const, number: roman(index + 1), title: chapter.title, note: "" },
-        embed: new EmbedBuilder().setColor(0xc9a063).setDescription(chapterText(chapter)),
-        title: `📜 ${roman(index + 1)}. ${chapter.title}`,
-      })),
+    const pages: Array<{ card: Parameters<typeof renderCard>[0]; title: string }> = [
+      { card: { kind: "rulebook", number: "", title: "Regulamentul", note: channel.guild.name }, title: `Regulamentul ${channel.guild.name}` },
+      ...chapters.map((chapter, index) => ({ card: { kind: "rulebook" as const, number: roman(index + 1), title: chapter.title, note: "" }, title: `Capitolul ${roman(index + 1)}: ${chapter.title}` })),
       ...(penalties ? [{
         card: { kind: "penalties" as const, steps: penalties.steps.map((step) => ({ ...step, name: PENALTY_NAMES[step.action] })) },
-        embed: penalties.note ? new EmbedBuilder().setColor(0xc9a063).setDescription(penalties.note) : null,
-        title: "⚖️ Ce primești dacă încalci regulile", plain: penaltyLines(penalties),
+        title: "Ce primești dacă încalci regulile",
       }] : []),
     ];
+    const titled = textPages(channel.guild.name, chapters, penalties);
+    const underScroll = textPages(channel.guild.name, chapters, penalties, false);
     const messageIds: string[] = [];
     let url = "";
     try {
       for (const [index, page] of pages.entries()) {
-        const card = await renderCard(page.card);
-        // Fără banner, titlul capitolului nu trebuie să se piardă.
-        const embed = card ? page.embed : (page.embed ?? new EmbedBuilder().setColor(0xc9a063)).setTitle(page.title);
-        // Treptele stau pe imagine; fără ea, le scriem.
-        if (!card && page.plain) embed!.setDescription([page.plain, penalties?.note].filter(Boolean).join("\n\n"));
-        const embeds = embed ? [embed] : [];
-        const files = card ? [new AttachmentBuilder(card.attachment, { name: card.name, description: [page.title, page.plain?.replace(/\*\*/g, "")].filter(Boolean).join(": ").replace(/\n/g, "; ").slice(0, 1_000) })] : [];
+        const card = book.style === "scroll" ? await renderCard(page.card) : null;
+        // Fără pergament (oprit sau nu s-a putut desena), titlul trece în text.
+        const embeds = [(card ? underScroll : titled)[index]!];
+        const files = card ? [new AttachmentBuilder(card.attachment, { name: card.name, description: page.title })] : [];
         const old = known[index];
         const message = old
           ? await old.edit({ embeds, files, attachments: [], allowedMentions: { parse: [] } })

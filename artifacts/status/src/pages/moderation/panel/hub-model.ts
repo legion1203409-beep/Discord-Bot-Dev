@@ -62,7 +62,7 @@ export const HUB_HALLS: readonly HubHall[] = [
         keywords: "realizari realizări achievements insigne roluri nivel mesaje voice streak podium trofee" },
       { id: "suggestions", title: "Sugestii", text: "Membrii propun idei, ceilalți votează, staff-ul hotărăște.", href: "/sugestii", icon: "message",
         keywords: "sugestii sugestie idei voturi propuneri cutie" },
-      { id: "rulebook", title: "Regulament", text: "Regulile serverului ca un pergament, pe capitole, cu sancțiunea.", href: "/regulament", icon: "scroll",
+      { id: "rulebook", title: "Regulament", text: "Regulile serverului pe capitole și ce primești dacă le încalci.", href: "/regulament", icon: "scroll",
         keywords: "regulament reguli rules pergament capitole sanctiuni" },
       { id: "thanks", title: "Mulțumiri", text: "Cine ajută primește puncte de respect, cu /multumesc.", href: "/multumiri", icon: "star",
         keywords: "multumiri multumesc respect puncte ajutor reputatie" },
