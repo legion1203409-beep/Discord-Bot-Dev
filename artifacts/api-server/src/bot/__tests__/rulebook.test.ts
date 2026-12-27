@@ -1,6 +1,6 @@
 import { ChannelType } from "discord.js";
 import { pool } from "@workspace/db";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../cards", () => ({ renderCard: vi.fn(async () => ({ attachment: Buffer.from("x"), name: "rulebook.gif" })) }));
 import { renderCard } from "../cards";
 import { ModerationConfigSchema } from "../../moderation/config";
@@ -9,6 +9,9 @@ import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, pu
 const OLD = "# 📜 Regulament\n━━━━━━━━\n**💬 Chat**\n1. Fără injurii.\n2) Fără spam\nSancțiune: mute o oră\n\n**🔊 Voce**\n• Nu striga în microfon";
 const G = "880000000000000001", CH = "880000000000000002", CH2 = "880000000000000003";
 afterAll(async () => { await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]).catch(() => undefined); });
+
+// Fiecare test pornește fără regulament postat: numerele mesajelor de probă se repetă de la un test la altul.
+beforeEach(async () => { await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]).catch(() => undefined); });
 
 describe("citirea regulilor vechi", () => {
   it("curăță numerele și decorul și recunoaște titlurile", () => {
@@ -86,7 +89,6 @@ describe("tema pergamentelor", () => {
   });
   it("tema aleasă ajunge pe pergamentele postate și se păstrează", async () => {
     const { client } = world();
-    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
     const theme = { ...DEFAULT_THEME, name: "Gheață", seal: "#1f6fb2" };
     await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], theme });
     vi.mocked(renderCard).mockClear();
@@ -131,7 +133,6 @@ describe("postarea", () => {
 
   it("treptele vin ultimele, ca pergament", async () => {
     const { channels, client } = world();
-    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
     await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], style: "scroll", penalties: { enabled: true, note: "Contestă în tichet.", steps: [{ when: "Prima abatere", action: "mute", detail: "o oră" }] } });
     await publishRulebook(client, G);
     expect(channels[CH].send).toHaveBeenCalledTimes(3);
@@ -144,7 +145,6 @@ describe("postarea", () => {
 
   it("doar scris: fără poze, iar trecerea de la pergament le scoate", async () => {
     const { channels, client } = world();
-    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
     const penalties = { enabled: true, note: "Contestă.", steps: [{ when: "Prima abatere", action: "ban" as const, detail: "definitiv" }] };
     await saveRulebook(G, { channelId: CH, chapters: [chapter("Voce")], style: "scroll", penalties });
     await publishRulebook(client, G);
@@ -167,7 +167,6 @@ describe("postarea", () => {
 
   it("mutat în alt canal sau cu un mesaj șters: se pune din nou, fără dubluri", async () => {
     const { channels, client } = world();
-    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
     await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], style: "scroll" });
     const first = await publishRulebook(client, G);
     channels[CH].stored.delete(first.book.posted!.messageIds[1]);
@@ -181,7 +180,6 @@ describe("postarea", () => {
 
   it("dacă pică la mijloc, ține minte ce a postat", async () => {
     const { channels, client } = world();
-    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
     await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], style: "scroll" });
     const send = channels[CH].send.getMockImplementation();
     let calls = 0;
