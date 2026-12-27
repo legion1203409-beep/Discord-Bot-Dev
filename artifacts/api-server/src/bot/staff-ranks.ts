@@ -356,7 +356,7 @@ async function announceRankChange(guild: Guild, settings: StaffRanksSettings, pr
 }
 
 /** O poză mică de pe Discord (avatar, siglă); null dacă nu vine repede. */
-async function smallImage(url: string | null | undefined): Promise<Buffer | null> {
+export async function smallImage(url: string | null | undefined): Promise<Buffer | null> {
   if (!url) return null;
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });

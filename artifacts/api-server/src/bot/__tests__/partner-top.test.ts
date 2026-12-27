@@ -10,7 +10,7 @@ const CHANNEL = "999000000000000890";
 const send = vi.fn(async (_: unknown) => ({ id: "m1" }));
 const guild = {
   id: GUILD, members: { me: {} },
-  channels: { cache: new Map([[CHANNEL, { isTextBased: () => true, permissionsFor: () => ({ has: () => true }), send }]]), fetch: async () => null },
+  channels: { cache: new Map([[CHANNEL, { isTextBased: () => true, guild: { members: { me: { id: "me" } } }, permissionsFor: () => ({ has: () => true }), send }]]), fetch: async () => null },
 };
 const client = { guilds: { cache: new Map([[GUILD, guild]]) } };
 const join = (user: string, code: string, joined: string, left: string | null = null) =>
@@ -57,7 +57,7 @@ describe("topul partenerilor", () => {
     expect(duePartnerMonth(Date.parse("2027-01-04T11:00:00Z"))).toBeNull();
   });
 
-  it("postează luna o singură dată, cu banner și fără tag", async () => {
+  it("postează luna o singură dată, cu podium și fără tag", async () => {
     const now = Date.parse("2027-01-01T11:00:00Z");
     await saveInviteTrackingConfig(GUILD, { ...DEFAULT_INVITE_TRACKING_CONFIG, enabled: true });
     expect(await publishScheduledPartnerTop(client as never, GUILD, now)).toBe(false);
@@ -66,7 +66,7 @@ describe("topul partenerilor", () => {
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await publishScheduledPartnerTop(client as never, GUILD, now)).toBe(false);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]![0]).toMatchObject({ allowedMentions: { parse: [] }, files: [{ name: "top-parteneri.gif" }] });
+    expect(send.mock.calls[0]![0]).toMatchObject({ allowedMentions: { parse: [] }, files: [{ name: "podium.gif" }] });
   }, 30_000);
 
   it("nu trimite un top gol și ține canalul doar dacă e valid", async () => {

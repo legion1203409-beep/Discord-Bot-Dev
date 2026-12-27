@@ -29,10 +29,12 @@ import {
   type ModalSubmitInteraction,
   type OverwriteResolvable,
   type TextChannel,
+  type User,
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
+import { avatarOf, canAttach, renderCard } from "./cards";
 import { getConfig } from "./moderation/engine";
 
 export const SUGGESTION_PREFIX = "sugg_";
@@ -145,6 +147,25 @@ const STATUS_TEXT: Record<SuggestionStatus, string> = {
   rejected: "⛔ Respinsă",
 };
 
+/** Bara de voturi din embed: 10 pătrățele și procentul celor care vor ideea. */
+export function voteBar(votes: { up: number; down: number }): string {
+  const total = votes.up + votes.down;
+  if (!total) return "⬛".repeat(10);
+  const share = votes.up / total;
+  // Cine are măcar un vot se vede în bară.
+  const green = Math.min(votes.down ? 9 : 10, Math.max(votes.up ? 1 : 0, Math.round(share * 10)));
+  return `${"🟩".repeat(green)}${"🟥".repeat(10 - green)} **${Math.round(share * 100)}%**`;
+}
+
+/** Cardul de deasupra sugestiei; la hotărâre primește ștampila și rezultatul. */
+async function suggestionCard(channel: Parameters<typeof canAttach>[0], suggestion: Suggestion, author: User | null, votes: { up: number; down: number }) {
+  if (!canAttach(channel)) return null;
+  return renderCard({
+    kind: "suggestion", id: suggestion.id, status: suggestion.status, up: votes.up, down: votes.down,
+    name: author?.globalName ?? author?.username ?? "Un membru", avatar: await avatarOf(author),
+  });
+}
+
 export function suggestionEmbed(
   suggestion: Pick<Suggestion, "id" | "body" | "status" | "decidedBy" | "reason">,
   author: { name: string; avatarUrl?: string | null },
@@ -157,7 +178,7 @@ export function suggestionEmbed(
     .setDescription(suggestion.body.slice(0, 4_000))
     .addFields(
       { name: "Stare", value: STATUS_TEXT[suggestion.status], inline: true },
-      { name: "Voturi", value: `👍 ${votes.up} · 👎 ${votes.down} · scor **${score > 0 ? "+" : ""}${score}**`, inline: true },
+      { name: "Voturi", value: `${voteBar(votes)}\n👍 ${votes.up} · 👎 ${votes.down} · scor **${score > 0 ? "+" : ""}${score}**`, inline: true },
     )
     .setFooter({ text: `Sugestia #${suggestion.id}` });
   if (suggestion.status !== "open") {
@@ -325,7 +346,7 @@ async function refresh(interaction: ButtonInteraction | ModalSubmitInteraction, 
     embeds: [suggestionEmbed(suggestion, { name: author?.globalName ?? author?.username ?? "un membru", avatarUrl: author?.displayAvatarURL() }, votes)],
     components: suggestionRows(suggestion.id, votes, suggestion.status),
   };
-  return { votes, payload };
+  return { votes, payload, author };
 }
 
 async function openModal(interaction: ButtonInteraction | ChatInputCommandInteraction) {
@@ -379,7 +400,9 @@ async function submit(interaction: ModalSubmitInteraction) {
   );
   const suggestion = fromRow(rows[0]!);
   const votes = { up: 0, down: 0 };
+  const card = await suggestionCard(target, suggestion, interaction.user, votes);
   const payload = {
+    ...(card ? { files: [card] } : {}),
     embeds: [suggestionEmbed(suggestion, { name: interaction.user.globalName ?? interaction.user.username, avatarUrl: interaction.user.displayAvatarURL() }, votes)],
     components: suggestionRows(suggestion.id, votes, "open"),
     allowedMentions: { parse: [] as never[] },
@@ -511,13 +534,17 @@ export async function handleSuggestionModal(interaction: ModalSubmitInteraction)
     await interaction.reply({ content: "Sugestia a fost deja hotărâtă.", flags: MessageFlags.Ephemeral });
     return true;
   }
+  // Cardul cu ștampila durează; Discord așteaptă răspunsul cel mult 3 secunde.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const suggestion = fromRow(rows[0]);
-  const { payload } = await refresh(interaction, suggestion);
+  const { votes, payload, author } = await refresh(interaction, suggestion);
   const channel = interaction.guild?.channels.cache.get(suggestion.channelId)
     ?? await interaction.guild?.channels.fetch(suggestion.channelId).catch(() => null);
   if (channel?.isTextBased() && suggestion.messageId) {
     const message = await channel.messages.fetch(suggestion.messageId).catch(() => null);
-    await message?.edit(payload).catch(() => undefined);
+    const card = message ? await suggestionCard(channel, suggestion, author, votes) : null;
+    // Cardul nou îl înlocuiește pe cel vechi.
+    await message?.edit({ ...payload, ...(card ? { files: [card], attachments: [] } : {}) }).catch(() => undefined);
     if (message?.thread) await message.thread.setLocked(true).catch(() => undefined);
   }
   // O postare de pe forum: eticheta nouă, apoi închisă.
@@ -526,12 +553,11 @@ export async function handleSuggestionModal(interaction: ModalSubmitInteraction)
     if (tags.length) await channel.setAppliedTags(tags).catch(() => undefined);
     await channel.setLocked(true).catch(() => undefined);
   }
-  const author = await interaction.client.users.fetch(suggestion.authorId).catch(() => null);
   await author?.send({
     embeds: [new EmbedBuilder().setColor(COLORS[status])
       .setTitle(status === "accepted" ? "✅ Sugestia ta a fost acceptată" : "⛔ Sugestia ta a fost respinsă")
       .setDescription(`Pe **${interaction.guild?.name ?? "server"}**:\n> ${suggestion.body.slice(0, 600)}${reason ? `\n\n**Motiv:** ${reason}` : ""}`)],
   }).catch(() => undefined);
-  await interaction.reply({ content: status === "accepted" ? "✅ Sugestia a fost acceptată; autorul a aflat în privat." : "⛔ Sugestia a fost respinsă; autorul a aflat în privat.", flags: MessageFlags.Ephemeral });
+  await interaction.editReply({ content: status === "accepted" ? "✅ Sugestia a fost acceptată; autorul a aflat în privat." : "⛔ Sugestia a fost respinsă; autorul a aflat în privat." });
   return true;
 }

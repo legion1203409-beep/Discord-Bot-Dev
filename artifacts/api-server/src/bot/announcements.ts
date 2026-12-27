@@ -81,9 +81,9 @@ export function renderRankCard(input: RankCardInput): Promise<Buffer | null> {
   return renderBanner({ ...input, avatar: input.avatar?.toString("base64") ?? null, icon: input.icon?.toString("base64") ?? null });
 }
 
-function renderBanner(input: object): Promise<Buffer | null> {
+export function renderBanner(input: object, script: "render.py" | "cards.py" = "render.py"): Promise<Buffer | null> {
   return new Promise((resolve) => {
-    const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", "render.py")], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", script)], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let bytes = 0;
     const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);

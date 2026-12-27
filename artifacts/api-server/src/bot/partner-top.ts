@@ -5,10 +5,10 @@
  * sunt aici, câți au intrat.
  */
 import { randomUUID } from "node:crypto";
-import { EmbedBuilder, PermissionFlagsBits, type Client, type Guild } from "discord.js";
+import { EmbedBuilder, type Client, type Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
-import { renderAnnouncementBanner } from "./announcements";
+import { canAttach, renderCard } from "./cards";
 import { ensureDailyStatsTables, shiftStatsDay, statsDay } from "./daily-stats";
 import { ensureBotStateTable, loadInviteTrackingConfig } from "./db";
 import { partnerServerNames } from "./invite-sources";
@@ -87,14 +87,15 @@ export async function sendPartnerTop(guild: Guild, channelId: string, fromDay: s
   if (!rows.length) return null;
   const channel = guild.channels.cache.get(channelId) ?? await guild.channels.fetch(channelId).catch(() => null);
   if (!channel?.isTextBased() || !("send" in channel)) throw new Error("Canalul topului partenerilor nu mai există.");
-  const me = guild.members.me;
-  const banner = me && channel.permissionsFor(me)?.has(PermissionFlagsBits.AttachFiles)
-    ? await renderAnnouncementBanner("Topul partenerilor", period).catch(() => null) : null;
+  const podium = canAttach(channel) ? await renderCard({
+    kind: "podium", title: "Topul partenerilor", period,
+    rows: rows.slice(0, 3).map((row) => ({ name: row.name, value: row.wrote ? people(row.wrote, "1 om a scris", "oameni au scris") : people(row.joined, "1 om a intrat", "oameni au intrat") })),
+  }) : null;
   const embed = partnerTopEmbed(rows, period);
-  if (banner) embed.setImage("attachment://top-parteneri.gif");
+  if (podium) embed.setImage(`attachment://${podium.name}`);
   const message = await channel.send({
     embeds: [embed], allowedMentions: { parse: [] },
-    ...(banner ? { files: [{ attachment: banner, name: "top-parteneri.gif" }] } : {}),
+    ...(podium ? { files: [podium] } : {}),
   });
   return message.id;
 }

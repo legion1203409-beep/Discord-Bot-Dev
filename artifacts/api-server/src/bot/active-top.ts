@@ -11,6 +11,7 @@
 import { EmbedBuilder, MessageFlags, TextChannel, type ChatInputCommandInteraction, type Client, type Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
+import { canAttach, memberPodium } from "./cards";
 import { ensureDailyStatsTables, formatStatsPeriod, isReportEndDay, previousDay, shiftStatsDay, statsDay } from "./daily-stats";
 import { loadActiveTopSettings, saveActiveTopSettings } from "./db";
 import { isGuildLicensed } from "./license-state";
@@ -126,7 +127,7 @@ export function activeTopLines(data: ActiveTopData, limit: number): { chat: stri
 
 export function buildActiveTopEmbed(input: {
   guildName: string; guildIconUrl?: string | null; periodLabel: string; data: ActiveTopData; config: ActiveTopConfig;
-  winnerAvatarUrl?: string | null; viewerId?: string;
+  winnerAvatarUrl?: string | null; viewerId?: string; podium?: string | null;
 }): EmbedBuilder {
   const { data, config } = input;
   const lines = activeTopLines(data, config.limit);
@@ -165,7 +166,8 @@ export function buildActiveTopEmbed(input: {
       ].filter(Boolean).join(" · "),
     });
   }
-  if (input.winnerAvatarUrl) embed.setThumbnail(input.winnerAvatarUrl);
+  if (input.podium) embed.setImage(`attachment://${input.podium}`);
+  else if (input.winnerAvatarUrl) embed.setThumbnail(input.winnerAvatarUrl);
   embed.setFooter({ text: "🏆 Topul activității · botul numără mesajele și minutele pe voce" }).setTimestamp();
   return embed;
 }
@@ -186,6 +188,9 @@ async function claimReport(guildId: string, endDay: string): Promise<boolean> {
   return (result.rowCount ?? result.rows.length) > 0;
 }
 
+const messagesPodium = (guild: Guild, data: ActiveTopData, period: string) => memberPodium(guild, "Cei mai activi membri", period,
+  data.chat.map((row) => ({ userId: row.userId, value: `${row.messages.toLocaleString("ro-RO")} ${row.messages === 1 ? "mesaj" : "mesaje"}` })));
+
 function memberAvatar(guild: Guild, userId: string | undefined): string | null {
   if (!userId) return null;
   const member = guild.members?.cache?.get(userId);
@@ -204,13 +209,15 @@ export async function publishActiveTopReport(client: Client, guildId: string, en
     if (!(channel instanceof TextChannel) || channel.guildId !== guildId) throw new Error("Canalul topului nu e un canal text al serverului.");
     const startDay = shiftStatsDay(endDay, -(config.intervalDays - 1));
     const data = await getActiveTop(guildId, startDay, endDay, config.limit);
+    const periodLabel = config.intervalDays === 1 ? formatStatsPeriod(endDay, endDay) : formatStatsPeriod(startDay, endDay);
+    const podium = canAttach(channel) ? await messagesPodium(guild, data, periodLabel) : null;
     const embed = buildActiveTopEmbed({
       guildName: guild.name, guildIconUrl: guild.iconURL?.() ?? null, config, data,
-      periodLabel: config.intervalDays === 1 ? formatStatsPeriod(endDay, endDay) : formatStatsPeriod(startDay, endDay),
+      periodLabel, podium: podium?.name,
       winnerAvatarUrl: memberAvatar(guild, data.chat[0]?.userId),
     });
     const message = await channel.send({
-      embeds: [embed],
+      embeds: [embed], ...(podium ? { files: [podium] } : {}),
       allowedMentions: config.mention ? { users: [...new Set([...data.chat, ...data.voice].map((row) => row.userId))].slice(0, 30) } : { parse: [] },
     });
     await pool.query(`UPDATE discord_active_top_reports SET message_id = $3 WHERE guild_id = $1 AND end_day = $2`, [guildId, endDay, message.id]);
@@ -268,8 +275,11 @@ export async function handleActiveTopCommand(interaction: ChatInputCommandIntera
   const config = await loadActiveTopConfig(interaction.guildId!);
   // More rows than shown, so the person asking can find their own place.
   const data = await getActiveTop(interaction.guildId!, startDay, today, 25);
+  const podium = await messagesPodium(interaction.guild, data, choice.label);
   await interaction.editReply({
+    ...(podium ? { files: [podium] } : {}),
     embeds: [buildActiveTopEmbed({
+      podium: podium?.name,
       guildName: interaction.guild.name, guildIconUrl: interaction.guild.iconURL(), periodLabel: choice.label,
       data, config: { ...config, limit: 10 }, viewerId: interaction.user.id,
       winnerAvatarUrl: memberAvatar(interaction.guild, data.chat[0]?.userId),

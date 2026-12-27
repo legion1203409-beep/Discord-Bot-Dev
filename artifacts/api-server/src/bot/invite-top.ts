@@ -10,6 +10,7 @@
 import { EmbedBuilder, MessageFlags, type ChatInputCommandInteraction } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
+import { memberPodium } from "./cards";
 
 export type InviteTopRow = { inviterId: string | null; inviterName: string | null; joins: number };
 export type InviteTopData = { rows: InviteTopRow[]; attributed: number; unknown: number };
@@ -82,7 +83,7 @@ export const INVITE_TOP_PERIODS = [
 ] as const;
 
 export function buildInviteTopEmbed(input: {
-  guildName: string; guildIconUrl?: string | null; periodLabel: string; data: InviteTopData; viewerId?: string; color?: number;
+  guildName: string; guildIconUrl?: string | null; periodLabel: string; data: InviteTopData; viewerId?: string; color?: number; podium?: string | null;
 }): EmbedBuilder {
   const { data } = input;
   const lines = inviteTopLines(data.rows, 10);
@@ -100,6 +101,7 @@ export function buildInviteTopEmbed(input: {
     )
     .setFooter({ text: "Se numără doar intrările pe care botul le-a putut lega de o invitație." })
     .setTimestamp();
+  if (input.podium) embed.setImage(`attachment://${input.podium}`);
   if (input.viewerId) {
     const place = data.rows.findIndex((row) => row.inviterId === input.viewerId);
     embed.addFields({
@@ -132,8 +134,12 @@ export async function handleInviteTopCommand(interaction: ChatInputCommandIntera
     await interaction.editReply("🎟️ Urmărirea invitațiilor nu e pornită pe acest server, deci nu există încă un top. Se pornește din panou, la Control bot → Invitații.");
     return true;
   }
+  const podium = await memberPodium(interaction.guild, "Topul invitațiilor", choice.label,
+    data.rows.map((row) => ({ userId: row.inviterId, name: row.inviterName, value: row.joins === 1 ? "1 membru nou" : `${row.joins.toLocaleString("ro-RO")} membri noi` })));
   await interaction.editReply({
+    ...(podium ? { files: [podium] } : {}),
     embeds: [buildInviteTopEmbed({
+      podium: podium?.name,
       guildName: interaction.guild.name, guildIconUrl: interaction.guild.iconURL(), periodLabel: choice.label, data, viewerId: interaction.user.id,
     })],
     allowedMentions: { parse: [] },

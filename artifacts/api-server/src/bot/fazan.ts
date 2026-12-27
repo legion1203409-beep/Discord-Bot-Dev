@@ -18,6 +18,7 @@ import {
   inHourWindow, newFazanState, normalizeWord, type FazanState,
 } from "./fazan-core";
 import { getConfig } from "./moderation/engine";
+import { avatarOf, canAttach, renderCard } from "./cards";
 import { getConfigCached } from "./config-cache";
 
 type Settings = ModerationConfig["fazan"];
@@ -105,6 +106,16 @@ function startEmbed(word: string, settings: Settings, starter: string | null) {
     });
 }
 
+/** La câte cuvinte reapare tăblița, ca lumea să nu caute în sus cuvântul de acum. */
+const BOARD_EVERY = 10;
+const words = (count: number) => (count === 1 ? "1 cuvânt" : `${count} ${count % 100 >= 20 || count % 100 === 0 ? "de " : ""}cuvinte`);
+
+async function boardFiles(channel: TextBasedChannel, word: string, spoken = 0) {
+  if (!canAttach(channel)) return {};
+  const card = await renderCard({ kind: "fazan", word, note: `Următorul cuvânt începe cu ${fazanEnding(word).toUpperCase()}${spoken ? ` · ${words(spoken)} până acum` : ""}` });
+  return card ? { files: [card] } : {};
+}
+
 async function sendTo(channel: TextBasedChannel, payload: Parameters<Extract<TextBasedChannel, { send: unknown }>["send"]>[0]) {
   if (!("send" in channel)) return null;
   return channel.send(payload as never).catch(() => null);
@@ -137,7 +148,12 @@ async function finish(game: Game, channel: TextBasedChannel) {
       value: standings.map((row, index) => `${["🥇", "🥈", "🥉"][index] ?? "▫️"} <@${row.userId}> · ${row.words} ${row.words === 1 ? "cuvânt" : "cuvinte"}`).join("\n") || "—",
     })
     .setFooter({ text: "Mai jucăm? /fazan" });
-  await sendTo(channel, { embeds: [embed], allowedMentions: { parse: [] } });
+  const card = canAttach(channel) ? await renderCard({
+    kind: "fazan-win", name: game.lastMember?.displayName ?? "Câștigătorul", word: game.state.current, avatar: await avatarOf(game.lastMember),
+    detail: `${words(game.state.used.size - 1)} în rundă${game.settings.xpWinner ? ` · +${game.settings.xpWinner} XP` : ""}`,
+  }) : null;
+  if (card) embed.setImage(`attachment://${card.name}`);
+  await sendTo(channel, { embeds: [embed], ...(card ? { files: [card] } : {}), allowedMentions: { parse: [] } });
 }
 
 /** Pornește un joc pe canal; null dacă deja e unul. */
@@ -146,7 +162,7 @@ export async function startFazan(channel: TextBasedChannel, guildId: string, set
   const word = FAZAN_START_WORDS[Math.floor(Math.random() * FAZAN_START_WORDS.length)]!;
   const game: Game = { guildId, channelId: channel.id, state: newFazanState(word), timer: null, settings, lastMember: null, queue: Promise.resolve() };
   games.set(channel.id, game);
-  const sent = await sendTo(channel, { embeds: [startEmbed(word, settings, starter)], allowedMentions: { parse: [] } });
+  const sent = await sendTo(channel, { ...await boardFiles(channel, word), embeds: [startEmbed(word, settings, starter)], allowedMentions: { parse: [] } });
   if (!sent) {
     games.delete(channel.id);
     return false;
@@ -183,6 +199,14 @@ async function playMove(game: Game, message: Message, word: string) {
   await message.react("✅").catch(() => undefined);
   if (game.settings.xpPerWord) await xp(game.guildId, message.author.id, game.settings.xpPerWord, message.member).catch(() => undefined);
   armTimer(game, message.channel);
+  const spoken = game.state.used.size - 1;
+  if (spoken % BOARD_EVERY === 0) void postBoard(game, message.channel, word, spoken);
+}
+
+/** Tăblița se desenează pe lângă joc; dacă între timp s-a spus alt cuvânt, nu mai apare. */
+async function postBoard(game: Game, channel: TextBasedChannel, word: string, spoken: number) {
+  const files = await boardFiles(channel, word, spoken);
+  if ("files" in files && games.get(game.channelId) === game && game.state.current === word) await sendTo(channel, files);
 }
 
 /** E destulă lume pe chat ca să pornească botul singur un joc? */

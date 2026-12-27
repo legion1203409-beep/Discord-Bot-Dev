@@ -1,0 +1,47 @@
+/**
+ * Cardurile animate ale botului: podiumul topurilor, tăblița de la Fazan și
+ * sugestiile. Desenate de `announce/cards.py`. Un card e doar decor: dacă nu
+ * iese (sau botul nu poate atașa fișiere), mesajul pleacă la fel ca înainte.
+ */
+import { PermissionFlagsBits, type Channel, type Guild, type GuildMember, type User } from "discord.js";
+import { logger } from "../lib/logger";
+
+export type CardFile = { attachment: Buffer; name: string };
+type PodiumRow = { name: string; value: string; avatar?: Buffer | null };
+type CardInput =
+  | { kind: "podium"; title: string; period: string; rows: PodiumRow[] }
+  | { kind: "fazan"; word: string; note: string }
+  | { kind: "fazan-win"; name: string; word: string; detail: string; avatar: Buffer | null }
+  | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
+
+const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;
+
+export async function renderCard(input: CardInput): Promise<CardFile | null> {
+  const data = input.kind === "podium" ? { ...input, rows: input.rows.map((row) => ({ ...row, avatar: encode(row.avatar) })) }
+    : "avatar" in input ? { ...input, avatar: encode(input.avatar) } : input;
+  const { renderBanner } = await import("./announcements");
+  const image = await renderBanner(data, "cards.py").catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
+  return image ? { attachment: image, name: `${input.kind}.gif` } : null;
+}
+
+/** Fără dreptul de a atașa fișiere, Discord ar refuza tot mesajul. */
+export function canAttach(channel: Channel | { guild?: Guild } | null | undefined): boolean {
+  if (!channel || !("permissionsFor" in channel) || !("guild" in channel)) return false;
+  const me = channel.guild.members?.me;
+  return Boolean(me && channel.permissionsFor(me)?.has(PermissionFlagsBits.AttachFiles));
+}
+
+export async function avatarOf(who: GuildMember | User | null | undefined): Promise<Buffer | null> {
+  const { smallImage } = await import("./staff-ranks");
+  return smallImage(who?.displayAvatarURL?.({ extension: "png", forceStatic: true, size: 256 }));
+}
+
+/** Podiumul cu primii 3; null când topul e gol. */
+export async function memberPodium(guild: Guild, title: string, period: string, rows: Array<{ userId: string | null; name?: string | null; value: string }>): Promise<CardFile | null> {
+  if (!rows.length) return null;
+  const top = await Promise.all(rows.slice(0, 3).map(async (row) => {
+    const member = row.userId ? guild.members.cache.get(row.userId) ?? await guild.members.fetch(row.userId).catch(() => null) : null;
+    return { name: member?.displayName ?? row.name ?? "Fost membru", value: row.value, avatar: await avatarOf(member) };
+  }));
+  return renderCard({ kind: "podium", title, period, rows: top });
+}
