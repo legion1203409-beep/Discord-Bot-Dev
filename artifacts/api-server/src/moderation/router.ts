@@ -28,6 +28,7 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
+import { RulebookError, loadRulebook, publishRulebook, readRulesFromChannel, rulebookSchema, saveRulebook } from "../bot/rulebook";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
@@ -3680,6 +3681,43 @@ function checkUpload(input: { imageData?: string }) {
 
 /** Ce se păstrează în jurnal ca anunțul să poată fi editat (fără imaginea încărcată). */
 const storedAnnouncement = ({ imageData, ...rest }: z.infer<typeof announcementSchema>) => ({ ...rest, hadUpload: Boolean(imageData) });
+
+const rulebookCall = async <T>(run: () => Promise<T>): Promise<T> => {
+  try { return await run(); } catch (error) {
+    if (error instanceof RulebookError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  }
+};
+
+router.get("/guilds/:guildId/rulebook", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json(await loadRulebook(guildId));
+}));
+
+router.put("/guilds/:guildId/rulebook", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  res.set("Cache-Control", "no-store").json(await saveRulebook(guildId, parse(rulebookSchema, req.body)));
+}));
+
+/** Regulile de acum din canal, propuse pe capitole; nu salvează nimic. */
+router.post("/guilds/:guildId/rulebook/read", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { channelId } = parse(z.object({ channelId: snowflake }).strict(), req.body);
+  res.set("Cache-Control", "no-store").json(await rulebookCall(() => readRulesFromChannel(getModerationClient(), guildId, channelId)));
+}));
+
+router.post("/guilds/:guildId/rulebook/publish", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { book, url } = await rulebookCall(() => publishRulebook(getModerationClient(), guildId));
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: "rulebook.published", targetType: "channel", targetId: book.channelId, detail: { chapters: book.chapters.length },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ ...book, url });
+}));
 
 router.get("/guilds/:guildId/announcements", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);

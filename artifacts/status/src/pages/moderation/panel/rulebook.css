@@ -1,0 +1,24 @@
+.rb-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.rb-form { display: grid; gap: 18px; min-width: 0; }
+.rb-chapters { display: grid; gap: 16px; justify-items: stretch; }
+.rb-chapters > button { justify-self: start; }
+.rb-chapter { display: grid; gap: 12px; padding: 14px; border: 1px solid rgba(226, 180, 103, .18); border-radius: 14px; background: rgba(255, 255, 255, .02); }
+.rb-chapter-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rb-chapter-head .pn-inp { flex: 1 1 180px; min-width: 0; }
+.rb-tools { display: flex; gap: 6px; }
+.rb-lbl { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.rb-seal { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c4423a, #8e1a18 70%); box-shadow: 0 2px 6px rgba(40, 18, 8, .5), inset 0 0 0 2px #6d1012; color: #ffd6aa; font: 700 14px/1 Georgia, serif; }
+.rb-preview { position: sticky; top: 90px; display: grid; gap: 10px; min-width: 0; padding: 16px; border-radius: 14px; background: #313338; color: #dbdee1; }
+.rb-scroll { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-inline: 9px solid #b98d56; border-radius: 6px; background: radial-gradient(120% 160% at 50% 50%, #dec292 55%, #a47443); color: #422210; }
+.rb-scroll span:not(.rb-seal) { display: grid; min-width: 0; }
+.rb-scroll b { font: 700 20px/1.2 Georgia, serif; overflow-wrap: anywhere; }
+.rb-scroll small { color: #74481f; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.rb-scroll.is-cover { flex-direction: column; gap: 4px; text-align: center; }
+.rb-scroll.is-cover b { font-size: 28px; }
+.rb-embed { display: grid; gap: 4px; margin-top: 6px; padding: 12px 14px; border-left: 4px solid #c9a063; border-radius: 4px; background: #2b2d31; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.rb-embed p { margin: 0; }
+.rb-embed b { color: #f2f3f5; }
+.rb-embed .rb-sanction { margin-top: 8px; }
+.rb-actions, .rb-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rb-actions { justify-content: flex-end; margin-top: 18px; }
+@media (max-width: 900px) { .rb-grid { grid-template-columns: minmax(0, 1fr); } .rb-preview { position: static; } }

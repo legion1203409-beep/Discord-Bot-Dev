@@ -33,6 +33,7 @@ const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then
 const SeasonThemesPage = lazy(() => import("./pages/moderation/panel/season").then((module) => ({ default: module.SeasonThemesPage })));
 const ChatHeatPage = lazy(() => import("./pages/moderation/panel/chat-heat").then((module) => ({ default: module.ChatHeatPage })));
 const GuardPage = lazy(() => import("./pages/moderation/panel/guard").then((module) => ({ default: module.GuardPage })));
+const RulebookPage = lazy(() => import("./pages/moderation/panel/rulebook").then((module) => ({ default: module.RulebookPage })));
 const ThanksPage = lazy(() => import("./pages/moderation/panel/thanks").then((module) => ({ default: module.ThanksPage })));
 const VoiceRoomsPage = lazy(() => import("./pages/moderation/panel/voice-rooms").then((module) => ({ default: module.VoiceRoomsPage })));
 const FazanPage = lazy(() => import("./pages/moderation/panel/fazan").then((module) => ({ default: module.FazanPage })));
@@ -197,6 +198,7 @@ function ModerationApp() {
           <Route path="/termometru" component={ChatHeatPage} />
           <Route path="/garda" component={GuardPage} />
           <Route path="/multumiri" component={ThanksPage} />
+          <Route path="/regulament" component={RulebookPage} />
           <Route path="/camere" component={VoiceRoomsPage} />
           <Route path="/fazan" component={FazanPage} />
           <Route path="/teme-sezon" component={SeasonThemesPage} />

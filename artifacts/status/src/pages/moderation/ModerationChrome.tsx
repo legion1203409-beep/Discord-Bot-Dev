@@ -3,7 +3,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
-  Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
+  ScrollText, Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
   Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake, HeartHandshake, Thermometer, Volume2,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
@@ -47,6 +47,7 @@ const primaryItems: NavigationItem[] = [
   { id: "suggestions", label: "Sugestii", description: "Membrii propun idei, ceilalți votează", href: "/sugestii", icon: Lightbulb, tint: "gold", keywords: "sugestii sugestie idei voturi propuneri cutie" },
   { id: "guard", label: "Garda Regatului", description: "Oprește atacurile din staff și reface serverul", href: "/garda", icon: ShieldAlert, tint: "blue", keywords: "garda anti nuke carantina atac backup copie siguranta refacere incident aprobare doi" },
   { id: "chat-heat", label: "Termometrul chatului", description: "Anunță staff-ul când se încinge o ceartă", href: "/termometru", icon: Thermometer, tint: "blue", keywords: "termometru cearta conflict chat tensiune alerta staff slowmode" },
+  { id: "rulebook", label: "Regulament", description: "Regulile serverului, ca un pergament", href: "/regulament", icon: ScrollText, tint: "gold", keywords: "regulament reguli rules pergament capitole sanctiuni" },
   { id: "thanks", label: "Mulțumiri", description: "Puncte de respect cu /multumesc", href: "/multumiri", icon: HeartHandshake, tint: "gold", keywords: "multumiri multumesc respect puncte ajutor" },
   { id: "voice-rooms", label: "Camera ta", description: "Camere vocale proprii și Caut coechipieri", href: "/camere", icon: Volume2, tint: "gold", keywords: "camera camere voce voice vocal canal temporar coechipieri lfg" },
   { id: "fazan", label: "Fazan", description: "Jocul de cuvinte pe chat", href: "/fazan", icon: Bird, tint: "gold", keywords: "fazan joc cuvinte chat litere" },

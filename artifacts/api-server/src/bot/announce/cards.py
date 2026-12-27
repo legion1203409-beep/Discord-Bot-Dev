@@ -14,6 +14,7 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
   ticket-verdict {id, type, label, name, avatar, verdict}     formular complet sau hotărârea staff-ului
   ticket-panel {type, title, note}                            bannerul panoului cu butonul de deschis tichete
+  rulebook    {number, title, note}                          pergament: coperta (fără număr) sau un capitol
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -687,7 +688,113 @@ def ticket_panel(data):
     return base.animate(base.background(), layer)
 
 
-KINDS = {"ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
+def parchment(left, top, right, bottom):
+    """Pergament: hârtie pătată, margini rupte și arse, suluri la capete."""
+    rnd = random.Random(7)
+    s = 2
+    w, h = W * s, base.H * s
+    edge = []
+    x = left
+    while x < right:
+        edge.append((x * s, (top + rnd.uniform(-3, 4)) * s))
+        x += rnd.uniform(7, 16)
+    edge.append((right * s, top * s))
+    x = right
+    while x > left:
+        edge.append((x * s, (bottom + rnd.uniform(-4, 3)) * s))
+        x -= rnd.uniform(7, 16)
+    edge.append((left * s, bottom * s))
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).polygon(edge, fill=255)
+    mask = mask.resize((W, base.H), Image.Resampling.LANCZOS)
+    paper = Image.new("RGB", (W, base.H), (222, 194, 146))
+    stains = Image.new("L", (W, base.H), 0)
+    sd = ImageDraw.Draw(stains)
+    for _ in range(46):
+        cx, cy, r = rnd.uniform(left, right), rnd.uniform(top, bottom), rnd.uniform(14, 70)
+        sd.ellipse((cx - r, cy - r * 0.7, cx + r, cy + r * 0.7), fill=rnd.randrange(20, 80))
+    paper = Image.composite(Image.new("RGB", paper.size, (176, 134, 84)), paper, stains.filter(ImageFilter.GaussianBlur(16)))
+    fibres = ImageDraw.Draw(paper)
+    for _ in range(420):
+        fx, fy, n = rnd.uniform(left, right), rnd.uniform(top, bottom), rnd.uniform(4, 26)
+        fibres.line((fx, fy, fx + n, fy + rnd.uniform(-1.5, 1.5)), fill=rnd.choice(((206, 176, 126), (232, 208, 164), (196, 162, 112))), width=1)
+    # Marginile arse: cu cât mai aproape de tăietură, cu atât mai închis.
+    inside = mask.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(13))
+    paper = Image.composite(paper, Image.new("RGB", paper.size, (92, 52, 24)), inside)
+    layer = glow(blank(), lambda g: g.rectangle((left - 6, top + 4, right + 6, bottom + 14), fill=(0, 0, 0, 210)), 12)
+    layer.paste(paper.convert("RGBA"), (0, 0), mask)
+    d = ImageDraw.Draw(layer)
+    for cx in (left, right):
+        for n in range(-17, 18):
+            light = 1 - abs(n + 5) / 24
+            d.line((cx + n, top - 13, cx + n, bottom + 13), fill=(int(120 + 110 * light), int(82 + 98 * light), int(40 + 88 * light), 255))
+        for y0, y1 in ((top - 30, top - 13), (bottom + 13, bottom + 30)):
+            d.rounded_rectangle((cx - 11, y0, cx + 11, y1), radius=6, fill=(74, 42, 24, 255), outline=(170, 122, 62), width=2)
+    return layer
+
+
+def wax_seal(layer, cx, cy, radius, text):
+    """Sigiliu de ceară cu numărul capitolului; margine neregulată și luciu."""
+    rnd = random.Random(3)
+    s, size = 3, radius * 2 + 28
+    big = Image.new("RGBA", (size * s, size * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    c = size * s / 2
+    blob = []
+    for k in range(40):
+        a = k * math.pi / 20
+        r = (radius + 5 + rnd.uniform(-4, 5)) * s
+        blob.append((c + math.cos(a) * r, c + math.sin(a) * r))
+    d.polygon(blob, fill=(128, 20, 20, 255))
+    r = (radius - 3) * s
+    d.ellipse((c - r, c - r, c + r, c + r), fill=(158, 30, 26, 255), outline=(94, 12, 14), width=3 * s)
+    r = (radius - 11) * s
+    d.arc((c - r, c - r, c + r, c + r), 190, 290, fill=(214, 92, 76), width=2 * s)
+    shadow = blank()
+    ImageDraw.Draw(shadow).ellipse((cx - radius - 2, cy - radius + 5, cx + radius + 6, cy + radius + 12), fill=(40, 18, 8, 150))
+    layer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(6)))
+    layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (cx - size // 2, cy - size // 2))
+    d = ImageDraw.Draw(layer)
+    if text:
+        text, fnt = base.fitted(d, text, SERIF, int(radius * 0.95), 18, radius * 1.45)
+        d.text((cx + 1, cy + 2), text, font=fnt, fill=(74, 8, 10), anchor="mm")
+        d.text((cx, cy), text, font=fnt, fill=(255, 214, 170), anchor="mm")
+    else:
+        crown(layer, cx, cy + int(radius * 0.38), int(radius * 1.05))
+
+
+def rulebook(data):
+    number = label(data.get("number"))
+    ink, faded = (66, 34, 16), (126, 80, 42)
+    base.H = 260 if number else 340
+    layer = parchment(58, 48, W - 58, base.H - 48)
+    d = ImageDraw.Draw(layer)
+    if number:
+        wax_seal(layer, 176, base.H // 2, 56, number)
+        d = ImageDraw.Draw(layer)
+        x, right = 268, W - 112
+        text = " ".join(f"CAPITOLUL {number}")
+        d.text((x, 88), text, font=base.font(SANS, 17), fill=faded, anchor="lm")
+        end = x + d.textlength(text, font=base.font(SANS, 17)) + 18
+        d.line((end, 88, right, 88), fill=(166, 118, 68), width=2)
+        title, big = base.fitted(d, label(data.get("title"), "Reguli"), SERIF, 66, 28, right - x)
+        d.text((x + 1, 150), title, font=big, fill=(244, 222, 180), anchor="lm")
+        d.text((x, 148), title, font=big, fill=ink, anchor="lm")
+    else:
+        wax_seal(layer, W // 2, 262, 40, "")
+        d = ImageDraw.Draw(layer)
+        title, big = base.fitted(d, label(data.get("title"), "Regulamentul"), SERIF, 92, 40, W - 240)
+        d.text((W / 2 + 1, 134), title, font=big, fill=(244, 222, 180), anchor="mm")
+        d.text((W / 2, 131), title, font=big, fill=ink, anchor="mm")
+        text, small = base.fitted(d, " ".join(label(data.get("note"), "Server").upper()), SANS, 20, 12, W - 330)
+        half = d.textlength(text, font=small) / 2
+        d.text((W / 2, 198), text, font=small, fill=faded, anchor="mm")
+        for side in (-1, 1):
+            d.line((W / 2 + side * (half + 18), 198, W / 2 + side * (half + 78), 198), fill=(166, 118, 68), width=2)
+    return base.animate(base.background(), layer)
+
+
+KINDS = {"rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
 
 
 def main():
