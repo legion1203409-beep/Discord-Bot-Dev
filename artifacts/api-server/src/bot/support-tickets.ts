@@ -102,7 +102,7 @@ export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   panelMessageId: "",
   extraPanels: [],
   panelTitle: "🎫 Deschide un tichet",
-  panelDescription: "Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.",
+  panelDescription: "Alege mai jos ce te aduce aici și apasă butonul.",
   color: "#d8a964",
   staffRoleIds: [],
   logChannelId: "",
@@ -116,6 +116,7 @@ export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   categories: DEFAULT_CATEGORIES,
 };
 
+const OLD_PANEL_DESCRIPTION = "Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.";
 const isSnowflake = (value: unknown): value is string => typeof value === "string" && /^\d{5,25}$/.test(value);
 const text = (value: unknown, fallback: string, max: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback);
 const roleList = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter(isSnowflake))].slice(0, 10) : []);
@@ -157,7 +158,8 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
       .filter((item: any) => isSnowflake(item?.channelId) && isSnowflake(item?.messageId))
       .map((item: any) => ({ channelId: item.channelId, messageId: item.messageId })).slice(0, MAX_TICKET_CATEGORIES),
     panelTitle: text(raw.panelTitle, defaults.panelTitle, 256),
-    panelDescription: text(raw.panelDescription, defaults.panelDescription, 2_000),
+    // Textul implicit de dinainte, salvat odată cu alte setări, se schimbă singur.
+    panelDescription: text(raw.panelDescription === OLD_PANEL_DESCRIPTION ? "" : raw.panelDescription, defaults.panelDescription, 2_000),
     color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : defaults.color,
     staffRoleIds: roleList(raw.staffRoleIds),
     logChannelId: isSnowflake(raw.logChannelId) ? raw.logChannelId : "",
@@ -231,8 +233,7 @@ export function buildTicketPanel(config: SupportTicketsConfig) {
     .setDescription(config.panelDescription)
     .addFields(config.categories.slice(0, 10).map((category) => ({
       name: `${category.emoji} ${category.label}`, value: category.description || "​", inline: true,
-    })))
-    .setFooter({ text: "Tichetele sunt private: le văd doar staff-ul și tu." });
+    })));
   const menu = new StringSelectMenuBuilder()
     .setCustomId("tichet_open")
     .setPlaceholder("Alege categoria tichetului")
@@ -278,7 +279,7 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   const payload = buildTicketPanel(view);
   if (single) {
     payload.embeds[0]!.setDescription(single.description || "Apasă butonul de mai jos.").setFields({
-      name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide un canal privat, doar pentru tine și staff.\n**3.** Vorbiți acolo până e gata.",
+      name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide tichetul tău.\n**3.** Vorbiți acolo până e gata.",
     });
   }
   const card = canAttach(channel) ? await quickCard(() => renderCard({

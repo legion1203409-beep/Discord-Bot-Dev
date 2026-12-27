@@ -1,0 +1,1 @@
+import{r as t}from"./index-BA3Mjd4L.js";const n=t.createContext(null);function r(){const e=t.useContext(n);if(!e)throw new Error("usePanel must be used inside the protection page.");return e}export{n as P,r as u};

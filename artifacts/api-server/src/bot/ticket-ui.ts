@@ -783,15 +783,14 @@ function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTick
   if (ticketFlow(guildId, kind).mode !== "custom") {
     // Fără texte proprii din panou: unul scurt, pe înțelesul oricui.
     const embed = new EmbedBuilder().setColor(TICKET_COLORS[kind]).setTitle(`${TICKET_ICONS[kind]} ${TICKET_LABELS[kind]}`).setDescription(lobby.text)
-      .addFields({ name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide un canal privat, doar pentru tine și staff.\n**3.** Răspunzi la întrebări și primești răspunsul acolo.", inline: false });
+      .addFields({ name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide tichetul tău.\n**3.** Răspunzi la întrebări și primești răspunsul acolo.", inline: false });
     if (kind === "staff") embed.addFields({ name: "⚠️ Condiție obligatorie", value: "Trebuie să porți tag-ul serverului. Fără el, aplicația e respinsă automat.", inline: false });
     payload.components[0]?.components[0]?.setLabel(lobby.label);
     return { ...payload, embeds: [embed] };
   }
   for (const embed of payload.embeds) {
     const fields = embed.data.fields ?? [];
-    embed.setFields([...fields.filter((field) => !field.name.startsWith("⏳")),
-      { name: "🔒 E privat", value: "Butonul de mai jos îți deschide un canal pe care îl vezi doar tu și staff-ul.", inline: false }]);
+    embed.setFields(fields.filter((field) => !field.name.startsWith("⏳")));
   }
   return payload;
 }

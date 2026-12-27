@@ -342,7 +342,7 @@ export const RATING_WHERE: ReadonlyArray<readonly [string, string]> = [["auto", 
 
 export const DEFAULT_SUPPORT_TICKETS: SupportTickets = {
   enabled: false, panelChannelId: "", panelMessageId: "", panelTitle: "🎫 Deschide un tichet",
-  panelDescription: "Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.",
+  panelDescription: "Alege mai jos ce te aduce aici și apasă butonul.",
   color: "#d8a964", staffRoleIds: [], logChannelId: "", maxOpenPerUser: 1, deleteAfterClose: true, staffWriteAfterClaim: true,
   rating: { enabled: true, question: "Cum ai evalua ajutorul primit?", where: "auto", external: { staff: true, partnership: true, help_report: true, appeal: true } },
   categories: [
