@@ -1080,6 +1080,11 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn-stk-emoji { text-align: center; }
 .pn-stk-cat-tools { display: flex; gap: 4px; }
 .pn-stk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-top: 6px; }
+.pn-stk-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-width: 420px; }
+.pn-stk-btns span { padding: 7px 12px; border-radius: 6px; background: #4e5058; color: #fff; font: 500 13px var(--pn-body); }
+.pn-stk-btns [data-tone="0"] { background: #00863a; }
+.pn-stk-btns [data-tone="1"] { background: #d22d39; }
+.pn-stk-btns [data-tone="2"] { background: #5865f2; }
 .pn-stk-menu { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #1e1f22; color: #949ba4; font-size: 13px; max-width: 420px; }
 .pn-stk-stars { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .pn-stk-stars span { padding: 4px 10px; border-radius: 4px; background: #248046; color: #fff; font-size: 13px; }

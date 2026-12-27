@@ -8,6 +8,7 @@ import { logger } from "../lib/logger";
 
 export type CardFile = { attachment: Buffer; name: string };
 type PodiumRow = { name: string; value: string; avatar?: Buffer | null };
+export type TicketVerdict = "complete" | "accepted" | "solved" | "rejected";
 type CardInput =
   | { kind: "podium"; title: string; period: string; rows: PodiumRow[] }
   | { kind: "fazan"; word: string; note: string }
@@ -20,6 +21,8 @@ type CardInput =
   | { kind: "sanction"; type: "warn" | "mute" | "kick" | "ban"; name: string; server: string; duration: string | null; avatar: Buffer | null }
   | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
+  | { kind: "ticket-verdict"; id: number | null; type: string; label: string; name: string; verdict: TicketVerdict; avatar: Buffer | null }
+  | { kind: "ticket-panel"; type: string; title: string; note: string }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;

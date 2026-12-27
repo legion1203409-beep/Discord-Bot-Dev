@@ -3,6 +3,7 @@ import { pool } from "@workspace/db";
 import { avatarOf, renderCard } from "../cards";
 import { externalTicketCard } from "../external-ticket-rating";
 import { DEFAULT_SUPPORT_TICKETS_CONFIG, askForRating, handleSupportTicketInteraction } from "../support-tickets";
+import { postTicketPanelIfMissing, ticketProgressBar } from "../ticket-ui";
 import { TICKET_LOBBY_TOPIC, ownedTicketTopic } from "../ticket-lobby";
 
 const maria = { displayName: "Maria", displayAvatarURL: () => "", user: { bot: false } };
@@ -46,4 +47,26 @@ describe("biletele tichetelor", () => {
     expect(await externalTicketCard(channel(ownedTicketTopic("staff", "999999999"), false), "staff")).toBeNull();
     expect((await externalTicketCard(channel(ownedTicketTopic("staff", "999999999")), "staff"))?.name).toBe("ticket.gif");
   }, 15_000);
+
+  it("panoul public are bannerul, un buton care zice ce face și „Ce îmi trebuie?”, și nu se repune de două ori", async () => {
+    const existing = { id: "old", author: { id: "bot" }, content: "", attachments: new Map(), components: [{ components: [{ customId: "ticket_start_appeal" }] }], edit: vi.fn(async (_payload: unknown) => ({})) };
+    const make = (id: string, messages: unknown[]) => ({
+      id, guildId: "g1", topic: TICKET_LOBBY_TOPIC, guild, isTextBased: () => true, permissionsFor: () => ({ has: () => true }), send: vi.fn(async (_payload: unknown) => ({})),
+      messages: { fetch: async () => Object.assign([...messages], { size: messages.length }) },
+    });
+    const fresh = make("lobby-new", []);
+    expect(await postTicketPanelIfMissing(fresh as never, "staff", "bot")).toBe(true);
+    const sent = fresh.send.mock.calls[0]![0] as { files: Array<{ name: string }>; components: Array<{ toJSON(): { components: Array<{ label: string; custom_id: string }> } }> };
+    expect(sent.files[0]!.name).toBe("ticket-panel.gif");
+    expect(sent.components[0]!.toJSON().components.map((button) => button.label)).toEqual(["Aplică acum", "Ce îmi trebuie?"]);
+    const old = make("lobby-old", [existing]);
+    expect(await postTicketPanelIfMissing(old as never, "appeal", "bot")).toBe(false);
+    expect(old.send).not.toHaveBeenCalled();
+    expect(existing.edit.mock.calls[0]![0]).toMatchObject({ files: [{ name: "ticket-panel.gif" }] });
+  }, 20_000);
+
+  it("bara de progres se umple pe măsură ce răspunzi", () => {
+    expect(ticketProgressBar(3, 8)).toBe("▰▰▰▱▱▱▱▱ **3 din 8**");
+    expect(ticketProgressBar(20, 20)).toBe("▰▰▰▰▰▰▰▰▰▰ **20 din 20**");
+  });
 });

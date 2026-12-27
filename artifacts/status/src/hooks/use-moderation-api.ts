@@ -1040,7 +1040,7 @@ export type SupportTicketCategory = {
 };
 export type SupportTicketsConfig = {
   enabled: boolean; panelChannelId: string; panelMessageId: string; panelTitle: string; panelDescription: string; color: string;
-  staffRoleIds: string[]; logChannelId: string; maxOpenPerUser: number; deleteAfterClose: boolean;
+  staffRoleIds: string[]; logChannelId: string; maxOpenPerUser: number; deleteAfterClose: boolean; staffWriteAfterClaim?: boolean;
   rating: SupportTicketRating; categories: SupportTicketCategory[];
 };
 /** Where the stars question goes, and which of the other bot's ticket categories ask for stars too. */

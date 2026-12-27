@@ -15,16 +15,18 @@ import { logger } from "../lib/logger";
 import { getOracleTicketKindFromParentId } from "./oracle-chat";
 import {
   EXTERNAL_TICKET_LABELS,
+  announceTicketOpenerLeft,
   askForRating,
   ensureSupportTicketTables,
   isTicketStaff,
   loadSupportTicketsConfig,
   memberCanSee,
+  resumeTicketDeletions,
   type ExternalTicketKind,
 } from "./support-tickets";
-import { avatarOf, canAttach, quickCard, renderCard, type CardFile } from "./cards";
+import { avatarOf, canAttach, quickCard, renderCard, type CardFile, type TicketVerdict } from "./cards";
 import { getTicketConfig } from "./ticket-config";
-import { isTicketLobbyTopic, ticketOwnerFromTopic } from "./ticket-lobby";
+import { botTicketOpener, isTicketLobbyTopic, ticketOwnerFromTopic } from "./ticket-lobby";
 
 /** Discord's overwrite type for a member (OverwriteType.Member). */
 const MEMBER_OVERWRITE = 1;
@@ -82,7 +84,8 @@ function isStaffMember(member: GuildMember | null | undefined, roles: string[]):
 /** Starts following a ticket channel of the other bot. Safe to call again on every update. */
 export async function trackExternalTicket(channel: unknown, client: Client): Promise<void> {
   const candidate = channel as ChannelLike;
-  if (!candidate?.id || tracked.has(candidate.id)) return;
+  // Tichetele cu „Preia” au deja rândul și evaluarea lor.
+  if (!candidate?.id || tracked.has(candidate.id) || botTicketOpener((channel as { topic?: string | null }).topic)) return;
   const kind = ticketKindOf(candidate);
   if (!kind) return;
   const guild = client.guilds.cache.get(candidate.guildId!);
@@ -178,7 +181,7 @@ export function trackedExternalTicket(channelId: string): Tracked | undefined {
 /** Biletul de deasupra panoului, la deschidere. Null în canalul public, fără dreptul de atașare sau dacă nu iese la timp. */
 export async function externalTicketCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel & { topic?: string | null };
-  if (!canAttach(target) || isTicketLobbyTopic(target.topic)) return null;
+  if (!canAttach(target) || isTicketLobbyTopic(target.topic) || botTicketOpener(target.topic)) return null;
   const client = target.client;
   await trackExternalTicket(target, client);
   if (!tracked.has(target.id)) {
@@ -192,6 +195,30 @@ export async function externalTicketCard(channel: unknown, kind: ExternalTicketK
   return quickCard(async () => {
     const member = await target.guild.members.fetch(openerId).catch(() => null);
     return member ? renderCard({ kind: "ticket", id: ticket?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, avatar: await avatarOf(member) }) : null;
+  });
+}
+
+const LOBBY_CARDS: Record<ExternalTicketKind, { title: string; note: string }> = {
+  staff: { title: "Intră în staff", note: "Răspunde la câteva întrebări și staff-ul te citește" },
+  partnership: { title: "Parteneriate", note: "Fă o alianță între serverul tău și al nostru" },
+  help_report: { title: "Ajutor și raportări", note: "Ai o problemă sau cineva încalcă regulile? Spune-ne" },
+  appeal: { title: "Contestații", note: "Crezi că ai fost sancționat greșit? Scrie-ne" },
+};
+
+/** Bannerul panoului din canalul public; în tichete stă biletul. */
+export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
+  const target = channel as TextChannel;
+  if (!isTicketLobbyTopic(target.topic) || !canAttach(target)) return null;
+  return quickCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }), 8_000);
+}
+
+/** Biletul cu ștampilă: formular complet, apoi hotărârea staff-ului. */
+export async function ticketVerdictCard(channel: unknown, kind: ExternalTicketKind, userId: string, verdict: TicketVerdict): Promise<CardFile | null> {
+  const target = channel as TextChannel;
+  if (!canAttach(target)) return null;
+  return quickCard(async () => {
+    const member = await target.guild.members.fetch(userId).catch(() => null);
+    return member ? renderCard({ kind: "ticket-verdict", id: tracked.get(target.id)?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, verdict, avatar: await avatarOf(member) }) : null;
   });
 }
 
@@ -209,6 +236,8 @@ export function attachExternalTicketRating(client: Client): void {
   });
   client.on(Events.ChannelDelete, (channel) => { void closeExternalTicket(channel, client, true); });
   client.on(Events.MessageCreate, (message) => { void noteExternalTicketMessage(message).catch(() => undefined); });
-  if (client.isReady()) void loadOpenExternalTickets(client);
-  else client.once(Events.ClientReady, () => { void loadOpenExternalTickets(client); });
+  client.on(Events.GuildMemberRemove, (member) => { void announceTicketOpenerLeft(member as GuildMember); });
+  const resume = () => { void loadOpenExternalTickets(client); void resumeTicketDeletions(client); };
+  if (client.isReady()) resume();
+  else client.once(Events.ClientReady, resume);
 }

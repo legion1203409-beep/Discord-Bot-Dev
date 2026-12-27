@@ -63,7 +63,7 @@ export const TICKETS_MODULES: readonly TicketsModuleDef[] = [
   },
   {
     id: "bot", route: TICKETS_MODULE_ROUTES.bot, short: "Tichetele botului", title: "Tichetele botului",
-    description: "Botul creează singur tichetul: membrul alege categoria dintr-un meniu, iar botul îi face un canal privat cu staff-ul, cu „Preia” și „Închide”, transcriere și evaluare cu stele.",
+    description: "Botul creează singur tichetul: membrul apasă un buton, iar botul îi face un canal privat cu staff-ul, cu „Preia” și „Închide”, transcriere și evaluare cu stele.",
     paths: ["supportTickets"],
   },
   {
@@ -323,7 +323,7 @@ export type SupportCategory = {
 };
 export type SupportTickets = {
   enabled: boolean; panelChannelId: string; panelMessageId: string; panelTitle: string; panelDescription: string; color: string;
-  staffRoleIds: string[]; logChannelId: string; maxOpenPerUser: number; deleteAfterClose: boolean;
+  staffRoleIds: string[]; logChannelId: string; maxOpenPerUser: number; deleteAfterClose: boolean; staffWriteAfterClaim: boolean;
   rating: { enabled: boolean; question: string; where: "auto" | "dm" | "ticket"; external: Record<ExternalKind, boolean> }; categories: SupportCategory[];
 };
 
@@ -343,7 +343,7 @@ export const RATING_WHERE: ReadonlyArray<readonly [string, string]> = [["auto", 
 export const DEFAULT_SUPPORT_TICKETS: SupportTickets = {
   enabled: false, panelChannelId: "", panelMessageId: "", panelTitle: "🎫 Deschide un tichet",
   panelDescription: "Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.",
-  color: "#d8a964", staffRoleIds: [], logChannelId: "", maxOpenPerUser: 1, deleteAfterClose: true,
+  color: "#d8a964", staffRoleIds: [], logChannelId: "", maxOpenPerUser: 1, deleteAfterClose: true, staffWriteAfterClaim: true,
   rating: { enabled: true, question: "Cum ai evalua ajutorul primit?", where: "auto", external: { staff: true, partnership: true, help_report: true, appeal: true } },
   categories: [
     { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Ai o întrebare sau ai nevoie de ajutor.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
@@ -361,6 +361,19 @@ export function supportTicketsOf(config: any): SupportTickets {
     rating: { ...rating, where: rating.where ?? "auto", external: { ...DEFAULT_SUPPORT_TICKETS.rating.external, ...(value.rating?.external ?? {}) } },
     categories: value.categories ?? DEFAULT_SUPPORT_TICKETS.categories,
   };
+}
+
+/** Cele patru formulare ale serverului, ca butoane ale panoului: canalul se face în categoria formularului, deci botul îl pune singur acolo. */
+export function formCategories(config: any): SupportCategory[] {
+  const parents = config?.tickets?.categories ?? {};
+  const make = (id: string, kind: ExternalKind, label: string, emoji: string, description: string, welcome: string): SupportCategory =>
+    ({ id, label, emoji, description, parentId: parents[kind] ?? "", staffRoleIds: [], welcome, askReason: false });
+  return [
+    make("ajutor", "help_report", "Ajutor / raport", "🕯️", "Ai o problemă sau cineva încalcă regulile.", "Salut, {user}! Completează formularul din tichet, iar cineva din staff te ajută."),
+    make("contestatie", "appeal", "Contestație", "⚖️", "Crezi că ai fost sancționat greșit.", "{user}, completează contestația din tichet. Staff-ul o analizează și îți răspunde aici."),
+    make("parteneriat", "partnership", "Parteneriat", "🤝", "Vrei o alianță între servere.", "Salut, {user}! Completează formularul cu datele serverului tău."),
+    make("staff", "staff", "Aplică la staff", "🛡️", "Vrei să ajuți serverul.", "Salut, {user}! Răspunde sincer la întrebările din tichet."),
+  ].filter((category) => category.parentId);
 }
 
 export function categoryIdFor(label: string, taken: string[]): string {

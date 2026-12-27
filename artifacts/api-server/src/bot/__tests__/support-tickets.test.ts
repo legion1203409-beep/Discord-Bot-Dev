@@ -40,12 +40,24 @@ describe("setările tichetelor", () => {
 });
 
 describe("panoul și mesajele", () => {
-  it("panoul are titlul, câte un rând pentru fiecare categorie și un meniu", () => {
+  it("panoul are titlul, câte un rând și un buton pentru fiecare categorie", () => {
     const panel = buildTicketPanel(DEFAULT_SUPPORT_TICKETS_CONFIG);
     const embed = panel.embeds[0]!.toJSON();
     expect(embed.title).toBe("🎫 Deschide un tichet");
     expect(embed.fields?.map((field) => field.name)).toEqual(["🙋 Ajutor general", "🚨 Raportează un membru", "🛠️ Problemă tehnică", "❓ Întrebări despre server"]);
-    expect(panel.components).toHaveLength(1);
+    const rows = panel.components.map((row) => (row.toJSON().components as Array<{ custom_id: string; style: number }>));
+    expect(rows.map((row) => row.map((button) => button.custom_id))).toEqual([["tichet_open_ajutor", "tichet_open_raport"], ["tichet_open_tehnic", "tichet_open_intrebari"]]);
+    expect(rows.flat().map((button) => button.style)).toEqual([3, 4, 1, 2]);
+  });
+  it("peste 10 categorii rămâne meniul, ca să încapă toate", () => {
+    const categories = Array.from({ length: 12 }, (_, index) => ({ ...DEFAULT_SUPPORT_TICKETS_CONFIG.categories[0]!, id: `c${index}`, label: `C ${index}` }));
+    const row = buildTicketPanel({ ...DEFAULT_SUPPORT_TICKETS_CONFIG, categories }).components;
+    expect(row).toHaveLength(1);
+    expect((row[0]!.toJSON().components[0] as { custom_id: string }).custom_id).toBe("tichet_open");
+    for (let size = 1; size <= 10; size += 1) {
+      const rows = buildTicketPanel({ ...DEFAULT_SUPPORT_TICKETS_CONFIG, categories: categories.slice(0, size) }).components;
+      expect(rows.reduce((sum, item) => sum + item.toJSON().components.length, 0)).toBe(size);
+    }
   });
   it("evaluarea are cinci butoane, de la 1 la 5 stele", () => {
     const buttons = ratingRow(42).toJSON().components as Array<{ custom_id: string; label: string }>;
@@ -211,8 +223,8 @@ describe("butoanele din tichet", () => {
     };
     try {
       await handleSupportTicketInteraction({
-        customId: "tichet_open", values: ["ajutor"], guildId: "guild-1", guild, inGuild: () => true,
-        isButton: () => false, isStringSelectMenu: () => true, isModalSubmit: () => false,
+        customId: "tichet_open_ajutor", guildId: "guild-1", guild, inGuild: () => true,
+        isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false,
         user: { id: "999999999", username: "Ion", globalName: "Ion", displayAvatarURL: () => "https://cdn.discordapp.com/a.png" },
         client: { user: { id: "bot-1" } }, deferReply: vi.fn(), editReply, reply: vi.fn(), deferred: true, replied: false,
       } as never);

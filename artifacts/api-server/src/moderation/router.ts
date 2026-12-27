@@ -615,6 +615,7 @@ const supportTicketsSchema = z.object({
   logChannelId: snowflake.or(z.literal("")),
   maxOpenPerUser: z.number().int().min(1).max(5),
   deleteAfterClose: z.boolean(),
+  staffWriteAfterClaim: z.boolean().optional(),
   rating: z.object({
     enabled: z.boolean(),
     question: z.string().trim().max(200),

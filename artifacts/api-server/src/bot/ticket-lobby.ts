@@ -25,6 +25,11 @@ export function ownedTicketTopic(kind: OracleTicketKind, userId: string): string
   return kind === "appeal" ? `moderation-appeal:v1:${userId}` : `oracle-ticket:v1:${kind}:${userId}`;
 }
 
+/** Topicul tichetelor cu „Preia” și „Închide” (support-tickets.ts). */
+export const botTicketTopic = (label: string, tag: string, userId: string): string => `Tichet ${label} · ${tag} (${userId})`;
+/** Cine a deschis un tichet de-al botului, după topic; null pentru orice alt canal. */
+export const botTicketOpener = (topic: string | null | undefined): string | null => /^Tichet .+ · .+ \((\d{5,25})\)$/.exec((topic ?? "").trim())?.[1] ?? null;
+
 /** Al cui e ticketul privat, după topic; null pentru orice alt canal. */
 export function ticketOwnerFromTopic(topic: string | null | undefined): { kind: OracleTicketKind; userId: string } | null {
   const text = (topic ?? "").trim();

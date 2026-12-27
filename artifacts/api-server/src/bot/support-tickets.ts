@@ -1,5 +1,5 @@
 /**
- * Tichetele botului: un panou cu un meniu de categorii (alese din panoul site-ului),
+ * Tichetele botului: un panou cu butoane (sau un meniu) pentru categorii (alese din panoul site-ului),
  * iar la alegere botul creează singur un canal privat pentru membru și staff, cu
  * butoanele „Preia” și „Închide”. La închidere păstrează o transcriere în canalul
  * de jurnal și îl întreabă pe membru „Cum ai evalua ajutorul primit?” (⭐ 1–5, cu
@@ -19,6 +19,8 @@ import {
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import { avatarOf, canAttach, quickCard, renderCard, type CardFile } from "./cards";
+import { getTicketConfig } from "./ticket-config";
+import { botTicketTopic } from "./ticket-lobby";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
 
 /* ------------------------------------------------------------------ */
@@ -54,6 +56,8 @@ export type SupportTicketsConfig = {
   maxOpenPerUser: number;
   /** Delete the channel a little after it is closed (the transcript stays in the log). */
   deleteAfterClose: boolean;
+  /** Staff only reads until one of them presses „Preia”; then only that one writes. */
+  staffWriteAfterClaim: boolean;
   rating: SupportTicketRatingConfig;
   categories: SupportTicketCategory[];
 };
@@ -76,6 +80,8 @@ export type SupportTicketRatingConfig = {
 };
 
 export const MAX_TICKET_CATEGORIES = 25;
+/** Peste atâtea categorii, panoul folosește meniul în loc de butoane. */
+export const MAX_PANEL_BUTTONS = 10;
 
 const DEFAULT_CATEGORIES: SupportTicketCategory[] = [
   { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Ai o întrebare sau ai nevoie de ajutor.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
@@ -95,6 +101,7 @@ export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   logChannelId: "",
   maxOpenPerUser: 1,
   deleteAfterClose: true,
+  staffWriteAfterClaim: true,
   rating: {
     enabled: true, question: "Cum ai evalua ajutorul primit?", where: "auto",
     external: { staff: true, partnership: true, help_report: true, appeal: true },
@@ -145,6 +152,7 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
     logChannelId: isSnowflake(raw.logChannelId) ? raw.logChannelId : "",
     maxOpenPerUser: Number.isInteger(maxOpen) && maxOpen >= 1 && maxOpen <= 5 ? maxOpen : defaults.maxOpenPerUser,
     deleteAfterClose: raw.deleteAfterClose !== false,
+    staffWriteAfterClaim: raw.staffWriteAfterClaim !== false,
     rating: {
       enabled: raw.rating?.enabled !== false,
       question: text(raw.rating?.question, defaults.rating.question, 200),
@@ -221,7 +229,20 @@ export function buildTicketPanel(config: SupportTicketsConfig) {
       label: category.label.slice(0, 100), value: category.id, description: category.description.slice(0, 100) || undefined,
       emoji: category.emoji,
     })));
-  return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)] };
+  // Până la 10 categorii: câte un buton colorat; mai multe încap doar în meniu.
+  const components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [];
+  if (config.categories.length > MAX_PANEL_BUTTONS) components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu));
+  else {
+    const styles = [ButtonStyle.Success, ButtonStyle.Danger, ButtonStyle.Primary, ButtonStyle.Secondary];
+    // Rânduri egale (4 → 2 + 2), ca butoanele cu text lung să nu se rupă urât.
+    const perRow = config.categories.length <= 3 ? 3 : config.categories.length === 4 ? 2 : config.categories.length <= 6 ? 3 : 5;
+    for (let start = 0; start < config.categories.length; start += perRow) {
+      components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(config.categories.slice(start, start + perRow).map((category, index) =>
+        new ButtonBuilder().setCustomId(`tichet_open_${category.id}`).setLabel(category.label.slice(0, 80)).setEmoji(category.emoji)
+          .setStyle(styles[(start + index) % styles.length]!))));
+    }
+  }
+  return { embeds: [embed], components };
 }
 
 /** Posts the panel, or updates the one already posted; returns the message id. */
@@ -233,14 +254,19 @@ export async function publishSupportTicketPanel(client: Client, guildId: string,
     throw new Error("Canalul panoului nu e un canal text al serverului sau botul nu îl vede.");
   }
   const payload = buildTicketPanel(config);
+  const banner = async () => {
+    const card = canAttach(channel) ? await quickCard(() => renderCard({ kind: "ticket-panel", type: "", title: config.panelTitle, note: "Alege mai jos ce te aduce aici" }), 8_000) : null;
+    return card ? { files: [card], attachments: [] } : {};
+  };
   if (config.panelMessageId && "messages" in channel) {
     const existing = await channel.messages.fetch(config.panelMessageId).catch(() => null);
     if (existing) {
-      await existing.edit(payload);
+      await existing.edit({ ...payload, ...await banner() });
       return existing.id;
     }
   }
-  const message = await channel.send(payload);
+  const { files } = await banner() as { files?: CardFile[] };
+  const message = await channel.send({ ...payload, ...(files ? { files } : {}) });
   return message.id;
 }
 
@@ -253,16 +279,27 @@ export function ticketChannelName(category: SupportTicketCategory, username: str
   return `${category.emoji}・${categorySlug(category.label) || "tichet"}-${who}`.slice(0, 90);
 }
 
+/** Formularul legat de categoria din Discord a tichetului (aplicație, parteneriat…), dacă e vreunul. */
+function formKindOf(guildId: string, parentId: string | null | undefined): ExternalTicketKind | null {
+  if (!parentId) return null;
+  const categories = getTicketConfig(guildId).categories;
+  return EXTERNAL_TICKET_KINDS.find((kind) => categories[kind] === parentId) ?? null;
+}
+
+const WRITER_ACCESS = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true };
+
 function ticketButtons(id: number, claimedBy: string | null) {
+  const release = claimedBy ? [new ButtonBuilder().setCustomId(`tichet_release_${id}`).setStyle(ButtonStyle.Secondary).setLabel("Eliberează").setEmoji("↩️")] : [];
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(`tichet_claim_${id}`).setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId(`tichet_claim_${id}`).setStyle(ButtonStyle.Success)
       .setLabel(claimedBy ? "Preluat" : "Preia").setEmoji("🙋").setDisabled(Boolean(claimedBy)),
+    ...release,
     new ButtonBuilder().setCustomId(`tichet_close_${id}`).setStyle(ButtonStyle.Danger).setLabel("Închide").setEmoji("🔒"),
   );
 }
 
 async function openTicket(
-  interaction: StringSelectMenuInteraction | ModalSubmitInteraction, config: SupportTicketsConfig, category: SupportTicketCategory, reason: string | null,
+  interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction, config: SupportTicketsConfig, category: SupportTicketCategory, reason: string | null,
 ): Promise<void> {
   const guild = interaction.guild!;
   await ensureSupportTicketTables();
@@ -284,13 +321,15 @@ async function openTicket(
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
     { id: interaction.client.user!.id, allow: [...access, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] },
     { id: interaction.user.id, allow: access },
-    ...staff.map((roleId) => ({ id: roleId, allow: access })),
+    ...staff.map((roleId) => config.staffWriteAfterClaim
+      ? { id: roleId, allow: access.filter((bit) => bit !== PermissionFlagsBits.SendMessages), deny: [PermissionFlagsBits.SendMessages] }
+      : { id: roleId, allow: access }),
   ];
   const channel = await guild.channels.create({
     name: ticketChannelName(category, interaction.user.username),
     type: ChannelType.GuildText,
     ...(parentId ? { parent: parentId } : {}),
-    topic: `Tichet ${category.label} · ${interaction.user.tag ?? interaction.user.username} (${interaction.user.id})`,
+    topic: botTicketTopic(category.label, interaction.user.tag ?? interaction.user.username, interaction.user.id),
     permissionOverwrites: overwrites,
     reason: `Tichet deschis de ${interaction.user.id}`,
   });
@@ -304,10 +343,10 @@ async function openTicket(
     .setAuthor({ name: interaction.user.globalName ?? interaction.user.username, iconURL: interaction.user.displayAvatarURL() })
     .setTitle(`${category.emoji} ${category.label}`)
     .setDescription(category.welcome.replaceAll("{user}", `<@${interaction.user.id}>`).slice(0, 4_000))
-    .setFooter({ text: `Tichet #${id} · „Preia” e pentru staff, „Închide” pentru oricine din tichet` })
+    .setFooter({ text: `Tichet #${id} · ${config.staffWriteAfterClaim ? "Staff: apasă „Preia” ca să poți scrie" : "„Preia” e pentru staff"} · „Închide” e pentru oricine din tichet` })
     .setTimestamp();
   const card = canAttach(channel) ? await quickCard(async () => renderCard({
-    kind: "ticket", id, type: category.id, label: category.label, avatar: await avatarOf(interaction.user),
+    kind: "ticket", id, type: formKindOf(guild.id, parentId) ?? category.id, label: category.label, avatar: await avatarOf(interaction.user),
     name: (interaction.member as GuildMember | null)?.displayName ?? interaction.user.globalName ?? interaction.user.username,
   })) : null;
   if (reason) embed.addFields({ name: "📝 Despre ce e vorba", value: reason.slice(0, 1_024) });
@@ -333,8 +372,8 @@ export function transcriptLine(message: { createdAt: Date; author: { username: s
   return `[${time}] ${message.author.username}${message.author.bot ? " (bot)" : ""}: ${body || "(fără text)"}`;
 }
 
-async function buildTranscript(channel: TextChannel): Promise<{ text: string; count: number }> {
-  const messages: Array<Parameters<typeof transcriptLine>[0]> = [];
+async function buildTranscript(channel: TextChannel, isHelper: (member: GuildMember | null) => boolean): Promise<{ text: string; count: number; lastHelper: string | null }> {
+  const messages: Array<Parameters<typeof transcriptLine>[0] & { member?: GuildMember | null }> = [];
   let before: string | undefined;
   for (let page = 0; page < 10; page += 1) {
     const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
@@ -344,7 +383,9 @@ async function buildTranscript(channel: TextChannel): Promise<{ text: string; co
     if (batch.size < 100) break;
   }
   messages.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  return { text: messages.map(transcriptLine).join("\n"), count: messages.length };
+  // Fără „Preia”: a ajutat ultimul din staff care a scris.
+  const helped = messages.filter((message) => !message.author.bot && isHelper(message.member ?? null)).at(-1);
+  return { text: messages.map(transcriptLine).join("\n"), count: messages.length, lastHelper: helped?.member?.id ?? null };
 }
 
 export function ratingRow(id: number) {
@@ -423,11 +464,13 @@ async function closeTicket(interaction: ButtonInteraction, config: SupportTicket
   }
   const channel = interaction.channel as TextChannel;
   await channel.permissionOverwrites?.edit(row.opener_id, { SendMessages: false }).catch(() => undefined);
-  const transcript = await buildTranscript(channel);
+  if (row.claimed_by) await channel.permissionOverwrites?.edit(row.claimed_by, { SendMessages: false }).catch(() => undefined);
   const category = config.categories.find((item) => item.id === row.category_id);
+  const staffRoles = staffRolesFor(config, category);
+  const transcript = await buildTranscript(channel, (member) => Boolean(member) && member!.id !== row.opener_id && isTicketStaff(member, staffRoles));
   // Who the member rates: whoever took the ticket, or the staff member who closed it.
   const closerIsStaff = interaction.user.id !== row.opener_id && isTicketStaff(interaction.member as GuildMember, staffRolesFor(config, category));
-  const helper = row.claimed_by ?? (closerIsStaff ? interaction.user.id : null);
+  const helper = row.claimed_by ?? (closerIsStaff ? interaction.user.id : transcript.lastHelper);
   const summary = new EmbedBuilder()
     .setColor(0x8a8f98)
     .setTitle(`🔒 Tichet închis · #${row.id} ${category?.emoji ?? "🎫"} ${row.category_label}`)
@@ -449,15 +492,74 @@ async function closeTicket(interaction: ButtonInteraction, config: SupportTicket
 
   let ratingRequested = false;
   if (config.rating.enabled && helper && helper !== row.opener_id) {
-    const where = await askForRating(interaction.client, config, row, helper, guild.name, channel);
+    // Membrul care închide e chiar în tichet: votul îi apare acolo, nu în privat.
+    const here = interaction.user.id === row.opener_id && config.rating.where === "auto";
+    const where = await askForRating(interaction.client, here ? { ...config, rating: { ...config.rating, where: "ticket" } } : config, row, helper, guild.name, channel);
     ratingRequested = where !== null;
   }
-  const delay = ratingRequested ? 10 * 60_000 : 10_000;
-  await interaction.editReply(config.deleteAfterClose
-    ? `🔒 Tichet închis. Canalul se șterge ${ratingRequested ? "în 10 minute, ca evaluarea și comentariul să poată apărea aici" : "în câteva secunde"}; transcrierea rămâne în jurnal.`
-    : "🔒 Tichet închis. Transcrierea e în jurnal.");
-  if (config.deleteAfterClose) {
-    setTimeout(() => { void channel.delete(`Tichet #${row.id} închis`).catch(() => undefined); }, delay).unref?.();
+  if (!config.deleteAfterClose) {
+    await interaction.editReply("🔒 Tichet închis. Transcrierea e în jurnal.");
+    return;
+  }
+  const deleteAt = Date.now() + TICKET_DELETE_DELAY_MS;
+  scheduleTicketDeletion(channel, row.id, TICKET_DELETE_DELAY_MS);
+  await channel.send({
+    embeds: [new EmbedBuilder().setColor(0xd95050).setTitle("🔒 Tichet închis")
+      // <t:…:R> e numărat live de Discord.
+      .setDescription(`Închis de <@${interaction.user.id}>.\n\n⏳ Canalul se șterge **<t:${Math.floor(deleteAt / 1000)}:R>**${ratingRequested ? "\n⭐ Până atunci, membrul poate da stele și un comentariu." : ""}`)],
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(`tichet_delete_${row.id}`).setStyle(ButtonStyle.Danger).setLabel("Șterge acum").setEmoji("🗑️"),
+    )],
+    allowedMentions: { parse: [] },
+  }).catch(() => undefined);
+  await interaction.editReply("🔒 Tichet închis. Canalul se șterge în 10 minute; transcrierea e în jurnal.");
+}
+
+/** Cât mai rămâne canalul după închidere. */
+export const TICKET_DELETE_DELAY_MS = 10 * 60_000;
+
+function scheduleTicketDeletion(channel: Pick<TextChannel, "delete">, id: number, delay: number): void {
+  setTimeout(() => { void Promise.resolve(channel.delete(`Tichet #${id} închis`)).catch(() => undefined); }, Math.max(0, delay)).unref?.();
+}
+
+/** După o repornire (de ex. la Publish), numărătoarea continuă de unde a rămas. */
+export async function resumeTicketDeletions(client: Client): Promise<void> {
+  try {
+    const result = await pool.query<{ id: number; guild_id: string; channel_id: string; closed_at: Date }>(
+      `SELECT id, guild_id, channel_id, closed_at FROM support_tickets
+        WHERE status = 'closed' AND category_id NOT LIKE 'ext:%' AND closed_at > now() - interval '1 day'`,
+    );
+    for (const row of result.rows) {
+      const channel = client.channels.cache.get(row.channel_id) as TextChannel | undefined;
+      if (!channel || !(await loadSupportTicketsConfig(row.guild_id)).deleteAfterClose) continue;
+      scheduleTicketDeletion(channel, row.id, new Date(row.closed_at).getTime() + TICKET_DELETE_DELAY_MS - Date.now());
+    }
+  } catch (error) {
+    logger.warn({ error }, "Ticket deletions could not be resumed");
+  }
+}
+
+/** Membrul care a deschis tichetul a ieșit de pe server: staff-ul află chiar în tichet, și la cele făcute de alt bot. */
+export async function announceTicketOpenerLeft(member: Pick<GuildMember, "id"> & { displayName?: string; user?: { username?: string } | null; guild: Guild }): Promise<void> {
+  try {
+    const open = await pool.query<{ id: number; channel_id: string; category_id: string }>(
+      `SELECT id, channel_id, category_id FROM support_tickets WHERE guild_id = $1 AND opener_id = $2 AND status = 'open'`, [member.guild.id, member.id],
+    );
+    for (const row of open.rows) {
+      const channel = member.guild.channels.cache.get(row.channel_id) as TextChannel | undefined;
+      if (!channel?.isTextBased?.()) continue;
+      const own = !row.category_id.startsWith("ext:");
+      await channel.send({
+        embeds: [new EmbedBuilder().setColor(0xd95050).setTitle("🚪 Membrul a ieșit de pe server")
+          .setDescription(`**${member.displayName ?? member.user?.username ?? "Membrul"}** (<@${member.id}>), care a deschis tichetul, a ieșit <t:${Math.floor(Date.now() / 1000)}:R>.\n${own ? "Dacă nu mai e nimic de făcut, închideți tichetul." : "Puteți închide tichetul."}`)],
+        components: own ? [new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setCustomId(`tichet_close_${row.id}`).setStyle(ButtonStyle.Danger).setLabel("Închide tichetul").setEmoji("🔒"),
+        )] : [],
+        allowedMentions: { parse: [] },
+      }).catch((error: unknown) => logger.warn({ error, channelId: row.channel_id }, "Ticket leave notice could not be posted"));
+    }
+  } catch (error) {
+    logger.warn({ error, guildId: member.guild.id }, "Open tickets of a member who left could not be read");
   }
 }
 
@@ -715,8 +817,10 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
     if (!interaction.inGuild() || !interaction.guild) return true;
     const config = await loadSupportTicketsConfig(interaction.guildId!);
 
-    if (id === "tichet_open" && interaction.isStringSelectMenu()) {
-      const category = config.categories.find((item) => item.id === interaction.values[0]);
+    const openButton = id.match(/^tichet_open_([a-z0-9-]+)$/);
+    if ((openButton && interaction.isButton()) || (id === "tichet_open" && interaction.isStringSelectMenu())) {
+      const wanted = openButton?.[1] ?? (interaction as StringSelectMenuInteraction).values[0];
+      const category = config.categories.find((item) => item.id === wanted);
       if (!config.enabled || !category) {
         await reply(interaction, "🎫 Tichetele nu sunt deschise acum sau categoria nu mai există.");
         return true;
@@ -744,7 +848,24 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
       return true;
     }
 
-    const action = id.match(/^tichet_(claim|close|confirm)_(\d+)$/);
+    const remove = id.match(/^tichet_delete_(\d+)$/);
+    if (remove && interaction.isButton()) {
+      const ticket = await ticketById(Number(remove[1]));
+      const category = config.categories.find((item) => item.id === ticket?.category_id);
+      if (!ticket || ticket.guild_id !== interaction.guildId || ticket.status !== "closed" || ticket.channel_id !== interaction.channelId) {
+        await reply(interaction, "Butonul nu mai e valabil.");
+        return true;
+      }
+      if (!isTicketStaff(interaction.member as GuildMember, staffRolesFor(config, category))) {
+        await reply(interaction, "🗑️ Doar staff-ul poate șterge canalul mai devreme.");
+        return true;
+      }
+      await reply(interaction, "🗑️ Se șterge acum.");
+      await (interaction.channel as TextChannel).delete(`Tichet #${ticket.id} șters de ${interaction.user.id}`);
+      return true;
+    }
+
+    const action = id.match(/^tichet_(claim|release|close|confirm)_(\d+)$/);
     if (action && interaction.isButton()) {
       const ticket = await ticketById(Number(action[2]));
       if (!ticket || ticket.guild_id !== interaction.guildId) {
@@ -767,8 +888,33 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
           await reply(interaction, `Tichetul e deja preluat de <@${ticket.claimed_by}>.`);
           return true;
         }
+        if (config.staffWriteAfterClaim) {
+          const opened = await (interaction.channel as TextChannel | null)?.permissionOverwrites?.edit(interaction.user.id, WRITER_ACCESS).then(() => true, () => false);
+          if (!opened) {
+            await pool.query(`UPDATE support_tickets SET claimed_by = NULL WHERE id = $1 AND claimed_by = $2`, [ticket.id, interaction.user.id]);
+            await reply(interaction, "❌ Nu ți-am putut da voie să scrii aici. Botul are nevoie de permisiunea „Gestionează rolurile” (Manage Roles).");
+            return true;
+          }
+        }
         await interaction.update({ components: [ticketButtons(ticket.id, interaction.user.id)] });
         await (interaction.channel as TextChannel)?.send({ content: `🙋 <@${interaction.user.id}> a preluat tichetul și te ajută de acum.`, allowedMentions: { parse: [] } }).catch(() => undefined);
+        return true;
+      }
+      if (action[1] === "release") {
+        const boss = (interaction.member as GuildMember | null)?.permissions?.has?.(PermissionFlagsBits.ManageGuild);
+        if (interaction.user.id !== ticket.claimed_by && !boss) {
+          await reply(interaction, "↩️ Doar cine a preluat tichetul (sau un administrator) îl poate elibera.");
+          return true;
+        }
+        const freed = await pool.query(`UPDATE support_tickets SET claimed_by = NULL WHERE id = $1 AND claimed_by = $2 AND status = 'open' RETURNING id`, [ticket.id, ticket.claimed_by]);
+        if (!freed.rowCount) {
+          await reply(interaction, "Tichetul nu mai e preluat de nimeni.");
+          return true;
+        }
+        const room = interaction.channel as TextChannel | null;
+        await room?.permissionOverwrites?.delete(ticket.claimed_by!).catch(() => undefined);
+        await interaction.update({ components: [ticketButtons(ticket.id, null)] });
+        await room?.send({ content: "↩️ Tichetul e liber. Altcineva din staff îl poate prelua.", allowedMentions: { parse: [] } }).catch(() => undefined);
         return true;
       }
       if (!staff && interaction.user.id !== ticket.opener_id) {

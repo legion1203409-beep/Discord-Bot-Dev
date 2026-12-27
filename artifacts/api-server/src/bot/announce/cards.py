@@ -12,6 +12,8 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   sanction    {type, name, avatar, server, duration}          mesajul privat la avertisment, mute, kick, ban
   ticket      {id, type, label, name, avatar}                 biletul de la deschiderea tichetului
   ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
+  ticket-verdict {id, type, label, name, avatar, verdict}     formular complet sau hotărârea staff-ului
+  ticket-panel {type, title, note}                            bannerul panoului cu butonul de deschis tichete
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -495,7 +497,7 @@ def suggestion(data):
     return base.animate(base.background(), layer)
 
 
-def stamp(layer, text, color, cx, cy):
+def stamp(layer, text, color, cx, cy, size=232):
     """Ștampilă înclinată, cu margine dublă și cerneală neuniformă."""
     fnt = base.font(SERIF, 64)
     probe = ImageDraw.Draw(Image.new("L", (1, 1)))
@@ -511,7 +513,7 @@ def stamp(layer, text, color, cx, cy):
         d.ellipse((px - r, py - r, px + r, py + r), fill=70)
     shape = Image.new("RGBA", (w, h), tuple(color) + (0,))
     shape.putalpha(ink)
-    shape = shape.resize((w * 232 // w, h * 232 // w), Image.Resampling.LANCZOS).rotate(11, expand=True, resample=Image.Resampling.BICUBIC)
+    shape = shape.resize((size, h * size // w), Image.Resampling.LANCZOS).rotate(11, expand=True, resample=Image.Resampling.BICUBIC)
     layer.alpha_composite(shape, (cx - shape.width // 2, cy - shape.height // 2))
 
 
@@ -601,7 +603,94 @@ def ticket_done(data):
     return base.animate(base.background(), layer)
 
 
-KINDS = {"ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
+VERDICTS = {
+    "complete": ("COMPLET", (255, 214, 130), "Formular complet", "Staff-ul se uită și revine aici"),
+    "accepted": ("ACCEPTAT", GREEN, "Cerere acceptată", "Bravo! Staff-ul îți spune ce urmează"),
+    "solved": ("REZOLVAT", GREEN, "Cerere rezolvată", "Mulțumim că ne-ai scris"),
+    "rejected": ("RESPINS", RED, "Cerere respinsă", "Motivul e scris mai jos, dacă staff-ul a lăsat unul"),
+}
+
+
+def ticket_verdict(data):
+    base.H = 320
+    word, ink, tag, note = VERDICTS.get(data.get("verdict"), VERDICTS["complete"])
+    color, halo = TICKETS.get(data.get("type"), (GOLD, (128, 52, 22)))
+    if data.get("verdict") in ("accepted", "solved", "rejected"):
+        color, halo = ink, tuple(c // 4 for c in ink)
+    number = int(data.get("id") or 0)
+    layer, d, name, x, end, middle, width = ticket_card(data, f"{tag} #{number}" if number else tag, halo, color)
+    title, big = base.fitted(d, name, SERIF, 54, 26, end - x)
+    d.text((x, 146), title, font=big, fill=(255, 240, 214), anchor="lm")
+    line, fnt = base.fitted(d, label(data.get("label"), "Tichet"), SANS, 23, 15, end - x)
+    d.text((x, 200), line, font=fnt, fill=(224, 208, 186), anchor="lm")
+    line, fnt = base.fitted(d, note, SANS, 19, 13, end - x)
+    d.text((x, 238), line, font=fnt, fill=(186, 168, 146), anchor="lm")
+    stamp(layer, word, ink, middle, base.H // 2, 196)
+    return base.animate(base.background(), layer)
+
+
+def emblem(kind, color, size=190):
+    """Semnul fiecărui fel de tichet, desenat, fiindcă fontul nu are emoji."""
+    s = 760
+    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    p = lambda *points: [(x * s, y * s) for x, y in points]
+    thick = int(0.05 * s)
+    if kind == "staff":
+        shape = p((0.5, 0.06), (0.88, 0.19), (0.86, 0.55), (0.72, 0.8), (0.5, 0.95), (0.28, 0.8), (0.14, 0.55), (0.12, 0.19))
+        d.polygon(shape, fill=color)
+        inner = [((x - s / 2) * 0.8 + s / 2, (y - s / 2) * 0.8 + s / 2) for x, y in shape]
+        d.polygon(inner, fill=DARK)
+        star(d, 0.5 * s, 0.5 * s, 0.23 * s, fill=color)
+    elif kind == "partnership":
+        d.ellipse((0.06 * s, 0.24 * s, 0.6 * s, 0.78 * s), outline=color, width=thick * 3 // 2)
+        d.ellipse((0.4 * s, 0.24 * s, 0.94 * s, 0.78 * s), outline=color, width=thick * 3 // 2)
+    elif kind == "help_report":
+        d.rounded_rectangle((0.08 * s, 0.14 * s, 0.92 * s, 0.7 * s), radius=int(0.14 * s), fill=color)
+        d.polygon(p((0.24, 0.66), (0.5, 0.66), (0.26, 0.92)), fill=color)
+        for k in (0.3, 0.5, 0.7):
+            d.ellipse(((k - 0.055) * s, 0.365 * s, (k + 0.055) * s, 0.475 * s), fill=DARK)
+    elif kind == "appeal":
+        d.rectangle((0.475 * s, 0.14 * s, 0.525 * s, 0.86 * s), fill=color)
+        d.rounded_rectangle((0.28 * s, 0.84 * s, 0.72 * s, 0.91 * s), radius=14, fill=color)
+        d.rounded_rectangle((0.14 * s, 0.2 * s, 0.86 * s, 0.25 * s), radius=14, fill=color)
+        d.ellipse((0.44 * s, 0.08 * s, 0.56 * s, 0.2 * s), fill=color)
+        for cx in (0.2, 0.8):
+            d.line(p((cx, 0.24), (cx - 0.15, 0.56)), fill=color, width=14)
+            d.line(p((cx, 0.24), (cx + 0.15, 0.56)), fill=color, width=14)
+            d.pieslice(((cx - 0.18) * s, 0.4 * s, (cx + 0.18) * s, 0.72 * s), 0, 180, fill=color)
+    else:
+        d.rounded_rectangle((0.04 * s, 0.26 * s, 0.96 * s, 0.76 * s), radius=50, fill=color)
+        for y in (0.26, 0.76):
+            d.ellipse((0.6 * s, (y - 0.055) * s, 0.71 * s, (y + 0.055) * s), fill=(0, 0, 0, 0))
+        for k in range(5):
+            d.rectangle((0.645 * s, (0.35 + k * 0.07) * s, 0.665 * s, (0.385 + k * 0.07) * s), fill=DARK)
+        star(d, 0.32 * s, 0.51 * s, 0.13 * s, fill=DARK)
+    return big.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def ticket_panel(data):
+    base.H = 320
+    kind = data.get("type")
+    color, halo = TICKETS.get(kind, (GOLD, (128, 52, 22)))
+    layer = glow(blank(), lambda g: g.ellipse((60, 36, 316, 292), fill=halo + (255,)), 34)
+    layer.alpha_composite(emblem(kind, color + (255,)), (93, 66))
+    d = ImageDraw.Draw(layer)
+    x, right = 346, W - 62
+    small, tag = base.font(SANS, 17), " ".join("DESCHIDE UN TICHET")
+    d.text((x, 82), tag, font=small, fill=color, anchor="lm")
+    d.line((x + d.textlength(tag, font=small) + 18, 82, right, 82), fill=tuple(c // 2 for c in color), width=2)
+    title, big = base.fitted(d, label(data.get("title"), "Tichete"), SERIF, 62, 28, right - x)
+    layer = glow(layer, lambda g: g.text((x, 151), title, font=big, fill=halo + (255,), anchor="lm"), 12)
+    d = ImageDraw.Draw(layer)
+    d.text((x, 148), title, font=big, fill=(255, 240, 214), anchor="lm")
+    line, fnt = base.fitted(d, label(data.get("note")), SANS, 24, 15, right - x)
+    d.text((x, 210), line, font=fnt, fill=(224, 208, 186), anchor="lm")
+    d.text((x, 250), "Canal privat: îl văd doar membrul și staff-ul", font=base.font(SANS, 19), fill=(176, 158, 136), anchor="lm")
+    return base.animate(base.background(), layer)
+
+
+KINDS = {"ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
 
 
 def main():

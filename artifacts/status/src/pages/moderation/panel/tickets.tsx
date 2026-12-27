@@ -17,7 +17,7 @@ import {
   DEADLINES, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
   duplicateKeys, editFlow, flowOf, isFlowOn, isLockedQuestion, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
   removeQuestion, setQuestion, type FlowKind, type TicketFlow, type TicketQuestion, type TicketsModuleId,
-  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, supportTicketsProblem, type SupportCategory, type SupportTickets,
+  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, formCategories, supportTicketsProblem, type SupportCategory, type SupportTickets,
 } from "./tickets-model";
 
 const MODULE: Record<TicketsModuleId, (typeof TICKETS_MODULES)[number]> = Object.fromEntries(
@@ -640,7 +640,9 @@ function SupportTicketsPreview({ tickets }: { tickets: SupportTickets }) {
               ))}
             </div>
           </div>
-          <div className="pn-stk-menu" aria-hidden="true">Alege categoria tichetului ▾</div>
+          {tickets.categories.length > 10
+            ? <div className="pn-stk-menu" aria-hidden="true">Alege categoria tichetului ▾</div>
+            : <div className="pn-stk-btns" aria-hidden="true" data-testid="tickets-bot-preview-buttons">{tickets.categories.map((category, index) => <span key={category.id} data-tone={index % 4}>{category.emoji} {category.label || "…"}</span>)}</div>}
         </div>
       </div>
       {tickets.rating.enabled ? (
@@ -663,6 +665,8 @@ function BotTicketsModule() {
   const tickets = supportTicketsOf(config);
   const setTickets = (change: Partial<SupportTickets>) => set(["supportTickets"], { ...tickets, ...change });
   const setCategories = (categories: SupportCategory[]) => setTickets({ categories });
+  // Dispare după ce formularele sunt deja pe panou.
+  const forms = formCategories(config).filter(() => !formCategories(config).every((form) => tickets.categories.some((item) => item.parentId === form.parentId)));
   const problem = supportTicketsProblem({ supportTickets: tickets });
   const discordCategories = (channels ?? []).filter((channel) => channel.type === 4).map((channel) => ({ id: channel.id, name: channel.name }));
   const [publishing, setPublishing] = useState(false);
@@ -674,7 +678,7 @@ function BotTicketsModule() {
     setPublished(null);
     try {
       await publishSupportTicketPanel(draft.guildId);
-      setPublished({ tone: "info", text: "Panoul e în canal. Membrii pot deschide tichete din meniu." });
+      setPublished({ tone: "info", text: "Panoul e în canal. Membrii pot deschide tichete de acolo." });
     } catch (error) {
       setPublished({ tone: "bad", text: error instanceof Error ? error.message : "Panoul nu s-a putut publica." });
     } finally {
@@ -696,7 +700,7 @@ function BotTicketsModule() {
           <SectionCard title="Panoul și staff-ul" testId="tickets-bot-panel">
             <Fields>
               <ChannelField label="Canalul panoului" selectLabel="Canalul panoului de tichete" value={tickets.panelChannelId || null} channels={channels} wide
-                hint="Aici botul pune mesajul cu meniul de categorii." onChange={(next) => setTickets({ panelChannelId: next ?? "" })} />
+                hint="Aici botul pune mesajul cu butoanele." onChange={(next) => setTickets({ panelChannelId: next ?? "" })} />
               <IdPicker label="Rolurile staff-ului" kind="role" testId="tickets-bot-staff" options={roleOptions(roles)} max={10}
                 hint="Văd toate tichetele, le pot prelua și închide, și primesc ping la un tichet nou."
                 selected={tickets.staffRoleIds} onChange={(next) => setTickets({ staffRoleIds: next })} />
@@ -713,10 +717,13 @@ function BotTicketsModule() {
               </Fld>
               <Seg label="Tichete deschise odată de un membru" testId="tickets-bot-max" value={String(tickets.maxOpenPerUser)}
                 options={[1, 2, 3, 5].map((value) => [String(value), String(value)] as const)} onChange={(next) => setTickets({ maxOpenPerUser: Number(next) })} />
+              <SwitchField label="Staff-ul scrie doar după „Preia”" checked={tickets.staffWriteAfterClaim} testId="tickets-bot-claim-first"
+                hint="Până atunci doar citește. După „Preia” scrie doar cine a preluat; cu „Eliberează” poate trece la altcineva. Administratorii pot scrie oricând."
+                onChange={(next) => setTickets({ staffWriteAfterClaim: next })} />
               <SwitchField label="Șterge canalul după închidere" checked={tickets.deleteAfterClose} testId="tickets-bot-delete"
-                hint="Transcrierea rămâne în jurnal. Oprit: canalul rămâne închis, doar de citit."
+                hint="După 10 minute, cu numărătoare live în tichet. Transcrierea rămâne în jurnal. Oprit: canalul rămâne închis, doar de citit."
                 onChange={(next) => setTickets({ deleteAfterClose: next })} />
-              <Fld wide label="Publică panoul" hint={unsaved ? "Salvează întâi (bara de jos), apoi publică." : tickets.panelMessageId ? "Panoul există: publicarea îl actualizează, nu face altul." : "Pune mesajul cu meniul în canalul ales."}>
+              <Fld wide label="Publică panoul" hint={unsaved ? "Salvează întâi (bara de jos), apoi publică." : tickets.panelMessageId ? "Panoul există: publicarea îl actualizează, nu face altul." : "Pune mesajul cu butoanele în canalul ales."}>
                 <div>
                   <button type="button" className="pn-btn pn-btn-sm" data-testid="tickets-bot-publish" disabled={publishing || unsaved || !tickets.enabled || !tickets.panelChannelId}
                     onClick={() => void publish()}><Ico name="send" />{publishing ? "Se publică…" : tickets.panelMessageId ? "Actualizează panoul" : "Publică panoul"}</button>
@@ -726,6 +733,12 @@ function BotTicketsModule() {
             </Fields>
           </SectionCard>
           <SectionCard title="Categorii" small={`${tickets.categories.length} din ${MAX_SUPPORT_CATEGORIES}`} testId="tickets-bot-categories">
+            {forms.length ? (
+              <NoteRow tone="info">
+                <span>Vrei formularele tale ({forms.map((item) => item.label).join(", ")}) ca butoane pe panou?{" "}
+                  <button type="button" className="pn-btn pn-btn-sm" data-testid="tickets-bot-forms" onClick={() => setCategories(forms)}>Pune-le în locul categoriilor de jos</button></span>
+              </NoteRow>
+            ) : null}
             <div className="pn-stk-cats">
               {tickets.categories.map((category, index) => (
                 <SupportCategoryCard

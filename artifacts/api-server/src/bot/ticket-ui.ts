@@ -32,11 +32,12 @@ import {
   saveTicketProgress,
   type TicketProgressRecord,
 } from "./db";
+import type { CardFile, TicketVerdict } from "./cards";
 import type { OracleTicketKind } from "./oracle-chat";
 import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./staff-test";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
 import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
-import { isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
+import { botTicketOpener, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
 
 const TICKET_COLORS: Record<OracleTicketKind, number> = {
   staff: 0x9b4655,
@@ -368,7 +369,7 @@ function privateQuestionSummaryEmbeds(
 async function sendPrivateSummary(
   channel: { send: (payload: any) => Promise<Message> },
   embeds: EmbedBuilder[],
-  payload: { content?: string; components?: ActionRowBuilder<ButtonBuilder>[]; allowedMentions: { parse: never[]; roles?: string[] } },
+  payload: { content?: string; components?: ActionRowBuilder<ButtonBuilder>[]; files?: CardFile[]; allowedMentions: { parse: never[]; roles?: string[] } },
 ): Promise<Message> {
   // Keep the actionable summary last; all previous chunks contain only private answers.
   for (let i = 0; i < embeds.length - 1; i++) {
@@ -455,9 +456,26 @@ function ticketStartButton(kind: OracleTicketKind, label?: string): ButtonBuilde
     .setStyle(ButtonStyle.Primary);
   if (customEmoji) {
     button.setEmoji({ id: customEmoji[3], name: customEmoji[2], animated: customEmoji[1] === "a" });
+  } else if (!/\p{Extended_Pictographic}/u.test(rawLabel)) {
+    button.setEmoji(TICKET_ICONS[kind]);
   }
   return button;
 }
+
+/** Butonul care deschide tichetul și, lângă el, ce trebuie pregătit înainte (doar pentru cine apasă). */
+function ticketStartRow(kind: OracleTicketKind, label?: string): ActionRowBuilder<ButtonBuilder> {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    ticketStartButton(kind, label),
+    new ButtonBuilder().setCustomId(`ticket_requirements_${kind}`).setLabel("Ce îmi trebuie?").setEmoji("📋").setStyle(ButtonStyle.Secondary),
+  );
+}
+
+const LOBBY_PANELS: Record<OracleTicketKind, { label: string; style: ButtonStyle; text: string }> = {
+  staff: { label: "Aplică acum", style: ButtonStyle.Success, text: "Vrei să ajuți serverul? Completează aplicația, iar staff-ul îți citește răspunsurile." },
+  partnership: { label: "Propune un parteneriat", style: ButtonStyle.Primary, text: "Ai un server și vrei o alianță? Spune-ne despre el, iar noi pregătim anunțul." },
+  help_report: { label: "Cere ajutor", style: ButtonStyle.Success, text: "Ai o problemă sau cineva încalcă regulile? Scrie-ne și te ajutăm." },
+  appeal: { label: "Contestă sancțiunea", style: ButtonStyle.Danger, text: "Crezi că ai fost sancționat greșit? Trimite contestația și o analizează staff-ul." },
+};
 
 /** The ticket's single absolute deadline is anchored to channel creation. */
 export function ticketDeadlineForChannel(
@@ -602,8 +620,9 @@ async function applyTicketDecision(
   if (trimmed) embed.addFields({ name: "📝 Motivul", value: trimmed, inline: false });
 
   const channel = interaction.channel;
+  const card = await verdictFiles(channel, kind, applicantId, !accepted ? "rejected" : kind === "staff" ? "accepted" : "solved");
   if (channel?.isTextBased() && "send" in channel) {
-    await channel.send({ embeds: [embed], content: `<@${applicantId}>`, allowedMentions: { parse: [], users: [applicantId] } });
+    await channel.send({ ...card, embeds: [embed], content: `<@${applicantId}>`, allowedMentions: { parse: [], users: [applicantId] } });
   }
 
   try {
@@ -615,6 +634,7 @@ async function applyTicketDecision(
   try {
     const user = await interaction.client.users.fetch(applicantId);
     await user.send({
+      ...card,
       content: `Pe **${interaction.guild?.name ?? "Regatul Cenușii"}**, ${accepted ? text.dmAccepted : text.dmRejected}.${trimmed ? `\n\n**Motiv:** ${trimmed}` : ""}`,
     });
   } catch {
@@ -683,7 +703,7 @@ export function ticketPanelPayload(
     setTicketMedia(embed, flow.panelImageUrl, flow.panelThumbnailUrl);
     return {
       embeds: [embed],
-      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(ticketStartButton(kind, flow.startButtonLabel))],
+      components: [ticketStartRow(kind, flow.startButtonLabel)],
     };
   }
   const embed = new EmbedBuilder()
@@ -746,9 +766,7 @@ export function ticketPanelPayload(
     .setFooter({ text: "Regatul Cenușii · Citește contractul înainte de a începe" });
   if (TICKET_SEAL) embed.setThumbnail(TICKET_SEAL);
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(ticketStartButton(kind));
-
-  return { embeds: [embed], components: [row] };
+  return { embeds: [embed], components: [ticketStartRow(kind)] };
 }
 
 /** Panoul pentru un canal anume; în canalul public nu are termen, pentru că nu e un ticket. */
@@ -759,11 +777,45 @@ function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTick
     "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined,
   );
   if (!isTicketLobbyTopic("topic" in channel ? (channel as { topic?: string | null }).topic : null)) return payload;
+  const lobby = LOBBY_PANELS[kind];
+  payload.components[0]?.components[0]?.setStyle(lobby.style);
+  const guildId = "guildId" in channel ? channel.guildId as string | null : null;
+  if (ticketFlow(guildId, kind).mode !== "custom") {
+    // Fără texte proprii din panou: unul scurt, pe înțelesul oricui.
+    const embed = new EmbedBuilder().setColor(TICKET_COLORS[kind]).setTitle(`${TICKET_ICONS[kind]} ${TICKET_LABELS[kind]}`).setDescription(lobby.text)
+      .addFields({ name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide un canal privat, doar pentru tine și staff.\n**3.** Răspunzi la întrebări și primești răspunsul acolo.", inline: false });
+    if (kind === "staff") embed.addFields({ name: "⚠️ Condiție obligatorie", value: "Trebuie să porți tag-ul serverului. Fără el, aplicația e respinsă automat.", inline: false });
+    payload.components[0]?.components[0]?.setLabel(lobby.label);
+    return { ...payload, embeds: [embed] };
+  }
   for (const embed of payload.embeds) {
     const fields = embed.data.fields ?? [];
-    embed.setFields(fields.filter((field) => !field.name.startsWith("⏳")));
+    embed.setFields([...fields.filter((field) => !field.name.startsWith("⏳")),
+      { name: "🔒 E privat", value: "Butonul de mai jos îți deschide un canal pe care îl vezi doar tu și staff-ul.", inline: false }]);
   }
   return payload;
+}
+
+/** Bannerul panoului public; o imagine pusă de server în setări are prioritate. */
+async function panelBanner(channel: Message["channel"], kind: OracleTicketKind) {
+  const flow = ticketFlow("guildId" in channel ? channel.guildId as string | null : null, kind);
+  if (flow.mode === "custom" && publicTicketImageUrl(flow.panelImageUrl)) return null;
+  const { ticketLobbyCard } = await import("./external-ticket-rating");
+  return ticketLobbyCard(channel, kind).catch(() => null);
+}
+
+/** Biletul cu ștampilă, ca fișier de pus în mesaj; gol dacă nu iese. */
+async function verdictFiles(channel: unknown, kind: OracleTicketKind, userId: string, verdict: TicketVerdict): Promise<{ files?: CardFile[] }> {
+  const { ticketVerdictCard } = await import("./external-ticket-rating");
+  const card = await ticketVerdictCard(channel, kind, userId, verdict).catch(() => null);
+  return card ? { files: [card] } : {};
+}
+
+/** „▰▰▰▱▱ 3 din 5” */
+export function ticketProgressBar(done: number, total: number): string {
+  const size = Math.min(10, Math.max(1, total));
+  const full = Math.min(size, Math.round((done / Math.max(1, total)) * size));
+  return `${"▰".repeat(full)}${"▱".repeat(size - full)} **${done} din ${total}**`;
 }
 
 export async function postTicketPanelIfMissing(
@@ -814,8 +866,10 @@ export async function postTicketPanelIfMissing(
         );
       });
       if (isActivePanel) {
+        // Panourile publice de dinainte primesc bannerul la prima reîmprospătare.
+        const card = existingPanel.attachments?.size ? null : await panelBanner(channel, kind);
         const refreshed = await existingPanel.edit(
-          channelTicketPanelPayload(channel, kind),
+          { ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card] } : {}) },
         ).then(() => true).catch((err) => {
           logger.warn(
             { err, channelId: channel.id, ticketKind: kind },
@@ -833,7 +887,7 @@ export async function postTicketPanelIfMissing(
     try {
       // Biletul stă liber deasupra panoului, ca editările de mai târziu ale panoului să nu-l piardă.
       const { externalTicketCard } = await import("./external-ticket-rating");
-      const card = await externalTicketCard(channel, kind).catch(() => null);
+      const card = await panelBanner(channel, kind) ?? await externalTicketCard(channel, kind).catch(() => null);
       await channel.send({ ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card] } : {}) });
       interactiveSent = true;
     } catch (err) {
@@ -2947,7 +3001,8 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     const topic = interaction.channel && "topic" in interaction.channel
       ? (interaction.channel as { topic?: string | null }).topic ?? ""
       : "";
-    const owner = ticketOwnerFromTopic(topic);
+    const opener = botTicketOpener(topic);
+    const owner = opener ? { kind, userId: opener } : ticketOwnerFromTopic(topic);
     if (owner && owner.userId !== interaction.user.id) {
       return rejectTicketAction(interaction, "🔒 Acest ticket privat aparține altui membru.");
     }
@@ -3250,9 +3305,8 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
           complete
             ? []
             : [
-                { name: "🧾 Întrebarea", value: question.description, inline: false },
-                { name: "✍️ Răspunsul", value: answer, inline: false },
-                { name: "📈 Progresul", value: `${questionIndex}/${totalQuestions}`, inline: false },
+                { name: "✍️ Răspunsul tău", value: answer, inline: false },
+                { name: "📈 Progres", value: ticketProgressBar(questionIndex, totalQuestions), inline: false },
               ],
         )
         .setFooter({ text: complete ? "Formular complet · Regatul Cenușii" : "Răspunsul a fost salvat" })
@@ -3289,6 +3343,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
       const responseMessage = await sendPrivateSummary(interaction.channel, summaryEmbeds, {
         content: notifyStaff ? `<@&${roleId}>\n${flow.staffNotificationMessage}` : undefined,
         components: nextComponents,
+        ...(complete ? await verdictFiles(interaction.channel, kind, interaction.user.id, "complete") : {}),
         allowedMentions: notifyStaff ? { parse: [], roles: [roleId] } : { parse: [] },
       });
       if (staffMediaEmbed) await interaction.channel.send({ embeds: [staffMediaEmbed] });
@@ -3335,18 +3390,16 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
         ? "Oracolul Cenușii a respins aplicația. Purtarea tag-ului serverului este o condiție obligatorie pentru staff."
         : isLastQuestion
         ? "Toate răspunsurile din formular au fost adăugate. Echipa poate începe evaluarea aplicației."
-        : "Răspunsul tău a fost adăugat în acest ticket. Poți continua din meniul de întrebări.",
+        : question.description,
     )
     .addFields(
-      { name: "🧾 Întrebarea contractului", value: question.description, inline: false },
-      { name: "✍️ Răspunsul înregistrat", value: answer, inline: false },
+      // La final rezumatul are toate răspunsurile, deci ultimul nu se mai repetă aici.
+      ...(isLastQuestion && !rejectedForTag ? [] : [{ name: "✍️ Răspunsul tău", value: answer, inline: false }]),
       {
-        name: rejectedForTag ? "⚖️ Verdictul Oracolului" : "📈 Progresul contractului",
+        name: rejectedForTag ? "⚖️ Verdictul Oracolului" : "📈 Progres",
         value: rejectedForTag
           ? "RESPINS · Condiția obligatorie privind tag-ul nu a fost acceptată."
-          : isLastQuestion
-          ? `✅ ${totalQuestions}/${totalQuestions} · Formular complet`
-          : `◆ Pasul ${questionIndex}/${totalQuestions} · Alege următoarea întrebare din meniu`,
+          : ticketProgressBar(questionIndex, totalQuestions),
         inline: false,
       },
     )
@@ -3399,6 +3452,9 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
         : isLastQuestion && !rejectedForTag && (kind === "staff" || kind === "help_report")
           ? [ticketDecisionRow(kind, interaction.user.id)]
           : nextComponents,
+      ...(isLastQuestion && !finalPartnership
+        ? await verdictFiles(interaction.channel, kind, interaction.user.id, rejectedForTag ? "rejected" : "complete")
+        : {}),
       allowedMentions: { parse: [] },
     });
     const previousMessageId = progressState.responseMessageId;
@@ -3686,9 +3742,11 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
     if (ticketState?.responseMessageId && interaction.channel?.isTextBased() && "messages" in interaction.channel) {
       const response = await interaction.channel.messages.fetch(ticketState.responseMessageId).catch(() => null);
       if (response) {
+        const verdict = await verdictFiles(interaction.channel, "appeal", recorded.appellantId, decision);
         await response.edit({
           content: `<@${recorded.appellantId}> ⚖️ Contestația ta a fost **${statusText}** de <@${interaction.user.id}>. Notă: ${note}`,
           components: [],
+          ...(verdict.files ? { files: verdict.files, attachments: [] } : {}),
           allowedMentions: { parse: [], users: [recorded.appellantId] },
         }).catch((error) => logger.warn({ error, channelId: recorded.channelId }, "Appeal decision was recorded but ticket message could not be updated"));
       }
@@ -3986,12 +4044,13 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
         rejectedForTag ? "rejected" : "completed",
       );
       if (!rejectedForTag) {
-        await interaction.channel.send(
-          staffOracleReviewPayload(
+        await interaction.channel.send({
+          ...await verdictFiles(interaction.channel, "staff", interaction.user.id, "complete"),
+          ...staffOracleReviewPayload(
             interaction.user.username,
             getTicketConfig(interaction.guildId).staffReviewRoleId,
           ),
-        );
+        });
         await beginStaffTest(interaction, true);
       }
       await dismissTicketSuccess(interaction);
