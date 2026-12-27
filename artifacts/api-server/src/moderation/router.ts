@@ -28,7 +28,7 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
-import { RulebookError, loadRulebook, publishRulebook, readRulesFromChannel, rulebookSchema, saveRulebook } from "../bot/rulebook";
+import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookSchema, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
@@ -3707,6 +3707,19 @@ router.post("/guilds/:guildId/rulebook/read", asyncRoute(async (req, res) => {
   await sessionAndGuild(req, guildId, "config", true);
   const { channelId } = parse(z.object({ channelId: snowflake }).strict(), req.body);
   res.set("Cache-Control", "no-store").json(await rulebookCall(() => readRulesFromChannel(getModerationClient(), guildId, channelId)));
+}));
+
+/** AI-ul scrie regulamentul (sau doar treptele, din setările botului); omul verifică și salvează. */
+router.post("/guilds/:guildId/rulebook/write", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(z.object({ only: z.literal("penalties").optional(), chapters: rulebookSchema.shape.chapters.default([]) }).strict(), req.body);
+  const { config } = await moderationStore.getConfig(guildId);
+  const appealUrl = getAppealWebsiteUrl(guildId);
+  const guildName = getModerationClient()?.guilds.cache.get(guildId)?.name ?? "serverul nostru";
+  res.set("Cache-Control", "no-store").json(input.only
+    ? penaltiesFromConfig(config, appealUrl)
+    : await writeRulebook({ guildName, config, appealUrl, current: input.chapters.filter((chapter) => chapter.rules.length) }));
 }));
 
 router.post("/guilds/:guildId/rulebook/publish", asyncRoute(async (req, res) => {

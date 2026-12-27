@@ -8,16 +8,19 @@ import "./rulebook.css";
 import React, { useEffect, useRef, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
 import { PageHead } from "./draft";
-import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Spinner } from "./fields";
+import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Spinner, SwitchField } from "./fields";
 import { deepEqual } from "./model";
 import { boldParts } from "./xp-model";
 
 type Chapter = { title: string; rules: string[]; sanction: string };
-type Draft = { channelId: string; chapters: Chapter[] };
+type PenaltyAction = "warn" | "mute" | "kick" | "ban";
+type Penalties = { enabled: boolean; steps: Array<{ when: string; action: PenaltyAction; detail: string }>; note: string };
+type Draft = { channelId: string; chapters: Chapter[]; penalties: Penalties };
 type Book = Draft & { posted: { channelId: string; messageIds: string[] } | null };
-const EMPTY: Draft = { channelId: "", chapters: [] };
+const PENALTIES: Array<[PenaltyAction, string, string]> = [["warn", "Avertisment", "⚠️"], ["mute", "Mute", "🔇"], ["kick", "Dat afară", "🚪"], ["ban", "Ban", "⛔"]];
+const EMPTY: Draft = { channelId: "", chapters: [], penalties: { enabled: false, steps: [], note: "" } };
 const MAX_CHAPTERS = 15;
-const draftOf = (book: Draft): Draft => ({ channelId: book.channelId, chapters: book.chapters });
+const draftOf = (book: Draft): Draft => ({ channelId: book.channelId, chapters: book.chapters, penalties: book.penalties });
 
 export function roman(value: number): string {
   let rest = value;
@@ -28,7 +31,7 @@ export function roman(value: number): string {
 
 const cleanRules = (rules: string[]) => rules.map((rule) => rule.trim()).filter(Boolean);
 /** Ce se trimite: fără rânduri goale. */
-export const cleanDraft = (draft: Draft): Draft => ({ ...draft, chapters: draft.chapters.map((chapter) => ({ title: chapter.title.trim(), rules: cleanRules(chapter.rules), sanction: chapter.sanction.trim() })) });
+export const cleanDraft = (draft: Draft): Draft => ({ ...draft, penalties: { ...draft.penalties, note: draft.penalties.note.trim(), steps: draft.penalties.steps.map((step) => ({ ...step, when: step.when.trim(), detail: step.detail.trim() })) }, chapters: draft.chapters.map((chapter) => ({ title: chapter.title.trim(), rules: cleanRules(chapter.rules), sanction: chapter.sanction.trim() })) });
 
 export function rulebookProblem(draft: Draft): string | null {
   for (const [index, chapter] of cleanDraft(draft).chapters.entries()) {
@@ -38,6 +41,7 @@ export function rulebookProblem(draft: Draft): string | null {
     if (chapter.rules.some((rule) => rule.length > 600)) return `${name} are o regulă de peste 600 de caractere.`;
     if (chapter.rules.join("").length + chapter.sanction.length > 3_600) return `${name} e prea lung pentru un mesaj Discord. Împarte-l în două.`;
   }
+  if (cleanDraft(draft).penalties.steps.some((step) => !step.when)) return "La „Ce primești dacă încalci”, fiecare treaptă spune când se aplică.";
   return null;
 }
 
@@ -68,13 +72,50 @@ function ChapterCard({ chapter, index, count, onChange, onMove, onRemove }: {
   );
 }
 
+function PenaltiesCard({ value, onChange, onRefresh, busy }: { value: Penalties; onChange: (next: Penalties) => void; onRefresh: () => void; busy: boolean }) {
+  const step = (index: number, change: Partial<Penalties["steps"][number]>) => onChange({ ...value, steps: value.steps.map((item, at) => at === index ? { ...item, ...change } : item) });
+  return (
+    <SectionCard title="Ce primești dacă încalci" testId="rulebook-penalties">
+      <Fields>
+        <SwitchField label="Pergamentul cu pedepsele" checked={value.enabled} testId="rulebook-penalties-on" hint="Ultimul mesaj din regulament: ce primești la fiecare abatere."
+          onChange={(enabled) => onChange({ ...value, enabled })} />
+        {value.enabled ? (
+          <>
+            <Fld wide label="Treptele" hint="Aici schimbi doar textul. Ce face botul cu adevărat se schimbă la Sancțiuni → Escaladare.">
+              <div className="rb-steps">
+                {value.steps.map((item, index) => (
+                  <div className="rb-step" key={index}>
+                    <input className="pn-inp" maxLength={40} value={item.when} placeholder="Prima abatere" aria-label={`Când se aplică treapta ${index + 1}`} onChange={(event) => step(index, { when: event.target.value })} />
+                    <select className="pn-inp" value={item.action} aria-label={`Pedeapsa treptei ${index + 1}`} onChange={(event) => step(index, { action: event.target.value as PenaltyAction })}>
+                      {PENALTIES.map(([action, name, emoji]) => <option key={action} value={action}>{emoji} {name}</option>)}
+                    </select>
+                    <input className="pn-inp" maxLength={40} value={item.detail} placeholder="de ex. o oră" aria-label={`Detaliul treptei ${index + 1}`} onChange={(event) => step(index, { detail: event.target.value })} />
+                    <button type="button" className="pn-btn-ghost pn-btn-sm" aria-label={`Șterge treapta ${index + 1}`} onClick={() => onChange({ ...value, steps: value.steps.filter((_, at) => at !== index) })}>Șterge</button>
+                  </div>
+                ))}
+                <div className="rb-tools">
+                  <button type="button" className="pn-btn-ghost pn-btn-sm" disabled={value.steps.length >= 5} onClick={() => onChange({ ...value, steps: [...value.steps, { when: "", action: "warn", detail: "" }] })}><Ico name="plus" />Adaugă o treaptă</button>
+                  <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="rulebook-penalties-sync" disabled={busy} onClick={onRefresh}><Ico name="refresh" />Ia-le din setările botului</button>
+                </div>
+              </div>
+            </Fld>
+            <Fld wide label="Textul de sub pergament" hint="De ex. când se șterg abaterile și unde contești.">
+              <textarea className="pn-inp" rows={4} maxLength={1_000} value={value.note} aria-label="Textul de sub pergamentul cu pedepsele" onChange={(event) => onChange({ ...value, note: event.target.value })} />
+            </Fld>
+          </>
+        ) : null}
+      </Fields>
+    </SectionCard>
+  );
+}
+
 export function RulebookPage() {
   const { guildId } = useActiveGuild();
   const { data: metadata } = useModerationMetadata(guildId);
   const [saved, setSaved] = useState<Book | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
-  const [busy, setBusy] = useState<"load" | "read" | "save" | "publish" | null>("load");
-  const [confirm, setConfirm] = useState<"read" | "publish" | null>(null);
+  const [busy, setBusy] = useState<"load" | "read" | "write" | "save" | "publish" | null>("load");
+  const [confirm, setConfirm] = useState<"read" | "write" | "publish" | null>(null);
   const [note, setNote] = useState<{ tone: "plain" | "bad"; text: string; url?: string } | null>(null);
   const active = useRef(guildId);
   active.current = guildId;
@@ -118,6 +159,18 @@ export function RulebookPage() {
       setNote({ tone: found.dropped ? "bad" : "plain", text: `Am găsit ${found.chapters.length} ${found.chapters.length === 1 ? "capitol" : "capitole"}. Verifică textul și sancțiunile, apoi salvează.${found.dropped ? ` ${found.dropped} capitole nu au încăput: adaugă-le tu.` : ""}` });
     };
   });
+  const offNote = (real: boolean) => real ? "" : " Atenție: escaladarea e oprită la Sancțiuni, deci botul nu urcă singur pedepsele așa.";
+  const write = () => run("write", async (guild) => {
+    const made = await call<{ chapters: Chapter[]; penalties: Penalties; ai: boolean; real: boolean }>(guild, "/write", { method: "POST", body: JSON.stringify({ chapters: cleanDraft(draft).chapters.filter((chapter) => chapter.title && chapter.rules.length) }) });
+    return () => {
+      setDraft({ ...draft, chapters: made.chapters, penalties: made.penalties });
+      setNote({ tone: made.ai && made.real ? "plain" : "bad", text: `${made.ai ? "Regulamentul e scris. Citește-l, schimbă ce vrei, apoi salvează." : "AI-ul nu a răspuns: am pus un regulament simplu sau am păstrat regulile tale. Poți încerca din nou."}${offNote(made.real)}` });
+    };
+  });
+  const syncPenalties = () => run("write", async (guild) => {
+    const made = await call<{ penalties: Penalties; real: boolean }>(guild, "/write", { method: "POST", body: JSON.stringify({ only: "penalties" }) });
+    return () => { setDraft({ ...draft, penalties: made.penalties }); setNote({ tone: made.real ? "plain" : "bad", text: `Treptele sunt cele din setările botului.${offNote(made.real)}` }); };
+  });
   const publish = () => run("publish", async (guild) => {
     await put(guild);
     const book = await call<Book & { url: string }>(guild, "/publish", { method: "POST", body: "{}" });
@@ -147,6 +200,17 @@ export function RulebookPage() {
                     </button>
                   )}
                 </Fld>
+                <Fld wide label="Să-l scrie AI-ul" hint={filled.length ? "Păstrează regulile de mai jos, le face mai clare și adaugă ce lipsește, plus pedepsele din setările botului." : "Un regulament întreg, cu pedepsele din setările botului. Dacă ai deja reguli în canal, citește-le întâi, ca să plece de la ele."}>
+                  {confirm === "write" ? (
+                    <span className="rb-confirm">Rescrie capitolele de mai jos?
+                      <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirm(null)}>Nu</button>
+                      <button type="button" className="pn-btn pn-btn-sm" onClick={() => void write()}>Da, scrie</button></span>
+                  ) : (
+                    <button type="button" className="pn-btn pn-btn-sm" data-testid="rulebook-write" disabled={busy !== null} onClick={() => filled.length ? setConfirm("write") : void write()}>
+                      {busy === "write" ? <Spinner /> : <Ico name="star" />}{busy === "write" ? "Scriu regulamentul…" : filled.length ? "Completează cu AI" : "Scrie regulamentul cu AI"}
+                    </button>
+                  )}
+                </Fld>
               </Fields>
             </SectionCard>
             <SectionCard title="Capitolele" small={`${draft.chapters.length} din ${MAX_CHAPTERS}`} testId="rulebook-chapters">
@@ -161,6 +225,7 @@ export function RulebookPage() {
                 </button>
               </div>
             </SectionCard>
+            <PenaltiesCard value={draft.penalties} busy={busy !== null} onChange={(penalties) => edit({ ...draft, penalties })} onRefresh={() => void syncPenalties()} />
           </div>
           <aside className="rb-preview" aria-label="Cum arată pe Discord" data-testid="rulebook-preview">
             <p className="pn-dc-k">Așa apare pe Discord</p>
@@ -174,6 +239,14 @@ export function RulebookPage() {
                 </div>
               </div>
             ))}
+            {draft.penalties.enabled && draft.penalties.steps.length ? (
+              <div data-testid="rulebook-preview-penalties">
+                <div className="rb-scroll is-steps"><b>Ce primești dacă încalci regulile</b>
+                  <ol>{draft.penalties.steps.map((item, index) => { const [, name, emoji] = PENALTIES.find(([action]) => action === item.action)!; return <li key={index} data-action={item.action}><i aria-hidden="true">{emoji}</i><small>{item.when || "…"}</small><b>{name}</b><span>{item.detail}</span></li>; })}</ol>
+                </div>
+                {draft.penalties.note.trim() ? <div className="rb-embed">{draft.penalties.note.trim().split("\n").map((line, at) => <p key={at}><Rich text={line.replace(/\[([^\]]+)\]\(https?:[^)]+\)/g, "**$1**")} /></p>)}</div> : null}
+              </div>
+            ) : null}
             {!filled.length ? <p className="pn-fh">Capitolele cu reguli apar aici.</p> : null}
           </aside>
         </div>
@@ -184,7 +257,7 @@ export function RulebookPage() {
         <div className="rb-actions">
           {confirm === "publish" ? (
             <span className="rb-confirm">
-              {posted && saved.posted?.channelId === draft.channelId ? <>Actualizezi regulamentul din <b>#{channel?.name}</b>?</> : <>Postezi {filled.length + 1} mesaje în <b>#{channel?.name}</b>? Mesajele vechi de acolo rămân până le ștergi tu.</>}
+              {posted && saved.posted?.channelId === draft.channelId ? <>Actualizezi regulamentul din <b>#{channel?.name}</b>?</> : <>Postezi {filled.length + 1 + (draft.penalties.enabled && draft.penalties.steps.length ? 1 : 0)} mesaje în <b>#{channel?.name}</b>? Mesajele vechi de acolo rămân până le ștergi tu.</>}
               <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirm(null)}>Nu</button>
               <button type="button" className="pn-btn pn-btn-sm" data-testid="rulebook-publish-yes" onClick={() => void publish()}><Ico name="send" />{posted ? "Da, actualizează" : "Da, postează"}</button>
             </span>

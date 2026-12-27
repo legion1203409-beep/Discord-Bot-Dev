@@ -14,6 +14,7 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
   ticket-verdict {id, type, label, name, avatar, verdict}     formular complet sau hotărârea staff-ului
   ticket-panel {type, title, note}                            bannerul panoului cu butonul de deschis tichete
+  penalties   {steps: [{when, action, name, detail}]}        pergamentul cu ce primești la fiecare abatere
   rulebook    {number, title, note}                          pergament: coperta (fără număr) sau un capitol
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
@@ -794,7 +795,39 @@ def rulebook(data):
     return base.animate(base.background(), layer)
 
 
-KINDS = {"rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
+def penalties(data):
+    base.H = 420
+    steps = (data.get("steps") or [])[:5]
+    ink, faded = (66, 34, 16), (126, 80, 42)
+    layer = parchment(58, 48, W - 58, base.H - 48)
+    d = ImageDraw.Draw(layer)
+    d.text((W / 2 + 1, 104), "Ce primești dacă încalci regulile", font=base.font(SERIF, 40), fill=(244, 222, 180), anchor="mm")
+    d.text((W / 2, 102), "Ce primești dacă încalci regulile", font=base.font(SERIF, 40), fill=ink, anchor="mm")
+    room = (W - 2 * 104) / max(1, len(steps))
+    spots = [104 + room * (k + 0.5) for k in range(len(steps))]
+    for a, b in zip(spots, spots[1:]):
+        # Drumul dintre trepte, cu săgeată.
+        d.line((a + 56, 202, b - 66, 202), fill=(150, 100, 54), width=4)
+        d.polygon(((b - 52, 202), (b - 68, 193), (b - 68, 211)), fill=(150, 100, 54))
+    for cx, step in zip(spots, steps):
+        kind = step.get("action") if step.get("action") in SANCTIONS else "warn"
+        color = SANCTIONS[kind][1]
+        shadow = blank()
+        ImageDraw.Draw(shadow).ellipse((cx - 44, 166, cx + 48, 256), fill=(40, 18, 8, 150))
+        layer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(7)))
+        sanction_mark(layer, kind, int(cx), 202, color)
+        d = ImageDraw.Draw(layer)
+        text, fnt = base.fitted(d, label(step.get("when")), SANS, 18, 11, room - 14)
+        d.text((cx, 268), text, font=fnt, fill=faded, anchor="mm")
+        text, fnt = base.fitted(d, label(step.get("name")), SERIF, 32, 17, room - 14)
+        d.text((cx, 302), text, font=fnt, fill=tuple(c * 45 // 100 for c in color) if kind != "warn" else (120, 72, 8), anchor="mm")
+        if label(step.get("detail")):
+            text, fnt = base.fitted(d, label(step.get("detail")), SANS, 19, 12, room - 14)
+            d.text((cx, 336), text, font=fnt, fill=ink, anchor="mm")
+    return base.animate(base.background(), layer)
+
+
+KINDS = {"penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
 
 
 def main():

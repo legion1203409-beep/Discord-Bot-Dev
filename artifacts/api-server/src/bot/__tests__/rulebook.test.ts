@@ -2,7 +2,8 @@ import { ChannelType } from "discord.js";
 import { pool } from "@workspace/db";
 import { afterAll, describe, expect, it, vi } from "vitest";
 vi.mock("../cards", () => ({ renderCard: vi.fn(async () => ({ attachment: Buffer.from("x"), name: "rulebook.gif" })) }));
-import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, roman, ruleLines, rulebookSchema, saveRulebook } from "../rulebook";
+import { ModerationConfigSchema } from "../../moderation/config";
+import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, roman, ruleLines, rulebookSchema, saveRulebook, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
 
 const OLD = "# 📜 Regulament\n━━━━━━━━\n**💬 Chat**\n1. Fără injurii.\n2) Fără spam\nSancțiune: mute o oră\n\n**🔊 Voce**\n• Nu striga în microfon";
 const G = "880000000000000001", CH = "880000000000000002", CH2 = "880000000000000003";
@@ -32,6 +33,29 @@ describe("citirea regulilor vechi", () => {
   });
 });
 
+describe("regulamentul scris de AI", () => {
+  const config = ModerationConfigSchema.parse({ escalation: { enabled: true, resetAfterDays: 30, levels: [{ level: 1, violations: 1, action: "warn" }, { level: 2, violations: 2, action: "mute", muteMinutes: 60 }, { level: 3, violations: 5, action: "ban" }] } });
+  it("treptele sunt cele pe care le aplică botul", () => {
+    const { penalties, real } = penaltiesFromConfig(config, "https://codelinked.app/contestatie");
+    expect(real).toBe(true);
+    expect(penalties.steps).toEqual([{ when: "Prima abatere", action: "warn", detail: "" }, { when: "A doua abatere", action: "mute", detail: "o oră" }, { when: "A cincea abatere", action: "ban", detail: "definitiv" }]);
+    expect(penalties.note).toContain("30 de zile");
+    expect(penaltiesFromConfig(ModerationConfigSchema.parse({}), "").real).toBe(false);
+  });
+  it("trimite regulile de acum ca bază; un răspuns stricat nu le șterge", async () => {
+    const mine = [{ title: "Ale mele", rules: ["Regula mea"], sanction: "" }];
+    const input = { guildName: "R", config, appealUrl: "", current: mine };
+    const write = vi.fn(async () => ({ chapters: [1, 2, 3].map((n) => ({ title: `C${n}`, rules: ["r"], sanction: "" })) }));
+    const good = await writeRulebook(input, write);
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ reguli_de_acum: mine }));
+    expect(good).toMatchObject({ ai: true, penalties: { enabled: true } });
+    expect(rulebookSchema.safeParse({ channelId: "", chapters: good.chapters, penalties: good.penalties }).success).toBe(true);
+    expect((await writeRulebook(input, async () => ({ prostii: 1 }))).chapters).toEqual(mine);
+    expect((await writeRulebook({ ...input, current: [] }, async () => null)).chapters).toEqual(BASIC_CHAPTERS);
+    expect(rulebookSchema.safeParse({ channelId: "", chapters: BASIC_CHAPTERS }).success).toBe(true);
+  });
+});
+
 function world() {
   let next = 0;
   const make = (id: string) => {
@@ -50,13 +74,14 @@ function world() {
   for (const channel of Object.values(channels)) channel.guild = guild;
   return { channels, client: { isReady: () => true, guilds: { fetch: async () => guild }, channels: { fetch: async (id: string) => channels[id] } } as never };
 }
+const plain = { enabled: false, steps: [], note: "" };
 const chapter = (title: string) => ({ title, rules: ["regula"], sanction: "" });
 
 describe("postarea", () => {
   it("postează în ordine, apoi editează aceleași mesaje, adaugă și șterge ce e în plus", async () => {
     const { channels, client } = world();
     const old = channels[CH].add({}, OLD);
-    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")] });
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], penalties: plain });
     const first = await publishRulebook(client, G);
     expect(first.book.posted?.messageIds).toHaveLength(3);
     expect(channels[CH].send).toHaveBeenCalledTimes(3);
@@ -65,7 +90,7 @@ describe("postarea", () => {
     const read = await readRulesFromChannel(client, G, CH, async () => null);
     expect(read.chapters.map((item) => item.title)).toEqual(["💬 Chat", "🔊 Voce"]);
 
-    await saveRulebook(G, { channelId: CH, chapters: [chapter("A2")] });
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A2")], penalties: plain });
     const second = await publishRulebook(client, G);
     expect(second.book.posted?.messageIds).toEqual(first.book.posted!.messageIds.slice(0, 2));
     expect(channels[CH].send).toHaveBeenCalledTimes(3);
@@ -73,15 +98,26 @@ describe("postarea", () => {
     expect(old.delete).not.toHaveBeenCalled();
   });
 
+  it("treptele vin ultimele, ca pergament", async () => {
+    const { channels, client } = world();
+    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], penalties: { enabled: true, note: "Contestă în tichet.", steps: [{ when: "Prima abatere", action: "mute", detail: "o oră" }] } });
+    await publishRulebook(client, G);
+    expect(channels[CH].send).toHaveBeenCalledTimes(3);
+    const last = channels[CH].send.mock.calls[2][0];
+    expect(last.embeds[0].data.description).toBe("Contestă în tichet.");
+    expect(last.files[0].description).toContain("Prima abatere → Mute (o oră)");
+  });
+
   it("mutat în alt canal sau cu un mesaj șters: se pune din nou, fără dubluri", async () => {
     const { channels, client } = world();
     await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
-    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")] });
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], penalties: plain });
     const first = await publishRulebook(client, G);
     channels[CH].stored.delete(first.book.posted!.messageIds[1]);
     await publishRulebook(client, G);
     expect(channels[CH].stored.size).toBe(3);
-    await saveRulebook(G, { channelId: CH2, chapters: [chapter("A")] });
+    await saveRulebook(G, { channelId: CH2, chapters: [chapter("A")], penalties: plain });
     await publishRulebook(client, G);
     expect(channels[CH].stored.size).toBe(0);
     expect(channels[CH2].stored.size).toBe(2);
@@ -90,7 +126,7 @@ describe("postarea", () => {
   it("dacă pică la mijloc, ține minte ce a postat", async () => {
     const { channels, client } = world();
     await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
-    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")] });
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], penalties: plain });
     const send = channels[CH].send.getMockImplementation();
     let calls = 0;
     channels[CH].send.mockImplementation(async (payload: unknown) => { if (++calls === 3) throw new Error("Discord"); return send(payload); });

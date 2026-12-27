@@ -22,3 +22,18 @@
 .rb-actions, .rb-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .rb-actions { justify-content: flex-end; margin-top: 18px; }
 @media (max-width: 900px) { .rb-grid { grid-template-columns: minmax(0, 1fr); } .rb-preview { position: static; } }
+.rb-steps { display: grid; gap: 10px; }
+.rb-step { display: grid; grid-template-columns: minmax(0, 1fr) 162px minmax(0, .8fr) auto; gap: 8px; align-items: center; }
+.rb-steps .rb-tools { flex-wrap: wrap; }
+.rb-scroll.is-steps { flex-direction: column; gap: 12px; text-align: center; }
+.rb-scroll ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 12px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.rb-scroll li { display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; }
+.rb-scroll li i { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 3px; border: 3px solid #f4b254; border-radius: 50%; background: #100b09; font-style: normal; font-size: 18px; }
+.rb-scroll li[data-action="mute"] i { border-color: #78aaff; }
+.rb-scroll li[data-action="kick"] i { border-color: #ff9660; }
+.rb-scroll li[data-action="ban"] i { border-color: #f46a62; }
+.rb-scroll li b { font-size: 15px; }
+.rb-scroll li small { letter-spacing: 0; text-transform: none; }
+.rb-scroll li span { font-size: 12px; }
+@media (max-width: 560px) { .rb-step { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.pn .rb-step select.pn-inp, .pn .rb-step input.pn-inp { width: 100%; min-width: 0; max-width: none; }

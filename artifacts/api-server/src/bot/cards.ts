@@ -22,6 +22,7 @@ type CardInput =
   | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
   | { kind: "ticket-verdict"; id: number | null; type: string; label: string; name: string; verdict: TicketVerdict; avatar: Buffer | null }
+  | { kind: "penalties"; steps: Array<{ when: string; action: "warn" | "mute" | "kick" | "ban"; name: string; detail: string }> }
   | { kind: "rulebook"; number: string; title: string; note: string }
   | { kind: "ticket-panel"; type: string; title: string; note: string }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
