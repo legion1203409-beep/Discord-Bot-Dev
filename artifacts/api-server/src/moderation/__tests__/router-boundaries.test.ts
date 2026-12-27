@@ -1888,6 +1888,9 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       channelId: "777777777",
       style: "normal",
       customStyle: "",
+      cards: true,
+      boostEnabled: false,
+      boostChannelId: "",
     };
     mocks.client.mockReturnValue({
       isReady: () => true,
@@ -1922,6 +1925,9 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       channelId: "777777777",
       style: "normal",
       customStyle: "",
+      cards: true,
+      boostEnabled: false,
+      boostChannelId: "",
     };
     const channel = Object.create(TextChannel.prototype) as TextChannel;
     const permissionHas = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(true).mockReturnValueOnce(false);
@@ -1959,6 +1965,9 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
       channelId: "777777777",
       style: "normal",
       customStyle: "",
+      cards: true,
+      boostEnabled: false,
+      boostChannelId: "",
     };
     mocks.client.mockReturnValue({
       isReady: () => false,

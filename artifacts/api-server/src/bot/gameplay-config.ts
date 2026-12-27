@@ -18,6 +18,11 @@ export interface GameplayConfig {
     channelId: string;
     style: MemberMessageStyle;
     customStyle: string;
+    /** Cardul animat cu poza membrului, sub mesaj. */
+    cards: boolean;
+    boostEnabled: boolean;
+    /** Gol = canalul de bun venit. */
+    boostChannelId: string;
   };
   events: {
     eventDurationMinutes: number;
@@ -62,6 +67,9 @@ export const DEFAULT_GAMEPLAY_CONFIG: GameplayConfig = {
     channelId: "",
     style: "normal",
     customStyle: "",
+    cards: true,
+    boostEnabled: false,
+    boostChannelId: "",
   },
   events: {
     eventDurationMinutes: 60,
@@ -140,6 +148,9 @@ export function normalizeGameplayConfig(value: unknown): GameplayConfig {
       channelId: /^\d{5,25}$/.test(rawChannelId) ? rawChannelId : "",
       style,
       customStyle: typeof memberMessages.customStyle === "string" ? memberMessages.customStyle.trim().slice(0, 180) : "",
+      cards: memberMessages.cards !== false,
+      boostEnabled: memberMessages.boostEnabled === true,
+      boostChannelId: typeof memberMessages.boostChannelId === "string" && /^\d{5,25}$/.test(memberMessages.boostChannelId.trim()) ? memberMessages.boostChannelId.trim() : "",
     },
     events: {
       eventDurationMinutes: positiveInt(events.eventDurationMinutes, DEFAULT_GAMEPLAY_CONFIG.events.eventDurationMinutes),

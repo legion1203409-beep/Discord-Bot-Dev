@@ -442,6 +442,25 @@ function WelcomeCard() {
           onChange={(next) => setMessages({ channelId: next ?? "" })}
         />
         {on && !messages.channelId ? <NoteRow tone="bad" role="alert">Alege canalul; fără el mesajele nu se pot salva pornite.</NoteRow> : null}
+        <SwitchField label="Card cu poza membrului" testId="settings-welcome-cards" checked={messages.cards} hint="O imagine animată sub mesaj: numele, al câtelea membru e și cine l-a invitat; la plecare, cât a stat. Botul are nevoie de „Atașează fișiere” pe canal." onChange={(next) => setMessages({ cards: next })} />
+      </Fields>
+    </SectionCard>
+  );
+}
+
+function BoostCard() {
+  const { messages, setMessages } = useMemberMessages();
+  const { channels } = usePanel();
+  return (
+    <SectionCard title="Mulțumire pentru boost" testId="settings-boost">
+      <Fields>
+        <SwitchField label="La boost" testId="settings-boost-switch" checked={messages.boostEnabled} hint="Când cineva dă boost: îi mulțumește și arată câte boost-uri mai sunt până la nivelul următor." onChange={(next) => setMessages({ boostEnabled: next })} />
+        <ChannelField
+          label="Canalul" selectLabel="Canalul pentru mulțumirea la boost" value={messages.boostChannelId || null} channels={channels}
+          hint="Neconfigurat, apare pe canalul de bun venit." wide onChange={(next) => setMessages({ boostChannelId: next ?? "" })}
+        />
+        {messages.boostEnabled && !messages.boostChannelId && !messages.channelId ? <NoteRow tone="bad" role="alert">Alege un canal aici sau la bun venit.</NoteRow> : null}
+        <NoteRow tone="plain">Ca să prindă și al doilea boost al aceluiași om, lasă pornite în Discord mesajele de boost (Setări server → Prezentare generală → Mesaje de sistem).</NoteRow>
       </Fields>
     </SectionCard>
   );
@@ -507,6 +526,7 @@ function WelcomeModule() {
       <div className="pn-vsplit">
         <div className="pn-vsplit-main">
           <WelcomeCard />
+          <BoostCard />
           <StyleCard />
         </div>
         <aside className="pn-vsplit-side" aria-label="Previzualizare"><WelcomePreview /></aside>

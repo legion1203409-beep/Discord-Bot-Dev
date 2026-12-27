@@ -47,7 +47,7 @@ export const SETTINGS_MODULES: readonly SettingsModuleDef[] = [
   {
     id: "welcome", route: SETTINGS_MODULE_ROUTES.welcome, short: "Bun venit și plecare", title: "Bun venit și plecare", source: "bot",
     path: "gameplayConfig.memberMessages",
-    description: "Un mesaj scris de AI în canalul ales, când intră sau pleacă cineva.",
+    description: "Un mesaj scris de AI și un card cu poza membrului, când intră sau pleacă cineva sau dă boost.",
   },
 ];
 
@@ -185,9 +185,9 @@ export function dmPreview(config: any, type: SanctionKind, guildName: string) {
 /* ------------------------------------------------------------------ */
 
 export type MemberMessageStyle = "medieval" | "normal" | "fantasy" | "sci_fi" | "humorous" | "custom";
-export type MemberMessages = { welcomeEnabled: boolean; leaveEnabled: boolean; channelId: string; style: MemberMessageStyle; customStyle: string };
+export type MemberMessages = { welcomeEnabled: boolean; leaveEnabled: boolean; channelId: string; style: MemberMessageStyle; customStyle: string; cards: boolean; boostEnabled: boolean; boostChannelId: string };
 
-export const DEFAULT_MEMBER_MESSAGES: MemberMessages = { welcomeEnabled: false, leaveEnabled: false, channelId: "", style: "normal", customStyle: "" };
+export const DEFAULT_MEMBER_MESSAGES: MemberMessages = { welcomeEnabled: false, leaveEnabled: false, channelId: "", style: "normal", customStyle: "", cards: true, boostEnabled: false, boostChannelId: "" };
 export const MAX_CUSTOM_STYLE = 180;
 
 export function memberMessagesOf(config: any): MemberMessages {
@@ -226,7 +226,7 @@ export function settingsModuleSummary(id: SettingsModuleId, config: any, botConf
       if (!botConfig) return "se încarcă…";
       const messages = memberMessagesOf(botConfig);
       if (messages.welcomeEnabled && messages.leaveEnabled) return "la intrare și la plecare";
-      return messages.welcomeEnabled ? "doar la intrare" : messages.leaveEnabled ? "doar la plecare" : "oprite";
+      return messages.welcomeEnabled ? "doar la intrare" : messages.leaveEnabled ? "doar la plecare" : messages.boostEnabled ? "doar la boost" : "oprite";
     }
   }
 }
@@ -239,7 +239,7 @@ export function isSettingsModuleOn(id: SettingsModuleId, config: any, botConfig:
     case "dm": return dmOf(config).enabled && dmOf(config).actions.length > 0;
     case "welcome": {
       const messages = memberMessagesOf(botConfig);
-      return Boolean(botConfig) && (messages.welcomeEnabled || messages.leaveEnabled);
+      return Boolean(botConfig) && (messages.welcomeEnabled || messages.leaveEnabled || messages.boostEnabled);
     }
   }
 }
@@ -275,6 +275,7 @@ export function welcomeDraftError(botConfig: any): string | null {
   const messages = memberMessagesOf(botConfig);
   if (messages.channelId && !isDiscordId(messages.channelId)) return `Bun venit și plecare — „${messages.channelId}” nu este un ID Discord.`;
   if ((messages.welcomeEnabled || messages.leaveEnabled) && !messages.channelId) return "Bun venit și plecare — Alege canalul mesajelor.";
+  if (messages.boostEnabled && !messages.boostChannelId && !messages.channelId) return "Bun venit și plecare — Alege canalul pentru mulțumirea la boost.";
   if (messages.customStyle.trim().length > MAX_CUSTOM_STYLE) return `Bun venit și plecare — Tonul personalizat are cel mult ${MAX_CUSTOM_STYLE} de caractere.`;
   return null;
 }

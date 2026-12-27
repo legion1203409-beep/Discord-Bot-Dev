@@ -98,6 +98,8 @@ export function clearBotControlDestinations(
             welcomeEnabled: false,
             leaveEnabled: false,
             channelId: "",
+            boostEnabled: false,
+            boostChannelId: "",
           },
         }
       : config.gameplayConfig,

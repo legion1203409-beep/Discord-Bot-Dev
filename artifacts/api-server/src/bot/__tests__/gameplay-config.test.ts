@@ -50,6 +50,9 @@ describe("gameplay configuration normalization", () => {
       channelId: "12345678901234567",
       style: "custom",
       customStyle: "basm românesc",
+      cards: true,
+      boostEnabled: false,
+      boostChannelId: "",
     });
   });
 });

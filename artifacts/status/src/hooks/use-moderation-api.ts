@@ -194,6 +194,9 @@ export interface BotControlConfig {
       channelId: string;
       style: "medieval" | "normal" | "fantasy" | "sci_fi" | "humorous" | "custom";
       customStyle: string;
+      cards?: boolean;
+      boostEnabled?: boolean;
+      boostChannelId?: string;
     };
     events: {
       eventDurationMinutes: number;

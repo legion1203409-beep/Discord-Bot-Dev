@@ -6,6 +6,9 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   fazan-win   {name, word, detail, avatar}                    cine a închis runda
   room        {name, owner, avatar, state, limit}             bannerul din camera vocală
   lfg         {game, details, here, total, avatars}           „Caut coechipieri”, cu locurile libere
+  welcome     {name, avatar, number, server, inviter}         cine a intrat; inviter e fraza întreagă
+  leave       {name, avatar, stayed}                          cine a plecat, aproape fără culoare
+  boost       {name, avatar, count, tier, next}               mulțumirea pentru boost
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -283,6 +286,107 @@ def lfg(data):
     return base.animate(base.background(), layer)
 
 
+def member_card(data, tag, ring, halo, ink):
+    """Poza mare în stânga, eticheta și numele în dreapta; întoarce locul rămas sub nume."""
+    name = label(data.get("name"), "Un membru")
+    layer = glow(blank(), lambda g: g.ellipse((62, 46, 322, 306), fill=halo), 28)
+    portrait(layer, 192, 176, 104, ring, data.get("avatar"), name)
+    d = ImageDraw.Draw(layer)
+    x, right = 352, W - 62
+    text, small = base.fitted(d, " ".join(tag.upper()), SANS, 18, 13, right - x)
+    d.text((x, 86), text, font=small, fill=ink, anchor="lm")
+    end = x + d.textlength(text, font=small) + 18
+    if end < right - 20:
+        d.line((end, 86, right, 86), fill=tuple(c * 2 // 3 for c in ink), width=2)
+    title, big = base.fitted(d, name, SERIF, 72, 32, right - x)
+    layer = glow(layer, lambda g: g.text((x, 157), title, font=big, fill=halo, anchor="lm"), 12)
+    ImageDraw.Draw(layer).text((x, 154), title, font=big, fill=ring, anchor="lm")
+    return layer, x, right
+
+
+def pill(layer, x, y, text, fill, outline, ink, room, size=26):
+    d = ImageDraw.Draw(layer)
+    text, fnt = base.fitted(d, text, SANS, size, 16, room - 52)
+    d.rounded_rectangle((x, y - 27, x + d.textlength(text, font=fnt) + 52, y + 27), radius=27, fill=fill, outline=outline, width=2)
+    d.text((x + 26, y), text, font=fnt, fill=ink, anchor="lm")
+
+
+def welcome(data):
+    base.H = 360
+    server = label(data.get("server"), "server")
+    layer, x, right = member_card(data, f"Bine ai venit pe {server}", GOLD, (255, 122, 52, 175), SOFT)
+    number = f"{max(0, int(data.get('number') or 0)):,}".replace(",", ".")
+    pill(layer, x, 234, f"Membrul nr. {number}", (196, 74, 32, 255), GOLD, (255, 244, 226), right - x)
+    inviter = label(data.get("inviter"))
+    d = ImageDraw.Draw(layer)
+    line, fnt = base.fitted(d, inviter or "Ne bucurăm că ești aici", SANS, 22, 15, right - x)
+    d.text((x, 292), line, font=fnt, fill=(214, 196, 170), anchor="lm")
+    return base.animate(base.background(), layer)
+
+
+def leave(data):
+    base.H = 320
+    silver = (184, 190, 204)
+    layer, x, right = member_card(data, "A plecat de pe server", silver, (110, 122, 150, 110), (150, 158, 176))
+    d = ImageDraw.Draw(layer)
+    stayed = label(data.get("stayed"))
+    line, fnt = base.fitted(d, f"A stat cu noi {stayed}" if stayed else "Drum bun!", SANS, 27, 16, right - x)
+    d.text((x, 226), line, font=fnt, fill=(206, 210, 220), anchor="lm")
+    ground = base.background()
+    ground = Image.blend(base.ImageOps.grayscale(ground).convert("RGB"), ground, 0.2)
+    return base.animate(ground, layer, False)
+
+
+PINK, VIOLET = (255, 142, 224), (170, 92, 240)
+
+
+def gem(layer, cx, cy, size):
+    s = size * 4
+    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    p = lambda x, y: (x * s, y * s)
+    top, left, right, tip = 0.2, 0.06, 0.94, 0.92
+    d.polygon([p(0.27, top), p(0.73, top), p(right, 0.42), p(0.5, tip), p(left, 0.42)], fill=(214, 96, 226))
+    d.polygon([p(0.27, top), p(0.38, 0.42), p(left, 0.42)], fill=(255, 176, 236))
+    d.polygon([p(0.27, top), p(0.5, top), p(0.38, 0.42)], fill=(246, 140, 232))
+    d.polygon([p(0.5, top), p(0.62, 0.42), p(0.38, 0.42)], fill=(255, 206, 246))
+    d.polygon([p(0.73, top), p(right, 0.42), p(0.62, 0.42)], fill=(198, 84, 224))
+    d.polygon([p(0.38, 0.42), p(0.62, 0.42), p(0.5, tip)], fill=(236, 122, 232))
+    d.polygon([p(left, 0.42), p(0.38, 0.42), p(0.5, tip)], fill=(196, 80, 216))
+    d.polygon([p(right, 0.42), p(0.62, 0.42), p(0.5, tip)], fill=(150, 60, 200))
+    layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (int(cx - size / 2), int(cy - size / 2)))
+
+
+def boost(data):
+    base.H = 360
+    layer, x, right = member_card(data, "Mulțumim pentru boost", PINK, VIOLET + (190,), (226, 160, 236))
+    base.disc(layer, 268, 252, 37, PINK + (255,))
+    base.disc(layer, 268, 252, 33, DARK)
+    gem(layer, 268, 253, 46)
+    count, tier, goal = max(0, int(data.get("count") or 0)), max(0, int(data.get("tier") or 0)), int(data.get("next") or 0)
+    d = ImageDraw.Draw(layer)
+    boosts = "1 boost" if count == 1 else f"{count} {'de ' if count and (count % 100 >= 20 or count % 100 == 0) else ''}boost-uri"
+    share = min(1, count / goal) if goal else 1
+    d.rounded_rectangle((x, 212, right, 240), radius=14, fill=(40, 26, 48, 255))
+    if share:
+        bar, mask = blank(), Image.new("L", (W, base.H), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((x, 212, right, 240), radius=14, fill=255)
+        paint = ImageDraw.Draw(bar)
+        end = max(28, int((right - x) * share))
+        for step in range(end):
+            k = step / (right - x)
+            paint.line((x + step, 212, x + step, 240), fill=tuple(int(a + (b - a) * k) for a, b in zip(VIOLET, PINK)) + (255,))
+        layer = Image.alpha_composite(layer, Image.composite(bar, blank(), mask))
+        d = ImageDraw.Draw(layer)
+    fnt = base.font(SANS, 23)
+    d.text((x, 274), boosts, font=fnt, fill=(255, 226, 248), anchor="lm")
+    left = goal - count
+    note = f"încă {left} până la nivelul {tier + 1}" if goal and left > 0 else f"nivelul {tier or 3} atins"
+    d.text((right, 274), note, font=base.font(SANS, 21), fill=(214, 170, 226), anchor="rm")
+    ground = Image.blend(base.background(), Image.new("RGB", (W, base.H), (44, 14, 62)), 0.5)
+    return base.animate(ground, layer)
+
+
 def suggestion(data):
     base.H = 320
     status = data.get("status")
@@ -342,7 +446,7 @@ def stamp(layer, text, color, cx, cy):
     layer.alpha_composite(shape, (cx - shape.width // 2, cy - shape.height // 2))
 
 
-KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg}
+KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost}
 
 
 def main():

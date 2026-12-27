@@ -1023,6 +1023,9 @@ export const botControlSchema = z.object(
       channelId: snowflake.or(z.literal("")).default(""),
       style: z.enum(["medieval", "normal", "fantasy", "sci_fi", "humorous", "custom"]).default("normal"),
       customStyle: z.string().trim().max(180).default(""),
+      cards: z.boolean().default(true),
+      boostEnabled: z.boolean().default(false),
+      boostChannelId: snowflake.or(z.literal("")).default(""),
     
 }
 ).strict().default(
@@ -1033,6 +1036,9 @@ export const botControlSchema = z.object(
       channelId: "",
       style: "normal",
       customStyle: "",
+      cards: true,
+      boostEnabled: false,
+      boostChannelId: "",
     
 }
 ),
@@ -1832,10 +1838,21 @@ async function validateMemberMessagesChannelTarget(
   gameplayConfig: z.infer<typeof botControlSchema>["gameplayConfig"],
 ): Promise<void> {
   const memberMessages = gameplayConfig.memberMessages;
-  if (!memberMessages.welcomeEnabled && !memberMessages.leaveEnabled) return;
-  if (!memberMessages.channelId) {
+  const inOrOut = memberMessages.welcomeEnabled || memberMessages.leaveEnabled;
+  if (inOrOut && !memberMessages.channelId) {
     throw new ModerationAuthError(400, "Configurează un canal text pentru mesajele de bun venit și plecare.");
   }
+  const boostChannelId = memberMessages.boostChannelId || memberMessages.channelId;
+  if (memberMessages.boostEnabled && !boostChannelId) {
+    throw new ModerationAuthError(400, "Configurează un canal text pentru mulțumirea la boost.");
+  }
+  if (inOrOut) await assertMemberMessagesChannel(guildId, memberMessages.channelId, "mesajelor de bun venit și plecare");
+  if (memberMessages.boostEnabled && !(inOrOut && boostChannelId === memberMessages.channelId)) {
+    await assertMemberMessagesChannel(guildId, boostChannelId, "mulțumirii pentru boost");
+  }
+}
+
+async function assertMemberMessagesChannel(guildId: string, channelId: string, purpose: string): Promise<void> {
 
   const client = getModerationClient();
   if (!client?.isReady()) return;
@@ -1844,9 +1861,9 @@ async function validateMemberMessagesChannelTarget(
     .catch(() => {
       throw new ModerationAuthError(503, "Serverul Discord nu este disponibil.");
     });
-  const channel = await guild.channels.fetch(memberMessages.channelId).catch(() => null);
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
   if (!(channel instanceof TextChannel) || channel.guildId !== guildId) {
-    throw new ModerationAuthError(400, "Canalul mesajelor de bun venit și plecare nu este un canal text valid din acest server.");
+    throw new ModerationAuthError(400, `Canalul ${purpose} nu este un canal text valid din acest server.`);
   }
 
   const botMember = guild.members.me ?? await guild.members.fetchMe().catch(() => null);
@@ -1858,7 +1875,7 @@ async function validateMemberMessagesChannelTarget(
   ) {
     throw new ModerationAuthError(
       403,
-      "Botul are nevoie de permisiunile View Channel, Send Messages și Embed Links în canalul mesajelor de bun venit și plecare.",
+      `Botul are nevoie de permisiunile View Channel, Send Messages și Embed Links în canalul ${purpose}.`,
     );
   }
 }

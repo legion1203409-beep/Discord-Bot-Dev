@@ -1,13 +1,15 @@
 import OpenAI from "openai";
 import { resilientOpenAI } from "../lib/openai-resilient";
-import { Events, type Client, type GuildMember, type TextChannel } from "discord.js";
+import { Events, MessageType, type Client, type GuildMember, type Message, type TextChannel } from "discord.js";
+import { pool } from "@workspace/db";
+import { avatarOf, canAttach, renderCard, type CardFile } from "./cards";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
 import { getSeasonalAiThemeInstruction } from "./seasonal-themes";
 import { logger } from "../lib/logger";
 
 type MemberMessageEvent = "welcome" | "leave";
-type MemberMessageMember = Pick<GuildMember, "id" | "guild"> & {
+type MemberMessageMember = Pick<GuildMember, "id" | "guild"> & Partial<Pick<GuildMember, "displayName" | "joinedTimestamp" | "displayAvatarURL">> & {
   user: Pick<GuildMember["user"], "bot">;
 };
 
@@ -118,6 +120,95 @@ async function generateMemberMessage(event: MemberMessageEvent, style: MemberMes
   return cleaned;
 }
 
+const plural = (value: number, one: string, many: string) => (value === 1 ? one : `${value} ${value % 100 >= 20 || value % 100 === 0 ? "de " : ""}${many}`);
+
+/** „3 luni”, „12 zile”; null dacă nu știm când a intrat. */
+export function stayedFor(joinedAt: number | null | undefined, now = Date.now()): string | null {
+  if (!joinedAt || joinedAt > now) return null;
+  const days = Math.floor((now - joinedAt) / 86_400_000);
+  if (days >= 365) return plural(Math.floor(days / 365), "un an", "ani");
+  if (days >= 30) return plural(Math.floor(days / 30), "o lună", "luni");
+  if (days >= 1) return plural(days, "o zi", "zile");
+  const hours = Math.floor((now - joinedAt) / 3_600_000);
+  return hours ? plural(hours, "o oră", "ore") : "mai puțin de o oră";
+}
+
+/**
+ * Cine l-a invitat. Urmărirea invitațiilor scrie intrarea cu o clipă mai târziu
+ * decât vine evenimentul, deci mai întrebăm de câteva ori; fără răspuns, cardul
+ * apare fără nume.
+ */
+export async function inviterOf(member: MemberMessageMember, tries = 4): Promise<string | null> {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const { rows } = await pool.query<{ invite_code: string | null; label: string | null; inviter_id: string | null; inviter_name: string | null }>(
+      `SELECT j.invite_code, l.label, l.inviter_id, l.inviter_name FROM discord_invite_joins j
+       LEFT JOIN discord_invite_links l ON l.guild_id = j.guild_id AND l.invite_code = j.invite_code
+       WHERE j.guild_id = $1 AND j.user_id = $2 AND j.joined_at > now() - interval '2 minutes' ORDER BY j.joined_at DESC LIMIT 1`,
+      [member.guild.id, member.id],
+    );
+    const row = rows[0];
+    if (!row) continue;
+    // Pentru un link cu nume (un partener, TikTok) contează numele lui, nu cine l-a făcut.
+    if (row.label) return `A venit prin ${row.label}`;
+    const inviter = (row.inviter_id ? member.guild.members.cache.get(row.inviter_id)?.displayName : null) ?? row.inviter_name;
+    return inviter ? `Invitat de ${inviter}` : null;
+  }
+  return null;
+}
+
+async function memberCard(member: MemberMessageMember, event: MemberMessageEvent): Promise<CardFile | null> {
+  const name = member.displayName ?? "Un membru";
+  const avatar = await avatarOf(member as GuildMember);
+  if (event === "leave") return renderCard({ kind: "leave", name, stayed: stayedFor(member.joinedTimestamp), avatar });
+  const inviter = await inviterOf(member).catch(() => null);
+  return renderCard({ kind: "welcome", name, avatar, number: member.guild.memberCount, server: member.guild.name, inviter });
+}
+
+/** Câte boost-uri cere nivelul următor; null când e deja ultimul. */
+export function nextBoostGoal(count: number): { tier: number; next: number | null } {
+  const levels = [2, 7, 14];
+  const tier = levels.filter((level) => count >= level).length;
+  return { tier, next: levels[tier] ?? null };
+}
+
+const lastBoost = new Map<string, number>();
+
+/** Mulțumirea pentru boost. Același boost poate veni pe două căi, deci îl anunțăm o dată. */
+export async function sendBoostThanks(member: GuildMember, now = Date.now(), settleMs = 3_000): Promise<boolean> {
+  const config = getGameplayConfig(member.guild.id).memberMessages;
+  const channelId = config.boostChannelId || config.channelId;
+  if (!config.boostEnabled || !channelId || member.user.bot) return false;
+  const key = `${member.guild.id}:${member.id}`;
+  if (now - (lastBoost.get(key) ?? 0) < 60_000) return false;
+  if (lastBoost.size > 500) lastBoost.clear();
+  lastBoost.set(key, now);
+  const channel = await member.guild.channels.fetch(channelId);
+  if (!channel?.isTextBased() || !("send" in channel)) throw new Error(`Canalul pentru boost nu este accesibil: ${channelId}`);
+  // Totalul serverului ajunge puțin după anunțul boostului.
+  await new Promise((resolve) => setTimeout(resolve, settleMs));
+  const count = Math.max(1, member.guild.premiumSubscriptionCount ?? 1);
+  const card = config.cards && canAttach(channel)
+    ? await renderCard({ kind: "boost", name: member.displayName, count, ...nextBoostGoal(count), avatar: await avatarOf(member) }) : null;
+  await (channel as TextChannel).send({
+    content: `💎 <@${member.id}> a dat boost serverului! Îți mulțumim din suflet.`,
+    ...(card ? { files: [card] } : {}), allowedMentions: { parse: [], users: [member.id] },
+  });
+  return true;
+}
+
+const BOOST_MESSAGES = new Set<MessageType>([MessageType.GuildBoost, MessageType.GuildBoostTier1, MessageType.GuildBoostTier2, MessageType.GuildBoostTier3]);
+
+export function registerBoostThanks(client: Pick<Client, "on">): void {
+  const thank = (member: GuildMember | null) => {
+    if (member) void sendBoostThanks(member).catch((err) => logger.warn({ err, guildId: member.guild.id, userId: member.id }, "Boost thanks could not be sent"));
+  };
+  // Mesajul Discord prinde fiecare boost, dar poate fi oprit din setările serverului;
+  // schimbarea membrului prinde mereu, însă doar primul boost.
+  client.on(Events.MessageCreate, (message: Message) => { if (BOOST_MESSAGES.has(message.type)) thank(message.member); });
+  client.on(Events.GuildMemberUpdate, (before, after) => { if (!before.partial && !before.premiumSince && after.premiumSince) thank(after); });
+}
+
 export async function sendAiMemberMessage(member: MemberMessageMember, event: MemberMessageEvent): Promise<boolean> {
   if (member.user.bot) return false;
 
@@ -134,6 +225,10 @@ export async function sendAiMemberMessage(member: MemberMessageMember, event: Me
     throw new Error(`Canalul configurat pentru mesajele de membri nu este accesibil: ${config.channelId}`);
   }
 
+  // Cardul se pregătește cât scrie AI-ul; dacă nu iese, mesajul pleacă fără el.
+  const card = config.cards && canAttach(fetchedChannel)
+    ? memberCard(member, event).catch((err: unknown) => { logger.warn({ err, event, guildId: member.guild.id }, "Member card failed"); return null; })
+    : Promise.resolve(null);
   let generatedMessage: string;
   let usedFallback = false;
   try {
@@ -148,8 +243,10 @@ export async function sendAiMemberMessage(member: MemberMessageMember, event: Me
     );
   }
   const content = `<@${member.id}> ${generatedMessage}`.slice(0, 2_000);
+  const file = await card;
   await (fetchedChannel as TextChannel).send({
     content,
+    ...(file ? { files: [file] } : {}),
     allowedMentions: { parse: [], users: [member.id] },
   });
   logger.info(

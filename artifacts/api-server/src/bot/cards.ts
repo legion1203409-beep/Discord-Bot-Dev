@@ -14,6 +14,9 @@ type CardInput =
   | { kind: "fazan-win"; name: string; word: string; detail: string; avatar: Buffer | null }
   | { kind: "room"; name: string; owner: string; state: "open" | "locked" | "hidden"; limit: number; avatar: Buffer | null }
   | { kind: "lfg"; game: string; details: string; here: number; total: number; faces: Array<{ name: string; avatar: Buffer | null }> }
+  | { kind: "welcome"; name: string; number: number; server: string; inviter: string | null; avatar: Buffer | null }
+  | { kind: "leave"; name: string; stayed: string | null; avatar: Buffer | null }
+  | { kind: "boost"; name: string; count: number; tier: number; next: number | null; avatar: Buffer | null }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;
