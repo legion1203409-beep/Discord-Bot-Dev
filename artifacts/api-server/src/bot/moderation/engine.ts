@@ -1,3 +1,5 @@
+import { isTicketCategoryParentId } from "../ticket-categories";
+import { detectSelfPromo } from "./self-promo";
 import { createHash, randomUUID } from "node:crypto";
 import {
   AutoModerationActionType,
@@ -1159,6 +1161,7 @@ export function automaticLogDestination(
     rule === config.autoMod.scamFilter ||
     rule === config.autoMod.wordFilter ||
     rule === config.autoMod.linkBlock ||
+    rule === config.autoMod.promoFilter ||
     rule === config.autoMod.emojiLimit ||
     rule === config.autoMod.capsLimit ||
     rule === config.autoMod.repeatBlock
@@ -1242,7 +1245,11 @@ async function applyAutomaticSerialized(
   const plan = planRuleActions(escalated.rule, { selectedAction: escalated.selectedAction, alwaysDelete: isScamDetection });
   const deleteMessage = plan.deleteMessage;
   const evidence = moderationMessageEvidence(message);
-  const violationEvidence = [{ messageId: message.id, channelId: message.channelId, kind: detection.kind }];
+  const violationEvidence = [{
+    messageId: message.id, channelId: message.channelId, kind: detection.kind,
+    // Mesajul șters rămâne scris în caz.
+    ...(detection.kind === "promo" && evidence.messageContent.trim() ? { description: `Mesajul: ${evidence.messageContent.trim()}`.slice(0, 1_000) } : {}),
+  }];
   let deletionSucceeded = false;
   if (deleteMessage) {
     try {
@@ -1277,7 +1284,7 @@ async function applyAutomaticSerialized(
         {
           detailed: true,
           source: destination.title,
-          category: detection.kind === "scam" ? "Scam" : detection.kind,
+          category: detection.kind === "scam" ? "Scam" : detection.kind === "promo" ? "Autopromovare" : detection.kind,
           messageContent: evidence.messageContent,
           attachments: evidence.attachments,
           extractedText,
@@ -1498,6 +1505,15 @@ export async function handleModerationMessage(client: Client, message: Message):
   for (const finding of findings.filter((item) => item.kind === "word" || item.kind === "link")) {
     const rule = ruleFor(finding.kind);
     if (rule?.enabled && await applyAutomatic(message.guild, config, message, finding, rule)) return true;
+  }
+  const promoRule = auto.promoFilter;
+  if (auto.enabled && promoRule.enabled && ruleHasEffect(promoRule) && content) {
+    const parent = message.channel.isThread() ? message.channel.parent : message.channel;
+    const places = [message.channelId, parent?.id, parent && "parentId" in parent ? parent.parentId : null];
+    // În tichete se vorbește despre parteneriate, deci acolo linkurile sunt la locul lor.
+    const allowed = places.some((id) => id && promoRule.allowedChannelIds.includes(id)) || places.some((id) => isTicketCategoryParentId(id, message.guildId));
+    const promo = allowed ? null : await detectSelfPromo({ client, guild: message.guild, userId: message.author.id, content });
+    if (promo && await applyAutomatic(message.guild, config, message, promo, promoRule)) return true;
   }
   // The rule acts when anything is ticked: a deletion or a staff alert alone
   // counts, not only a warning or sanction in `action`.

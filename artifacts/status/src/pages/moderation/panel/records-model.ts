@@ -145,7 +145,7 @@ export function messageLink(guildId: string, channelId?: unknown, messageId?: un
 }
 
 const EVIDENCE_KINDS: Record<string, string> = {
-  spam: "spam", flood: "flood", "edit-spam": "editări repetate", link: "link", invite: "invitație", word: "cuvânt interzis",
+  spam: "spam", flood: "flood", "edit-spam": "editări repetate", link: "link", promo: "autopromovare", invite: "invitație", word: "cuvânt interzis",
   caps: "majuscule", mention: "mențiuni", mentions: "mențiuni", emoji: "emoji", attachment: "atașament", ai: "moderarea AI",
   scam: "înșelătorie", raid: "raid",
 };

@@ -74,6 +74,15 @@ const LinkBlockRuleSchema = RuleSchema.extend({
   channelIds: idList.default([]),
 });
 
+// Chemările pe alt server, și fără link. Pornită, șterge, avertizează și anunță staff-ul.
+const PromoRuleSchema = RuleSchema.extend({
+  action: action.default("warn"),
+  deleteMessage: z.boolean().default(true),
+  alertStaff: z.boolean().default(true),
+  /** Canale sau categorii unde reclama e permisă. */
+  allowedChannelIds: idList.default([]),
+});
+
 type RuleThresholdDefault = { key: string; value: number; aliases?: string[] };
 function ruleSchemaWithThresholdDefaults(...defaults: RuleThresholdDefault[]) {
   return RuleSchema.extend({
@@ -161,6 +170,7 @@ export const ModerationConfigSchema = z.object({
     scamPhrases: textList.default([]),
     wordFilter: RuleSchema.prefault({}),
     linkBlock: LinkBlockRuleSchema.prefault({}),
+    promoFilter: PromoRuleSchema.prefault({}),
     emojiLimit: ruleSchemaWithThresholdDefaults({ key: "emoji", value: 10, aliases: ["limit", "max"] }).prefault({}),
     capsLimit: ruleSchemaWithThresholdDefaults({ key: "capsPercent", value: 75, aliases: ["percent", "limit"] }).prefault({}),
     repeatBlock: ruleSchemaWithThresholdDefaults({ key: "repeat", value: 8, aliases: ["limit", "max"] }).prefault({}),
@@ -588,6 +598,7 @@ export const ModerationConfigSchema = z.object({
 }).superRefine((config, ctx) => {
   validateRuleThresholds(config.autoMod.wordFilter, ["autoMod", "wordFilter"], { matches: [1, 100] }, ctx);
   validateRuleThresholds(config.autoMod.linkBlock, ["autoMod", "linkBlock"], { matches: [1, 100] }, ctx);
+  validateRuleThresholds(config.autoMod.promoFilter, ["autoMod", "promoFilter"], {}, ctx);
   validateRuleThresholds(config.autoMod.emojiLimit, ["autoMod", "emojiLimit"], { emoji: [1, 200], limit: [1, 200], max: [1, 200] }, ctx);
   validateRuleThresholds(config.autoMod.capsLimit, ["autoMod", "capsLimit"], { capsPercent: [1, 100], percent: [1, 100], limit: [1, 100] }, ctx);
   validateRuleThresholds(config.autoMod.repeatBlock, ["autoMod", "repeatBlock"], {

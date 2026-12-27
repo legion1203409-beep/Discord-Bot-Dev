@@ -2,6 +2,7 @@ export type DetectorKind =
   | "word"
   | "ai"
   | "link"
+  | "promo"
   | "caps"
   | "emoji"
   | "repeat"

@@ -74,6 +74,16 @@ export function AutoModModule() {
           />
           <ChannelScope channels={channels} selected={auto.linkBlock?.channelIds ?? []} onChange={(next) => set(["autoMod", "linkBlock", "channelIds"], next)} />
         </RuleCard>
+        <RuleCard module={module} def={ruleOf(module, "promoFilter")} channelId={log}>
+          <IdPicker
+            label="Unde e permisă" kind="channel" testId="promo-allowed" options={(channels ?? []).map((channel) => ({ id: channel.id, name: channel.name }))}
+            hint="De exemplu canalul de reclame sau de parteneriate. O categorie aleasă include toate canalele din ea. Tichetele sunt mereu permise."
+            selected={auto.promoFilter?.allowedChannelIds ?? []} onChange={(next) => set(["autoMod", "promoFilter", "allowedChannelIds"], next)}
+          />
+          <NoteRow tone="plain">
+            Mesajele care par o chemare merg la AI, ca o discuție obișnuită să nu fie ștearsă. Linkul serverului vostru e permis.
+          </NoteRow>
+        </RuleCard>
         <RuleCard module={module} def={ruleOf(module, "scamFilter")} channelId={log}>
           <ChipsField
             label="Expresii suplimentare de blocat" hint="Opțional: orice mesaj care conține una dintre ele e tratat ca scam." testId="input-anti-scam-phrases"

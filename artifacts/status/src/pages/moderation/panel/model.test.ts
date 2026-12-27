@@ -288,7 +288,7 @@ describe("modules", () => {
     const ids = MODULES.flatMap((module) => module.rules.map((rule) => `${module.id}.${rule.id}`));
     expect(new Set(ids).size).toBe(ids.length);
     for (const module of MODULES) for (const rule of module.rules) expect(rule.path[0]).toBe(module.configKey);
-    expect(MODULES.flatMap((module) => module.rules).length).toBe(6 + 5 + 4 + 1 + 6);
+    expect(MODULES.flatMap((module) => module.rules).length).toBe(7 + 5 + 4 + 1 + 6);
   });
 
   it("sends only the sections that changed", () => {
@@ -362,7 +362,7 @@ describe("the menu and the lines under each title", () => {
     const automod = MODULE_BY_ID.automod;
     const config = { protection: { enabled: true }, autoMod: { enabled: true, wordFilter: { enabled: true }, linkBlock: { enabled: true } } };
     expect(moduleStatus(config, automod)).toBe("on");
-    expect(moduleNavSummary(config, automod)).toBe("2 din 6 reguli pornite");
+    expect(moduleNavSummary(config, automod)).toBe("2 din 7 reguli pornite");
     expect(moduleStatus({ ...config, protection: { enabled: false } }, automod)).toBe("paused");
     expect(moduleNavSummary({ ...config, protection: { enabled: false } }, automod)).toBe("Pornit, dar protecția e oprită");
     expect(moduleStatus({ autoMod: { enabled: false } }, automod)).toBe("off");

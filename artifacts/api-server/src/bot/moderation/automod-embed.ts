@@ -12,6 +12,7 @@ const KIND_STYLE: Record<string, { emoji: string; title: string; color: number }
   scam: { emoji: "🚨", title: "Scam oprit", color: 0xd94a2b },
   word: { emoji: "🤬", title: "Cuvânt interzis", color: 0xc38b3b },
   link: { emoji: "🔗", title: "Link interzis", color: 0xc38b3b },
+  promo: { emoji: "📢", title: "Autopromovare oprită", color: 0xc38b3b },
   caps: { emoji: "🔠", title: "Prea multe majuscule", color: 0xc38b3b },
   emoji: { emoji: "😀", title: "Prea multe emoji-uri", color: 0xc38b3b },
   repeat: { emoji: "🔁", title: "Mesaj repetat", color: 0xc38b3b },

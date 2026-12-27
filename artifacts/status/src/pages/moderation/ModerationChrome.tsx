@@ -165,6 +165,7 @@ const sectionLabels: Record<string, string> = {
   autoMod: "AutoMod",
   wordFilter: "Filtru de cuvinte",
   linkBlock: "Blocare linkuri",
+  promoFilter: "Autopromovare",
   antiRaid: "Anti-Raid",
   antiSpam: "Anti-Spam",
   antiFlood: "Anti-Flood",
