@@ -144,12 +144,11 @@ import {
 import {
   awardActivityXp,
   ensureActivityRanksTable,
-  getActivityLeaderboard,
   getActivityRank,
   getActivityRankConfig,
   syncActivityMilestoneRole,
 } from "./activity-ranks";
-import { activityRoleAt, extrasLines, loadActivityExtras, renderLevelUpCard, roleText } from "./activity-flair";
+import { activityRoleAt, extrasLines, loadActivityExtras, roleText } from "./activity-flair";
 import {
   DAILY_XP_CLAIM_BUTTON_ID,
   DAILY_XP_ME_PREFIX,
@@ -171,11 +170,10 @@ import {
   activityLevelForXp,
   formatActivityRankUpMessage,
   getActivityLevelProgress,
-  getUtcActivityPeriods,
   isEligibleActivityMessage,
 } from "./activity-ranks-core";
-import { publicMessageImageUrl } from "./message-media";
-import { handleRankThemeSelect, rankMessage } from "./rank-themes";
+import { canAttach } from "./cards";
+import { handleRankThemeSelect, leaderboardMessage, levelUpImage, rankMessage } from "./rank-themes";
 import { claimBotInstance, getBotInstanceHolder, loadInviteTrackingConfig } from "./db";
 import {
   parseLiveCountdownTarget,
@@ -930,12 +928,6 @@ async function handleProfil(interaction: ChatInputCommandInteraction) {
   });
 }
 
-function addActivityRankBanner(embed: EmbedBuilder, bannerImageUrl: string): EmbedBuilder {
-  const banner = publicMessageImageUrl(bannerImageUrl);
-  if (banner) embed.setImage(banner);
-  return embed;
-}
-
 export async function handleActivityRank(interaction: ChatInputCommandInteraction): Promise<void> {
   await interaction.deferReply();
   const guildId = interaction.guildId!;
@@ -956,26 +948,8 @@ export async function handleActivityRank(interaction: ChatInputCommandInteractio
 async function handleActivityLeaderboard(interaction: ChatInputCommandInteraction): Promise<void> {
   await interaction.deferReply();
   const guildId = interaction.guildId!;
-  const monthKey = getUtcActivityPeriods(new Date()).monthKey;
-  const [rows, config] = await Promise.all([
-    getActivityLeaderboard(guildId, monthKey, 10),
-    getActivityRankConfig(guildId),
-  ]);
-  const medals = ["🥇", "🥈", "🥉"];
-  const lines = rows.map((row, index) => {
-    const level = activityLevelForXp(row.totalXp);
-    return `${medals[index] ?? `**${index + 1}.**`} <@${row.discordId}> — Rang ${level} · ${row.monthlyXp.toLocaleString("ro-RO")} XP luna aceasta`;
-  }).join("\n");
-  const embed = addActivityRankBanner(
-    new EmbedBuilder()
-      .setColor(Number.parseInt(config.color.slice(1), 16))
-      .setTitle("🏆 Top ranguri de activitate · luna curentă")
-      .setDescription(lines || "*Clasamentul lunii este încă gol. Participă în chat sau în canalele vocale pentru a începe progresul.*")
-      .setFooter({ text: `${monthKey} UTC · Rangurile permanente nu se resetează` })
-      .setTimestamp(),
-    config.bannerImageUrl,
-  );
-  await interaction.editReply({ embeds: [embed] });
+  const config = await getActivityRankConfig(guildId);
+  await interaction.editReply(await leaderboardMessage(interaction.guild!, interaction.user.id, Number.parseInt(config.color.slice(1), 16)));
 }
 
 async function awardActivityToMember(
@@ -1076,7 +1050,7 @@ async function afterActivityAward(
     `✨ ${award.totalXp.toLocaleString("ro-RO")} XP în total`,
     ...(extras ? extrasLines(config, level, extras) : []),
   ].filter(Boolean).join("\n");
-  const card = extras ? await renderLevelUpCard(username, level, award.totalXp, extras) : null;
+  const card = canAttach(channel) ? await levelUpImage(guildId, userId, rankMember, username, previousLevel, award.totalXp) : null;
   const embed = new EmbedBuilder()
     .setColor(Number.parseInt(config.color.slice(1), 16))
     .setTitle(`🔥 Nivel nou: ${level}`)
@@ -1084,7 +1058,6 @@ async function afterActivityAward(
     .setFooter({ text: "Rang de activitate · progres permanent pe acest server" })
     .setTimestamp();
   if (card) embed.setImage("attachment://nivel-nou.gif");
-  else addActivityRankBanner(embed, config.bannerImageUrl);
   await channel.send({
     content,
     embeds: [embed],

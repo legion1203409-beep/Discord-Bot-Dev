@@ -1,18 +1,16 @@
 /**
  * Upgrade-ul pentru anunțul de nivel nou și pentru /rank: rolul următor, locul
- * lunii, streak-ul Daily XP și cardul animat cu foc (același ca la Daily XP).
+ * lunii și streak-ul Daily XP.
  */
 import { getActivityMonthlyPlace } from "./activity-ranks";
 import {
   ACTIVITY_MAX_LEVEL,
   ACTIVITY_MAX_LEVEL_ROLE,
   ACTIVITY_ROLE_MILESTONES,
-  getActivityLevelProgress,
   getUtcActivityPeriods,
   type ActivityRankConfig,
 } from "./activity-ranks-core";
-import { renderDailyXpCard } from "./daily-xp-card";
-import { streakDaysLabel, streakIntensity, streakSlots } from "./daily-xp-core";
+import { streakDaysLabel } from "./daily-xp-core";
 import { dailyStreaksFor, loadDailyXpConfig } from "./daily-xp";
 
 const fmt = (n: number) => n.toLocaleString("ro-RO");
@@ -76,24 +74,4 @@ export function extrasLines(config: Pick<ActivityRankConfig, "roleRewards">, lev
     extras.streak ? `🔥 Daily XP: **${streakDaysLabel(extras.streak)}**${extras.bestStreak > extras.streak ? ` · record ${extras.bestStreak}` : ""}` : null,
     next ? `🎯 Următorul rol: ${roleText(next)} la nivelul **${next.level}**` : level >= ACTIVITY_MAX_LEVEL ? "👑 Toate rolurile de nivel sunt câștigate." : null,
   ].filter((line): line is string => Boolean(line));
-}
-
-/** Cardul animat de nivel nou: numele, „Nivel N!”, bara noului nivel și focul (mai mare la sărbătoare). */
-export function renderLevelUpCard(name: string, level: number, totalXp: number, extras: ActivityExtras): Promise<Buffer | null> {
-  const p = getActivityLevelProgress(totalXp);
-  const max = p.level === ACTIVITY_MAX_LEVEL;
-  const slots = streakSlots(extras.streakMaxDays);
-  return renderDailyXpCard({
-    headline: name.replace(/[\r\n\t]+/g, " ").slice(0, 80),
-    reward: 0,
-    intensity: Math.max(0.6, streakIntensity(extras.streak, extras.streakMaxDays)),
-    days: extras.streak,
-    badge: { kind: "ready", text: `Nivel ${level}!` },
-    level: p.level,
-    progress: max ? 1 : p.requiredXp ? p.progressXp / p.requiredXp : 0,
-    xp_text: max ? `${fmt(totalXp)} XP` : `${fmt(p.progressXp)} / ${fmt(p.requiredXp)} XP`,
-    streak: Math.min(extras.streak, slots),
-    slots,
-    streak_text: extras.streak ? streakDaysLabel(extras.streak) : "nivel nou",
-  });
 }

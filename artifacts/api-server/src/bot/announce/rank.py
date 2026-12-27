@@ -1,7 +1,9 @@
-"""Imaginea de la /rank: un peisaj diferit pentru fiecare temă și bara de nivel care se încarcă.
+"""Imaginile de nivel: /rank, anunțul de nivel nou și /toplvl, fiecare cu peisajul temei.
 
 JSON pe stdin, GIF pe stdout:
-  {scene, name, level, next, progress (0..1), xp_text, total, place, avatar, booster}
+  {kind: "rank", scene, name, level, next, progress (0..1), xp_text, total, place, left, avatar, booster}
+  {kind: "level", scene, name, from, level, progress, xp_text, total, avatar}
+  {kind: "top", scene, title, note, rows: [{name, level, xp, share (0..1), scene, avatar, me}]}
 """
 import json
 import math
@@ -20,6 +22,7 @@ S = 2
 # Încărcarea ține primele cadre, apoi bara rămâne plină cât trebuie și sclipește.
 FILL, HOLD = 16, 18
 FRAMES = FILL + HOLD
+CHARGE, LEVEL_FRAMES, TOP_FRAMES = 12, 42, 38
 
 # cerul (sus, jos), siluetele (departe, aproape), bara (început, capăt), textul principal, ce plutește, felul
 SCENES = {
@@ -223,6 +226,92 @@ def particles(scene):
     return draw
 
 
+def bar_fill(start, end, width, height):
+    """Umplerea barei: trecere de culoare, dungi oblice și lumina de sus."""
+    fill = Image.new("RGB", (width, height))
+    fd = ImageDraw.Draw(fill)
+    for k in range(width):
+        fd.line((k, 0, k, height), fill=mix(start, end, k / width))
+    white = Image.new("RGB", fill.size, (255, 255, 255))
+    stripes = Image.new("L", fill.size, 0)
+    zd = ImageDraw.Draw(stripes)
+    for k in range(-60, width + 60, 44):
+        zd.polygon([(k, height), (k + 22, height), (k + 44, 0), (k + 22, 0)], fill=34)
+    fill = Image.composite(white, fill, stripes)
+    gloss = Image.new("L", fill.size, 0)
+    ImageDraw.Draw(gloss).rounded_rectangle((8, height // 10, width - 8, height * 3 // 8), radius=height * 3 // 20, fill=70)
+    return Image.composite(white, fill, gloss)
+
+
+def bar_mask(full, height, width):
+    mask = Image.new("L", (full * S, height * S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, max(height, width) * S, height * S - 1), radius=height * S // 2, fill=255)
+    return mask.resize((full, height), Image.Resampling.LANCZOS)
+
+
+def shine(fill, length, t):
+    """O sclipire care trece peste partea umplută."""
+    at = int(-80 + (length + 160) * t)
+    light = Image.new("L", fill.size, 0)
+    ImageDraw.Draw(light).polygon([(at, fill.height), (at + 40, fill.height), (at + 66, 0), (at + 26, 0)], fill=170)
+    return Image.composite(Image.new("RGB", fill.size, (255, 255, 255)), fill, light.filter(ImageFilter.GaussianBlur(7)))
+
+
+def trough(img, x0, x1, y0, y1, scene, pad=4):
+    """Șanțul gol al barei."""
+    w, h = x1 - x0 + pad * 2 + 2, y1 - y0 + pad * 2 + 2
+    layer = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+    ImageDraw.Draw(layer).rounded_rectangle((S, S, (w - 1) * S, (h - 1) * S), radius=h * S // 2, fill=mix(scene["sky"][0], (0, 0, 0), 0.55) + (235,), outline=mix(*scene["bar"], 0.35) + (255,), width=2 * S)
+    img.alpha_composite(layer.resize((w, h), Image.Resampling.LANCZOS), (x0 - pad - 1, y0 - pad - 1))
+
+
+def ring(img, cx, cy, radius, start, end, share):
+    side = radius + 23
+    layer = Image.new("RGBA", (side * 2 * S, side * 2 * S), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(layer)
+    c, r = side * S, (radius + 11) * S
+    rd.arc((c - r, c - r, c + r, c + r), 0, 360, fill=mix(start, (0, 0, 0), 0.5) + (255,), width=8 * S)
+    if share > 0:
+        rd.arc((c - r, c - r, c + r, c + r), -90, -90 + 360 * share, fill=end + (255,), width=8 * S)
+    img.alpha_composite(layer.resize((side * 2, side * 2), Image.Resampling.LANCZOS), (cx - side, cy - side))
+
+
+def face(img, cx, cy, radius, encoded, name, scene, rim=14):
+    """Poza rotundă a membrului; fără poză, prima literă."""
+    base.disc(img, cx, cy, radius + rim, mix(scene["sky"][0], (0, 0, 0), 0.4) + (255,))
+    avatar = base.picture(encoded, radius * 2)
+    if avatar:
+        img.alpha_composite(avatar, (cx - radius, cy - radius))
+    else:
+        base.disc(img, cx, cy, radius, mix(scene["bar"][0], (0, 0, 0), 0.55) + (255,))
+        ImageDraw.Draw(img).text((cx, cy), name[:1].upper(), font=base.font(SERIF, int(radius * 0.96)), fill=scene["text"], anchor="mm")
+    return img
+
+
+def crown(img, cx, bottom, size, color):
+    w, h = size, int(size * 0.62)
+    layer = Image.new("RGBA", (w * 4, h * 4), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    p = lambda x, y: (x * w * 4, y * h * 4)
+    d.polygon([p(0.08, 0.95), p(0.02, 0.3), p(0.28, 0.58), p(0.5, 0.06), p(0.72, 0.58), p(0.98, 0.3), p(0.92, 0.95)], fill=color + (255,))
+    d.rectangle((*p(0.08, 0.8), *p(0.92, 0.97)), fill=mix(color, (120, 60, 10), 0.35) + (255,))
+    img.alpha_composite(layer.resize((w, h), Image.Resampling.LANCZOS), (cx - w // 2, max(0, bottom - h)))
+
+
+def one_palette(frames, picks, boxes, source=(-4,)):
+    """O singură paletă pentru toate cadrele; barele intră de mai multe ori, ca trecerea de culoare să fie lină."""
+    w, h = frames[0].size
+    parts = [frames[n] for n in picks] + [frames[n].crop(box) for n in source for box in boxes]
+    sample = Image.new("RGB", (w, sum(part.height for part in parts)))
+    y = 0
+    for part in parts:
+        for x in range(0, w, part.width):
+            sample.paste(part, (x, y))
+        y += part.height
+    palette = sample.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    return [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+
+
 def rank(data):
     key = data.get("scene") if data.get("scene") in SCENES else "cenusa"
     scene = SCENES[key]
@@ -236,14 +325,7 @@ def rank(data):
 
     cx, cy, radius = 172, 156, 92
     img = glow_disc(img, cx, cy, radius + 22, end, 26, 110)
-    d = ImageDraw.Draw(img)
-    base.disc(img, cx, cy, radius + 14, mix(scene["sky"][0], (0, 0, 0), 0.4) + (255,))
-    avatar = base.picture(data.get("avatar"), radius * 2)
-    if avatar:
-        img.alpha_composite(avatar, (cx - radius, cy - radius))
-    else:
-        base.disc(img, cx, cy, radius, mix(start, (0, 0, 0), 0.55) + (255,))
-        ImageDraw.Draw(img).text((cx, cy), name[:1].upper(), font=base.font(SERIF, 88), fill=scene["text"], anchor="mm")
+    face(img, cx, cy, radius, data.get("avatar"), name, scene)
 
     x, right = 316, W - 60
     d = ImageDraw.Draw(img)
@@ -270,33 +352,13 @@ def rank(data):
 
     # Bara: șanțul gol rămâne pe fundal, umplerea se desenează la fiecare cadru.
     bx0, bx1, by0, by1 = 60, W - 60, 300, 340
-    trough = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
-    td = ImageDraw.Draw(trough)
-    td.rounded_rectangle((bx0 * S - 4 * S, by0 * S - 4 * S, bx1 * S + 4 * S, by1 * S + 4 * S), radius=24 * S, fill=mix(scene["sky"][0], (0, 0, 0), 0.55) + (235,), outline=mix(start, end, 0.35) + (255,), width=2 * S)
-    img.alpha_composite(trough.resize((W, H), Image.Resampling.LANCZOS))
+    trough(img, bx0, bx1, by0, by1, scene)
     d = ImageDraw.Draw(img)
     d.text((bx0 + 4, 368), label(data.get("xp_text")), font=base.font(SANS, 21), fill=(255, 255, 255), anchor="lm")
-    fill = Image.new("RGB", (bx1 - bx0, by1 - by0))
-    fd = ImageDraw.Draw(fill)
-    for k in range(fill.width):
-        fd.line((k, 0, k, fill.height), fill=mix(start, end, k / fill.width))
-    # Dungi oblice și lumina de sus, ca bara să nu fie plată.
-    stripes = Image.new("L", fill.size, 0)
-    zd = ImageDraw.Draw(stripes)
-    for k in range(-60, fill.width + 60, 44):
-        zd.polygon([(k, fill.height), (k + 22, fill.height), (k + 44, 0), (k + 22, 0)], fill=34)
-    fill = Image.composite(Image.new("RGB", fill.size, (255, 255, 255)), fill, stripes)
-    gloss = Image.new("L", fill.size, 0)
-    ImageDraw.Draw(gloss).rounded_rectangle((8, 4, fill.width - 8, 15), radius=6, fill=70)
-    fill = Image.composite(Image.new("RGB", fill.size, (255, 255, 255)), fill, gloss)
+    fill = bar_fill(start, end, bx1 - bx0, by1 - by0)
     percent = base.font(SANS, 21)
     drift = particles(scene)
     still = img
-
-    def bar_mask(width):
-        mask = Image.new("L", (fill.width * S, fill.height * S), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, max(fill.height, width) * S, fill.height * S - 1), radius=fill.height * S // 2, fill=255)
-        return mask.resize(fill.size, Image.Resampling.LANCZOS)
 
     frames = []
     for n in range(FRAMES):
@@ -307,44 +369,220 @@ def rank(data):
         frame = Image.alpha_composite(Image.alpha_composite(ground, drift(t)), still)
         width = int(fill.width * now)
         if progress > 0:
-            mask = bar_mask(width)
+            mask = bar_mask(fill.width, fill.height, width)
             tip = bx0 + max(fill.height, width) - 14
             strength = 230 if grow < 1 else int(120 + 60 * math.sin((n - FILL) / HOLD * 6.283))
             frame = glow_disc(frame, tip, (by0 + by1) // 2, 26, end, 16, strength)
             shown = fill
             if grow >= 1:
                 # După ce s-a umplut, o sclipire trece peste bară.
-                at = int(-80 + (max(fill.height, width) + 160) * (n - FILL) / HOLD)
-                shine = Image.new("L", fill.size, 0)
-                ImageDraw.Draw(shine).polygon([(at, fill.height), (at + 40, fill.height), (at + 66, 0), (at + 26, 0)], fill=170)
-                shown = Image.composite(Image.new("RGB", fill.size, (255, 255, 255)), fill, shine.filter(ImageFilter.GaussianBlur(7)))
+                shown = shine(fill, max(fill.height, width), (n - FILL) / HOLD)
             frame.paste(shown, (bx0, by0), mask)
         fdraw = ImageDraw.Draw(frame)
         # Inelul din jurul pozei se umple odată cu bara.
-        ring = Image.new("RGBA", (230 * S, 230 * S), (0, 0, 0, 0))
-        rd = ImageDraw.Draw(ring)
-        c, r = 115 * S, (radius + 11) * S
-        rd.arc((c - r, c - r, c + r, c + r), 0, 360, fill=mix(start, (0, 0, 0), 0.5) + (255,), width=8 * S)
-        if now > 0:
-            rd.arc((c - r, c - r, c + r, c + r), -90, -90 + 360 * now, fill=end + (255,), width=8 * S)
-        frame.alpha_composite(ring.resize((230, 230), Image.Resampling.LANCZOS), (cx - 115, cy - 115))
+        ring(frame, cx, cy, radius, start, end, now)
         fdraw.text((bx1 - 4, 368), f"{int(round(now * 100))}%", font=percent, fill=mix(end, (255, 255, 255), 0.3), anchor="rm")
         frames.append(frame.convert("RGB"))
-    bar = frames[-4].crop((bx0 - 6, by0 - 6, bx1 + 6, by1 + 6))
-    # Bara intră de mai multe ori în paletă, ca trecerea de culoare să rămână lină.
-    sample = Image.new("RGB", (W, H * 3 + bar.height * 8))
-    for k in range(8):
-        sample.paste(bar, (0, H * 3 + bar.height * k))
-    for k, n in enumerate((0, FILL, FRAMES - 4)):
-        sample.paste(frames[n], (0, H * k))
-    palette = sample.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
-    return [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+    return one_palette(frames, (0, FILL, FRAMES - 4), [(bx0 - 6, by0 - 6, bx1 + 6, by1 + 6)] * 8)
+
+
+def level_up(data):
+    """Bara veche se umple, numărul se schimbă cu o explozie, apoi pornește bara nouă."""
+    key = data.get("scene") if data.get("scene") in SCENES else "cenusa"
+    scene = SCENES[key]
+    base.H = H
+    start, end = scene["bar"]
+    name = label(data.get("name"), "Un membru")
+    level, before = int(data.get("level") or 0), int(data.get("from") or 0)
+    progress = max(0.0, min(1.0, float(data.get("progress") or 0)))
+    ground = panel(landscape(key, scene), scene)
+    still = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cx, cy, radius = 172, 156, 92
+    still = face(glow_disc(still, cx, cy, radius + 22, end, 26, 110), cx, cy, radius, data.get("avatar"), name, scene)
+    x, nx, ny = 316, 880, 128
+    d = ImageDraw.Draw(still)
+    title, big = base.fitted(d, name, SERIF, 60, 28, nx - 120 - x)
+    d.text((x + 2, 109), title, font=big, fill=(0, 0, 0, 150), anchor="lm")
+    d.text((x, 106), title, font=big, fill=scene["text"], anchor="lm")
+    d.text((x, 164), f"a urcat de la nivelul {before} la {level}", font=base.font(SANS, 25), fill=(255, 255, 255), anchor="lm")
+    d.text((x, 210), f"{label(data.get('total'), '0')} XP în total", font=base.font(SANS, 21), fill=mix(scene["text"], scene["sky"][0], 0.2), anchor="lm")
+    bx0, bx1, by0, by1 = 60, W - 60, 300, 340
+    trough(still, bx0, bx1, by0, by1, scene)
+    fill = bar_fill(start, end, bx1 - bx0, by1 - by0)
+    drift = particles(scene)
+    rnd = random.Random(level)
+    bits = [(rnd.uniform(0, 6.283), rnd.uniform(90, 330), rnd.uniform(3, 8), rnd.choice((start, end, scene["spark"], (255, 255, 255)))) for _ in range(70)]
+
+    def number(value, size, color):
+        d = ImageDraw.Draw(frame)
+        fnt = base.font(SERIF, max(8, int(size)))
+        d.text((nx + 3, ny + 5), str(value), font=fnt, fill=(0, 0, 0, 190), anchor="mm")
+        d.text((nx, ny), str(value), font=fnt, fill=color, anchor="mm")
+
+    size = 150 if level < 100 else 120
+    frames = []
+    for n in range(LEVEL_FRAMES):
+        boom = n - CHARGE
+        frame = Image.alpha_composite(Image.alpha_composite(ground, drift(n / LEVEL_FRAMES)), still)
+        if boom < 0:
+            now = 0.55 + 0.45 * ((n + 1) / CHARGE) ** 2
+            # Numărul vechi tremură tot mai tare, până cedează.
+            number(before, size * (0.72 + 0.06 * math.sin(n * 2.4) * n / CHARGE), mix(scene["text"], scene["sky"][0], 0.35))
+        else:
+            t = boom / (LEVEL_FRAMES - CHARGE - 1)
+            now = progress * (1 - (1 - min(1.0, boom / 12)) ** 3)
+            fade = max(0.0, 1 - boom / 9)
+            layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            ld = ImageDraw.Draw(layer)
+            for k in range(14):
+                a = k * math.pi / 7 + t * 0.9
+                ld.polygon([(nx, ny), (nx + math.cos(a) * 300, ny + math.sin(a) * 300), (nx + math.cos(a + 0.16) * 300, ny + math.sin(a + 0.16) * 300)], fill=end + (int(34 + 70 * fade),))
+            hole = Image.new("L", (W, H), 0)
+            ImageDraw.Draw(hole).ellipse((nx - 170, ny - 170, nx + 170, ny + 170), fill=255)
+            layer.putalpha(ImageChops.multiply(layer.getchannel("A"), hole.filter(ImageFilter.GaussianBlur(40))))
+            frame = Image.alpha_composite(frame, layer)
+            if fade > 0:
+                frame = glow_disc(frame, nx, ny, int(60 + 90 * (1 - fade)), (255, 255, 255), 30, int(235 * fade))
+                wave = 60 + boom * 34
+                shock = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                ImageDraw.Draw(shock).ellipse((nx - wave, ny - wave, nx + wave, ny + wave), outline=end + (int(255 * fade),), width=6)
+                frame = Image.alpha_composite(frame, shock)
+            burst = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            bd = ImageDraw.Draw(burst)
+            flight = min(1.0, boom / 14)
+            for a, far, r, color in bits:
+                out = far * (1 - (1 - flight) ** 2)
+                px, py = nx + math.cos(a) * out, ny + math.sin(a) * out * 0.8 + 90 * flight * flight
+                if flight < 1:
+                    bd.rectangle((px - r, py - r * 0.6, px + r, py + r * 0.6), fill=color + (int(255 * (1 - flight ** 3)),))
+            frame = Image.alpha_composite(frame, burst)
+            pop = 1 + 0.45 * math.exp(-boom / 2.2) * math.cos(boom * 0.9)
+            number(level, size * pop, (255, 255, 255))
+        width = int(fill.width * now)
+        shown = fill
+        if boom >= 12:
+            shown = shine(fill, max(fill.height, width), (boom - 12) / (LEVEL_FRAMES - CHARGE - 12))
+        if now > 0:
+            tip = bx0 + max(fill.height, width) - 14
+            frame = glow_disc(frame, tip, (by0 + by1) // 2, 26, end, 16, 220)
+            frame.paste(shown, (bx0, by0), bar_mask(fill.width, fill.height, width))
+        ring(frame, cx, cy, radius, start, end, now)
+        fd = ImageDraw.Draw(frame)
+        fd.text((bx0 + 4, 368), f"Nivelul {before}" if boom < 0 else label(data.get("xp_text")), font=base.font(SANS, 21), fill=(255, 255, 255), anchor="lm")
+        fd.text((bx1 - 4, 368), f"{int(round(now * 100))}%", font=base.font(SANS, 21), fill=mix(end, (255, 255, 255), 0.3), anchor="rm")
+        frames.append(frame.convert("RGB"))
+    return one_palette(frames, (2, CHARGE + 1, CHARGE + 5, LEVEL_FRAMES - 3), [(bx0 - 6, by0 - 6, bx1 + 6, by1 + 6)] * 6, source=(CHARGE - 1, LEVEL_FRAMES - 3))
+
+
+MEDALS = ((255, 208, 96), (208, 216, 230), (222, 146, 92))
+
+
+def top(data):
+    """Podiumul crește din pământ, iar locurile 4-10 au fiecare bara în culorile temei lui."""
+    key = data.get("scene") if data.get("scene") in SCENES else "cenusa"
+    scene = SCENES[key]
+    rows = [row for row in data.get("rows") or [] if isinstance(row, dict)][:10]
+    rest = rows[3:]
+    floor, line = 548, 66
+    tall = floor + (28 + line * len(rest) + 14 if rest else 24)
+    base.H = tall
+    sky = landscape(key, scene).resize((int(W * floor / H), floor), Image.Resampling.LANCZOS)
+    dark = mix(scene["hills"][1], (0, 0, 0), 0.42)
+    ground = Image.new("RGBA", (W, tall), dark + (255,))
+    ground.paste(sky, (-(sky.width - W) // 2, 0))
+    veil = Image.new("L", (1, tall), 0)
+    for y in range(tall):
+        veil.putpixel((0, y), min(255, int(120 * max(0.0, 1 - y / 190) + 255 * max(0.0, (y - floor + 150) / 150))))
+    ground = Image.composite(Image.new("RGBA", (W, tall), dark + (255,)), ground, veil.resize((W, tall)))
+    d = ImageDraw.Draw(ground)
+    title, big = base.fitted(d, label(data.get("title"), "Topul lunii"), SERIF, 50, 30, W - 160)
+    d.text((W / 2 + 2, 59), title, font=big, fill=(0, 0, 0), anchor="mm")
+    d.text((W / 2, 56), title, font=big, fill=scene["text"], anchor="mm")
+    d.text((W / 2, 100), label(data.get("note")), font=base.font(SANS, 21), fill=(255, 255, 255), anchor="mm")
+
+    # Fiecare treaptă e o bucată gata desenată, care doar urcă.
+    steps = []
+    for place, cx, height, radius in ((2, 844, 104, 58), (1, 196, 134, 62), (0, 520, 172, 78)):
+        if place >= len(rows):
+            continue
+        row, medal, half = rows[place], MEDALS[place], 150
+        box_h = height + radius * 2 + 66
+        sprite = Image.new("RGBA", (half * 2 + 60, box_h), (0, 0, 0, 0))
+        mid, step_y = half + 30, box_h - height
+        cy = step_y - radius - 16
+        sprite = glow_disc(sprite, mid, cy, radius + 10, medal, 16, 130 if place else 210)
+        d = ImageDraw.Draw(sprite)
+        body = mix(scene["hills"][1], medal, 0.14)
+        for y in range(step_y, box_h):
+            d.line((mid - half, y, mid + half, y), fill=mix(mix(body, (255, 255, 255), 0.07), mix(body, (0, 0, 0), 0.5), (y - step_y) / height) + (255,))
+        d.rectangle((mid - half - 7, step_y, mid + half + 7, step_y + 9), fill=medal + (255,))
+        face(sprite, mid, cy, radius, row.get("avatar"), label(row.get("name"), "?"), SCENES.get(row.get("scene"), scene), 7)
+        ring(sprite, mid, cy, radius - 4, medal, medal, 1)
+        if place == 0:
+            crown(sprite, mid, cy - radius - 6, 70, medal)
+        badge = (mid + int(radius * 0.76), cy + int(radius * 0.76))
+        base.disc(sprite, *badge, 21, medal + (255,))
+        d = ImageDraw.Draw(sprite)
+        d.text(badge, str(place + 1), font=base.font(SERIF, 26), fill=(30, 20, 12), anchor="mm")
+        name, fnt = base.fitted(d, label(row.get("name"), "Un membru"), SERIF, 34 if place == 0 else 29, 19, half * 2 - 24)
+        d.text((mid, step_y + 39), name, font=fnt, fill=medal, anchor="mm")
+        d.text((mid, step_y + (77 if place == 0 else 73)), f"{label(row.get('xp'))} XP", font=base.font(SANS, 24 if place == 0 else 22), fill=(255, 255, 255), anchor="mm")
+        if height > 110:
+            d.text((mid, step_y + 109), f"Nivel {int(row.get('level') or 0)}", font=base.font(SANS, 19), fill=mix(medal, (255, 255, 255), 0.35), anchor="mm")
+        steps.append((cx - mid, box_h, step_y + 58, sprite, len(steps) * 3))
+
+    bx0, bw, bh = 494, 316, 22
+    d = ImageDraw.Draw(ground)
+    bars = []
+    for k, row in enumerate(rest):
+        y = floor + 28 + line * k + line // 2
+        own = SCENES.get(row.get("scene"), scene)
+        if row.get("me"):
+            box = Image.new("RGBA", (W, tall), (0, 0, 0, 0))
+            ImageDraw.Draw(box).rounded_rectangle((28, y - 29, W - 28, y + 29), radius=16, fill=own["bar"][1] + (34,), outline=own["bar"][1] + (190,), width=2)
+            ground = Image.alpha_composite(ground, box)
+        d = ImageDraw.Draw(ground)
+        d.text((68, y), str(k + 4), font=base.font(SERIF, 32), fill=mix(scene["text"], dark, 0.15), anchor="mm")
+        face(ground, 128, y, 23, row.get("avatar"), label(row.get("name"), "?"), own, 3)
+        d = ImageDraw.Draw(ground)
+        name, fnt = base.fitted(d, label(row.get("name"), "Un membru"), SANS, 27, 19, 222)
+        d.text((166, y), name, font=fnt, fill=(255, 255, 255), anchor="lm")
+        d.text((474, y), f"Nv. {int(row.get('level') or 0)}", font=base.font(SANS, 20), fill=mix(own["bar"][1], (255, 255, 255), 0.25), anchor="rm")
+        d.text((W - 48, y), f"{label(row.get('xp'))} XP", font=base.font(SANS, 24), fill=(255, 255, 255), anchor="rm")
+        trough(ground, bx0, bx0 + bw, y - bh // 2, y + bh // 2, own, 3)
+        bars.append((y, bar_fill(*own["bar"], bw, bh), max(0.0, min(1.0, float(row.get("share") or 0))), 8 + k))
+
+    drift = particles(scene)
+    frames = []
+    for n in range(TOP_FRAMES):
+        frame = ground.copy()
+        dust = drift(n / TOP_FRAMES).resize((W, floor))
+        frame.alpha_composite(dust)
+        for x, box_h, seen, sprite, late in steps:
+            t = max(0.0, min(1.0, (n - late) / 7))
+            # Pornește cu fața și numele la vedere, ca topul să se înțeleagă și cu animațiile oprite.
+            low = seen + (box_h - seen) * (1 - (1 - t) ** 3)
+            shown = min(box_h, int(low))
+            frame.alpha_composite(sprite.crop((0, 0, sprite.width, shown)), (x, floor - shown))
+        for y, fill, share, late in bars:
+            grow = max(0.0, min(1.0, (n - late) / 9))
+            width = int(bw * share * (1 - (1 - grow) ** 3))
+            if width > 0:
+                frame.paste(fill, (bx0, y - bh // 2), bar_mask(bw, bh, width))
+        frames.append(frame.convert("RGB"))
+    boxes = [(bx0, y - bh // 2, bx0 + bw, y + bh // 2) for y, *_ in bars] * 12 + [(40, 200, W - 40, floor)] * 2
+    return one_palette(frames, (0, TOP_FRAMES - 1), boxes)
 
 
 def main():
-    out = rank(json.loads(sys.stdin.buffer.read() or b"{}"))
-    # Cadrele de încărcare merg mai repede; ultimul stă puțin, apoi se reia.
-    durations = [60] * FILL + [90] * (HOLD - 1) + [900]
+    data = json.loads(sys.stdin.buffer.read() or b"{}")
+    # Cadrele de încărcare merg mai repede; ultimul stă, apoi se reia.
+    if data.get("kind") == "level":
+        out, durations = level_up(data), [70] * CHARGE + [60] * 14 + [90] * (LEVEL_FRAMES - CHARGE - 15) + [2500]
+    elif data.get("kind") == "top":
+        out, durations = top(data), [60] * 26 + [100] * (TOP_FRAMES - 27) + [3000]
+    else:
+        out, durations = rank(data), [60] * FILL + [90] * (HOLD - 1) + [900]
     out[0].save(sys.stdout.buffer, format="GIF", save_all=True, append_images=out[1:], duration=durations, loop=0, disposal=1)
 
 

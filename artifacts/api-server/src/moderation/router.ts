@@ -3723,21 +3723,31 @@ router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
 }));
 
-/** Cum arată /rank în fiecare temă, cu un membru de probă. */
+/** Cum arată imaginile de nivel în fiecare temă, cu membri de probă. */
 const rankSamples = new Map<string, Promise<Buffer | null>>();
+const RANK_SAMPLE = {
+  rank: (scene: string, booster: boolean) => ({ scene, booster, name: "Ana", level: 12, next: 13, progress: 0.68, xp_text: "820 / 1.200 XP", total: "7.420", place: "#4", left: "380 XP", avatar: null }),
+  level: (scene: string) => ({ kind: "level" as const, scene, name: "Ana", from: 11, level: 12, progress: 0.1, xp_text: "120 / 1.200 XP", total: "6.720", avatar: null }),
+  top: (scene: string) => ({
+    kind: "top" as const, scene, title: "Topul lunii", note: "O ia de la zero pe 1 ale lunii",
+    rows: ["Ana", "Vlad", "Ioana", "Radu", "Elena", "Mihai"].map((name, i) => ({ name, level: 40 - i * 5, xp: (6_000 - i * 900).toLocaleString("ro-RO"), share: (6_000 - i * 900) / 6_000, scene: i ? RANK_THEMES[i % RANK_THEMES.length]!.id : scene, avatar: null, me: i === 4 })),
+  }),
+};
 router.get("/guilds/:guildId/rank-themes/:scene", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");
   const theme = RANK_THEMES.find((item) => item.id === req.params.scene);
   if (!theme) throw new ModerationAuthError(404, "Tema nu există.");
-  let drawn = rankSamples.get(theme.id);
+  const kind = parse(z.enum(["rank", "level", "top"]).default("rank"), req.query.kind);
+  const key = `${kind}:${theme.id}`;
+  let drawn = rankSamples.get(key);
   if (!drawn) {
-    drawn = renderRankImage({ scene: theme.id, name: "Ana", level: 12, next: 13, progress: 0.68, xp_text: "1.240 / 1.820 XP", total: "18.420", place: "#4", left: "580 XP", avatar: null, booster: theme.booster });
-    rankSamples.set(theme.id, drawn);
+    drawn = renderRankImage(RANK_SAMPLE[kind](theme.id, theme.booster));
+    rankSamples.set(key, drawn);
   }
   const image = await drawn;
-  if (!image) { rankSamples.delete(theme.id); throw new ModerationAuthError(503, "Poza nu s-a putut desena acum."); }
-  res.set("Cache-Control", "private, max-age=86400").type("image/gif").send(image);
+  if (!image) { rankSamples.delete(key); throw new ModerationAuthError(503, "Poza nu s-a putut desena acum."); }
+  res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
 }));
 
 /** Tema tuturor pozelor botului pe serverul ăsta. */

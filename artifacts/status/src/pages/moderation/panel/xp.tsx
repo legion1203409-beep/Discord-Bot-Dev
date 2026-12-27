@@ -8,8 +8,7 @@
 import "./panel.css";
 import "./xp.css";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
-import { uploadMessageImage } from "../../../components/moderation/ImageField";
+import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
 import type { ActivityRoleReward } from "../../../lib/activity-role-rewards";
 import { DailyXpSection } from "./daily-xp";
 import { PageHead, PanelState } from "./draft";
@@ -31,16 +30,22 @@ const css = (vars: Record<string, string | number>) => vars as React.CSSProperti
 
 const RANK_THEMES: ReadonlyArray<readonly [string, string]> = [["cenusa", "🔥 Cenușă"], ["gheata", "❄️ Gheață"], ["noapte", "🌙 Noapte"], ["padure", "🌲 Pădure"], ["ocean", "🌊 Ocean"], ["craciun", "🎄 Crăciun"], ["galaxie", "🪐 Galaxie · boosteri"], ["aur", "👑 Aur · boosteri"], ["neon", "🌆 Neon · boosteri"]];
 
-/** Cardul adevărat, desenat de bot; membrii își aleg singuri tema din meniul de sub /rank. */
+const RANK_IMAGES = [["rank", "/rank"], ["level", "Nivel nou"], ["top", "/toplvl"]] as const;
+
+/** Imaginile adevărate, desenate de bot; membrii își aleg singuri tema din meniul de sub /rank. */
 function RankCard({ guildId }: { guildId: string }) {
   const [scene, setScene] = useState("cenusa");
+  const [kind, setKind] = useState<(typeof RANK_IMAGES)[number][0]>("rank");
   return (
     <div className="xp-rank" data-testid="xp-rank-card">
-      <img src={`/api/moderation/guilds/${guildId}/rank-themes/${scene}`} alt={`Cardul /rank, tema ${RANK_THEMES.find(([id]) => id === scene)?.[1] ?? ""}`} width={1040} height={400} />
-      <div className="xp-rank-themes" role="group" aria-label="Temele cardului /rank">
+      <div className="xp-rank-themes" role="group" aria-label="Ce imagine vezi">
+        {RANK_IMAGES.map(([id, name]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>{name}</button>)}
+      </div>
+      <img src={`/api/moderation/guilds/${guildId}/rank-themes/${scene}?kind=${kind}`} alt={`${RANK_IMAGES.find(([id]) => id === kind)?.[1]}, tema ${RANK_THEMES.find(([id]) => id === scene)?.[1] ?? ""}`} width={1040} height={kind === "top" ? 788 : 400} />
+      <div className="xp-rank-themes" role="group" aria-label="Tema imaginii">
         {RANK_THEMES.map(([id, name]) => <button key={id} type="button" aria-pressed={scene === id} onClick={() => setScene(id)}>{name}</button>)}
       </div>
-      <small>Fiecare membru își alege tema din meniul de sub cardul lui.</small>
+      <small>{kind === "top" ? "Topul ia tema celui de pe locul 1." : "Fiecare membru își alege tema din meniul de sub /rank."}</small>
     </div>
   );
 }
@@ -321,7 +326,6 @@ const VARIABLES = [["{user}", "numele membrului"], ["{level}", "nivelul nou"], [
 
 export function XpPage() {
   const { guildId } = useActiveGuild();
-  const { session } = useSession();
   const { data: metadata, loading: metadataLoading } = useModerationMetadata(guildId);
   const activeGuild = useRef(guildId);
   activeGuild.current = guildId;
@@ -333,8 +337,6 @@ export function XpPage() {
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<{ tone: "info" | "bad"; text: string } | null>(null);
   const [accessOpen, setAccessOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState("");
   const messageRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -396,18 +398,7 @@ export function XpPage() {
     requestAnimationFrame(() => { box?.focus(); box?.setSelectionRange(start + variable.length, start + variable.length); });
   };
 
-  const upload = async (file: File) => {
-    setUploading(true); setUploadError("");
-    try {
-      set("bannerImageUrl", await uploadMessageImage(file, guildId, session?.csrfToken, "/storage/activity-ranks/uploads/request-url"));
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "Imaginea nu a putut fi încărcată.");
-    } finally {
-      setUploading(false);
-    }
-  };
 
-  const custom = Boolean(draft.bannerImageUrl);
   return (
     <div className="pn xp" data-testid="xp-page" style={css({ "--tc": "#e2b467" })}>
       <PageHead
@@ -423,7 +414,7 @@ export function XpPage() {
 
       <section className="xp-hero pn-rv" style={css({ "--i": 4 })} aria-label="Previzualizare">
         <div className="xp-hero-card">
-          <span className="xp-hero-k">Așa arată /rank</span>
+          <span className="xp-hero-k">Așa arată imaginile</span>
           <RankCard guildId={guildId} />
         </div>
         <div className="xp-hero-side">
@@ -472,19 +463,8 @@ export function XpPage() {
           </Fields>
         </Card>
 
-        <Card title="Culoarea și bannerul de la /toplvl" icon="image" index={7} testId="xp-look">
+        <Card title="Culoarea mesajelor" icon="image" index={7} testId="xp-look">
           <Fields>
-            <Fld wide label="Bannerul" hint="Apare sub clasamentul lunii. Merg imagini încărcate aici, Discord CDN, i.imgur.com și images.unsplash.com.">
-              <div className="xp-banner">
-                <input className="pn-inp" value={draft.bannerImageUrl} placeholder="Link imagine (sau încarcă una)" aria-label="Bannerul de la /toplvl" onChange={(event) => set("bannerImageUrl", event.target.value.trim())} />
-                <label className={cx("pn-btn-ghost pn-btn-sm xp-up", uploading && "is-busy")}>
-                  {uploading ? <Spinner /> : <Ico name="image" />}{uploading ? "Se încarcă…" : "Încarcă"}
-                  <input type="file" className="pn-sr" accept="image/png,image/jpeg,image/gif,image/webp" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = ""; }} />
-                </label>
-                {custom ? <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => set("bannerImageUrl", "")}><Ico name="x" />Implicit</button> : null}
-              </div>
-              {uploadError ? <p className="pn-err" role="alert">{uploadError}</p> : null}
-            </Fld>
             <Fld label="Culoarea" hint="Pentru anunțul de nivel nou și clasament.">
               <label className="xp-color">
                 <input type="color" value={draft.color} onChange={(event) => set("color", event.target.value)} aria-label="Culoarea cardului de rang" />

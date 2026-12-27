@@ -1,14 +1,15 @@
 /**
- * Imaginea de la /rank: fiecare membru își alege peisajul, iar bara de nivel
- * se încarcă în culorile lui. Trei teme sunt doar pentru cei care dau boost.
+ * Imaginile de nivel (/rank, nivel nou, /toplvl): fiecare membru își alege
+ * peisajul, iar barele lui se încarcă în culorile acelea. Trei teme sunt doar
+ * pentru cei care dau boost.
  */
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { ActionRowBuilder, AttachmentBuilder, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, type GuildMember, type StringSelectMenuInteraction, type User } from "discord.js";
+import { ActionRowBuilder, AttachmentBuilder, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, type Guild, type GuildMember, type StringSelectMenuInteraction, type User } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
-import { getActivityMonthlyPlace, getActivityRank } from "./activity-ranks";
-import { ACTIVITY_MAX_LEVEL, getActivityLevelProgress, getUtcActivityPeriods } from "./activity-ranks-core";
+import { getActivityLeaderboard, getActivityMonthlyPlace, getActivityRank } from "./activity-ranks";
+import { ACTIVITY_MAX_LEVEL, activityLevelForXp, getActivityLevelProgress, getUtcActivityPeriods } from "./activity-ranks-core";
 import { avatarOf } from "./cards";
 import { ensureBotStateTable } from "./db";
 
@@ -30,11 +31,19 @@ const keyOf = (guildId: string, userId: string) => `rank_theme:${guildId}:${user
 
 /** Tema aleasă; una de boost cade la cea obișnuită când omul nu mai dă boost, dar alegerea lui rămâne ținută minte. */
 export async function rankThemeOf(guildId: string, userId: string, booster: boolean): Promise<RankTheme> {
+  return (await rankThemesOf(guildId, [{ userId, booster }]))[0]!;
+}
+
+async function rankThemesOf(guildId: string, people: Array<{ userId: string; booster: boolean }>): Promise<RankTheme[]> {
+  const chosen = new Map<string, string>();
   try {
-    const { rows } = await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [keyOf(guildId, userId)]);
-    const theme = find(rows?.[0]?.value);
+    const { rows } = await pool.query<{ key: string; value: string }>("SELECT key, value FROM bot_state WHERE key = ANY($1::text[])", [people.map(({ userId }) => keyOf(guildId, userId))]);
+    for (const row of rows ?? []) chosen.set(row.key, row.value);
+  } catch (err) { logger.warn({ err, guildId }, "Rank themes could not be loaded"); }
+  return people.map(({ userId, booster }) => {
+    const theme = find(chosen.get(keyOf(guildId, userId)));
     return theme && (!theme.booster || booster) ? theme : DEFAULT;
-  } catch { return DEFAULT; }
+  });
 }
 
 async function saveRankTheme(guildId: string, userId: string, id: string): Promise<void> {
@@ -46,7 +55,11 @@ async function saveRankTheme(guildId: string, userId: string, id: string): Promi
 }
 
 export type RankImageInput = {
-  scene: string; name: string; level: number; next: number | null; progress: number; xp_text: string; total: string; place: string; left: string; avatar: string | null; booster: boolean;
+  kind?: "rank"; scene: string; name: string; level: number; next: number | null; progress: number; xp_text: string; total: string; place: string; left: string; avatar: string | null; booster: boolean;
+} | {
+  kind: "level"; scene: string; name: string; from: number; level: number; progress: number; xp_text: string; total: string; avatar: string | null;
+} | {
+  kind: "top"; scene: string; title: string; note: string; rows: Array<{ name: string; level: number; xp: string; share: number; scene: string; avatar: string | null; me: boolean }>;
 };
 
 const MAX_BYTES = 6_000_000;
@@ -85,6 +98,8 @@ export async function renderRankImage(input: RankImageInput): Promise<Buffer | n
 }
 
 const fmt = (value: number) => value.toLocaleString("ro-RO");
+const clean = (name: string) => name.replace(/[\r\n\t]+/g, " ").slice(0, 80);
+const photo = async (who: GuildMember | User | null) => (await avatarOf(who))?.toString("base64") ?? null;
 
 export function rankThemeMenu(userId: string, current: string) {
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
@@ -101,13 +116,13 @@ export async function rankMessage(guildId: string, user: User, member: GuildMemb
   const max = progress.level === ACTIVITY_MAX_LEVEL;
   const booster = Boolean(member?.premiumSince);
   const theme = await rankThemeOf(guildId, user.id, booster);
-  const name = (member?.displayName ?? user.globalName ?? user.username).replace(/[\r\n\t]+/g, " ").slice(0, 80);
+  const name = clean(member?.displayName ?? user.globalName ?? user.username);
   const share = max || progress.requiredXp <= 0 ? 1 : Math.min(1, progress.progressXp / progress.requiredXp);
   const image = await renderRankImage({
     scene: theme.id, name, level: progress.level, next: max ? null : progress.level + 1, progress: share, booster,
     xp_text: max ? "Nivel maxim" : `${fmt(progress.progressXp)} / ${fmt(progress.requiredXp)} XP`, total: fmt(record.totalXp),
     place: month.place ? `#${month.place}` : "", left: max ? "" : `${fmt(Math.max(0, progress.requiredXp - progress.progressXp))} XP`,
-    avatar: (await avatarOf(member ?? user))?.toString("base64") ?? null,
+    avatar: await photo(member ?? user),
   });
   const embed = new EmbedBuilder().setColor(theme.color);
   if (image) embed.setImage("attachment://rank.gif");
@@ -120,6 +135,52 @@ export async function rankMessage(guildId: string, user: User, member: GuildMemb
     level: progress.level,
     payload: { embeds: [embed], files: image ? [new AttachmentBuilder(image, { name: "rank.gif", description: `${name}, nivel ${progress.level}` })] : [], components: own ? [rankThemeMenu(user.id, theme.id)] : [], allowedMentions: { parse: [] as never[] } },
   };
+}
+
+/** Cardul de nivel nou, în tema membrului; null = anunțul pleacă fără poză. */
+export async function levelUpImage(guildId: string, userId: string, member: GuildMember | null, name: string, from: number, totalXp: number): Promise<Buffer | null> {
+  const p = getActivityLevelProgress(totalXp);
+  const max = p.level === ACTIVITY_MAX_LEVEL;
+  const theme = await rankThemeOf(guildId, userId, Boolean(member?.premiumSince));
+  return renderRankImage({
+    kind: "level", scene: theme.id, name: clean(name), from, level: p.level, total: fmt(totalXp), avatar: await photo(member),
+    progress: max || p.requiredXp <= 0 ? 1 : p.progressXp / p.requiredXp, xp_text: max ? "Nivel maxim" : `${fmt(p.progressXp)} / ${fmt(p.requiredXp)} XP`,
+  });
+}
+
+const MONTHS = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie"];
+
+/** Mesajul de la /toplvl: podiumul lunii, în tema celui de pe locul 1. */
+export async function leaderboardMessage(guild: Guild, viewerId: string, color: number, now = new Date()) {
+  const { monthKey } = getUtcActivityPeriods(now);
+  const [rows, mine] = await Promise.all([getActivityLeaderboard(guild.id, monthKey, 10), getActivityMonthlyPlace(guild.id, viewerId, monthKey)]);
+  const embed = new EmbedBuilder().setColor(color);
+  const none = { parse: [] as never[] };
+  if (!rows.length) {
+    embed.setTitle("🏆 Topul lunii").setDescription("Clasamentul lunii e gol. Primul care scrie pe chat sau intră pe voce urcă pe locul 1.");
+    return { embeds: [embed], files: [], allowedMentions: none };
+  }
+  const known = await guild.members.fetch({ user: rows.map((row) => row.discordId) }).catch(() => guild.members.cache);
+  const members = rows.map((row) => known.get(row.discordId) ?? null);
+  const [themes, faces] = await Promise.all([
+    rankThemesOf(guild.id, rows.map((row, i) => ({ userId: row.discordId, booster: Boolean(members[i]?.premiumSince) }))),
+    Promise.all(members.map(photo)),
+  ]);
+  const month = now.getUTCMonth();
+  const people = rows.map((row, i) => ({
+    name: clean(members[i]?.displayName ?? "Fost membru"), level: activityLevelForXp(row.totalXp), xp: fmt(row.monthlyXp), share: row.monthlyXp / rows[0]!.monthlyXp,
+    scene: themes[i]!.id, avatar: faces[i]!, me: row.discordId === viewerId,
+  }));
+  const image = await renderRankImage({ kind: "top", scene: themes[0]!.id, title: `Topul lunii ${MONTHS[month]}`, note: `O ia de la zero pe 1 ${MONTHS[(month + 1) % 12]}`, rows: people });
+  const you = mine.place ? `Tu ești pe **locul ${mine.place}**, cu ${fmt(mine.monthlyXp)} XP luna asta.` : "Tu n-ai XP luna asta. Scrie pe chat sau intră pe voce ca să apari în top.";
+  if (image) embed.setImage("attachment://toplvl.gif").setDescription(you);
+  else {
+    const medals = ["🥇", "🥈", "🥉"];
+    embed.setTitle(`🏆 Topul lunii ${MONTHS[month]}`)
+      .setDescription(`${rows.map((row, i) => `${medals[i] ?? `**${i + 1}.**`} <@${row.discordId}> · nivel ${people[i]!.level} · ${people[i]!.xp} XP`).join("\n")}\n\n${you}`);
+  }
+  const spoken = people.map((row, i) => `${i + 1}. ${row.name}, ${row.xp} XP`).join("; ").slice(0, 1_000);
+  return { embeds: [embed], files: image ? [new AttachmentBuilder(image, { name: "toplvl.gif", description: spoken })] : [], allowedMentions: none };
 }
 
 export async function handleRankThemeSelect(interaction: StringSelectMenuInteraction): Promise<boolean> {
