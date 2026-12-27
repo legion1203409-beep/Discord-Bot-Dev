@@ -260,7 +260,7 @@ describe("butoanele din tichet", () => {
       for (const id of ["999999999", "555555555", "bot-1"]) expect(byId.get(id)!.allow).toContain(PermissionFlagsBits.ViewChannel);
       const welcome = send.mock.calls[0]![0] as { content: string; components: Array<{ toJSON(): { components: Array<{ custom_id: string }> } }> };
       expect(welcome.content).toBe("<@999999999> <@&555555555>");
-      expect(welcome.components[0]!.toJSON().components.map((button) => button.custom_id)).toEqual(["tichet_claim_11", "tichet_close_11"]);
+      expect(welcome.components[0]!.toJSON().components.map((button) => button.custom_id)).toEqual(["tichet_claim_11", "tichet_add_11", "tichet_close_11"]);
       expect(editReply).toHaveBeenCalledWith("✅ Tichetul tău e gata: <#new-channel>");
     } finally {
       query.mockRestore();

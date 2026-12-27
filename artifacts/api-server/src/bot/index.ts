@@ -5749,6 +5749,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       dispatch(handleRoomInteraction(interaction));
       return;
     }
+    if (interaction.isUserSelectMenu() && interaction.customId.startsWith("tichet_")) {
+      dispatch(handleSupportTicketInteraction(interaction));
+      return;
+    }
 
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "errors") {
@@ -6397,6 +6401,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
     if (isRoomInteraction(interaction)) {
       dispatch(handleRoomInteraction(interaction));
+      return;
+    }
+    if (interaction.isUserSelectMenu() && interaction.customId.startsWith("tichet_")) {
+      dispatch(handleSupportTicketInteraction(interaction));
       return;
     }
 

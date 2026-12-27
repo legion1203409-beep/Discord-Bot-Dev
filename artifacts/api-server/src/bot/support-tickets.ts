@@ -11,10 +11,10 @@
  * încep cu „tichet_”, ca să nu se amestece cu „ticket_”.
  */
 import {
-  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, ModalBuilder,
-  PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, ModalBuilder, OverwriteType,
+  PermissionFlagsBits, StringSelectMenuBuilder, UserSelectMenuBuilder, TextInputBuilder, TextInputStyle,
   type ButtonInteraction, type ChatInputCommandInteraction, type Client, type Guild, type GuildMember, type ModalSubmitInteraction,
-  type OverwriteResolvable, type StringSelectMenuInteraction, type TextChannel,
+  type OverwriteResolvable, type StringSelectMenuInteraction, type TextChannel, type UserSelectMenuInteraction,
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -345,6 +345,7 @@ function ticketButtons(id: number, claimedBy: string | null) {
     new ButtonBuilder().setCustomId(`tichet_claim_${id}`).setStyle(ButtonStyle.Success)
       .setLabel(claimedBy ? "Preluat" : "Preia").setEmoji("🙋").setDisabled(Boolean(claimedBy)),
     ...release,
+    new ButtonBuilder().setCustomId(`tichet_add_${id}`).setStyle(ButtonStyle.Secondary).setLabel("Adaugă pe cineva").setEmoji("➕"),
     new ButtonBuilder().setCustomId(`tichet_close_${id}`).setStyle(ButtonStyle.Danger).setLabel("Închide").setEmoji("🔒"),
   );
 }
@@ -518,7 +519,11 @@ async function closeTicket(interaction: ButtonInteraction, config: SupportTicket
   }
   const channel = interaction.channel as TextChannel;
   await channel.permissionOverwrites?.edit(row.opener_id, { SendMessages: false }).catch(() => undefined);
-  if (row.claimed_by) await channel.permissionOverwrites?.edit(row.claimed_by, { SendMessages: false }).catch(() => undefined);
+  // Cine a preluat și cei adăugați pe parcurs rămân doar cu cititul.
+  const guests = [...channel.permissionOverwrites?.cache?.values?.() ?? []].filter((item) => item.type === OverwriteType.Member && item.id !== row.opener_id && item.id !== interaction.client.user?.id).map((item) => item.id);
+  for (const id of new Set([...(row.claimed_by ? [row.claimed_by] : []), ...guests])) {
+    await channel.permissionOverwrites?.edit(id, { SendMessages: false }).catch(() => undefined);
+  }
   const category = config.categories.find((item) => item.id === row.category_id);
   const staffRoles = staffRolesFor(config, category);
   const transcript = await buildTranscript(channel, (member) => Boolean(member) && member!.id !== row.opener_id && isTicketStaff(member, staffRoles));
@@ -824,10 +829,44 @@ export async function handleTopStaffCommand(interaction: ChatInputCommandInterac
 /* Interacțiunile                                                       */
 /* ------------------------------------------------------------------ */
 
-const reply = (interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction, content: string) =>
+const reply = (interaction: ButtonInteraction | UserSelectMenuInteraction | StringSelectMenuInteraction | ModalSubmitInteraction, content: string) =>
   interaction.reply({ content, flags: MessageFlags.Ephemeral });
 
-export async function handleSupportTicketInteraction(interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction): Promise<boolean> {
+const MAX_TICKET_GUESTS = 10;
+
+/** Staff-ul a ales pe cine cheamă în tichet: primesc acces, iar mesajul din tichet are câte un buton de scos. */
+async function addToTicket(interaction: UserSelectMenuInteraction, ticket: SupportTicketRow): Promise<void> {
+  await interaction.deferUpdate();
+  const channel = interaction.channel as TextChannel;
+  const inside = [...channel.permissionOverwrites.cache.values()].filter((item) => item.type === OverwriteType.Member).map((item) => item.id);
+  const already = (userId: string) => userId === ticket.opener_id || userId === ticket.claimed_by || inside.includes(userId);
+  const room = Math.max(0, MAX_TICKET_GUESTS - inside.length);
+  const added: string[] = [];
+  const skipped: string[] = [];
+  for (const userId of interaction.values) {
+    const member = await interaction.guild!.members.fetch(userId).catch(() => null);
+    if (!member || member.user.bot) skipped.push(`<@${userId}> nu e membru al serverului`);
+    else if (already(userId)) skipped.push(`<@${userId}> e deja în tichet`);
+    else if (added.length >= room) skipped.push(`<@${userId}>: sunt deja prea mulți în tichet`);
+    else if (await channel.permissionOverwrites.edit(userId, WRITER_ACCESS).then(() => true, () => false)) added.push(userId);
+    else skipped.push(`<@${userId}>: botul are nevoie de permisiunea „Gestionează rolurile” (Manage Roles)`);
+  }
+  if (added.length) {
+    const names = await Promise.all(added.map(async (userId) => (await interaction.guild!.members.fetch(userId).catch(() => null))?.displayName ?? "membrul"));
+    await channel.send({
+      content: `➕ ${added.map((userId) => `<@${userId}>`).join(", ")}, <@${interaction.user.id}> ${added.length === 1 ? "te-a adăugat" : "v-a adăugat"} în tichet.`,
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(added.map((userId, index) =>
+        new ButtonBuilder().setCustomId(`tichet_drop_${ticket.id}_${userId}`).setStyle(ButtonStyle.Secondary).setLabel(`Scoate-l pe ${names[index]}`.slice(0, 80)).setEmoji("➖")))],
+      allowedMentions: { users: added },
+    }).catch(() => undefined);
+  }
+  await interaction.editReply({
+    content: [added.length ? `✅ ${added.length === 1 ? "Adăugat" : "Adăugați"}: ${added.map((userId) => `<@${userId}>`).join(", ")}` : "", ...skipped.map((line) => `⚠️ ${line}`)].filter(Boolean).join("\n"),
+    components: [],
+  });
+}
+
+export async function handleSupportTicketInteraction(interaction: ButtonInteraction | UserSelectMenuInteraction | StringSelectMenuInteraction | ModalSubmitInteraction): Promise<boolean> {
   const id = interaction.customId;
   if (!id.startsWith("tichet_")) return false;
   try {
@@ -916,6 +955,52 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
       }
       await reply(interaction, "🗑️ Se șterge acum.");
       await (interaction.channel as TextChannel).delete(`Tichet #${ticket.id} șters de ${interaction.user.id}`);
+      return true;
+    }
+
+    const guests = id.match(/^tichet_(add|adduser|drop)_(\d+)(?:_(\d{5,25}))?$/);
+    if (guests && (interaction.isButton() || (interaction as UserSelectMenuInteraction).isUserSelectMenu())) {
+      const ticket = await ticketById(Number(guests[2]));
+      if (!ticket || ticket.guild_id !== interaction.guildId || ticket.channel_id !== interaction.channelId || ticket.status !== "open") {
+        await reply(interaction, "Tichetul nu mai e deschis.");
+        return true;
+      }
+      if (!isTicketStaff(interaction.member as GuildMember, staffRolesFor(config, config.categories.find((item) => item.id === ticket.category_id)))) {
+        await reply(interaction, "➕ Doar staff-ul poate adăuga sau scoate pe cineva din tichet.");
+        return true;
+      }
+      if (guests[1] === "adduser") {
+        await addToTicket(interaction as unknown as UserSelectMenuInteraction, ticket);
+        return true;
+      }
+      if (guests[1] === "add") {
+        await interaction.reply({
+          content: "Pe cine aduci în tichet? Va vedea toată conversația, și mesajele vechi.",
+          components: [new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
+            new UserSelectMenuBuilder().setCustomId(`tichet_adduser_${ticket.id}`).setPlaceholder("Caută un membru").setMinValues(1).setMaxValues(5),
+          )],
+          flags: MessageFlags.Ephemeral,
+        });
+        return true;
+      }
+      const userId = guests[3];
+      if (!userId || userId === ticket.opener_id || userId === ticket.claimed_by) {
+        await reply(interaction, "Pe cine a deschis sau a preluat tichetul nu-l poți scoate de aici.");
+        return true;
+      }
+      const gone = await (interaction.channel as TextChannel).permissionOverwrites.delete(userId).then(() => true, () => false);
+      if (!gone) {
+        await reply(interaction, "❌ Nu l-am putut scoate. Botul are nevoie de permisiunea „Gestionează rolurile” (Manage Roles).");
+        return true;
+      }
+      // Ceilalți adăugați în același mesaj își păstrează butonul.
+      const rows = (interaction as ButtonInteraction).message.components as Array<{ components?: Array<{ customId?: string | null; label?: string | null }> }>;
+      const left = rows.flatMap((row) => row.components ?? []).filter((item) => item.customId && item.customId !== id);
+      await (interaction as ButtonInteraction).update({
+        components: left.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(left.map((item) =>
+          new ButtonBuilder().setCustomId(item.customId!).setStyle(ButtonStyle.Secondary).setLabel(item.label ?? "Scoate-l").setEmoji("➖")))] : [],
+      });
+      await (interaction.channel as TextChannel).send({ content: `➖ <@${userId}> a fost scos din tichet.`, allowedMentions: { parse: [] } }).catch(() => undefined);
       return true;
     }
 

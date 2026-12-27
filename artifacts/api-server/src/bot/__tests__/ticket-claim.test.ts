@@ -26,7 +26,7 @@ function setup(row: Partial<typeof base>, messages: unknown[] = []) {
   };
   const press = async (customId: string, userId: string, roles: string[] = []) => {
     const interaction = {
-      customId, guildId: "g1", guild: { id: "g1", name: "Regatul" }, channel, channelId: "c1", inGuild: () => true, isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false,
+      customId, guildId: "g1", guild: { id: "g1", name: "Regatul" }, channel, channelId: "c1", message: { components: [] }, inGuild: () => true, isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false,
       user: { id: userId }, member: person(userId, roles), client: { guilds: { cache: new Map() }, users: { fetch: async () => null } },
       update: vi.fn(async (_payload: unknown) => ({})), reply: vi.fn(async (_payload: unknown) => ({})), deferReply: vi.fn(), editReply: vi.fn(async (_payload: unknown) => ({})),
     };
@@ -100,6 +100,27 @@ describe("Preia, închide și șterge", () => {
       expect(text.includes("tichet_close_7")).toBe(button);
       vi.restoreAllMocks();
     }
+  });
+
+  it("staff-ul aduce un membru în tichet și îl poate scoate; pe boți și pe cei de dinăuntru nu", async () => {
+    const { channel, press } = setup({});
+    expect(JSON.stringify((await press("tichet_add_7", OPENER)).reply.mock.calls[0]![0])).toContain("Doar staff-ul");
+    expect(JSON.stringify((await press("tichet_add_7", STAFF, [ROLE])).reply.mock.calls[0]![0])).toContain("tichet_adduser_7");
+    const people: Record<string, unknown> = { "444444444": { displayName: "Martor", user: { bot: false } }, "666666666": { displayName: "Bot", user: { bot: true } }, [OPENER]: { displayName: "Ana", user: { bot: false } } };
+    const editReply = vi.fn(async (_payload: { content: string }) => ({}));
+    await handleSupportTicketInteraction({
+      customId: "tichet_adduser_7", values: ["444444444", "666666666", OPENER], guildId: "g1", channel, channelId: "c1", inGuild: () => true, isButton: () => false, isUserSelectMenu: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false,
+      guild: { id: "g1", members: { fetch: async (userId: string) => { if (!people[userId]) throw new Error("x"); return people[userId]; } } },
+      user: { id: STAFF }, member: person(STAFF, [ROLE]), deferUpdate: vi.fn(), editReply,
+    } as never);
+    expect(channel.permissionOverwrites.edit.mock.calls.map(([userId]) => userId)).toEqual(["444444444"]);
+    expect(channel.send.mock.calls[0]![0]).toMatchObject({ allowedMentions: { users: ["444444444"] } });
+    expect(JSON.stringify(channel.send.mock.calls[0]![0])).toContain("tichet_drop_7_444444444");
+    expect(editReply.mock.calls[0]![0].content).toContain("e deja în tichet");
+    await press(`tichet_drop_7_${OPENER}`, STAFF, [ROLE]);
+    expect(channel.permissionOverwrites.delete).not.toHaveBeenCalled();
+    await press("tichet_drop_7_444444444", STAFF, [ROLE]);
+    expect(channel.permissionOverwrites.delete).toHaveBeenCalledWith("444444444");
   });
 
   it("topicul spune cine a deschis tichetul, fără să se confunde cu celelalte", () => {
