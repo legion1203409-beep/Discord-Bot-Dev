@@ -14,6 +14,7 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
   ticket-verdict {id, type, label, name, avatar, verdict}     formular complet sau hotărârea staff-ului
   ticket-panel {type, title, note}                            bannerul panoului cu butonul de deschis tichete
+  (rulebook și penalties primesc și `theme`: paper, ink, roll, seal, glow, sparks, motion)
   penalties   {steps: [{when, action, name, detail}]}        pergamentul cu ce primești la fiecare abatere
   rulebook    {number, title, note}                          pergament: coperta (fără număr) sau un capitol
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
@@ -689,7 +690,74 @@ def ticket_panel(data):
     return base.animate(base.background(), layer)
 
 
-def parchment(left, top, right, bottom):
+SCROLL = {"paper": "#dec292", "ink": "#422210", "roll": "#e6b480", "seal": "#9e1e1a", "glow": "#a83c14", "sparks": "#ffb060", "motion": "embers"}
+
+
+def shade(color, factor):
+    return tuple(max(0, min(255, int(c * factor))) for c in color)
+
+
+def luminance(color):
+    channel = [c / 255 / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in color]
+    return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2]
+
+
+def contrast(a, b):
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def theme(data):
+    """Culorile pergamentului. Cerneala care nu s-ar citi pe hârtia aleasă e schimbată."""
+    given = {**SCROLL, **(data.get("theme") or {})}
+    look = {key: tuple(int(str(given[key])[k:k + 2], 16) for k in (1, 3, 5)) for key in SCROLL if key != "motion"}
+    look["motion"] = given["motion"]
+    if contrast(look["ink"], look["paper"]) < 5:
+        look["ink"] = (36, 20, 12) if luminance(look["paper"]) > 0.2 else (250, 240, 222)
+    mix = lambda k: tuple(int(a * k + b * (1 - k)) for a, b in zip(look["ink"], look["paper"]))
+    look["faded"], look["line"] = mix(0.72), mix(0.45)
+    return look
+
+
+def themed(layer, look):
+    """Fundalul în culoarea temei și scântei care urcă, fulgi care cad sau stele care clipesc."""
+    ground = Image.new("RGB", (W, base.H), shade(look["glow"], 0.07))
+    light = Image.new("RGB", (W, base.H), (0, 0, 0))
+    g = ImageDraw.Draw(light)
+    g.ellipse((-200, base.H * 0.35, 520, base.H * 1.7), fill=shade(look["glow"], 0.7))
+    g.ellipse((640, -base.H * 0.7, 1300, base.H * 0.75), fill=shade(look["glow"], 0.42))
+    g.ellipse((300, base.H * 0.6, 900, base.H * 1.6), fill=shade(look["glow"], 0.85))
+    ground = Image.blend(ground, light.filter(ImageFilter.GaussianBlur(90)), 0.8)
+    d = ImageDraw.Draw(ground)
+    d.rectangle((14, 14, W - 15, base.H - 15), outline=shade(look["roll"], 0.55), width=2)
+    d.rectangle((22, 22, W - 23, base.H - 23), outline=shade(look["roll"], 0.3), width=1)
+    rnd = random.Random(11)
+    motion, spark = look["motion"], look["sparks"]
+    bits = [(rnd.uniform(20, W - 20), rnd.uniform(0, 1), rnd.uniform(1.2, 3.4), rnd.choice((1, 1, 2)), rnd.uniform(0, 6.28), rnd.uniform(12, base.H - 12)) for _ in range(64)]
+    frames = []
+    for n in range(base.FRAMES):
+        t = n / base.FRAMES
+        back, front = blank(), blank()
+        for k, (x, phase, r, speed, ph, still_y) in enumerate(bits):
+            p = (phase + t * speed) % 1
+            if motion == "none":
+                break
+            if motion == "stars":
+                xx, y, a = x, still_y, int(255 * (0.5 + 0.5 * math.sin((t * speed + phase) * 6.28)))
+            else:
+                y = 10 + p * (base.H - 20) if motion == "snow" else base.H - 20 - p * (base.H - 30)
+                xx, a = x + math.sin(p * 6.28 + ph) * 12, int(255 * math.sin(p * math.pi))
+            # Fulgii trec și prin fața pergamentului; restul rămân în spate.
+            fd = ImageDraw.Draw(front if motion == "snow" and k % 3 == 0 else back)
+            fd.ellipse((xx - r * 2.4, y - r * 2.4, xx + r * 2.4, y + r * 2.4), fill=spark + (a // 4,))
+            fd.ellipse((xx - r, y - r, xx + r, y + r), fill=shade(spark, 1.25) + (a,))
+        frame = Image.alpha_composite(ground.convert("RGBA"), back.filter(ImageFilter.GaussianBlur(0.6)))
+        frames.append(Image.alpha_composite(Image.alpha_composite(frame, layer), front).convert("RGB"))
+    palette = frames[base.FRAMES // 2].quantize(colors=250, method=Image.Quantize.MEDIANCUT)
+    return [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+
+
+def parchment(left, top, right, bottom, look):
     """Pergament: hârtie pătată, margini rupte și arse, suluri la capete."""
     rnd = random.Random(7)
     s = 2
@@ -708,33 +776,33 @@ def parchment(left, top, right, bottom):
     mask = Image.new("L", (w, h), 0)
     ImageDraw.Draw(mask).polygon(edge, fill=255)
     mask = mask.resize((W, base.H), Image.Resampling.LANCZOS)
-    paper = Image.new("RGB", (W, base.H), (222, 194, 146))
+    paper = Image.new("RGB", (W, base.H), look["paper"])
     stains = Image.new("L", (W, base.H), 0)
     sd = ImageDraw.Draw(stains)
     for _ in range(46):
         cx, cy, r = rnd.uniform(left, right), rnd.uniform(top, bottom), rnd.uniform(14, 70)
         sd.ellipse((cx - r, cy - r * 0.7, cx + r, cy + r * 0.7), fill=rnd.randrange(20, 80))
-    paper = Image.composite(Image.new("RGB", paper.size, (176, 134, 84)), paper, stains.filter(ImageFilter.GaussianBlur(16)))
+    paper = Image.composite(Image.new("RGB", paper.size, shade(look["paper"], 0.74)), paper, stains.filter(ImageFilter.GaussianBlur(16)))
     fibres = ImageDraw.Draw(paper)
     for _ in range(420):
         fx, fy, n = rnd.uniform(left, right), rnd.uniform(top, bottom), rnd.uniform(4, 26)
-        fibres.line((fx, fy, fx + n, fy + rnd.uniform(-1.5, 1.5)), fill=rnd.choice(((206, 176, 126), (232, 208, 164), (196, 162, 112))), width=1)
+        fibres.line((fx, fy, fx + n, fy + rnd.uniform(-1.5, 1.5)), fill=rnd.choice((shade(look["paper"], 0.92), shade(look["paper"], 1.08), shade(look["paper"], 0.85))), width=1)
     # Marginile arse: cu cât mai aproape de tăietură, cu atât mai închis.
     inside = mask.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(13))
-    paper = Image.composite(paper, Image.new("RGB", paper.size, (92, 52, 24)), inside)
+    paper = Image.composite(paper, Image.new("RGB", paper.size, shade(look["paper"], 0.36)), inside)
     layer = glow(blank(), lambda g: g.rectangle((left - 6, top + 4, right + 6, bottom + 14), fill=(0, 0, 0, 210)), 12)
     layer.paste(paper.convert("RGBA"), (0, 0), mask)
     d = ImageDraw.Draw(layer)
     for cx in (left, right):
         for n in range(-17, 18):
             light = 1 - abs(n + 5) / 24
-            d.line((cx + n, top - 13, cx + n, bottom + 13), fill=(int(120 + 110 * light), int(82 + 98 * light), int(40 + 88 * light), 255))
+            d.line((cx + n, top - 13, cx + n, bottom + 13), fill=shade(look["roll"], 0.52 + 0.6 * light) + (255,))
         for y0, y1 in ((top - 30, top - 13), (bottom + 13, bottom + 30)):
-            d.rounded_rectangle((cx - 11, y0, cx + 11, y1), radius=6, fill=(74, 42, 24, 255), outline=(170, 122, 62), width=2)
+            d.rounded_rectangle((cx - 11, y0, cx + 11, y1), radius=6, fill=shade(look["roll"], 0.34) + (255,), outline=shade(look["roll"], 0.8), width=2)
     return layer
 
 
-def wax_seal(layer, cx, cy, radius, text):
+def wax_seal(layer, cx, cy, radius, text, look):
     """Sigiliu de ceară cu numărul capitolului; margine neregulată și luciu."""
     rnd = random.Random(3)
     s, size = 3, radius * 2 + 28
@@ -746,69 +814,72 @@ def wax_seal(layer, cx, cy, radius, text):
         a = k * math.pi / 20
         r = (radius + 5 + rnd.uniform(-4, 5)) * s
         blob.append((c + math.cos(a) * r, c + math.sin(a) * r))
-    d.polygon(blob, fill=(128, 20, 20, 255))
+    d.polygon(blob, fill=shade(look["seal"], 0.8) + (255,))
     r = (radius - 3) * s
-    d.ellipse((c - r, c - r, c + r, c + r), fill=(158, 30, 26, 255), outline=(94, 12, 14), width=3 * s)
+    d.ellipse((c - r, c - r, c + r, c + r), fill=look["seal"] + (255,), outline=shade(look["seal"], 0.58), width=3 * s)
     r = (radius - 11) * s
-    d.arc((c - r, c - r, c + r, c + r), 190, 290, fill=(214, 92, 76), width=2 * s)
+    d.arc((c - r, c - r, c + r, c + r), 190, 290, fill=shade(look["seal"], 1.5), width=2 * s)
     shadow = blank()
     ImageDraw.Draw(shadow).ellipse((cx - radius - 2, cy - radius + 5, cx + radius + 6, cy + radius + 12), fill=(40, 18, 8, 150))
     layer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(6)))
     layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (cx - size // 2, cy - size // 2))
     d = ImageDraw.Draw(layer)
+    mark = (255, 226, 190) if luminance(look["seal"]) < 0.3 else (40, 24, 16)
     if text:
         text, fnt = base.fitted(d, text, SERIF, int(radius * 0.95), 18, radius * 1.45)
-        d.text((cx + 1, cy + 2), text, font=fnt, fill=(74, 8, 10), anchor="mm")
-        d.text((cx, cy), text, font=fnt, fill=(255, 214, 170), anchor="mm")
+        d.text((cx + 1, cy + 2), text, font=fnt, fill=shade(look["seal"], 0.45), anchor="mm")
+        d.text((cx, cy), text, font=fnt, fill=mark, anchor="mm")
     else:
         crown(layer, cx, cy + int(radius * 0.38), int(radius * 1.05))
 
 
 def rulebook(data):
+    look = theme(data)
     number = label(data.get("number"))
-    ink, faded = (66, 34, 16), (126, 80, 42)
+    ink, faded, lift = look["ink"], look["faded"], shade(look["paper"], 1.13 if luminance(look["paper"]) > 0.25 else 0.6)
     base.H = 260 if number else 340
-    layer = parchment(58, 48, W - 58, base.H - 48)
+    layer = parchment(58, 48, W - 58, base.H - 48, look)
     d = ImageDraw.Draw(layer)
     if number:
-        wax_seal(layer, 176, base.H // 2, 56, number)
+        wax_seal(layer, 176, base.H // 2, 56, number, look)
         d = ImageDraw.Draw(layer)
         x, right = 268, W - 112
         text = " ".join(f"CAPITOLUL {number}")
         d.text((x, 88), text, font=base.font(SANS, 17), fill=faded, anchor="lm")
         end = x + d.textlength(text, font=base.font(SANS, 17)) + 18
-        d.line((end, 88, right, 88), fill=(166, 118, 68), width=2)
+        d.line((end, 88, right, 88), fill=look["line"], width=2)
         title, big = base.fitted(d, label(data.get("title"), "Reguli"), SERIF, 66, 28, right - x)
-        d.text((x + 1, 150), title, font=big, fill=(244, 222, 180), anchor="lm")
+        d.text((x + 1, 150), title, font=big, fill=lift, anchor="lm")
         d.text((x, 148), title, font=big, fill=ink, anchor="lm")
     else:
-        wax_seal(layer, W // 2, 262, 40, "")
+        wax_seal(layer, W // 2, 262, 40, "", look)
         d = ImageDraw.Draw(layer)
         title, big = base.fitted(d, label(data.get("title"), "Regulamentul"), SERIF, 92, 40, W - 240)
-        d.text((W / 2 + 1, 134), title, font=big, fill=(244, 222, 180), anchor="mm")
+        d.text((W / 2 + 1, 134), title, font=big, fill=lift, anchor="mm")
         d.text((W / 2, 131), title, font=big, fill=ink, anchor="mm")
         text, small = base.fitted(d, " ".join(label(data.get("note"), "Server").upper()), SANS, 20, 12, W - 330)
         half = d.textlength(text, font=small) / 2
         d.text((W / 2, 198), text, font=small, fill=faded, anchor="mm")
         for side in (-1, 1):
-            d.line((W / 2 + side * (half + 18), 198, W / 2 + side * (half + 78), 198), fill=(166, 118, 68), width=2)
-    return base.animate(base.background(), layer)
+            d.line((W / 2 + side * (half + 18), 198, W / 2 + side * (half + 78), 198), fill=look["line"], width=2)
+    return themed(layer, look)
 
 
 def penalties(data):
+    look = theme(data)
     base.H = 420
     steps = (data.get("steps") or [])[:5]
-    ink, faded = (66, 34, 16), (126, 80, 42)
-    layer = parchment(58, 48, W - 58, base.H - 48)
+    ink, faded, lift = look["ink"], look["faded"], shade(look["paper"], 1.13 if luminance(look["paper"]) > 0.25 else 0.6)
+    layer = parchment(58, 48, W - 58, base.H - 48, look)
     d = ImageDraw.Draw(layer)
-    d.text((W / 2 + 1, 104), "Ce primești dacă încalci regulile", font=base.font(SERIF, 40), fill=(244, 222, 180), anchor="mm")
+    d.text((W / 2 + 1, 104), "Ce primești dacă încalci regulile", font=base.font(SERIF, 40), fill=lift, anchor="mm")
     d.text((W / 2, 102), "Ce primești dacă încalci regulile", font=base.font(SERIF, 40), fill=ink, anchor="mm")
     room = (W - 2 * 104) / max(1, len(steps))
     spots = [104 + room * (k + 0.5) for k in range(len(steps))]
     for a, b in zip(spots, spots[1:]):
         # Drumul dintre trepte, cu săgeată.
-        d.line((a + 56, 202, b - 66, 202), fill=(150, 100, 54), width=4)
-        d.polygon(((b - 52, 202), (b - 68, 193), (b - 68, 211)), fill=(150, 100, 54))
+        d.line((a + 56, 202, b - 66, 202), fill=look["line"], width=4)
+        d.polygon(((b - 52, 202), (b - 68, 193), (b - 68, 211)), fill=look["line"])
     for cx, step in zip(spots, steps):
         kind = step.get("action") if step.get("action") in SANCTIONS else "warn"
         color = SANCTIONS[kind][1]
@@ -820,11 +891,11 @@ def penalties(data):
         text, fnt = base.fitted(d, label(step.get("when")), SANS, 18, 11, room - 14)
         d.text((cx, 268), text, font=fnt, fill=faded, anchor="mm")
         text, fnt = base.fitted(d, label(step.get("name")), SERIF, 32, 17, room - 14)
-        d.text((cx, 302), text, font=fnt, fill=tuple(c * 45 // 100 for c in color) if kind != "warn" else (120, 72, 8), anchor="mm")
+        d.text((cx, 302), text, font=fnt, fill=(shade(color, 0.45) if kind != "warn" else (120, 72, 8)) if luminance(look["paper"]) > 0.25 else color, anchor="mm")
         if label(step.get("detail")):
             text, fnt = base.fitted(d, label(step.get("detail")), SANS, 19, 12, room - 14)
             d.text((cx, 336), text, font=fnt, fill=ink, anchor="mm")
-    return base.animate(base.background(), layer)
+    return themed(layer, look)
 
 
 KINDS = {"penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}

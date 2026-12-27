@@ -42,3 +42,14 @@
 .rb-embed h4.is-big { font-size: 24px; }
 .rb-embed code { padding: 1px 5px; border-radius: 4px; background: #1e1f22; font-size: 12px; }
 .rb-quote { margin-top: 8px !important; padding-left: 10px; border-left: 4px solid #4e5058; }
+.rb-drawn { display: block; width: 100%; height: auto; border-radius: 8px; }
+.rb-drawn[hidden] { display: none; }
+.rb-themes, .rb-colors, .rb-wish { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-theme { display: grid; justify-items: center; gap: 6px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; background: rgba(255, 255, 255, .03); color: inherit; font-size: 12.5px; cursor: pointer; }
+.rb-theme[aria-pressed="true"] { border-color: #e2b467; background: rgba(226, 180, 103, .12); }
+.rb-theme:focus-visible { outline: 2px solid #e2b467; outline-offset: 2px; }
+.rb-theme span { display: grid; place-items: center; width: 66px; height: 34px; border: solid; border-width: 0 6px; border-radius: 4px; }
+.rb-theme i { width: 16px; height: 16px; border-radius: 50%; }
+.rb-wish .pn-inp { flex: 1 1 220px; min-width: 0; }
+.rb-colors label { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 10px; background: rgba(255, 255, 255, .04); font-size: 13px; }
+.rb-colors input { width: 30px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }

@@ -11,20 +11,20 @@ import { PageHead } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Seg, Spinner, SwitchField } from "./fields";
 import { deepEqual } from "./model";
 import { boldParts } from "./xp-model";
-import { decoratedTitle } from "./rulebook-look";
+import { MOTIONS, SCROLL_THEMES, decoratedTitle, type ScrollTheme } from "./rulebook-look";
 
 type Chapter = { title: string; rules: string[]; sanction: string };
 type PenaltyAction = "warn" | "mute" | "kick" | "ban";
 type Penalties = { enabled: boolean; steps: Array<{ when: string; action: PenaltyAction; detail: string }>; note: string };
-type Draft = { style: "text" | "scroll"; channelId: string; chapters: Chapter[]; penalties: Penalties };
+type Draft = { theme: ScrollTheme; style: "text" | "scroll"; channelId: string; chapters: Chapter[]; penalties: Penalties };
 type Book = Draft & { posted: { channelId: string; messageIds: string[] } | null };
 const PENALTIES: Array<[PenaltyAction, string, string]> = [["warn", "Avertisment", "⚠️"], ["mute", "Mute", "🔇"], ["kick", "Dat afară", "🚪"], ["ban", "Ban", "⛔"]];
 const look = (action: PenaltyAction) => PENALTIES.find(([item]) => item === action)!;
-const EMPTY: Draft = { style: "scroll", channelId: "", chapters: [], penalties: { enabled: false, steps: [], note: "" } };
+const EMPTY: Draft = { theme: SCROLL_THEMES[0]!, style: "scroll", channelId: "", chapters: [], penalties: { enabled: false, steps: [], note: "" } };
 const MAX_CHAPTERS = 15;
 /** Culorile capitolelor, ca în bot (bot/rulebook.ts). */
 const COLORS = ["#e2a857", "#5b9bd5", "#57b894", "#b07cd8", "#e07a5f", "#4fb3bf", "#d4697e", "#8fae5d"];
-const draftOf = (book: Draft): Draft => ({ style: book.style, channelId: book.channelId, chapters: book.chapters, penalties: book.penalties });
+const draftOf = (book: Draft): Draft => ({ theme: book.theme, style: book.style, channelId: book.channelId, chapters: book.chapters, penalties: book.penalties });
 
 export function roman(value: number): string {
   let rest = value;
@@ -51,6 +51,24 @@ export function rulebookProblem(draft: Draft): string | null {
 
 const Rich = ({ text }: { text: string }) => <>{boldParts(text).map((part, index) => part.bold ? <b key={index}>{part.text}</b> : <React.Fragment key={index}>{part.text}</React.Fragment>)}</>;
 
+/** Pergamentul desenat de bot, același ca pe Discord; schița din CSS ține locul cât se desenează sau dacă nu merge. */
+function Drawn({ guildId, card, alt, children }: { guildId: string; card: object; alt: string; children: React.ReactNode }) {
+  const wanted = `/api/moderation/guilds/${guildId}/rulebook/card?card=${encodeURIComponent(JSON.stringify(card))}`;
+  const [src, setSrc] = useState(wanted);
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    // Cât scrii titlul, nu cerem câte un desen la fiecare literă.
+    const timer = window.setTimeout(() => setSrc(wanted), 700);
+    return () => window.clearTimeout(timer);
+  }, [wanted]);
+  return (
+    <>
+      {shown ? null : children}
+      <img className="rb-drawn" src={src} alt={alt} hidden={!shown} onLoad={() => setShown(src)} onError={() => setShown(null)} />
+    </>
+  );
+}
+
 function ChapterCard({ chapter, index, count, onChange, onMove, onRemove }: {
   chapter: Chapter; index: number; count: number; onChange: (change: Partial<Chapter>) => void; onMove: (step: -1 | 1) => void; onRemove: () => void;
 }) {
@@ -73,6 +91,38 @@ function ChapterCard({ chapter, index, count, onChange, onMove, onRemove }: {
         <input className="pn-inp" value={chapter.sanction} maxLength={300} placeholder="De ex. avertisment, apoi mute o oră" aria-label={`Sancțiunea capitolului ${number}`} onChange={(event) => onChange({ sanction: event.target.value })} />
       </label>
     </div>
+  );
+}
+
+const THEME_COLORS: Array<[Exclude<keyof ScrollTheme, "name" | "motion">, string]> = [["paper", "Hârtia"], ["ink", "Scrisul"], ["roll", "Sulurile"], ["seal", "Sigiliul"], ["glow", "Lumina din spate"], ["sparks", "Ce plutește"]];
+
+function ThemePicker({ value, busy, disabled, onChange, onWish }: { value: ScrollTheme; busy: boolean; disabled: boolean; onChange: (theme: ScrollTheme) => void; onWish: (wish: string) => void }) {
+  const [wish, setWish] = useState("");
+  const custom = (change: Partial<ScrollTheme>) => onChange({ ...value, name: "A mea", ...change });
+  return (
+    <>
+      <Fld wide label="Tema pozelor" hint="Se vede imediat în previzualizare.">
+        <div className="rb-themes" data-testid="rulebook-themes">
+          {SCROLL_THEMES.map((theme) => (
+            <button type="button" key={theme.name} className="rb-theme" aria-pressed={deepEqual(theme, value)} disabled={disabled} onClick={() => onChange(theme)}>
+              <span aria-hidden="true" style={{ background: theme.paper, borderColor: theme.roll }}><i style={{ background: theme.seal }} /></span>{theme.name}
+            </button>
+          ))}
+        </div>
+      </Fld>
+      <Fld wide label="Spune-i AI-ului cum să arate" hint="De ex. „albastru, cu gheață și fulgi” sau „sigiliul mai verde”.">
+        <form className="rb-wish" onSubmit={(event) => { event.preventDefault(); if (wish.trim().length > 1) onWish(wish.trim()); }}>
+          <input className="pn-inp" maxLength={300} value={wish} placeholder="Cum vrei să arate?" aria-label="Cum vrei să arate pozele" data-testid="rulebook-wish" onChange={(event) => setWish(event.target.value)} />
+          <button type="submit" className="pn-btn pn-btn-sm" data-testid="rulebook-wish-go" disabled={disabled || wish.trim().length < 2}>{busy ? <Spinner /> : <Ico name="star" />}{busy ? "Fac tema…" : "Schimbă tema"}</button>
+        </form>
+      </Fld>
+      <Fld wide label="Sau alege tu culorile">
+        <div className="rb-colors">
+          {THEME_COLORS.map(([key, label]) => <label key={key}><input type="color" value={value[key]} disabled={disabled} onChange={(event) => custom({ [key]: event.target.value })} />{label}</label>)}
+        </div>
+      </Fld>
+      <Seg label="Ce plutește pe poze" testId="rulebook-motion" value={value.motion} options={MOTIONS} onChange={(motion) => custom({ motion: motion as ScrollTheme["motion"] })} />
+    </>
   );
 }
 
@@ -118,7 +168,7 @@ export function RulebookPage() {
   const { data: metadata } = useModerationMetadata(guildId);
   const [saved, setSaved] = useState<Book | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
-  const [busy, setBusy] = useState<"load" | "read" | "write" | "save" | "publish" | null>("load");
+  const [busy, setBusy] = useState<"load" | "read" | "write" | "theme" | "save" | "publish" | null>("load");
   const [confirm, setConfirm] = useState<"read" | "write" | "publish" | null>(null);
   const [note, setNote] = useState<{ tone: "plain" | "bad"; text: string; url?: string } | null>(null);
   const active = useRef(guildId);
@@ -176,6 +226,10 @@ export function RulebookPage() {
     const made = await call<{ penalties: Penalties; real: boolean }>(guild, "/write", { method: "POST", body: JSON.stringify({ only: "penalties" }) });
     return () => { setDraft({ ...draft, penalties: made.penalties }); setNote({ tone: made.real ? "plain" : "bad", text: `Treptele sunt cele din setările botului.${offNote(made.real)}` }); };
   });
+  const askTheme = (wish: string) => run("theme", async (guild) => {
+    const { theme } = await call<{ theme: ScrollTheme }>(guild, "/theme", { method: "POST", body: JSON.stringify({ wish, current: draft.theme }) });
+    return () => { setDraft({ ...draft, theme }); setNote({ tone: "plain", text: `Tema „${theme.name}” e gata. Uită-te la previzualizare; dacă nu-ți place, scrie ce să schimbe.` }); };
+  });
   const publish = () => run("publish", async (guild) => {
     await put(guild);
     const book = await call<Book & { url: string }>(guild, "/publish", { method: "POST", body: "{}" });
@@ -221,6 +275,7 @@ export function RulebookPage() {
             <SectionCard title="Cum arată" testId="rulebook-style">
               <Fields>
                 <Seg label="Stilul" testId="rulebook-style-seg" value={draft.style} options={[["scroll", "📜 Pergament și scris"], ["text", "✍️ Doar scris"]] as const} onChange={(style) => edit({ ...draft, style: style as Draft["style"] })} />
+                {scroll ? <ThemePicker value={draft.theme} busy={busy === "theme"} disabled={busy !== null} onChange={(theme) => edit({ ...draft, theme })} onWish={(wish) => void askTheme(wish)} /> : null}
               </Fields>
             </SectionCard>
             <SectionCard title="Capitolele" small={`${draft.chapters.length} din ${MAX_CHAPTERS}`} testId="rulebook-chapters">
@@ -239,13 +294,13 @@ export function RulebookPage() {
           </div>
           <aside className="rb-preview" aria-label="Cum arată pe Discord" data-testid="rulebook-preview">
             <p className="pn-dc-k">Așa apare pe Discord</p>
-            {scroll ? <div className="rb-scroll is-cover"><b>Regulamentul</b><small>{guildName}</small></div> : null}
-            <div className="rb-embed is-page" style={{ borderColor: "#c9a063" }}>{scroll ? null : <h4 className="is-big">📜 Regulament</h4>}
+            {scroll && metadata ? <Drawn guildId={guildId} card={{ kind: "rulebook", number: "", title: "Regulamentul", note: guildName, theme: draft.theme }} alt={`Regulamentul ${guildName}`}><div className="rb-scroll is-cover"><b>Regulamentul</b><small>{guildName}</small></div></Drawn> : null}
+            <div className="rb-embed is-page" style={{ borderColor: scroll ? draft.theme.seal : "#c9a063" }}>{scroll ? null : <h4 className="is-big">📜 Regulament</h4>}
               <p>Bine ai venit pe <b>{guildName}</b>! Citește regulile înainte să scrii. Dacă rămâi pe server, înseamnă că le accepți.</p>
               {filled.map((chapter, index) => <p key={index}><code>{roman(index + 1)}</code> {decoratedTitle(chapter.title || "…")}</p>)}</div>
             {filled.map((chapter, index) => (
               <React.Fragment key={index}>
-                {scroll ? <div className="rb-scroll"><span className="rb-seal" aria-hidden="true">{roman(index + 1)}</span><span><small>Capitolul {roman(index + 1)}</small><b>{chapter.title || "…"}</b></span></div> : null}
+                {scroll ? <Drawn guildId={guildId} card={{ kind: "rulebook", number: roman(index + 1), title: chapter.title, note: "", theme: draft.theme }} alt={`Capitolul ${roman(index + 1)}: ${chapter.title}`}><div className="rb-scroll"><span className="rb-seal" aria-hidden="true">{roman(index + 1)}</span><span><small>Capitolul {roman(index + 1)}</small><b>{chapter.title || "…"}</b></span></div></Drawn> : null}
                 <div className="rb-embed is-page" style={{ borderColor: COLORS[index % COLORS.length] }}>{scroll ? null : <h4>{decoratedTitle(chapter.title || "…")}</h4>}
                   {chapter.rules.map((rule, at) => <p key={at}><b>{at + 1}.</b> <Rich text={rule} /></p>)}
                   {chapter.sanction ? <p className="rb-quote">⚖️ <b>Sancțiune:</b> <Rich text={chapter.sanction} /></p> : null}</div>
@@ -254,9 +309,9 @@ export function RulebookPage() {
             {draft.penalties.enabled && draft.penalties.steps.length ? (
               <>
                 {scroll ? (
-                  <div className="rb-scroll is-steps" aria-hidden="true"><b>Ce primești dacă încalci regulile</b>
+                  <Drawn guildId={guildId} card={{ kind: "penalties", steps: cleanDraft(draft).penalties.steps, theme: draft.theme }} alt="Ce primești dacă încalci regulile"><div className="rb-scroll is-steps" aria-hidden="true"><b>Ce primești dacă încalci regulile</b>
                     <ol>{draft.penalties.steps.map((item, index) => { const [, name, emoji] = look(item.action); return <li key={index} data-action={item.action}><i>{emoji}</i><small>{item.when || "…"}</small><b>{name}</b><span>{item.detail}</span></li>; })}</ol>
-                  </div>
+                  </div></Drawn>
                 ) : null}
                 <div className="rb-embed is-page" data-testid="rulebook-preview-penalties" style={{ borderColor: "#c0392b" }}>{scroll ? null : <h4>⚖️ Ce primești dacă încalci</h4>}
                   {draft.penalties.steps.map((item, index) => { const [, name, emoji] = look(item.action); return <p key={index}>{emoji} <b>{item.when || "…"}</b> ➜ {name}{item.detail ? ` · ${item.detail}` : ""}</p>; })}

@@ -2,8 +2,9 @@ import { ChannelType } from "discord.js";
 import { pool } from "@workspace/db";
 import { afterAll, describe, expect, it, vi } from "vitest";
 vi.mock("../cards", () => ({ renderCard: vi.fn(async () => ({ attachment: Buffer.from("x"), name: "rulebook.gif" })) }));
+import { renderCard } from "../cards";
 import { ModerationConfigSchema } from "../../moderation/config";
-import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, roman, textPages, decoratedTitle, ruleLines, rulebookSchema, saveRulebook, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
+import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, roman, textPages, decoratedTitle, ruleLines, rulebookPreview, rulebookSchema, saveRulebook, themeFromWish, DEFAULT_THEME, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
 
 const OLD = "# 📜 Regulament\n━━━━━━━━\n**💬 Chat**\n1. Fără injurii.\n2) Fără spam\nSancțiune: mute o oră\n\n**🔊 Voce**\n• Nu striga în microfon";
 const G = "880000000000000001", CH = "880000000000000002", CH2 = "880000000000000003";
@@ -75,6 +76,37 @@ function world() {
   return { channels, client: { isReady: () => true, guilds: { fetch: async () => guild }, channels: { fetch: async (id: string) => channels[id] } } as never };
 }
 const chapter = (title: string) => ({ title, rules: ["regula"], sanction: "" });
+
+describe("tema pergamentelor", () => {
+  it("ia de la AI doar culori adevărate", async () => {
+    const ice = { ...DEFAULT_THEME, name: "Gheață", paper: "#D6EBF7", motion: "snow" };
+    expect(await themeFromWish("gheață", DEFAULT_THEME, async () => ice)).toEqual({ ...ice, paper: "#d6ebf7" });
+    await expect(themeFromWish("x", DEFAULT_THEME, async () => ({ ...ice, paper: "albastru" }))).rejects.toThrow("tema acum");
+    await expect(themeFromWish("x", DEFAULT_THEME, async () => null)).rejects.toThrow("tema acum");
+  });
+  it("tema aleasă ajunge pe pergamentele postate și se păstrează", async () => {
+    const { client } = world();
+    await pool.query("DELETE FROM bot_state WHERE key = $1", [`rulebook:${G}`]);
+    const theme = { ...DEFAULT_THEME, name: "Gheață", seal: "#1f6fb2" };
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], theme });
+    vi.mocked(renderCard).mockClear();
+    await publishRulebook(client, G);
+    for (const [card] of vi.mocked(renderCard).mock.calls) expect(card).toMatchObject({ theme });
+    expect((await loadRulebook(G)).theme).toEqual(theme);
+  });
+});
+
+describe("previzualizarea", () => {
+  it("desenează pergamentul adevărat o singură dată și refuză altceva", async () => {
+    vi.mocked(renderCard).mockClear();
+    const card = { kind: "rulebook", number: "IV", title: "Voce", note: "" };
+    await Promise.all(Array.from({ length: 5 }, () => rulebookPreview(card)));
+    expect(renderCard).toHaveBeenCalledTimes(1);
+    await Promise.all(Array.from({ length: 6 }, (_, index) => rulebookPreview({ ...card, title: `T${index}` })));
+    expect(renderCard).toHaveBeenCalledTimes(7);
+    await expect(rulebookPreview({ kind: "ban", name: "x" })).rejects.toThrow();
+  });
+});
 
 describe("postarea", () => {
   it("postează în ordine, apoi editează aceleași mesaje, adaugă și șterge ce e în plus", async () => {

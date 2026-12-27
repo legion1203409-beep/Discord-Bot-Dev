@@ -28,7 +28,7 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
-import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookSchema, saveRulebook, writeRulebook } from "../bot/rulebook";
+import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, saveRulebook, themeFromWish, themeSchema, writeRulebook } from "../bot/rulebook";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
@@ -3707,6 +3707,25 @@ router.post("/guilds/:guildId/rulebook/read", asyncRoute(async (req, res) => {
   await sessionAndGuild(req, guildId, "config", true);
   const { channelId } = parse(z.object({ channelId: snowflake }).strict(), req.body);
   res.set("Cache-Control", "no-store").json(await rulebookCall(() => readRulesFromChannel(getModerationClient(), guildId, channelId)));
+}));
+
+/** Pergamentul desenat, pentru previzualizare: ?card=<JSON>. */
+router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  let card: unknown;
+  try { card = JSON.parse(String(req.query.card ?? "").slice(0, 2_000)); } catch { throw new ModerationAuthError(400, "Previzualizarea nu e validă."); }
+  const image = await rulebookPreview(card);
+  if (!image) throw new ModerationAuthError(503, "Pergamentul nu s-a putut desena acum.");
+  res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
+}));
+
+/** „Albastru, cu gheață” → o temă nouă pentru pergamente; nu salvează nimic. */
+router.post("/guilds/:guildId/rulebook/theme", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { wish, current } = parse(z.object({ wish: z.string().trim().min(2, "Scrie cum vrei să arate.").max(300), current: themeSchema }).strict(), req.body);
+  res.set("Cache-Control", "no-store").json({ theme: await rulebookCall(() => themeFromWish(wish, current)) });
 }));
 
 /** AI-ul scrie regulamentul (sau doar treptele, din setările botului); omul verifică și salvează. */
