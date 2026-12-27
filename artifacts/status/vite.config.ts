@@ -45,7 +45,8 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    runtimeErrorOverlay(),
+    // Doar la dezvoltare; la Publish scria „Error” degeaba în loguri.
+    ...(process.env.NODE_ENV === "production" ? [] : [runtimeErrorOverlay()]),
     ...(process.env.NODE_ENV !== "production" &&
     process.env.REPL_ID !== undefined
       ? [
