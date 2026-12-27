@@ -171,7 +171,7 @@ export function dmPreview(config: any, type: SanctionKind, guildName: string) {
   const caseId = "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f809a1b";
   const fields: Array<{ name: string; value: string }> = [];
   if (dm.showReason) fields.push({ name: "Motiv", value: "Spam: 6 mesaje în 5 secunde" });
-  if (type === "mute") fields.push({ name: "Durată", value: "10 minute, până la 21:40" });
+  if (type === "mute") fields.push({ name: "Durată", value: "10 minute, până la 21:40\n⏳ Se termină peste 10 minute" });
   if (dm.showModerator) fields.push({ name: "Dată de", value: "Ana (sau „Moderarea automată”)" });
   fields.push({ name: "ID-ul cazului", value: caseId });
   const appeal = (type === "kick" || type === "ban" ? dm.removedAppealText : dm.appealText)

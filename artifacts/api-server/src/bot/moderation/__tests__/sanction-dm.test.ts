@@ -41,7 +41,7 @@ describe("the private message on a sanction", () => {
     expect(embed.description).toContain("Regatul Cenușii");
     expect(embed.color).toBe(0xff6b3d);
     expect(embed.fields.map((field) => field.name)).toEqual(["Motiv", "Durată", "ID-ul cazului", "Contestație"]);
-    expect(embed.fields[1]!.value).toContain("30 minute");
+    expect(embed.fields[1]!.value).toMatch(/^30 de minute, până la <t:\d+:f>\n⏳ Se termină <t:\d+:R>$/);
     expect(embed.fields[2]!.value).toBe("`1b2c`");
     expect(embed.fields[3]!.value).toContain("tichet de contestație");
     expect(embed.fields[3]!.value).toContain("Regatul Cenușii");

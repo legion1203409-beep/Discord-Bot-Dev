@@ -72,7 +72,8 @@ export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput
   if (settings.showReason) fields.push({ name: "Motiv", value: (input.reason || "Fără motiv specificat").slice(0, 1_024) });
   if (input.type === "mute" && input.durationMinutes) {
     const until = Math.floor((now.getTime() + input.durationMinutes * 60_000) / 1_000);
-    fields.push({ name: "Durată", value: `${input.durationMinutes} ${input.durationMinutes === 1 ? "minut" : "minute"}, până la <t:${until}:f>`, inline: true });
+    fields.push({ name: "Durată", // <t:…:R> e numărat live de Discord: „peste 12 minute”, apoi „acum 3 minute”.
+      value: `${humanDuration(input.durationMinutes)}, până la <t:${until}:f>\n⏳ Se termină <t:${until}:R>` });
   }
   if (settings.showModerator && input.moderator) fields.push({ name: "Dată de", value: input.moderator.slice(0, 256), inline: true });
   if (input.caseId) fields.push({ name: "ID-ul cazului", value: `\`${input.caseId}\`` });
