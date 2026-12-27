@@ -628,6 +628,16 @@ export function openRooms(guild: Guild): Array<{ id: string; name: string; owner
   }).sort((a, b) => b.people - a.people);
 }
 
+export type PublicRoom = { id: string; name: string; people: number; limit: number; locked: boolean; game: string | null; missing: number; url: string };
+
+/** Camerele pentru pagina publică: fără cele ascunse și fără numele oamenilor din ele. */
+export function publicRooms(guild: Guild): PublicRoom[] {
+  return openRooms(guild).filter((room) => room.state !== "hidden" && room.people > 0).slice(0, 12).map((room) => ({
+    id: room.id, name: room.name, people: room.people, limit: room.limit, locked: room.state === "locked", game: room.game,
+    missing: Math.max(0, (rooms.get(room.id)?.lfg?.total ?? 0) - room.people), url: `https://discord.com/channels/${guild.id}/${room.id}`,
+  })).sort((a, b) => Number(Boolean(b.game)) - Number(Boolean(a.game)) || b.people - a.people);
+}
+
 /** Canalele de pornire, făcute din panou. Le refolosește dacă există. */
 export async function provisionVoiceRooms(guild: Guild, config: ModerationConfig, what: "hub" | "lfg"): Promise<{ id: string; name: string; created: boolean }> {
   const settings = config.voiceRooms;

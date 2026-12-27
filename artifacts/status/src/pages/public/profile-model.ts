@@ -12,6 +12,16 @@ export type ProfileBadge = { id: string; name: string; emoji: string; descriptio
 
 export const BADGE_TIER_LABELS: Record<number, string> = { 1: "Bronz", 2: "Argint", 3: "Aur", 4: "Jar", 5: "Legendar", 6: "Secret" };
 
+export type ProfileSuggestion = { id: number; body: string; status: "open" | "accepted" | "rejected"; up: number; down: number; at: string; url: string | null };
+
+export const SUGGESTION_LABELS: Record<ProfileSuggestion["status"], string> = { open: "La vot", accepted: "Acceptată", rejected: "Respinsă" };
+
+/** Cât la sută vor ideea; null fără voturi. */
+export function voteShare(item: Pick<ProfileSuggestion, "up" | "down">): number | null {
+  const total = item.up + item.down;
+  return total ? Math.round((item.up / total) * 100) : null;
+}
+
 export type ProfileListEntry = { id: string; name: string; username: string; avatar: string | null; monthlyXp?: number };
 
 export type MemberProfile = {
@@ -22,6 +32,8 @@ export type MemberProfile = {
   activity: { level: number; maxLevel: boolean; totalXp: number; progressXp: number; requiredXp: number; monthlyXp: number; monthlyPlace: number | null };
   daily: { streak: number; bestStreak: number; canClaim: boolean | null; nextAt: string | null };
   invites: { verified: number };
+  thanks?: { total: number; latest: Array<{ from: string; reason: string | null; at: string }> };
+  suggestions?: { total: number; items: ProfileSuggestion[] };
   chat: ChatActivity;
   badges?: ProfileBadge[];
 };

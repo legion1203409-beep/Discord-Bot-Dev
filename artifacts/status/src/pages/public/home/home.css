@@ -415,6 +415,18 @@ html.oc-spb-on .oc-home .prog{display:none !important}
 .oc-home .lb-p1 .lb-ring::before{content:"";position:absolute;inset:-18px -10px auto;height:60px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,150,60,.6),rgba(255,107,61,0));filter:blur(6px);animation:oc-flick 2.6s linear infinite;z-index:-1}
 .oc-home .lb-av{display:block;border-radius:50%;object-fit:cover;background:#1b1612;border:2px solid #0D0E11}
 .oc-home .lb-av-x{display:grid;place-items:center;color:#F3D08E;font-family:'Cormorant Garamond',Georgia,serif;font-weight:700}
+.oc-home .lb-crown{position:absolute;left:50%;top:-30px;width:44px;transform:translateX(-50%);fill:#F3D08E;filter:drop-shadow(0 0 10px rgba(255,150,60,.6))}
+.oc-home .lb-switch{display:inline-flex;margin-top:24px;padding:4px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#121417}
+.oc-home .lb-switch button{min-height:40px;padding:0 18px;border:0;border-radius:9px;background:none;color:#B7B3AD;font:500 15px/1 inherit;font-family:inherit;cursor:pointer}
+.oc-home .lb-switch button:hover{color:#F6F1EA}
+.oc-home .lb-switch button[aria-pressed=true]{background:rgba(226,180,103,.18);color:#F6F1EA}
+.oc-home .rooms{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}
+.oc-home .room{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:#0E1013;min-width:0}
+.oc-home .room.is-looking{border-color:rgba(255,140,70,.45);background:linear-gradient(160deg,rgba(255,107,61,.13),#0E1013 62%)}
+.oc-home .room-go{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.16);color:#F6F1EA;text-decoration:none;font-size:14.5px;font-weight:500}
+.oc-home .room-go:hover{border-color:rgba(255,255,255,.34)}
+.oc-home .is-looking .room-go{background:#E2B467;border-color:#E2B467;color:#140B07}
+.oc-home .is-looking .room-go:hover{background:#F3D08E}
 .oc-home .lb-medal{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font:700 14px/1 'JetBrains Mono',monospace;color:#140B07;background:linear-gradient(135deg,#FFE3A3,#E2B467);box-shadow:0 0 0 3px #0D0E11}
 .oc-home .lb-p1 .lb-medal{width:34px;height:34px;font-size:16px;background:linear-gradient(135deg,#FFF1C9,#FFB45E 60%,#FF6B3D)}
 .oc-home .lb-name{max-width:100%;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(20px,2.4vw,26px);font-weight:700;color:#F6F1EA}

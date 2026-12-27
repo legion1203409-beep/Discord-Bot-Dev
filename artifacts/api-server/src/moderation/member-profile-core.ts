@@ -43,6 +43,10 @@ export type MemberProfileView = {
   /** canClaim și nextAt doar pe profilul tău (null la alții). */
   daily: { streak: number; bestStreak: number; canClaim: boolean | null; nextAt: string | null };
   invites: { verified: number };
+  /** Cine a mulțumit și de ce se vede doar pe profilul tău. */
+  thanks: { total: number; latest: Array<{ from: string; reason: string | null; at: string }> };
+  /** Pe profilul altora, doar ideile acceptate. */
+  suggestions: { total: number; items: Array<{ id: number; body: string; status: "open" | "accepted" | "rejected"; up: number; down: number; at: string; url: string | null }> };
   chat: ChatActivity;
   /** Toate realizările, în ordinea lor; `earnedAt` e null la cele încă neluate. */
   badges: ProfileBadge[];

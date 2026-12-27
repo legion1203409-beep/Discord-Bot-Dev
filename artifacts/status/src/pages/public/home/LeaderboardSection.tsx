@@ -1,6 +1,7 @@
-import type { CSSProperties } from "react";
-import { useLeaderboard, type LeaderboardEntry } from "../../../hooks/public/use-leaderboard";
+import { useState, type CSSProperties } from "react";
+import { useLeaderboard, useWeeklyTop, type LeaderboardResponse, type WeeklyResponse } from "../../../hooks/public/use-leaderboard";
 import { fmt } from "./format";
+import { plural } from "./trends";
 import { Eyebrow, Lede, MONO, SERIF, SectionTitle, StateCard, sectionBox } from "./parts";
 
 const MONTHS = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie"];
@@ -9,7 +10,20 @@ const monthLabel = (key: string) => {
   return m ? `${MONTHS[m - 1]} ${y}` : key;
 };
 
-function Avatar({ entry, size }: { entry: LeaderboardEntry; size: number }) {
+type Entry = { place: number; name: string; avatarUrl: string | null; note: string; score: string; streak: number };
+
+const monthEntries = (data: LeaderboardResponse): Entry[] => data.entries.map((e) => ({ ...e, note: `Nivel ${e.level}`, score: `${fmt(e.monthlyXp)} XP` }));
+const weekEntries = (data: WeeklyResponse): Entry[] => data.entries.map((e) => ({ ...e, note: "", score: plural(e.messages, "mesaj", "mesaje"), streak: 0 }));
+
+function Crown() {
+  return (
+    <svg className="lb-crown" viewBox="0 0 48 32" aria-hidden="true" focusable="false">
+      <path d="M5 27 2 8l12 8L24 2l10 14 12-8-3 19Z" /><rect x="5" y="28" width="38" height="4" rx="1.5" />
+    </svg>
+  );
+}
+
+function Avatar({ entry, size }: { entry: Entry; size: number }) {
   const style = { width: size, height: size } as CSSProperties;
   return entry.avatarUrl ? (
     <img className="lb-av" src={entry.avatarUrl} alt="" width={size} height={size} style={style} loading="lazy" />
@@ -27,16 +41,17 @@ function Streak({ days }: { days: number }) {
   return <span className={`lb-streak lb-f-${fireTierName(days)}`} title={`${days} zile la rând la Daily XP · foc ${fireTierName(days)}`}>🔥 {days}</span>;
 }
 
-function Podium({ entry }: { entry: LeaderboardEntry }) {
+function Podium({ entry }: { entry: Entry }) {
   return (
     <li className={`lb-pod lb-p${entry.place}`} data-testid={`leaderboard-place-${entry.place}`}>
       <span className="lb-ring" aria-hidden="true">
+        {entry.place === 1 ? <Crown /> : null}
         <Avatar entry={entry} size={entry.place === 1 ? 96 : 76} />
         <b className="lb-medal">{entry.place}</b>
       </span>
       <strong className="lb-name">{entry.name}</strong>
-      <span className="lb-meta">Nivel {entry.level}</span>
-      <span className="lb-xp">{fmt(entry.monthlyXp)} XP</span>
+      {entry.note ? <span className="lb-meta">{entry.note}</span> : null}
+      <span className="lb-xp">{entry.score}</span>
       <Streak days={entry.streak} />
       <span className="lb-base" aria-hidden="true" />
     </li>
@@ -45,16 +60,25 @@ function Podium({ entry }: { entry: LeaderboardEntry }) {
 
 /** Clasamentul lunii: podium pentru primii trei, apoi restul până la 10. */
 export function LeaderboardSection() {
-  const { data, error, retry } = useLeaderboard();
-  const entries = data?.entries ?? [];
-  const podium = [entries[1], entries[0], entries[2]].filter((e): e is LeaderboardEntry => Boolean(e));
+  const [period, setPeriod] = useState<"week" | "month">("month");
+  const month = useLeaderboard();
+  const week = useWeeklyTop();
+  const weekly = period === "week";
+  const { data, error, retry } = weekly ? week : month;
+  const entries = weekly ? (week.data ? weekEntries(week.data) : []) : month.data ? monthEntries(month.data) : [];
+  const podium = [entries[1], entries[0], entries[2]].filter((e): e is Entry => Boolean(e));
 
   return (
     <section id="clasament" aria-labelledby="h-top" data-testid="section-leaderboard" style={sectionBox}>
       <div style={{ maxWidth: "720px" }}>
-        <Eyebrow>Clasamentul lunii</Eyebrow>
-        <SectionTitle id="h-top" first="Cei mai activi." second={data ? `În ${monthLabel(data.month)}.` : "Luna aceasta."} />
-        <Lede>XP-ul lunii vine din mesaje, voce și Daily XP. Focul 🔥 arată câte zile la rând și-a luat fiecare recompensa zilnică.</Lede>
+        <Eyebrow>{weekly ? "Clasamentul săptămânii" : "Clasamentul lunii"}</Eyebrow>
+        <SectionTitle id="h-top" first="Cei mai activi." second={weekly ? "În ultimele 7 zile." : month.data ? `În ${monthLabel(month.data.month)}.` : "Luna aceasta."} />
+        <Lede>{weekly ? "Cine a scris cele mai multe mesaje, cu tot cu ziua de azi." : "XP-ul lunii vine din mesaje, voce și Daily XP. Focul 🔥 arată câte zile la rând și-a luat fiecare recompensa zilnică."}</Lede>
+        <div className="lb-switch" role="group" aria-label="Perioada clasamentului">
+          {([["week", "Săptămâna"], ["month", "Luna"]] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={period === id} onClick={() => setPeriod(id)} data-testid={`leaderboard-${id}`}>{label}</button>
+          ))}
+        </div>
       </div>
 
       <div style={{ marginTop: "clamp(32px,5vw,48px)" }}>
@@ -65,22 +89,22 @@ export function LeaderboardSection() {
             {[0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 260 }} />)}
           </div>
         ) : !entries.length ? (
-          <StateCard title="Încă nimeni n-a strâns XP luna aceasta." detail="Primul mesaj al lunii deschide clasamentul." />
+          <StateCard title={weekly ? "Încă nimeni n-a scris săptămâna asta." : "Încă nimeni n-a strâns XP luna aceasta."} detail="Primul mesaj deschide clasamentul." />
         ) : (
           <>
-            <ol className="lb-podium rv" aria-label="Primii trei">
+            <ol key={period} className="lb-podium" aria-label="Primii trei">
               {podium.map((entry) => <Podium key={entry.place} entry={entry} />)}
             </ol>
             {entries.length > 3 ? (
               <ol className="lb-list" start={4} aria-label="Locurile 4–10">
                 {entries.slice(3).map((entry) => (
-                  <li key={entry.place} className="lb-row rv" data-testid={`leaderboard-place-${entry.place}`}>
+                  <li key={entry.place} className="lb-row" data-testid={`leaderboard-place-${entry.place}`}>
                     <span style={{ fontFamily: MONO }} className="lb-pl">{String(entry.place).padStart(2, "0")}</span>
                     <Avatar entry={entry} size={36} />
                     <span className="lb-rn">{entry.name}</span>
                     <Streak days={entry.streak} />
-                    <span className="lb-rl">Nivel {entry.level}</span>
-                    <span className="lb-rx" style={{ fontFamily: SERIF }}>{fmt(entry.monthlyXp)} XP</span>
+                    <span className="lb-rl">{entry.note}</span>
+                    <span className="lb-rx" style={{ fontFamily: SERIF }}>{entry.score}</span>
                   </li>
                 ))}
               </ol>

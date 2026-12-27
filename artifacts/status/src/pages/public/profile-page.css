@@ -258,6 +258,27 @@
 
 .pf-split { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 
+/* Mulțumiri și idei */
+.pf-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: 16px; align-items: stretch; }
+.pf-pair.is-one { grid-template-columns: 1fr; }
+.pf-big { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; color: var(--pf-muted); }
+.pf-big svg { color: #ff9a62; }
+.pf-big b { font: 600 2.2rem/1 "Cinzel", Georgia, serif; color: var(--pf-bone); }
+.pf-notes, .pf-ideas ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pf-notes li, .pf-ideas li { padding: 12px 14px; border-radius: 14px; background: var(--pf-tile); border: 1px solid var(--pf-line); min-width: 0; }
+.pf-notes p { margin: 0 0 4px; color: var(--pf-bone); font-size: .95rem; line-height: 1.45; overflow-wrap: anywhere; }
+.pf-notes small, .pf-ideas small { color: var(--pf-muted); font-size: .82rem; }
+.pf-empty { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--pf-muted); font-size: .92rem; line-height: 1.5; }
+.pf-idea-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pf-idea-top > a, .pf-idea-top > span { color: var(--pf-bone); font-size: .95rem; line-height: 1.45; text-decoration: none; overflow-wrap: anywhere; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pf-idea-top > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pf-idea-top em { flex: none; padding: 3px 10px; border-radius: 999px; font: 600 .78rem/1.4 "DM Sans", sans-serif; color: var(--pf-gold-2); background: rgba(216, 169, 100, .14); }
+.pf-ideas .is-accepted em { color: #8fe0a4; background: rgba(104, 200, 122, .16); }
+.pf-ideas .is-rejected em { color: #ffaaa0; background: rgba(232, 92, 82, .16); }
+.pf-votes { display: block; height: 6px; margin: 10px 0 6px; border-radius: 99px; overflow: hidden; background: #c9544b; }
+.pf-votes.is-none { background: rgba(216, 169, 100, .14); }
+.pf-votes i { display: block; height: 100%; background: #68c87a; }
+
 /* Graficul pe 14 zile */
 .pf-switch { display: inline-flex; padding: 3px; border-radius: 11px; border: 1px solid var(--pf-line); background: rgba(13, 9, 8, .5); }
 .pf-switch button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--pf-muted); font: 500 .85rem "DM Sans", sans-serif; cursor: pointer; transition: background .2s, color .2s; }
@@ -313,7 +334,7 @@
 .pf-foot a:hover, .pf-foot button:hover { color: var(--pf-bone); }
 
 @media (max-width: 960px) {
-  .pf-split { grid-template-columns: 1fr; }
+  .pf-split, .pf-pair { grid-template-columns: 1fr; }
   .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {

@@ -133,6 +133,17 @@ export async function thanksReceived(guildId: string, userIds: readonly string[]
   return rows;
 }
 
+/** Pentru profil: câte a primit un membru și, dacă se cere, ultimele, cu cine și de ce. */
+export async function memberThanks(guildId: string, userId: string, latest: number): Promise<{ total: number; rows: Array<{ fromId: string; reason: string | null; at: Date }> }> {
+  await ensureThanksTable();
+  const total = await pool.query<{ total: number }>("SELECT COUNT(*)::int AS total FROM member_thanks WHERE guild_id = $1 AND to_id = $2", [guildId, userId]);
+  const { rows } = latest > 0
+    ? await pool.query<{ from_id: string; reason: string | null; created_at: Date }>(
+        "SELECT from_id, reason, created_at FROM member_thanks WHERE guild_id = $1 AND to_id = $2 ORDER BY created_at DESC LIMIT $3", [guildId, userId, latest])
+    : { rows: [] };
+  return { total: total.rows[0]?.total ?? 0, rows: rows.map((row) => ({ fromId: row.from_id, reason: row.reason, at: row.created_at })) };
+}
+
 export type ThanksTop = { enabled: boolean; total: number; top: Array<{ name: string; avatarUrl: string; count: number }> };
 
 /** Pentru pagina publică: cine a primit cele mai multe în 30 de zile. Fără motive și fără cine a mulțumit. */

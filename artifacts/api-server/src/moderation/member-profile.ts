@@ -11,6 +11,8 @@ import { ACTIVITY_MAX_LEVEL, getActivityLevelProgress, getUtcActivityPeriods } f
 import { getDailyXpStatus, dailyStreaksFor, loadDailyXpConfig } from "../bot/daily-xp";
 import { ensureDailyStatsTables, statsDay } from "../bot/daily-stats";
 import { getRecruitmentVerifiedCount } from "../bot/invite-recruitment";
+import { memberSuggestions } from "../bot/suggestions";
+import { memberThanks } from "../bot/thanks";
 import { listMemberAchievements } from "../bot/achievements-store";
 import { ACHIEVEMENTS, SECRET_LOCKED_BADGE, achievementImagePath, achievementTier } from "../bot/achievements-core";
 import { moderationStore } from "./store";
@@ -92,9 +94,10 @@ async function buildFrom(
   snapshot: GuildMemberSnapshot,
   self: boolean,
   now: Date,
+  client: Client | null,
 ): Promise<MemberProfileView> {
   const userId = identity.userId;
-  const [rank, month, dailyConfig, invites, chat, earned, images] = await Promise.all([
+  const [rank, month, dailyConfig, invites, chat, earned, images, thanks, suggestions] = await Promise.all([
     getActivityRank(guildId, userId),
     getActivityMonthlyPlace(guildId, userId, getUtcActivityPeriods(now).monthKey),
     loadDailyXpConfig(guildId),
@@ -102,6 +105,8 @@ async function buildFrom(
     getChatActivity(guildId, userId, now.getTime()),
     listMemberAchievements(guildId, userId).catch(() => []),
     moderationStore.getConfig(guildId).then(({ config }) => config.achievements.images).catch(() => ({} as Record<string, string>)),
+    memberThanks(guildId, userId, self ? 3 : 0).catch(() => ({ total: 0, rows: [] })),
+    memberSuggestions(guildId, userId, !self).catch(() => ({ total: 0, items: [] })),
   ]);
   const earnedAt = new Map(earned.map((row) => [row.id, row.earnedAt.toISOString()]));
   const badges: ProfileBadge[] = ACHIEVEMENTS.map((achievement) => {
@@ -130,6 +135,11 @@ async function buildFrom(
     dailyStreaksFor(guildId, [userId], dailyConfig, now),
   ]);
   const progress = getActivityLevelProgress(rank.totalXp);
+  const guild = guildFrom(client, guildId);
+  const names = new Map(await Promise.all(thanks.rows.map(async ({ fromId }) => {
+    const from = guild?.members.cache.get(fromId) ?? await guild?.members.fetch(fromId).catch(() => null);
+    return [fromId, from?.displayName ?? "Un membru"] as const;
+  })));
   return {
     self,
     user: { id: userId, name: identity.name, username: identity.username, avatar: identity.avatar },
@@ -157,6 +167,8 @@ async function buildFrom(
       nextAt: self ? dailyStatus.nextAt?.toISOString() ?? null : null,
     },
     invites: { verified: invites },
+    thanks: { total: thanks.total, latest: thanks.rows.map((row) => ({ from: names.get(row.fromId) ?? "Un membru", reason: row.reason, at: row.at.toISOString() })) },
+    suggestions,
     chat,
     badges,
   };
@@ -170,7 +182,7 @@ export async function buildMemberProfile(
   now = new Date(),
 ): Promise<MemberProfileView> {
   const snapshot = await snapshotGuildMember(client, guildId, identity.userId);
-  return buildFrom(guildId, identity, snapshot, true, now);
+  return buildFrom(guildId, identity, snapshot, true, now, client);
 }
 
 /** Profilul altui membru: doar dacă e acum pe server și nu e bot. Altfel null. */
@@ -188,7 +200,7 @@ export async function buildOtherMemberProfile(
     username: snapshot.username ?? "",
     avatar: snapshot.avatar ?? null,
   };
-  return buildFrom(guildId, identity, snapshot, false, now);
+  return buildFrom(guildId, identity, snapshot, false, now, client);
 }
 
 /** Doar membrii serverului văd profilurile altora. */

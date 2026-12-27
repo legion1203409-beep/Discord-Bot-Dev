@@ -32,6 +32,7 @@ import { Divider } from "./parts";
 import { RecruitmentSection } from "./RecruitmentSection";
 import { recruitmentFact, recruitmentView } from "./recruitment";
 import { ReportSection } from "./ReportSection";
+import { RoomsSection } from "./RoomsSection";
 import { TrendsSection } from "./TrendsSection";
 import { ScrollFx } from "./ScrollFx";
 import { buildAmbience } from "./sparks";
@@ -169,6 +170,7 @@ export function HomePage() {
       <main id="main">
         <Marquee />
         <CommunitySection online={online} members={members} live={live} />
+        <RoomsSection />
         <Divider />
         <ReportSection daily={daily} />
         <Divider />

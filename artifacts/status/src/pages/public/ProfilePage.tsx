@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
 import {
-  ArrowLeft, CalendarDays, Crown, Flame, Headphones, LoaderCircle, LogOut, MessageSquare, Search, Sparkles, Star, Trophy, UserPlus, Zap,
+  ArrowLeft, CalendarDays, Crown, Flame, Headphones, HeartHandshake, Lightbulb, LoaderCircle, LogOut, MessageSquare, Search, Sparkles, Star, Trophy, UserPlus, Zap,
 } from "lucide-react";
 import {
   PROFILE_ERRORS, PROFILE_LOGIN_URL, barHeights, chartDayLabel, dailyLine, daysInKingdom, fmt, formatDate, formatDay, formatVoice,
-  levelFraction, levelLine, profileAvatarUrl, profilePath, rankLine, sortedBadges, earnedCount, BADGE_GROUPS, BADGE_TIER_LABELS,
+  levelFraction, levelLine, profileAvatarUrl, profilePath, rankLine, sortedBadges, earnedCount, BADGE_GROUPS, BADGE_TIER_LABELS, SUGGESTION_LABELS, voteShare,
   type MemberProfile, type ProfileListEntry, type ProfileSession,
 } from "./profile-model";
 import "./profile-page.css";
@@ -294,6 +294,57 @@ function Badges({ profile }: { profile: MemberProfile }) {
   );
 }
 
+function Thanks({ profile, isMine }: { profile: MemberProfile; isMine: boolean }) {
+  const thanks = profile.thanks;
+  if (!thanks) return null;
+  return (
+    <section className="pf-panel pf-thanks" aria-labelledby="pf-thanks-t" data-testid="profile-thanks">
+      <div className="pf-panel-head"><h2 id="pf-thanks-t">Mulțumiri</h2></div>
+      <p className="pf-big"><HeartHandshake size={26} aria-hidden="true" /><b>{fmt(thanks.total)}</b> {thanks.total === 1 ? "primită" : "primite"}</p>
+      {thanks.latest.length ? (
+        <ul className="pf-notes">
+          {thanks.latest.map((item) => (
+            <li key={`${item.at}-${item.from}`}>
+              <p>{item.reason ? <>„{item.reason}”</> : "Ți-a mulțumit"}</p>
+              <small>{item.from}, {formatDate(item.at)}</small>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="pf-empty">{!isMine ? "Primite cu /multumesc, de la cei pe care i-a ajutat." : thanks.total ? "" : "Când ajuți pe cineva, îți poate mulțumi pe Discord cu /multumesc."}</p>}
+    </section>
+  );
+}
+
+function Suggestions({ profile, isMine }: { profile: MemberProfile; isMine: boolean }) {
+  const data = profile.suggestions;
+  if (!data || (!isMine && !data.items.length)) return null;
+  return (
+    <section className="pf-panel pf-ideas" aria-labelledby="pf-ideas-t" data-testid="profile-suggestions">
+      <div className="pf-panel-head">
+        <h2 id="pf-ideas-t">{isMine ? "Ideile tale" : "Idei acceptate"}</h2>
+        {data.total > data.items.length ? <span className="pf-badges-n">ultimele {data.items.length} din <b>{fmt(data.total)}</b></span> : null}
+      </div>
+      {data.items.length ? (
+        <ul>
+          {data.items.map((item) => {
+            const share = voteShare(item);
+            return (
+              <li key={item.id} className={`is-${item.status}`}>
+                <div className="pf-idea-top">
+                  {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.body}</a> : <span>{item.body}</span>}
+                  <em>{SUGGESTION_LABELS[item.status]}</em>
+                </div>
+                <span className={`pf-votes${share === null ? " is-none" : ""}`} aria-hidden="true"><i style={{ width: `${share ?? 0}%` }} /></span>
+                <small>{share === null ? "Încă fără voturi" : `${share}% pentru: ${fmt(item.up)} da, ${fmt(item.down)} nu`}</small>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="pf-empty"><Lightbulb size={18} aria-hidden="true" /> N-ai propus încă nimic. Scrie /sugestie pe Discord.</p>}
+    </section>
+  );
+}
+
 function Profile({ profile, viewerId, onLogout }: { profile: MemberProfile; viewerId: string; onLogout: () => void }) {
   const { member, activity, daily, invites, chat } = profile;
   const since = daysInKingdom(member.joinedAt);
@@ -361,6 +412,11 @@ function Profile({ profile, viewerId, onLogout }: { profile: MemberProfile; view
       {daily_ && isMine ? <p className={`pf-daily${daily.canClaim ? " is-ready" : ""}`} data-testid="profile-daily"><Crown size={16} aria-hidden="true" /> {daily_}</p> : null}
 
       <Badges profile={profile} />
+
+      <div className={`pf-pair${isMine || profile.suggestions?.items.length ? "" : " is-one"}`}>
+        <Thanks profile={profile} isMine={isMine} />
+        <Suggestions profile={profile} isMine={isMine} />
+      </div>
 
       <div className="pf-split">
         <ActivityChart key={profile.user.id} profile={profile} />

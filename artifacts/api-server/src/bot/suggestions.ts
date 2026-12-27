@@ -129,6 +129,29 @@ export async function castVote(id: number, userId: string, vote: 1 | -1): Promis
   return vote;
 }
 
+export type MemberSuggestion = { id: number; body: string; status: SuggestionStatus; up: number; down: number; at: string; url: string | null };
+
+/** Pentru profil: ultimele idei ale membrului; la ceilalți se văd doar cele acceptate. */
+export async function memberSuggestions(guildId: string, userId: string, onlyAccepted: boolean, limit = 5): Promise<{ total: number; items: MemberSuggestion[] }> {
+  await ensureSuggestionsTables();
+  const { rows } = await pool.query<Row & { up: number; down: number; total: number }>(
+    `SELECT s.*, COUNT(*) OVER ()::int AS total,
+            (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id AND v.vote = 1)::int AS up,
+            (SELECT COUNT(*) FROM suggestion_votes v WHERE v.suggestion_id = s.id AND v.vote = -1)::int AS down
+       FROM suggestions s
+      WHERE s.guild_id = $1 AND s.author_id = $2 AND s.message_id IS NOT NULL AND ($3::boolean IS FALSE OR s.status = 'accepted')
+      ORDER BY s.created_at DESC LIMIT $4`,
+    [guildId, userId, onlyAccepted, limit],
+  );
+  return {
+    total: rows[0]?.total ?? 0,
+    items: rows.map((row) => ({
+      id: Number(row.id), body: row.body.replace(/\s+/g, " ").trim().slice(0, 180), status: row.status, up: row.up, down: row.down, at: row.created_at.toISOString(),
+      url: `https://discord.com/channels/${row.guild_id}/${row.channel_id}/${row.message_id}`,
+    })),
+  };
+}
+
 /** Când a scris membrul ultima sugestie pe server, pentru pauza dintre ele. */
 async function lastSuggestionAt(guildId: string, userId: string): Promise<Date | null> {
   const { rows } = await pool.query<{ created_at: Date }>(

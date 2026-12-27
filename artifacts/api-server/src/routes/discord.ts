@@ -6,6 +6,7 @@ import { fetchDiscordGuildStats, fetchDiscordGuildStatsViaRest } from "./discord
 import { completedStatsDay, getDailyStats, getServerTrends, type ServerTrends } from "../bot/daily-stats";
 import { getConfigCached } from "../bot/config-cache";
 import { publicPartners, type PublicPartners } from "../bot/partner-top";
+import { publicRooms } from "../bot/voice-rooms";
 import { thanksTop, type ThanksTop } from "../bot/thanks";
 
 const router: IRouter = Router();
@@ -81,6 +82,21 @@ router.get("/discord/thanks", async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Failed to compute the thanks leaderboard");
     res.status(503).json({ error: "Mulțumirile nu sunt disponibile momentan." });
+  }
+});
+
+/** Camerele vocale deschise acum. Citite din memorie, deci fără cache pe server. */
+router.get("/discord/rooms", async (req, res) => {
+  try {
+    const { voiceRooms } = await getConfigCached(GUILD_ID);
+    const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
+    const enabled = Boolean(voiceRooms.enabled && voiceRooms.hubChannelId && guild);
+    res.set("Cache-Control", "public, max-age=10").status(200).json({
+      enabled, hubUrl: enabled ? `https://discord.com/channels/${GUILD_ID}/${voiceRooms.hubChannelId}` : null, rooms: enabled ? publicRooms(guild!) : [],
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to read the open voice rooms");
+    res.status(503).json({ error: "Camerele nu sunt disponibile momentan." });
   }
 });
 

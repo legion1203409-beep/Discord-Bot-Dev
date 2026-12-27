@@ -18,7 +18,7 @@ vi.mock("../voice-rooms-store", () => ({
   deleteRoom: vi.fn(async (id: string) => { saved.delete(id); }),
   loadRooms: vi.fn(async () => []),
 }));
-import { __voiceRooms, handleRoomInteraction, isVoiceRoom, onVoiceRoomState, renameWait, roomOverwrites, sweepVoiceRooms, textProblem } from "../voice-rooms";
+import { __voiceRooms, handleRoomInteraction, isVoiceRoom, onVoiceRoomState, publicRooms, renameWait, roomOverwrites, sweepVoiceRooms, textProblem } from "../voice-rooms";
 
 /* Un server mic, cu permisiunile calculate ca pe Discord. */
 class Coll<V> extends Map<string, V> {
@@ -195,6 +195,14 @@ describe("camera ta", () => {
     vi.useRealTimers();
     expect(lfg.messages.delete).toHaveBeenCalledTimes(1);
     expect(room().lfg).toBeNull();
+  });
+
+  it("pe site: camerele, jocul și câți lipsesc, dar nu cele ascunse", async () => {
+    await go(ANA, HUB);
+    await press(ANA, "modal", "room_lfg", { fields: { game: "CS2", need: "3", details: "" } });
+    expect(publicRooms(guild)).toEqual([{ id: room().channelId, name: "🔊 Camera lui Ana", people: 1, limit: 0, locked: false, game: "CS2", missing: 3, url: `https://discord.com/channels/${G}/${room().channelId}` }]);
+    await press(ANA, "button", "room_hide");
+    expect(publicRooms(guild)).toEqual([]);
   });
 
   it("filtrează textele și respectă limita Discord la nume", () => {
