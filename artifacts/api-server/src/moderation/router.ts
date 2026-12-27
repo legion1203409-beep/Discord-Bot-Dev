@@ -191,7 +191,7 @@ import {
 } from "../bot/oracle-settings";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "../bot/db";
 import {
-  MAX_TICKET_CATEGORIES, REPUTATION_PERIODS, getStaffReputation, normalizeSupportTicketsConfig, publishSupportTicketPanel,
+  MAX_TICKET_CATEGORIES, REPUTATION_PERIODS, getStaffReputation, normalizeSupportTicketsConfig, publishSupportTicketPanels,
 } from "../bot/support-tickets";
 import { loadOracleSettings, loadChannelNamesSetting, saveChannelNamesSetting } from "../bot/db";
 import { CHANNEL_NAME_CATALOG, setChannelNamesLoader } from "../bot/channel-provisioning";
@@ -599,6 +599,7 @@ const supportTicketCategorySchema = z.object({
   emoji: z.string().trim().max(32),
   description: z.string().trim().max(100),
   parentId: snowflake.or(z.literal("")),
+  panelChannelId: snowflake.or(z.literal("")).optional(),
   staffRoleIds: z.array(snowflake).max(10),
   welcome: z.string().trim().max(1_500),
   askReason: z.boolean(),
@@ -616,6 +617,7 @@ const supportTicketsSchema = z.object({
   maxOpenPerUser: z.number().int().min(1).max(5),
   deleteAfterClose: z.boolean(),
   staffWriteAfterClaim: z.boolean().optional(),
+  extraPanels: z.array(z.object({ channelId: snowflake, messageId: snowflake }).strict()).max(MAX_TICKET_CATEGORIES).optional(),
   rating: z.object({
     enabled: z.boolean(),
     question: z.string().trim().max(200),
@@ -3358,14 +3360,10 @@ router.post("/guilds/:guildId/support-tickets/publish", asyncRoute(async (req, r
   if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu este conectat la Discord.");
   const config = await loadSupportTickets(guildId);
   if (!config.enabled) throw new ModerationAuthError(400, "Pornește tichetele și salvează înainte să publici panoul.");
-  let messageId: string;
-  try {
-    messageId = await publishSupportTicketPanel(client, guildId, config);
-  } catch (error) {
-    throw new ModerationAuthError(400, error instanceof Error ? error.message : "Panoul nu s-a putut publica.");
-  }
-  const saved = await saveSupportTickets(guildId, { ...config, panelMessageId: messageId });
-  res.set("Cache-Control", "no-store").json({ supportTickets: saved, messageId });
+  const { error, ...panels } = await publishSupportTicketPanels(client, guildId, config);
+  const saved = await saveSupportTickets(guildId, { ...config, ...panels });
+  if (error) throw new ModerationAuthError(400, error);
+  res.set("Cache-Control", "no-store").json({ supportTickets: saved, messageId: panels.panelMessageId });
 }));
 
 router.get("/guilds/:guildId/support-tickets/reputation", asyncRoute(async (req, res) => {
@@ -4401,6 +4399,7 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
       ...value.supportTickets,
       rating: { ...(current?.rating ?? {}), ...value.supportTickets.rating },
       panelMessageId: current?.panelMessageId ?? value.supportTickets.panelMessageId,
+      extraPanels: current?.extraPanels ?? [],
     });
     anyWriteSucceeded = true;
   }

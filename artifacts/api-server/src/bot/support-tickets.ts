@@ -35,6 +35,8 @@ export type SupportTicketCategory = {
   description: string;
   /** The Discord category the channels go under; empty = the one of the panel's channel. */
   parentId: string;
+  /** Its own panel in another channel; empty = the main panel. */
+  panelChannelId: string;
   /** Staff roles of this category; empty = the general staff roles. */
   staffRoleIds: string[];
   /** The first message in the ticket; {user} is the member. */
@@ -43,10 +45,14 @@ export type SupportTicketCategory = {
   askReason: boolean;
 };
 
+/** Un panou separat, publicat; ține bot-ul evidența lui. */
+export type TicketPanelRef = { channelId: string; messageId: string };
+
 export type SupportTicketsConfig = {
   enabled: boolean;
   panelChannelId: string;
   panelMessageId: string;
+  extraPanels: TicketPanelRef[];
   panelTitle: string;
   panelDescription: string;
   color: string;
@@ -84,16 +90,17 @@ export const MAX_TICKET_CATEGORIES = 25;
 export const MAX_PANEL_BUTTONS = 10;
 
 const DEFAULT_CATEGORIES: SupportTicketCategory[] = [
-  { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Ai o întrebare sau ai nevoie de ajutor.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
-  { id: "raport", label: "Raportează un membru", emoji: "🚨", description: "Cineva încalcă regulile.", parentId: "", staffRoleIds: [], welcome: "{user}, mulțumim că ne anunți. Scrie cine, ce s-a întâmplat și, dacă poți, pune capturi.", askReason: true },
-  { id: "tehnic", label: "Problemă tehnică", emoji: "🛠️", description: "Un bot, un rol sau un canal nu merge.", parentId: "", staffRoleIds: [], welcome: "{user}, descrie problema și ce ai încercat deja.", askReason: false },
-  { id: "intrebari", label: "Întrebări despre server", emoji: "❓", description: "Reguli, roluri, evenimente.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Pune întrebarea, te ajutăm imediat.", askReason: false },
+  { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Ai o întrebare sau ai nevoie de ajutor.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
+  { id: "raport", label: "Raportează un membru", emoji: "🚨", description: "Cineva încalcă regulile.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "{user}, mulțumim că ne anunți. Scrie cine, ce s-a întâmplat și, dacă poți, pune capturi.", askReason: true },
+  { id: "tehnic", label: "Problemă tehnică", emoji: "🛠️", description: "Un bot, un rol sau un canal nu merge.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "{user}, descrie problema și ce ai încercat deja.", askReason: false },
+  { id: "intrebari", label: "Întrebări despre server", emoji: "❓", description: "Reguli, roluri, evenimente.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "Salut, {user}! Pune întrebarea, te ajutăm imediat.", askReason: false },
 ];
 
 export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   enabled: false,
   panelChannelId: "",
   panelMessageId: "",
+  extraPanels: [],
   panelTitle: "🎫 Deschide un tichet",
   panelDescription: "Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.",
   color: "#d8a964",
@@ -133,6 +140,7 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
         emoji: text(item.emoji, "🎫", 32),
         description: typeof item.description === "string" ? item.description.trim().slice(0, 100) : "",
         parentId: isSnowflake(item.parentId) ? item.parentId : "",
+        panelChannelId: isSnowflake(item.panelChannelId) ? item.panelChannelId : "",
         staffRoleIds: roleList(item.staffRoleIds),
         welcome: text(item.welcome, "Salut, {user}! Spune-ne cu ce te putem ajuta.", 1_500),
         askReason: item.askReason === true,
@@ -145,6 +153,9 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
     enabled: raw.enabled === true,
     panelChannelId: isSnowflake(raw.panelChannelId) ? raw.panelChannelId : "",
     panelMessageId: isSnowflake(raw.panelMessageId) ? raw.panelMessageId : "",
+    extraPanels: (Array.isArray(raw.extraPanels) ? raw.extraPanels : [])
+      .filter((item: any) => isSnowflake(item?.channelId) && isSnowflake(item?.messageId))
+      .map((item: any) => ({ channelId: item.channelId, messageId: item.messageId })).slice(0, MAX_TICKET_CATEGORIES),
     panelTitle: text(raw.panelTitle, defaults.panelTitle, 256),
     panelDescription: text(raw.panelDescription, defaults.panelDescription, 2_000),
     color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : defaults.color,
@@ -245,29 +256,68 @@ export function buildTicketPanel(config: SupportTicketsConfig) {
   return { embeds: [embed], components };
 }
 
-/** Posts the panel, or updates the one already posted; returns the message id. */
-export async function publishSupportTicketPanel(client: Client, guildId: string, config: SupportTicketsConfig): Promise<string> {
-  if (!config.panelChannelId) throw new Error("Alege canalul panoului de tichete.");
-  if (!config.categories.length) throw new Error("Adaugă cel puțin o categorie.");
-  const channel = await client.channels.fetch(config.panelChannelId).catch(() => null);
-  if (!channel?.isTextBased() || !("send" in channel) || ("guildId" in channel && channel.guildId !== guildId)) {
-    throw new Error("Canalul panoului nu e un canal text al serverului sau botul nu îl vede.");
+/** Categoriile care stau pe același panou: cele fără canal propriu pe panoul mare, restul pe canalul lor. */
+export function panelGroups(config: SupportTicketsConfig): Array<{ channelId: string; own: boolean; categories: SupportTicketCategory[] }> {
+  const groups = new Map<string, SupportTicketCategory[]>();
+  for (const category of config.categories) {
+    const channelId = category.panelChannelId && category.panelChannelId !== config.panelChannelId ? category.panelChannelId : "";
+    groups.set(channelId, [...groups.get(channelId) ?? [], category]);
   }
-  const payload = buildTicketPanel(config);
-  const banner = async () => {
-    const card = canAttach(channel) ? await quickCard(() => renderCard({ kind: "ticket-panel", type: "", title: config.panelTitle, note: "Alege mai jos ce te aduce aici" }), 8_000) : null;
-    return card ? { files: [card], attachments: [] } : {};
-  };
-  if (config.panelMessageId && "messages" in channel) {
-    const existing = await channel.messages.fetch(config.panelMessageId).catch(() => null);
+  return [...groups].map(([channelId, categories]) => ({ channelId: channelId || config.panelChannelId, own: Boolean(channelId), categories }));
+}
+
+async function publishOnePanel(client: Client, guildId: string, config: SupportTicketsConfig, messageId: string, group: ReturnType<typeof panelGroups>[number]): Promise<string> {
+  const single = group.own && group.categories.length === 1 ? group.categories[0]! : null;
+  const where = single ? ` pentru „${single.label}”` : "";
+  const channel = await client.channels.fetch(group.channelId).catch(() => null);
+  if (!channel?.isTextBased() || !("send" in channel) || ("guildId" in channel && channel.guildId !== guildId)) {
+    throw new Error(`Canalul panoului${where} nu e un canal text al serverului sau botul nu îl vede.`);
+  }
+  // Un panou cu o singură categorie vorbește doar despre ea.
+  const view = { ...config, categories: group.categories, ...(single ? { panelTitle: `${single.emoji} ${single.label}` } : {}) };
+  const payload = buildTicketPanel(view);
+  if (single) {
+    payload.embeds[0]!.setDescription(single.description || "Apasă butonul de mai jos.").setFields({
+      name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide un canal privat, doar pentru tine și staff.\n**3.** Vorbiți acolo până e gata.",
+    });
+  }
+  const card = canAttach(channel) ? await quickCard(() => renderCard({
+    kind: "ticket-panel", type: (single && formKindOf(guildId, single.parentId)) ?? "", title: single?.label ?? config.panelTitle, note: single?.description || "Alege mai jos ce te aduce aici",
+  }), 8_000) : null;
+  if (messageId && "messages" in channel) {
+    const existing = await channel.messages.fetch(messageId).catch(() => null);
     if (existing) {
-      await existing.edit({ ...payload, ...await banner() });
+      await existing.edit({ ...payload, ...(card ? { files: [card], attachments: [] } : {}) });
       return existing.id;
     }
   }
-  const { files } = await banner() as { files?: CardFile[] };
-  const message = await channel.send({ ...payload, ...(files ? { files } : {}) });
-  return message.id;
+  return (await channel.send({ ...payload, ...(card ? { files: [card] } : {}) })).id;
+}
+
+/** Pune sau actualizează toate panourile. Ce a reușit se întoarce chiar dacă altul a picat, ca să nu apară dubluri la următoarea încercare. */
+export async function publishSupportTicketPanels(client: Client, guildId: string, config: SupportTicketsConfig): Promise<{ panelMessageId: string; extraPanels: TicketPanelRef[]; error: string | null }> {
+  const groups = panelGroups(config);
+  let panelMessageId = config.panelMessageId;
+  let error: string | null = groups.length ? null : "Adaugă cel puțin o categorie.";
+  const extraPanels: TicketPanelRef[] = [];
+  for (const group of groups) {
+    const known = group.own ? config.extraPanels.find((panel) => panel.channelId === group.channelId)?.messageId ?? "" : panelMessageId;
+    try {
+      if (!group.channelId) throw new Error("Alege canalul panoului de tichete.");
+      const messageId = await publishOnePanel(client, guildId, config, known, group);
+      if (group.own) extraPanels.push({ channelId: group.channelId, messageId });
+      else panelMessageId = messageId;
+    } catch (caught) {
+      error ??= caught instanceof Error ? caught.message : "Panoul nu s-a putut publica.";
+      if (group.own && known) extraPanels.push({ channelId: group.channelId, messageId: known });
+    }
+  }
+  // Panourile mutate în alt canal nu rămân în urmă.
+  for (const old of config.extraPanels.filter((panel) => !groups.some((group) => group.own && group.channelId === panel.channelId))) {
+    const channel = await client.channels.fetch(old.channelId).catch(() => null);
+    if (channel?.isTextBased() && "messages" in channel) await channel.messages.delete(old.messageId).catch(() => undefined);
+  }
+  return { panelMessageId, extraPanels, error };
 }
 
 /* ------------------------------------------------------------------ */
@@ -303,19 +353,22 @@ async function openTicket(
 ): Promise<void> {
   const guild = interaction.guild!;
   await ensureSupportTicketTables();
-  const open = await pool.query<{ channel_id: string }>(
-    `SELECT channel_id FROM support_tickets WHERE guild_id = $1 AND opener_id = $2 AND status = 'open' AND category_id NOT LIKE 'ext:%' ORDER BY opened_at`,
+  const open = await pool.query<{ channel_id: string; category_id?: string }>(
+    `SELECT channel_id, category_id FROM support_tickets WHERE guild_id = $1 AND opener_id = $2 AND status = 'open' AND category_id NOT LIKE 'ext:%' ORDER BY opened_at`,
     [guild.id, interaction.user.id],
   );
   // A ticket whose channel was deleted by hand does not count.
-  const alive = open.rows.filter((row) => guild.channels.cache.has(row.channel_id));
+  // Each panel counts on its own: an open help ticket does not block a partnership from its separate panel.
+  const elsewhere = panelGroups(config).filter((group) => !group.categories.some((item) => item.id === category.id)).flatMap((group) => group.categories.map((item) => item.id));
+  const alive = open.rows.filter((row) => guild.channels.cache.has(row.channel_id) && !elsewhere.includes(row.category_id ?? ""));
   if (alive.length >= config.maxOpenPerUser) {
     await interaction.editReply(`🎫 Ai deja ${alive.length === 1 ? "un tichet deschis" : `${alive.length} tichete deschise`}: ${alive.map((row) => `<#${row.channel_id}>`).join(", ")}. Închide-l înainte să deschizi altul.`);
     return;
   }
   const staff = staffRolesFor(config, category).filter((roleId) => guild.roles.cache.has(roleId));
+  const panelChannelId = category.panelChannelId || config.panelChannelId;
   const parentId = category.parentId
-    || (config.panelChannelId ? (guild.channels.cache.get(config.panelChannelId) as TextChannel | undefined)?.parentId ?? undefined : undefined);
+    || (panelChannelId ? (guild.channels.cache.get(panelChannelId) as TextChannel | undefined)?.parentId ?? undefined : undefined);
   const access = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks];
   const overwrites: OverwriteResolvable[] = [
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },

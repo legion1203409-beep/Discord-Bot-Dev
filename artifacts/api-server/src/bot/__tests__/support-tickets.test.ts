@@ -9,7 +9,7 @@ vi.mock("../db", async (importOriginal) => ({
 }));
 
 import {
-  DEFAULT_SUPPORT_TICKETS_CONFIG, buildStaffReputationEmbed, buildTicketPanel, categorySlug, handleSupportTicketInteraction,
+  DEFAULT_SUPPORT_TICKETS_CONFIG, buildStaffReputationEmbed, buildTicketPanel, publishSupportTicketPanels, categorySlug, handleSupportTicketInteraction,
   isTicketStaff, normalizeSupportTicketsConfig, ratingRow, reputationScore, stars, ticketChannelName, transcriptLine,
 } from "../support-tickets";
 import * as db from "../db";
@@ -36,6 +36,31 @@ describe("setările tichetelor", () => {
   it("nume de canal citibile", () => {
     expect(categorySlug("Întrebări despre server")).toBe("intrebari-despre-server");
     expect(ticketChannelName(DEFAULT_SUPPORT_TICKETS_CONFIG.categories[1]!, "Ion.Pop_99")).toBe("🚨・raporteaza-un-membru-ion-pop-99");
+  });
+});
+
+describe("panouri separate", () => {
+  const [help, report] = DEFAULT_SUPPORT_TICKETS_CONFIG.categories;
+  const config = { ...DEFAULT_SUPPORT_TICKETS_CONFIG, panelChannelId: "100000000", categories: [help!, { ...report!, id: "parteneriat", label: "Parteneriat", panelChannelId: "200000000" }] };
+  const room = (fail = false) => ({
+    isTextBased: () => true, guildId: "g", send: vi.fn(async (_payload: unknown) => { if (fail) throw new Error("Missing Permissions"); return { id: "900000001" }; }),
+    messages: { fetch: vi.fn(async () => null), delete: vi.fn(async () => undefined) },
+  });
+  it("categoria cu canal propriu are panoul ei, restul stau pe cel mare; panoul mutat se șterge", async () => {
+    const rooms: Record<string, ReturnType<typeof room>> = { "100000000": room(), "200000000": room(), "300000000": room() };
+    const client = { channels: { fetch: async (id: string) => rooms[id] } };
+    const result = await publishSupportTicketPanels(client as never, "g", { ...config, extraPanels: [{ channelId: "300000000", messageId: "700000000" }] });
+    expect(result).toEqual({ panelMessageId: "900000001", extraPanels: [{ channelId: "200000000", messageId: "900000001" }], error: null });
+    expect(JSON.stringify(rooms["100000000"]!.send.mock.calls[0]![0])).not.toContain("tichet_open_parteneriat");
+    const apart = JSON.stringify(rooms["200000000"]!.send.mock.calls[0]![0]);
+    expect(apart).toContain("tichet_open_parteneriat");
+    expect(apart).not.toContain("tichet_open_ajutor");
+    expect(rooms["300000000"]!.messages.delete).toHaveBeenCalledWith("700000000");
+  });
+  it("dacă unul pică, cel pus rămâne ținut minte", async () => {
+    const rooms: Record<string, ReturnType<typeof room>> = { "100000000": room(), "200000000": room(true) };
+    const result = await publishSupportTicketPanels({ channels: { fetch: async (id: string) => rooms[id] } } as never, "g", config);
+    expect(result).toMatchObject({ panelMessageId: "900000001", extraPanels: [], error: "Missing Permissions" });
   });
 });
 

@@ -319,7 +319,7 @@ function flowError(kind: FlowKind, flow: TicketFlow | undefined): string | null 
 /* ------------------------------------------------------------------ */
 
 export type SupportCategory = {
-  id: string; label: string; emoji: string; description: string; parentId: string; staffRoleIds: string[]; welcome: string; askReason: boolean;
+  id: string; label: string; emoji: string; description: string; parentId: string; panelChannelId?: string; staffRoleIds: string[]; welcome: string; askReason: boolean;
 };
 export type SupportTickets = {
   enabled: boolean; panelChannelId: string; panelMessageId: string; panelTitle: string; panelDescription: string; color: string;

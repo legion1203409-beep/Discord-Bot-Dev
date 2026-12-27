@@ -578,7 +578,7 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
   category: SupportCategory; index: number; count: number; categories: Array<{ id: string; name: string }>;
   onChange: (change: Partial<SupportCategory>) => void; onMove: (step: -1 | 1) => void; onRemove: () => void;
 }) {
-  const { roles } = usePanel();
+  const { roles, channels } = usePanel();
   const id = useId();
   return (
     <div className="pn-stk-cat" data-testid={`tickets-bot-category-${index}`}>
@@ -595,6 +595,8 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
       </div>
       {!category.label.trim() ? <p className="pn-err" role="alert">Categoria are nevoie de un nume.</p> : null}
       <Fields>
+        <ChannelField label="Panou separat" selectLabel={`Canalul panoului pentru ${category.label}`} value={category.panelChannelId || null} channels={channels} wide
+          hint="Gol: butonul stă pe panoul mare. Ales: categoria are panoul ei, cu banner și buton, în canalul acesta." onChange={(next) => onChange({ panelChannelId: next ?? "" })} />
         <Fld wide label="Descrierea din meniu" htmlFor={`${id}-d`} hint="Un rând scurt sub nume, în meniul din Discord.">
           <input id={`${id}-d`} className="pn-inp" maxLength={100} value={category.description} onChange={(event) => onChange({ description: event.target.value })} />
         </Fld>
@@ -602,7 +604,7 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
           <textarea id={`${id}-w`} className="pn-inp" rows={3} maxLength={1_500} value={category.welcome} data-testid={`tickets-bot-category-${index}-welcome`}
             onChange={(event) => onChange({ welcome: event.target.value })} />
         </Fld>
-        <Fld label="Categoria din Discord" htmlFor={`${id}-p`} hint="Unde apar canalele. Goală: aceeași cu a canalului cu panoul.">
+        <Fld wide label="Categoria din Discord" htmlFor={`${id}-p`} hint="Unde apar canalele. Goală: aceeași cu a canalului cu panoul.">
           <select id={`${id}-p`} className="pn-inp" value={category.parentId} onChange={(event) => onChange({ parentId: event.target.value })}>
             <option value="">Ca panoul</option>
             {category.parentId && !categories.some((item) => item.id === category.parentId) ? <option value={category.parentId}>Categorie salvată ({category.parentId})</option> : null}
@@ -622,7 +624,9 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
   );
 }
 
-function SupportTicketsPreview({ tickets }: { tickets: SupportTickets }) {
+function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
+  const apart = all.categories.filter((category) => category.panelChannelId && category.panelChannelId !== all.panelChannelId);
+  const tickets = { ...all, categories: all.categories.filter((category) => !apart.includes(category)) };
   const color = /^#[0-9a-f]{6}$/i.test(tickets.color) ? tickets.color : "#d8a964";
   return (
     <div className="pn-dc" data-testid="tickets-bot-preview">
@@ -645,6 +649,12 @@ function SupportTicketsPreview({ tickets }: { tickets: SupportTickets }) {
             : <div className="pn-stk-btns" aria-hidden="true" data-testid="tickets-bot-preview-buttons">{tickets.categories.map((category, index) => <span key={category.id} data-tone={index % 4}>{category.emoji} {category.label || "…"}</span>)}</div>}
         </div>
       </div>
+      {apart.length ? (
+        <>
+          <p className="pn-dc-k">Panouri separate, în canalul lor</p>
+          <div className="pn-stk-btns" aria-hidden="true" data-testid="tickets-bot-preview-apart">{apart.map((category) => <span key={category.id} data-tone={0}>{category.emoji} {category.label || "…"}</span>)}</div>
+        </>
+      ) : null}
       {tickets.rating.enabled ? (
         <>
           <p className="pn-dc-k">După închidere, în privat</p>
@@ -725,7 +735,7 @@ function BotTicketsModule() {
                 onChange={(next) => setTickets({ deleteAfterClose: next })} />
               <Fld wide label="Publică panoul" hint={unsaved ? "Salvează întâi (bara de jos), apoi publică." : tickets.panelMessageId ? "Panoul există: publicarea îl actualizează, nu face altul." : "Pune mesajul cu butoanele în canalul ales."}>
                 <div>
-                  <button type="button" className="pn-btn pn-btn-sm" data-testid="tickets-bot-publish" disabled={publishing || unsaved || !tickets.enabled || !tickets.panelChannelId}
+                  <button type="button" className="pn-btn pn-btn-sm" data-testid="tickets-bot-publish" disabled={publishing || unsaved || !tickets.enabled || (!tickets.panelChannelId && tickets.categories.some((category) => !category.panelChannelId))}
                     onClick={() => void publish()}><Ico name="send" />{publishing ? "Se publică…" : tickets.panelMessageId ? "Actualizează panoul" : "Publică panoul"}</button>
                 </div>
               </Fld>

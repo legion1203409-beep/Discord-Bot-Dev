@@ -1036,11 +1036,11 @@ export function useModerationConfig(guildId: string | null) {
 }
 
 export type SupportTicketCategory = {
-  id: string; label: string; emoji: string; description: string; parentId: string; staffRoleIds: string[]; welcome: string; askReason: boolean;
+  id: string; label: string; emoji: string; description: string; parentId: string; panelChannelId?: string; staffRoleIds: string[]; welcome: string; askReason: boolean;
 };
 export type SupportTicketsConfig = {
   enabled: boolean; panelChannelId: string; panelMessageId: string; panelTitle: string; panelDescription: string; color: string;
-  staffRoleIds: string[]; logChannelId: string; maxOpenPerUser: number; deleteAfterClose: boolean; staffWriteAfterClaim?: boolean;
+  staffRoleIds: string[]; logChannelId: string; maxOpenPerUser: number; deleteAfterClose: boolean; staffWriteAfterClaim?: boolean; extraPanels?: Array<{ channelId: string; messageId: string }>;
   rating: SupportTicketRating; categories: SupportTicketCategory[];
 };
 /** Where the stars question goes, and which of the other bot's ticket categories ask for stars too. */
