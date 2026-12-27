@@ -15,6 +15,8 @@ describe("cardurile botului", () => {
       renderCard({ kind: "suggestion", id: 7, name: "Ana", status: "open", up: 0, down: 0, avatar: null }),
       renderCard({ kind: "suggestion", id: 7, name: "Ana", status: "accepted", up: 0, down: 0, avatar: null }),
       renderCard({ kind: "suggestion", id: 7, name: "Ana", status: "rejected", up: 1, down: 900, avatar: null }),
+      renderCard({ kind: "room", name: "🔊", owner: "", state: "hidden", limit: 0, avatar: broken }),
+      renderCard({ kind: "lfg", game: "CS2", details: "", here: 1, total: 21, faces: [] }),
       renderCard({ kind: "podium", title: "Top", period: "azi", rows: [{ name: "", value: "1 mesaj", avatar: broken }] }),
     ]);
     for (const file of made) expect(isGif(file)).toBe(true);

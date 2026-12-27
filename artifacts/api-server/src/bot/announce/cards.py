@@ -4,6 +4,8 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   podium      {title, period, rows: [{name, value, avatar}]}  locul 1 la mijloc, cu coroană
   fazan       {word, note}                                    tăblița cu ultimele 2 litere aprinse
   fazan-win   {name, word, detail, avatar}                    cine a închis runda
+  room        {name, owner, avatar, state, limit}             bannerul din camera vocală
+  lfg         {game, details, here, total, avatars}           „Caut coechipieri”, cu locurile libere
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -194,6 +196,93 @@ def fazan_win(data):
     return base.animate(base.background(), layer)
 
 
+def lock(layer, cx, cy, size, color, closed):
+    """Lacăt desenat, fiindcă fontul nu are emoji."""
+    s = size * 4
+    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    lift = 0 if closed else -0.13 * s
+    d.arc((0.27 * s, 0.1 * s + lift, 0.73 * s, 0.62 * s + lift), 180, 360, fill=color, width=int(0.09 * s))
+    d.rectangle((0.27 * s, 0.34 * s + lift, 0.36 * s, 0.52 * s), fill=color)
+    if closed:
+        d.rectangle((0.64 * s, 0.34 * s, 0.73 * s, 0.52 * s), fill=color)
+    d.rounded_rectangle((0.17 * s, 0.46 * s, 0.83 * s, 0.93 * s), radius=int(0.09 * s), fill=color)
+    d.ellipse((0.43 * s, 0.6 * s, 0.57 * s, 0.74 * s), fill=DARK)
+    layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (int(cx - size / 2), int(cy - size / 2)))
+
+
+ROOM_STATES = {
+    "open": ("Deschisă pentru toți", GREEN),
+    "locked": ("Încuiată: doar invitații", (244, 178, 84)),
+    "hidden": ("Ascunsă: doar invitații o văd", (170, 160, 210)),
+}
+
+
+def room(data):
+    base.H = 320
+    state, color = ROOM_STATES.get(data.get("state"), ROOM_STATES["open"])
+    owner = label(data.get("owner"), "Un membru")
+    layer = glow(blank(), lambda g: g.ellipse((76, 56, 284, 264), fill=(255, 122, 52, 140)), 22)
+    portrait(layer, 180, 160, 84, GOLD, data.get("avatar"), owner)
+    d = ImageDraw.Draw(layer)
+    x, right = 322, W - 62
+    small, tag = base.font(SANS, 17), " ".join("CAMERA TA")
+    d.text((x, 76), tag, font=small, fill=SOFT, anchor="lm")
+    d.line((x + d.textlength(tag, font=small) + 18, 76, right, 76), fill=LINE, width=2)
+    title, big = base.fitted(d, label(data.get("name"), "Cameră"), SERIF, 56, 28, right - x)
+    layer = glow(layer, lambda g: g.text((x, 141), title, font=big, fill=(255, 107, 61, 150), anchor="lm"), 10)
+    d = ImageDraw.Draw(layer)
+    d.text((x, 138), title, font=big, fill=GOLD, anchor="lm")
+    fnt = base.font(SANS, 22)
+    w = d.textlength(state, font=fnt) + 78
+    d.rounded_rectangle((x, 186, x + w, 234), radius=24, fill=(24, 17, 14, 255), outline=color, width=2)
+    lock(layer, x + 32, 208, 30, color + (255,), data.get("state") in ("locked", "hidden"))
+    d = ImageDraw.Draw(layer)
+    d.text((x + 56, 210), state, font=fnt, fill=color, anchor="lm")
+    limit = int(data.get("limit") or 0)
+    line, fnt = base.fitted(d, f"Stăpân: {owner}  ·  {f'cel mult {limit}' if limit else 'fără limită'}", SANS, 20, 15, right - x)
+    d.text((x, 264), line, font=fnt, fill=(214, 196, 170), anchor="lm")
+    return base.animate(base.background(), layer)
+
+
+def lfg(data):
+    base.H = 360
+    total = max(1, min(99, int(data.get("total") or 1)))
+    here = max(0, min(total, int(data.get("here") or 0)))
+    faces = [face for face in data.get("faces") or [] if isinstance(face, dict)][:here]
+    layer = blank()
+    d = ImageDraw.Draw(layer)
+    kicker(d, "Caut coechipieri", 56)
+    title, big = base.fitted(d, label(data.get("game"), "Joc"), SERIF, 70, 32, W - 160)
+    layer = glow(layer, lambda g: g.text((W / 2, 119), title, font=big, fill=(255, 107, 61, 170), anchor="mm"), 12)
+    d = ImageDraw.Draw(layer)
+    d.text((W / 2, 116), title, font=big, fill=GOLD, anchor="mm")
+    note = label(data.get("details"))
+    if note:
+        note, fnt = base.fitted(d, note, SANS, 21, 16, W - 200)
+        d.text((W / 2, 168), note, font=fnt, fill=(214, 196, 170), anchor="mm")
+    # Un loc = un cerc; peste 8 locuri, ultimul spune câte mai sunt.
+    shown = min(total, 8)
+    radius, step = 38, 100
+    left = W / 2 - (shown - 1) * step / 2
+    for spot in range(shown):
+        cx, cy = int(left + spot * step), 234
+        if total > shown and spot == shown - 1:
+            base.disc(layer, cx, cy, radius, (38, 26, 20, 255))
+            ImageDraw.Draw(layer).text((cx, cy), f"+{total - shown + 1}", font=base.font(SANS, 24), fill=SOFT, anchor="mm")
+        elif spot < here:
+            face = faces[spot] if spot < len(faces) else {}
+            portrait(layer, cx, cy, radius, GOLD, face.get("avatar"), label(face.get("name"), "?"))
+        else:
+            base.disc(layer, cx, cy, radius + 6, LINE + (255,))
+            base.disc(layer, cx, cy, radius + 4, (22, 16, 13, 255))
+            ImageDraw.Draw(layer).text((cx, cy), "+", font=base.font(SANS, 38), fill=(150, 118, 76), anchor="mm")
+    missing = total - here
+    text = "Echipa e completă" if not missing else "Mai lipsește 1" if missing == 1 else f"Mai lipsesc {missing}"
+    ImageDraw.Draw(layer).text((W / 2, 310), text, font=base.font(SANS, 25), fill=(255, 176, 112), anchor="mm")
+    return base.animate(base.background(), layer)
+
+
 def suggestion(data):
     base.H = 320
     status = data.get("status")
@@ -253,7 +342,7 @@ def stamp(layer, text, color, cx, cy):
     layer.alpha_composite(shape, (cx - shape.width // 2, cy - shape.height // 2))
 
 
-KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion}
+KINDS = {"podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg}
 
 
 def main():

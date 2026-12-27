@@ -85,7 +85,7 @@ beforeEach(() => {
     guild.members.cache.set(id, member);
   }
   guild.members.fetch = async (id: string) => guild.members.cache.get(id);
-  guild.members.me = { permissions: new PermissionsBitField(P.Administrator) };
+  guild.members.me = { id: ME, roleIds: [], permissions: new PermissionsBitField(P.Administrator) };
   guild.channels.fetch = async () => null;
   guild.channels.create = vi.fn(async (o: any) => { const made = voiceChannel(`90000000000000010${++next}`, o.name, o.permissionOverwrites, o.userLimit); guild.channels.cache.set(made.id, made); return made; });
   // Doar verificații văd canalul, iar pe el nu se vorbește.

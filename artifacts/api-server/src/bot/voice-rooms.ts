@@ -13,6 +13,7 @@ import {
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
 import { messagePoints } from "./chat-heat";
+import { avatarOf, canAttach, renderCard } from "./cards";
 import { getConfigCached } from "./config-cache";
 import { canAnalyzeMembers } from "./member-analysis";
 import { containsBlockedWord } from "./moderation/detectors";
@@ -159,9 +160,26 @@ export function roomPanel(room: VoiceRoom, limit: number) {
   };
 }
 
+/** Panoul cu bannerul camerei; fără drept de atașat fișiere rămâne doar textul. */
+async function panelWithCard(channel: VoiceChannel, room: VoiceRoom) {
+  const card = canAttach(channel) ? await (async () => {
+    const owner = channel.guild.members.cache.get(room.ownerId);
+    return renderCard({
+      kind: "room", name: channel.name, owner: owner?.displayName ?? "Un membru", avatar: await avatarOf(owner),
+      state: room.hidden ? "hidden" : room.locked ? "locked" : "open", limit: channel.userLimit,
+    });
+  })() : null;
+  const panel = roomPanel(room, channel.userLimit);
+  if (card) panel.embeds[0]!.setImage(`attachment://${card.name}`);
+  return { ...panel, ...(card ? { files: [card] } : {}) };
+}
+
 async function refreshPanel(channel: VoiceChannel, room: VoiceRoom): Promise<void> {
   if (!room.panelMessageId) return;
-  await channel.messages.edit(room.panelMessageId, roomPanel(room, channel.userLimit))
+  const panel = await panelWithCard(channel, room);
+  // Între timp camera se putea goli.
+  if (!rooms.has(room.channelId)) return;
+  await channel.messages.edit(room.panelMessageId, { ...panel, ...(panel.files ? { attachments: [] } : {}) })
     .catch((err: unknown) => logger.debug({ err, channelId: channel.id }, "Voice room panel could not be refreshed"));
 }
 
@@ -239,7 +257,7 @@ async function createRoom(member: GuildMember, hub: VoiceChannel, config: Modera
       await removeRoom(guild, channel.id);
       return;
     }
-    const panel = await channel.send({ content: `<@${member.id}>, camera ta e gata!`, ...roomPanel(room, channel.userLimit), allowedMentions: { users: [member.id] } })
+    const panel = await channel.send({ content: `<@${member.id}>, camera ta e gata!`, ...await panelWithCard(channel, room), allowedMentions: { users: [member.id] } })
       .catch((err: unknown) => { logger.warn({ err, channelId: channel.id }, "Voice room panel could not be sent"); return null; });
     // Între timp camera se poate goli și șterge.
     if (panel && rooms.has(channel.id)) { room.panelMessageId = panel.id; await store.saveRoom(room); }
@@ -291,6 +309,17 @@ export function adMessage(room: VoiceRoom, here: number, roleId: string | null) 
   };
 }
 
+async function adWithCard(channel: VoiceBasedChannel, target: Parameters<typeof canAttach>[0], room: VoiceRoom, here: number, roleId: string | null) {
+  const message = adMessage(room, here, roleId);
+  const { game, details, total } = room.lfg!;
+  const card = canAttach(target) ? await renderCard({
+    kind: "lfg", game, details, here, total,
+    faces: await Promise.all(humans(channel).slice(0, 8).map(async (member) => ({ name: member.displayName, avatar: await avatarOf(member) }))),
+  }) : null;
+  if (card) message.embeds[0]!.setImage(`attachment://${card.name}`);
+  return { ...message, ...(card ? { files: [card] } : {}) };
+}
+
 async function removeAd(guild: Guild, room: VoiceRoom): Promise<void> {
   clearTimeout(adTimers.get(room.channelId));
   adTimers.delete(room.channelId);
@@ -324,8 +353,11 @@ export async function updateAd(guild: Guild, room: VoiceRoom): Promise<void> {
   const here = headcount(channel);
   if (here >= room.lfg.total) return closeAd(guild, room);
   const target = guild.channels.cache.get(room.lfg.channelId);
-  const { content: _role, ...message } = adMessage(room, here, null);
-  if (target?.isTextBased()) await target.messages.edit(room.lfg.messageId, message);
+  if (!target?.isTextBased()) return;
+  const ad = room.lfg;
+  const { content: _role, ...message } = await adWithCard(channel, target, room, here, null);
+  // Cât s-a desenat cardul, anunțul se putea închide sau înlocui.
+  if (room.lfg === ad) await target.messages.edit(ad.messageId, { ...message, ...(message.files ? { attachments: [] } : {}) });
 }
 
 /* ---------------- butoane, liste, formulare ---------------- */
@@ -444,6 +476,7 @@ async function handle(interaction: RoomInteraction): Promise<void> {
         renames.get(channel.id)!.push(Date.now());
         await channel.setName(name, `Schimbat de ${interaction.user.tag}`);
         await savePrefs({ name });
+        await refreshPanel(channel, room);
         return await say(`✅ Camera se numește acum **${name}**.`);
       }
       if (action === "limit") {
@@ -548,7 +581,7 @@ async function postAd(input: { guild: Guild; channel: VoiceChannel; room: VoiceR
   if (channel.userLimit && channel.userLimit < total) await channel.setUserLimit(Math.min(99, total), "Loc pentru coechipieri");
   room.lfg = { channelId: target.id, messageId: "", game, details, total, expiresAt: Date.now() + LFG_MS };
   try {
-    const sent = await target.send(adMessage(room, here, settings.lfgRoleId));
+    const sent = await target.send(await adWithCard(channel, target, room, here, settings.lfgRoleId));
     room.lfg.messageId = sent.id;
   } catch (err) {
     room.lfg = null;

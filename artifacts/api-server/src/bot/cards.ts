@@ -12,12 +12,15 @@ type CardInput =
   | { kind: "podium"; title: string; period: string; rows: PodiumRow[] }
   | { kind: "fazan"; word: string; note: string }
   | { kind: "fazan-win"; name: string; word: string; detail: string; avatar: Buffer | null }
+  | { kind: "room"; name: string; owner: string; state: "open" | "locked" | "hidden"; limit: number; avatar: Buffer | null }
+  | { kind: "lfg"; game: string; details: string; here: number; total: number; faces: Array<{ name: string; avatar: Buffer | null }> }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;
 
 export async function renderCard(input: CardInput): Promise<CardFile | null> {
   const data = input.kind === "podium" ? { ...input, rows: input.rows.map((row) => ({ ...row, avatar: encode(row.avatar) })) }
+    : input.kind === "lfg" ? { ...input, faces: input.faces.map((face) => ({ ...face, avatar: encode(face.avatar) })) }
     : "avatar" in input ? { ...input, avatar: encode(input.avatar) } : input;
   const { renderBanner } = await import("./announcements");
   const image = await renderBanner(data, "cards.py").catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
