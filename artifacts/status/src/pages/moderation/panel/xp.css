@@ -228,3 +228,9 @@
 .xp .dxp-claim{margin-top:12px;width:100%;min-height:40px;border:0;border-radius:8px;background:#248046;color:#fff;font:700 14.5px/1 'DM Sans',system-ui,sans-serif}
 .xp .dxp-claim:disabled{background:#4e5058;color:#b5b8bd}
 @media (prefers-reduced-motion:reduce){.xp .dxp-gift{animation:none}}
+.xp-rank { display: grid; gap: 10px; }
+.xp-rank img { display: block; width: 100%; height: auto; aspect-ratio: 1040 / 400; border-radius: 12px; background: #15100e; }
+.xp-rank-themes { display: flex; flex-wrap: wrap; gap: 6px; }
+.xp-rank-themes button { padding: 6px 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 999px; background: rgba(255, 255, 255, .04); color: inherit; font-size: 13px; cursor: pointer; }
+.xp-rank-themes button[aria-pressed="true"] { border-color: #e2b467; background: rgba(226, 180, 103, .14); }
+.xp-rank-themes button:focus-visible { outline: 2px solid #e2b467; outline-offset: 2px; }

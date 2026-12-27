@@ -10,60 +10,37 @@ import "./xp.css";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
 import { uploadMessageImage } from "../../../components/moderation/ImageField";
-import {
-  activityRankBarMaxY,
-  activityRankLayoutForBanner,
-  activityRankMemberHeightPercent,
-  activityRankMemberMaxY,
-  activityRankMemberScale,
-  type ActivityRankLayout,
-} from "../../../lib/activity-rank-layout";
 import type { ActivityRoleReward } from "../../../lib/activity-role-rewards";
 import { DailyXpSection } from "./daily-xp";
 import { PageHead, PanelState } from "./draft";
 import { Fields, Fld, Ico, Note, Spinner, Switch, cx } from "./fields";
 import {
-  DEFAULT_XP_CONFIG, XP_AUTO_LEVELS, XP_BAR_STYLES, XP_CHAT, XP_CHAT_COOLDOWN_SECONDS, XP_LADDER, XP_MAX_LEVEL, XP_MAX_LEVEL_ROLE,
+  DEFAULT_XP_CONFIG, XP_AUTO_LEVELS, XP_CHAT, XP_CHAT_COOLDOWN_SECONDS, XP_LADDER, XP_MAX_LEVEL, XP_MAX_LEVEL_ROLE,
   XP_VOICE_PER_MINUTE, boldParts, changedXpParts, effortFor, formatXp, nextRewardLevel, normalizeXpConfig, renderRankUpMessage,
-  rewardRoleUsable, xpDraftError, xpForStep, type XpBarStyle, type XpConfig, type XpRole,
+  rewardRoleUsable, xpDraftError, xpForStep, type XpConfig, type XpRole,
 } from "./xp-model";
 
 type BotAccess = { channelId: string; channelName: string; canManageChannels: boolean; viewChannel: boolean; sendMessages: boolean };
 
 const TEXT_TYPES: Array<number | string> = [0, 5, "GuildText", "GuildAnnouncement"];
-const DEFAULT_BANNER = "/api/assets/activity-rank-default.png?v=thin-xp";
-const barGif = (style: XpBarStyle) => `${import.meta.env.BASE_URL}activity-bars/${style}.gif?v=${import.meta.env.VITE_ACTIVITY_BAR_PREVIEW_VERSION}`;
 const css = (vars: Record<string, string | number>) => vars as React.CSSProperties;
 
 /* ------------------------------------------------------------------ */
 /* Cardul /rank                                                         */
 /* ------------------------------------------------------------------ */
 
-function RankCard({ draft, memberName = "Membrul care folosește /rank", level = 5 }: { draft: XpConfig; memberName?: string; level?: number }) {
-  const custom = Boolean(draft.bannerImageUrl);
-  const layout = activityRankLayoutForBanner(draft.layout, custom);
-  const scale = activityRankMemberScale(layout.member.width, custom);
+const RANK_THEMES: ReadonlyArray<readonly [string, string]> = [["cenusa", "🔥 Cenușă"], ["gheata", "❄️ Gheață"], ["noapte", "🌙 Noapte"], ["padure", "🌲 Pădure"], ["ocean", "🌊 Ocean"], ["craciun", "🎄 Crăciun"], ["galaxie", "🪐 Galaxie · boosteri"], ["aur", "👑 Aur · boosteri"], ["neon", "🌆 Neon · boosteri"]];
+
+/** Cardul adevărat, desenat de bot; membrii își aleg singuri tema din meniul de sub /rank. */
+function RankCard({ guildId }: { guildId: string }) {
+  const [scene, setScene] = useState("cenusa");
   return (
-    <div className="xp-card" style={{ containerType: "inline-size" }} data-testid="xp-rank-card">
-      <img className="xp-card-bg" src={draft.bannerImageUrl || DEFAULT_BANNER} alt="" />
-      <img
-        className="xp-card-bar" src={barGif(draft.barStyle)} alt="Bara XP la 62%"
-        style={{ left: `${layout.bar.x}%`, top: `${layout.bar.y}%`, width: `${layout.bar.width}%` }}
-      />
-      <div
-        className="xp-card-member"
-        style={{
-          left: `${layout.member.x}%`, top: `${layout.member.y}%`, width: `${layout.member.width}%`,
-          height: `${activityRankMemberHeightPercent(layout.member.width, custom)}%`,
-          gap: `${1.75 * scale}cqw`, paddingInline: `${1.5 * scale}cqw`,
-        }}
-      >
-        <span className="xp-card-av" style={{ fontSize: `${3.75 * scale}cqw` }}>{memberName.slice(0, 1)}</span>
-        <span className="xp-card-who">
-          <b style={{ fontSize: `${3.75 * scale}cqw` }}>{memberName}</b>
-          <small style={{ fontSize: `${2.5 * scale}cqw` }}>Rang {level} · XP de activitate</small>
-        </span>
+    <div className="xp-rank" data-testid="xp-rank-card">
+      <img src={`/api/moderation/guilds/${guildId}/rank-themes/${scene}`} alt={`Cardul /rank, tema ${RANK_THEMES.find(([id]) => id === scene)?.[1] ?? ""}`} width={1040} height={400} />
+      <div className="xp-rank-themes" role="group" aria-label="Temele cardului /rank">
+        {RANK_THEMES.map(([id, name]) => <button key={id} type="button" aria-pressed={scene === id} onClick={() => setScene(id)}>{name}</button>)}
       </div>
+      <small>Fiecare membru își alege tema din meniul de sub cardul lui.</small>
     </div>
   );
 }
@@ -192,54 +169,6 @@ function Card({ title, small, icon, children, testId, index }: { title: string; 
       <h3 className="pn-card-t" id={id}><span className="xp-set-t"><span className="xp-set-ic" aria-hidden="true"><Ico name={icon} /></span>{title}</span>{small ? <small>{small}</small> : null}</h3>
       {children}
     </section>
-  );
-}
-
-function Range({ label, value, max, onChange, testId }: { label: string; value: number; max: number; onChange: (value: number) => void; testId: string }) {
-  const id = useId();
-  return (
-    <div className="xp-rg">
-      <label htmlFor={id}>{label}<b>{value.toFixed(1)}%</b></label>
-      <input
-        id={id} className="xp-range" type="range" min={0} max={max} step={0.5} value={Math.min(value, max)} data-testid={testId}
-        onChange={(event) => onChange(Number(event.target.value))} style={css({ "--p": `${max ? (Math.min(value, max) / max) * 100 : 0}%` })}
-      />
-    </div>
-  );
-}
-
-function LayoutEditor({ value, custom, onChange }: { value: ActivityRankLayout | null; custom: boolean; onChange: (next: ActivityRankLayout | null) => void }) {
-  const layout = activityRankLayoutForBanner(value, custom);
-  const bar = (patch: Partial<ActivityRankLayout["bar"]>) => {
-    const next = { ...layout.bar, ...patch };
-    next.x = Math.min(next.x, 100 - next.width);
-    next.y = Math.min(next.y, activityRankBarMaxY(next.width));
-    onChange({ ...layout, bar: next });
-  };
-  const member = (patch: Partial<ActivityRankLayout["member"]>) => {
-    const next = { ...layout.member, ...patch };
-    next.x = Math.min(next.x, 100 - next.width);
-    next.y = Math.min(next.y, activityRankMemberMaxY(next.width, custom));
-    onChange({ ...layout, member: next });
-  };
-  return (
-    <div className="xp-layout" data-testid="xp-layout">
-      <div className="xp-layout-g">
-        <b>Bara XP</b>
-        <Range label="De la stânga" value={layout.bar.x} max={100 - layout.bar.width} onChange={(x) => bar({ x })} testId="slider-layout-bar-x" />
-        <Range label="De sus" value={layout.bar.y} max={activityRankBarMaxY(layout.bar.width)} onChange={(y) => bar({ y })} testId="slider-layout-bar-y" />
-        <Range label="Mărime" value={layout.bar.width} max={100} onChange={(width) => bar({ width })} testId="slider-layout-bar-width" />
-      </div>
-      <div className="xp-layout-g">
-        <b>Avatar, nume și nivel</b>
-        <Range label="De la stânga" value={layout.member.x} max={100 - layout.member.width} onChange={(x) => member({ x })} testId="slider-layout-member-x" />
-        <Range label="De sus" value={layout.member.y} max={activityRankMemberMaxY(layout.member.width, custom)} onChange={(y) => member({ y })} testId="slider-layout-member-y" />
-        <Range label="Mărime" value={layout.member.width} max={100} onChange={(width) => member({ width })} testId="slider-layout-member-width" />
-      </div>
-      <button type="button" className="pn-btn-ghost pn-btn-sm" disabled={value === null} onClick={() => onChange(null)} data-testid="button-layout-reset">
-        <Ico name="refresh" />Poziție automată
-      </button>
-    </div>
   );
 }
 
@@ -483,7 +412,7 @@ export function XpPage() {
     <div className="pn xp" data-testid="xp-page" style={css({ "--tc": "#e2b467" })}>
       <PageHead
         icon={<Ico name="stairs" />} guildName={guildName} title="Niveluri și XP"
-        lede="Membrii strâng XP când scriu și când stau pe voce, urcă în nivel și primesc roluri. Aici alegi cum arată cardul /rank, unde apare anunțul și ce roluri se dau."
+        lede="Membrii strâng XP când scriu și când stau pe voce, urcă în nivel și primesc roluri. Aici vezi temele cardului /rank și alegi unde apare anunțul și ce roluri se dau."
         summary={(
           <div className={cx("pn-sum pn-rv xp-power", draft.enabled && "is-on")} style={css({ "--i": 3 })} data-testid="xp-summary">
             <Switch large checked={draft.enabled} onChange={(enabled) => set("enabled", enabled)} label="Pornește nivelurile" testId="xp-enabled" />
@@ -495,7 +424,7 @@ export function XpPage() {
       <section className="xp-hero pn-rv" style={css({ "--i": 4 })} aria-label="Previzualizare">
         <div className="xp-hero-card">
           <span className="xp-hero-k">Așa arată /rank</span>
-          <RankCard draft={draft} />
+          <RankCard guildId={guildId} />
         </div>
         <div className="xp-hero-side">
           <span className="xp-hero-k">Și anunțul de nivel nou</span>
@@ -543,21 +472,11 @@ export function XpPage() {
           </Fields>
         </Card>
 
-        <Card title="Cardul /rank" icon="image" index={7} testId="xp-look" small="se vede sus, live">
+        <Card title="Culoarea și bannerul de la /toplvl" icon="image" index={7} testId="xp-look">
           <Fields>
-            <Fld wide label="Stilul barei" hint="Șapte bare animate. Se umplu până la progresul real al membrului.">
-              <div className="xp-styles" role="radiogroup" aria-label="Stilul barei XP">
-                {XP_BAR_STYLES.map(([id, name, text]) => (
-                  <button key={id} type="button" role="radio" aria-checked={draft.barStyle === id} className="xp-style" data-testid={`xp-style-${id}`} onClick={() => set("barStyle", id)}>
-                    <span className="xp-style-img"><img src={barGif(id)} alt="" /></span>
-                    <b>{name}</b><small>{text}</small>
-                  </button>
-                ))}
-              </div>
-            </Fld>
-            <Fld wide label="Bannerul" hint="Gol = imaginea Regatul Cenușii. Merg imagini încărcate aici, Discord CDN, i.imgur.com și images.unsplash.com.">
+            <Fld wide label="Bannerul" hint="Apare sub clasamentul lunii. Merg imagini încărcate aici, Discord CDN, i.imgur.com și images.unsplash.com.">
               <div className="xp-banner">
-                <input className="pn-inp" value={draft.bannerImageUrl} placeholder="Link imagine (sau încarcă una)" aria-label="Banner comun pentru cardurile de rang" onChange={(event) => set("bannerImageUrl", event.target.value.trim())} />
+                <input className="pn-inp" value={draft.bannerImageUrl} placeholder="Link imagine (sau încarcă una)" aria-label="Bannerul de la /toplvl" onChange={(event) => set("bannerImageUrl", event.target.value.trim())} />
                 <label className={cx("pn-btn-ghost pn-btn-sm xp-up", uploading && "is-busy")}>
                   {uploading ? <Spinner /> : <Ico name="image" />}{uploading ? "Se încarcă…" : "Încarcă"}
                   <input type="file" className="pn-sr" accept="image/png,image/jpeg,image/gif,image/webp" disabled={uploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = ""; }} />
@@ -566,14 +485,11 @@ export function XpPage() {
               </div>
               {uploadError ? <p className="pn-err" role="alert">{uploadError}</p> : null}
             </Fld>
-            <Fld label="Culoarea" hint="Pentru titlul anunțului și accentele cardului.">
+            <Fld label="Culoarea" hint="Pentru anunțul de nivel nou și clasament.">
               <label className="xp-color">
                 <input type="color" value={draft.color} onChange={(event) => set("color", event.target.value)} aria-label="Culoarea cardului de rang" />
                 <code>{draft.color.toUpperCase()}</code>
               </label>
-            </Fld>
-            <Fld wide label="Poziția pe banner" hint="Mută bara și cardul membrului; previzualizarea de sus se schimbă pe loc.">
-              <LayoutEditor value={draft.layout} custom={custom} onChange={(layout) => set("layout", layout)} />
             </Fld>
           </Fields>
         </Card>

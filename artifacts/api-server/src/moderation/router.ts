@@ -30,6 +30,7 @@ import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
+import { RANK_THEMES, renderRankImage } from "../bot/rank-themes";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
   ModerationGetActivityRankChannelBotAccessResponse,
@@ -3720,6 +3721,23 @@ router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
   const image = await rulebookPreview(card);
   if (!image) throw new ModerationAuthError(503, "Pergamentul nu s-a putut desena acum.");
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
+}));
+
+/** Cum arată /rank în fiecare temă, cu un membru de probă. */
+const rankSamples = new Map<string, Promise<Buffer | null>>();
+router.get("/guilds/:guildId/rank-themes/:scene", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const theme = RANK_THEMES.find((item) => item.id === req.params.scene);
+  if (!theme) throw new ModerationAuthError(404, "Tema nu există.");
+  let drawn = rankSamples.get(theme.id);
+  if (!drawn) {
+    drawn = renderRankImage({ scene: theme.id, name: "Ana", level: 12, next: 13, progress: 0.68, xp_text: "1.240 / 1.820 XP", total: "18.420", place: "#4", left: "580 XP", avatar: null, booster: theme.booster });
+    rankSamples.set(theme.id, drawn);
+  }
+  const image = await drawn;
+  if (!image) { rankSamples.delete(theme.id); throw new ModerationAuthError(503, "Poza nu s-a putut desena acum."); }
+  res.set("Cache-Control", "private, max-age=86400").type("image/gif").send(image);
 }));
 
 /** Tema tuturor pozelor botului pe serverul ăsta. */

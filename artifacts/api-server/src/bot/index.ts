@@ -175,7 +175,7 @@ import {
   isEligibleActivityMessage,
 } from "./activity-ranks-core";
 import { publicMessageImageUrl } from "./message-media";
-import { fetchActivityRankBanner, renderActivityRankBanner } from "./activity-rank-card";
+import { handleRankThemeSelect, rankMessage } from "./rank-themes";
 import { claimBotInstance, getBotInstanceHolder, loadInviteTrackingConfig } from "./db";
 import {
   parseLiveCountdownTarget,
@@ -940,74 +940,17 @@ export async function handleActivityRank(interaction: ChatInputCommandInteractio
   await interaction.deferReply();
   const guildId = interaction.guildId!;
   const target = interaction.options.getUser("utilizator") ?? interaction.user;
-  const [record, config] = await Promise.all([
-    getActivityRank(guildId, target.id),
+  const member = interaction.guild?.members.cache.get(target.id) ?? await interaction.guild?.members.fetch(target.id).catch(() => null) ?? null;
+  const [{ level, payload }, config] = await Promise.all([
+    rankMessage(guildId, target, member, target.id === interaction.user.id),
     getActivityRankConfig(guildId),
   ]);
-  const progress = getActivityLevelProgress(record.totalXp);
-  const percentage = progress.requiredXp > 0
-    ? Math.min(100, Math.floor(progress.progressXp * 100 / progress.requiredXp))
-    : 100;
-  const maxLevelMember = interaction.guild?.members.cache.get(target.id);
-  if (config.enabled && maxLevelMember) {
-    void syncActivityMilestoneRole(maxLevelMember, progress.level).catch((err) =>
+  if (config.enabled && member) {
+    void syncActivityMilestoneRole(member, level).catch((err) =>
       logger.warn({ err, guildId, userId: target.id }, "Activity rank role could not be synchronized"),
     );
   }
-  const filled = Math.floor(percentage / 10);
-  const bar = `${"▰".repeat(filled)}${"▱".repeat(10 - filled)}`;
-  const memberName = interaction.guild?.members.cache.get(target.id)?.displayName ?? target.globalName ?? target.username;
-  let cardImage: Buffer | null = null;
-  try {
-    const [banner, avatar] = await Promise.all([
-      config.bannerImageUrl ? fetchActivityRankBanner(config.bannerImageUrl) : Promise.resolve(null),
-      fetchActivityRankBanner(target.displayAvatarURL({ extension: "png", size: 128, forceStatic: true }))
-        .catch((error) => {
-          logger.warn({ err: error, userId: target.id }, "Activity rank avatar could not be fetched");
-          return null;
-        }),
-    ]);
-    cardImage = await renderActivityRankBanner(
-      banner,
-      percentage,
-      config.color,
-      config.barStyle,
-      { displayName: memberName, level: progress.level, avatar },
-      config.layout,
-    );
-  } catch (error) {
-    logger.warn(
-      { err: error, guildId, userId: target.id },
-      "Activity rank banner animation could not be rendered",
-    );
-  }
-  const embed = addActivityRankBanner(
-    new EmbedBuilder()
-      .setColor(Number.parseInt(config.color.slice(1), 16))
-      .setTitle(`✨ Rang de activitate ${progress.level}`)
-      .setDescription(
-        (cardImage ? "" : `**${memberName}**\n\n`) +
-        `**XP permanent:** ${record.totalXp.toLocaleString("ro-RO")}\n` +
-        (progress.level === ACTIVITY_MAX_LEVEL
-          ? `**Progres:** Rangul maxim ${ACTIVITY_MAX_LEVEL} a fost atins. XP-ul continuă să se acumuleze, fără să crească nivelul.\n`
-          : `**Progres:** ${progress.progressXp} / ${progress.requiredXp} XP până la rangul ${progress.level + 1}\n`) +
-        (cardImage ? "" : `${bar} ${percentage}%`) +
-        (cardImage ? "" : "\n\n*Animația barei nu a putut fi generată. Progresul numeric este disponibil mai sus.*"),
-      )
-      .setFooter({ text: "Progres permanent de activitate pe acest server" })
-      .setTimestamp(),
-    cardImage ? "" : config.bannerImageUrl,
-  );
-  if (!cardImage) embed.setThumbnail(target.displayAvatarURL({ size: 256 }));
-  if (cardImage) {
-    embed.setImage("attachment://activity-rank.gif");
-    await interaction.editReply({
-      embeds: [embed],
-      files: [new AttachmentBuilder(cardImage, { name: "activity-rank.gif" })],
-    });
-    return;
-  }
-  await interaction.editReply({ embeds: [embed] });
+  await interaction.editReply(payload);
 }
 
 async function handleActivityLeaderboard(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -5853,6 +5796,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
         handled = true;
         dispatch(handleTicketQuestionSelect(interaction as StringSelectMenuInteraction));
       }
+      if (interaction.customId.startsWith("ranktheme_")) {
+        handled = true;
+        dispatch(handleRankThemeSelect(interaction as StringSelectMenuInteraction));
+      }
       if (interaction.customId === "tichet_open") {
         handled = true;
         dispatch(handleSupportTicketInteraction(interaction as StringSelectMenuInteraction));
@@ -6542,6 +6489,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("ticket_questions_")) {
         handled = true;
         dispatch(handleTicketQuestionSelect(interaction as StringSelectMenuInteraction));
+      }
+      if (interaction.customId.startsWith("ranktheme_")) {
+        handled = true;
+        dispatch(handleRankThemeSelect(interaction as StringSelectMenuInteraction));
       }
       if (interaction.customId === "tichet_open") {
         handled = true;

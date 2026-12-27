@@ -214,8 +214,7 @@ describe("bounded activity rank render queue", () => {
     const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
     const handler = source.slice(source.indexOf("async function handleActivityRank("));
     expect(handler).toMatch(/^async function handleActivityRank[^{]+\{\s*await interaction\.deferReply\(\);/);
-    expect(handler.indexOf("await interaction.deferReply()")).toBeLessThan(handler.indexOf("getActivityRank(guildId"));
-    expect(handler.indexOf("await interaction.deferReply()")).toBeLessThan(handler.indexOf("await renderActivityRankBanner("));
+    expect(handler.indexOf("await interaction.deferReply()")).toBeLessThan(handler.indexOf("rankMessage(guildId"));
   });
 });
 
