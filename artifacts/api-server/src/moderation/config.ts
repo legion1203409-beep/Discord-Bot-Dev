@@ -347,6 +347,8 @@ export const ModerationConfigSchema = z.object({
     enabled: z.boolean().default(true),
     /** Insulele cu casele membrilor. */
     homes: z.boolean().default(true),
+    /** Unde anunță botul că un membru a primit casă; null = chatul general (canalul Tavernei). */
+    homesChannelId: snowflake.nullable().default(null),
     /** Locul → canalul lui; „auto” îl potrivește după nume, „none” lasă locul stins. */
     places: z.partialRecord(z.enum(["castel", "taverna", "piata", "galeria", "arena", "hanul", "poarta", "turnul", "sfatul", "solia"]), z.union([snowflake, z.enum(["auto", "none"])])).default({}),
   }).prefault({}),

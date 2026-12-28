@@ -22,7 +22,8 @@ describe("module hall model", () => {
     const mainIds = hallsFor(true, undefined, MAIN_GUILD_ID).flatMap((hall) => hall.cards.map((card) => card.id));
     const otherIds = hallsFor(true, undefined, "100000000000000001").flatMap((hall) => hall.cards.map((card) => card.id));
     const memberIds = hallsFor(false, undefined, MAIN_GUILD_ID).flatMap((hall) => hall.cards.map((card) => card.id));
-    expect(mainIds).toEqual(expect.arrayContaining(["promo", "director"]));
+    expect(mainIds).toEqual(expect.arrayContaining(["promo", "director", "kingdom-map"]));
+    expect([...otherIds, ...memberIds]).not.toContain("kingdom-map");
     expect(otherIds).not.toEqual(expect.arrayContaining(["promo", "director"]));
     expect(memberIds).not.toEqual(expect.arrayContaining(["promo", "director"]));
   });

@@ -8,10 +8,14 @@
 import type { Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { z } from "zod";
-import { activityLevelForXp } from "./activity-ranks-core";
+import { activityLevelForXp, xpForActivityLevel } from "./activity-ranks-core";
 import { ensureActivityRanksTable } from "./activity-ranks";
 import { ensureDailyStatsTables } from "./daily-stats";
 import { ensureBotStateTable } from "./db";
+
+/** Casa apare pe hartă abia de la nivelul ăsta. */
+export const HOME_LEVEL = 20;
+export const HOME_XP = xpForActivityLevel(HOME_LEVEL);
 
 type Choice = { id: string; label: string; color: string | null; level: number; boost?: true };
 /** Prima din fiecare e cea obișnuită; `color: null` = cum era casa înainte. */
@@ -20,29 +24,29 @@ export const HOME_CHOICES = {
     { id: "tema", label: "Ca tema de la /rank", color: null, level: 0 },
     { id: "rubin", label: "Rubin", color: "#a3201c", level: 0 },
     { id: "muschi", label: "Mușchi", color: "#5c7a34", level: 0 },
-    { id: "ardezie", label: "Ardezie", color: "#56607c", level: 5 },
-    { id: "mare", label: "Mare", color: "#1f7f9c", level: 5 },
-    { id: "ametist", label: "Ametist", color: "#7a3fc4", level: 15 },
-    { id: "noapte", label: "Miez de noapte", color: "#2b2640", level: 15 },
-    { id: "gheata", label: "Gheață", color: "#a9dcf2", level: 30 },
-    { id: "aur", label: "Aur", color: "#e2ad2f", level: 50 },
+    { id: "ardezie", label: "Ardezie", color: "#56607c", level: 25 },
+    { id: "mare", label: "Mare", color: "#1f7f9c", level: 25 },
+    { id: "ametist", label: "Ametist", color: "#7a3fc4", level: 35 },
+    { id: "noapte", label: "Miez de noapte", color: "#2b2640", level: 35 },
+    { id: "gheata", label: "Gheață", color: "#a9dcf2", level: 50 },
+    { id: "aur", label: "Aur", color: "#e2ad2f", level: 70 },
     { id: "trandafir", label: "Trandafir", color: "#ff6fa8", level: 0, boost: true },
   ],
   flag: [
     { id: "fara", label: "Fără steag", color: null, level: 0 },
-    { id: "rosu", label: "Roșu", color: "#d23a2c", level: 5 },
-    { id: "alb", label: "Alb", color: "#f2ede4", level: 5 },
-    { id: "albastru", label: "Albastru", color: "#3f7fe0", level: 15 },
-    { id: "verde", label: "Verde", color: "#3fae5a", level: 15 },
-    { id: "negru", label: "Negru", color: "#241d2c", level: 30 },
+    { id: "rosu", label: "Roșu", color: "#d23a2c", level: 25 },
+    { id: "alb", label: "Alb", color: "#f2ede4", level: 25 },
+    { id: "albastru", label: "Albastru", color: "#3f7fe0", level: 35 },
+    { id: "verde", label: "Verde", color: "#3fae5a", level: 35 },
+    { id: "negru", label: "Negru", color: "#241d2c", level: 50 },
     { id: "aur", label: "Aur", color: "#ffcf3a", level: 0, boost: true },
   ],
   light: [
     { id: "calda", label: "Caldă", color: null, level: 0 },
-    { id: "rosie", label: "Jar", color: "#ff4a2a", level: 5 },
-    { id: "albastra", label: "Albastră", color: "#4aa8ff", level: 15 },
-    { id: "verde", label: "Verde", color: "#5dff8a", level: 30 },
-    { id: "mov", label: "Violet", color: "#b478ff", level: 50 },
+    { id: "rosie", label: "Jar", color: "#ff4a2a", level: 25 },
+    { id: "albastra", label: "Albastră", color: "#4aa8ff", level: 35 },
+    { id: "verde", label: "Verde", color: "#5dff8a", level: 50 },
+    { id: "mov", label: "Violet", color: "#b478ff", level: 70 },
     { id: "roz", label: "Roz", color: "#ff6fc8", level: 0, boost: true },
   ],
 } as const satisfies Record<string, readonly Choice[]>;
@@ -98,12 +102,12 @@ export async function saveHomeStyle(guildId: string, userId: string, owner: Home
 /* ------------------------------------------------------------------ */
 
 export const BUILDINGS = [
-  { id: "gard", label: "Gard de lemn", cost: 50 },
-  { id: "gradina", label: "Grădină cu flori", cost: 150 },
-  { id: "felinare", label: "Felinare la poartă", cost: 300 },
-  { id: "fantana", label: "Fântână", cost: 600 },
-  { id: "turn", label: "Turn de pază", cost: 1_500 },
-  { id: "statuie", label: "Dragon de aur", cost: 4_000 },
+  { id: "gard", label: "Gard de lemn", cost: 200 },
+  { id: "gradina", label: "Grădină cu flori", cost: 600 },
+  { id: "felinare", label: "Felinare la poartă", cost: 1_500 },
+  { id: "fantana", label: "Fântână", cost: 3_000 },
+  { id: "turn", label: "Turn de pază", cost: 6_000 },
+  { id: "statuie", label: "Dragon de aur", cost: 12_000 },
 ] as const;
 /** Peste atâtea mesaje într-o zi nu mai vin cărămizi, ca să nu merite spamul. */
 export const BRICKS_A_DAY = 200;
@@ -210,7 +214,7 @@ export async function homeOwner(guild: Guild, userId: string): Promise<(HomeOwne
   const member = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
   if (!member) return null;
   const { rows } = await pool.query<{ total_xp: number; hidden: boolean }>(
-    "SELECT total_xp, EXISTS (SELECT 1 FROM bot_state WHERE key = 'home_hidden:' || $1 || ':' || $2) AS hidden FROM activity_ranks WHERE guild_id = $1 AND discord_id = $2 AND total_xp > 0", [guild.id, userId],
+    "SELECT total_xp, EXISTS (SELECT 1 FROM bot_state WHERE key = 'home_hidden:' || $1 || ':' || $2) AS hidden FROM activity_ranks WHERE guild_id = $1 AND discord_id = $2 AND total_xp >= $3", [guild.id, userId, HOME_XP],
   );
   return rows[0] ? { level: activityLevelForXp(rows[0].total_xp), boost: Boolean(member.premiumSince), hidden: rows[0].hidden } : null;
 }

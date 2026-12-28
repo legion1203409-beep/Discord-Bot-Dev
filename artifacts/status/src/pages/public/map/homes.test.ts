@@ -15,9 +15,9 @@ describe("casele membrilor", () => {
     expect(findHomes(list, "  ")).toEqual([]);
   });
   it("spune ce casă are fiecare", () => {
-    expect([1, 5, 15, 30, 50].map((level) => homeText({ level, boost: false }))).toEqual(["Cort", "Colibă", "Casă", "Conac", "Castel"]);
-    expect(homeText({ level: 20, boost: true })).toBe("Casă, dă boost");
-    expect(homeText({ level: 20, boost: false, star: true })).toBe("Casă, foarte vizitată");
+    expect([20, 30, 40, 60, 80].map((level) => homeText({ level, boost: false }))).toEqual(["Cort", "Colibă", "Casă", "Conac", "Castel"]);
+    expect(homeText({ level: 40, boost: true })).toBe("Casă, dă boost");
+    expect(homeText({ level: 40, boost: false, star: true })).toBe("Casă, foarte vizitată");
     expect(mapHomes([home("x", 1, { theme: "necunoscută" })])[0]!.color).toBe("#c04a24");
   });
   it("culoarea aleasă trece peste cea de la /rank", () => {

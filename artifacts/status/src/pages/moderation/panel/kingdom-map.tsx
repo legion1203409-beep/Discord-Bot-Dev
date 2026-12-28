@@ -5,14 +5,16 @@
 import "./panel.css";
 import "./suggestions.css";
 import React, { useEffect, useState } from "react";
-import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-api";
+import { Redirect } from "wouter";
+import { apiFetchWithMeta, useActiveGuild, useSession } from "../../../hooks/use-moderation-api";
 import { KINGDOM } from "../../public/map/places";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
+import { ownerOnMain } from "./hub-model";
 import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Spinner, SwitchField } from "./fields";
 
 const SECTIONS = [{ key: "kingdomMap", label: "Harta Regatului" }] as const;
-type Settings = { enabled?: boolean; homes?: boolean; places?: Record<string, string> };
+type Settings = { enabled?: boolean; homes?: boolean; homesChannelId?: string | null; places?: Record<string, string> };
 type Found = { id: string; why: "auto" | "chosen" | "none" | "hidden"; channel: string | null };
 const TEXT = [0, 5, 15, "GuildText", "GuildAnnouncement", "GuildForum"] as Array<number | string>;
 const VOICE = [2, 4, 13, "GuildVoice", "GuildCategory", "GuildStageVoice"] as Array<number | string>;
@@ -60,9 +62,10 @@ function Module({ guildId }: { guildId: string }) {
             checked={settings.enabled !== false} onChange={(next) => set(["kingdomMap", "enabled"], next)}
           />
           <SwitchField
-            label="Casele membrilor" testId="map-homes-switch" hint="Oricine a scris sau a stat pe voce are o casă, cu numele lui. Cine nu vrea și-o ascunde din butonul „Casa mea” de pe Discord."
+            label="Casele membrilor" testId="map-homes-switch" hint="De la nivelul 20, fiecare membru are o casă, cu numele lui. Cine nu vrea și-o ascunde din butonul „Casa mea” de pe Discord."
             checked={settings.homes !== false} onChange={(next) => set(["kingdomMap", "homes"], next)}
           />
+          {settings.enabled !== false && settings.homes !== false ? <ChannelField label="Unde anunț casele noi" hint="Când un membru ajunge la nivelul 20, botul îi scrie aici că și-a deblocat casa, cu linkul spre ea. Fără canal ales, scrie în chatul general." value={settings.homesChannelId ?? null} channels={channels} onChange={(next) => set(["kingdomMap", "homesChannelId"], next || null)} /> : null}
         </Fields>
         <Note tone="plain">Din canale apar doar numele și câte mesaje sau oameni sunt, niciodată ce scrie lumea. Canalele de staff nu apar, nici dacă le alegi. <a href="/harta" target="_blank" rel="noreferrer">Vezi harta</a></Note>
       </SectionCard>
@@ -97,7 +100,15 @@ function Module({ guildId }: { guildId: string }) {
   );
 }
 
+/** Harta e a Regatului Cenușii: pagina o vede doar proprietarul botului, pe serverul lui. */
 export function KingdomMapPage() {
+  const { guildId } = useActiveGuild();
+  const { session, loading } = useSession();
+  if (loading) return <PanelState status="loading" error={null} onRetry={() => {}} loadingText="Se verifică accesul…" />;
+  return ownerOnMain(Boolean(session?.isBotOwner), guildId) ? <MapSettings /> : <Redirect to="/" replace />;
+}
+
+function MapSettings() {
   const draft = useConfigDraft({ sections: SECTIONS });
   const { guildId } = useActiveGuild();
   const { api, config } = draft;

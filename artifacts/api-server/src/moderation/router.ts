@@ -3497,6 +3497,8 @@ router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
   const previous = await moderationStore.getConfig(guildId);
   if (previous.version !== revision) throw new ModerationRevisionConflictError();
   await assertGuardOwner(guildId, session.userId, previous.config, config);
+  // Harta e doar a Regatului Cenușii și o schimbă doar proprietarul; la ceilalți rămâne cum era.
+  if (session.userId !== SUPER_ADMIN_ID || guildId !== MAIN_GUILD_ID) config = { ...config, kingdomMap: previous.config.kingdomMap };
   await validateConfigTargets(guildId, config, previous.config);
   let activityLogProvisioning: { created: unknown[]; reused: unknown[] } | null = null;
   if (config.activityLog.enabled && JSON.stringify(config.activityLog) !== JSON.stringify(previous.config.activityLog)) {
@@ -3760,7 +3762,7 @@ router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
 /** Ce canal are acum fiecare loc de pe hartă, cu alegerile de pe ecran (și nesalvate). */
 router.post("/guilds/:guildId/kingdom-map/places", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config", true);
+  await ownerMainSessionAndGuild(req, guildId, "config", true);
   const kingdomMap = parse(ModerationConfigSchema.shape.kingdomMap, req.body);
   const guild = getModerationClient()?.guilds.cache.get(guildId);
   if (!guild) throw new ModerationAuthError(503, "Botul nu e conectat acum la server.");
@@ -3770,7 +3772,7 @@ router.post("/guilds/:guildId/kingdom-map/places", asyncRoute(async (req, res) =
 
 router.post("/guilds/:guildId/kingdom-map/post", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
-  const session = await sessionAndGuild(req, guildId, "config", true);
+  const session = await ownerMainSessionAndGuild(req, guildId, "config", true);
   const { channelId } = parse(z.object({ channelId: snowflake }).strict(), req.body);
   try {
     const sent = await postMap(getModerationClient(), guildId, channelId);

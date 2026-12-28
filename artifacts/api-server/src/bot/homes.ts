@@ -1,26 +1,29 @@
 /**
- * Casele membrilor de pe Harta Regatului: fiecare membru cu XP are o casă care
+ * Casele membrilor de pe Harta Regatului: de la nivelul 20, fiecare membru are o casă care
  * crește cu nivelul. Pe site ajung numele de pe server, nivelul, tema de la
  * /rank, dacă dă boost, decorul și câte daruri are la poartă, niciodată ID-ul de Discord. Cine nu vrea, își ascunde
  * casa din butonul „Casa mea” de sub mesajul cu harta.
  */
 import { createHmac } from "node:crypto";
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type Guild, type GuildMember } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, EmbedBuilder, PermissionFlagsBits, ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type Guild, type GuildMember } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
+import { CRIMSON } from "./brand";
 import { ensureActivityRanksTable } from "./activity-ranks";
 import { activityLevelForXp } from "./activity-ranks-core";
 import { getConfigCached } from "./config-cache";
 import { ensureBotStateTable } from "./db";
-import { BRICKS_A_DAY, BUILDINGS, HomeError, bricksOf, buildAtHome, buildingsOf, giftsOf, homeOwner, leaveGift, saveHomeStyle, styleColors, styleOptions, stylesOf, visitedToday, visitsTo, wornStyle, type GiftCount } from "./home-style";
+import { BRICKS_A_DAY, BUILDINGS, HOME_LEVEL, HOME_XP, HomeError, bricksOf, buildAtHome, buildingsOf, giftsOf, homeOwner, leaveGift, saveHomeStyle, styleColors, styleOptions, stylesOf, visitedToday, visitsTo, wornStyle, type GiftCount } from "./home-style";
+import { placesFor } from "./kingdom-map";
 import { rankThemesOf } from "./rank-themes";
 
 /** 20 de insule a câte 36 de case; aceleași numere ca în status/src/pages/public/map/village.js. */
 export const HOMES_MAX = 720;
 const PER_ISLAND = 36;
 /** Aceleași trepte ca HOME_STEPS din village.js. */
-export const HOME_STEPS = [["cort", 0], ["colibă", 5], ["casă", 15], ["conac", 30], ["castel", 50]] as const;
+const NO_HOME = `Casa îți apare pe hartă de la nivelul ${HOME_LEVEL}. Crești în nivel dacă scrii pe chat și stai pe voce.`;
+export const HOME_STEPS = [["cort", HOME_LEVEL], ["colibă", 30], ["casă", 40], ["conac", 60], ["castel", 80]] as const;
 /** `roof`, `flag`, `light`: culorile alese (null = cele obișnuite); `star`: una dintre cele mai vizitate case ale săptămânii. */
 export type PublicHome = { id: string; name: string; level: number; theme: string; boost: boolean; roof: string | null; flag: string | null; light: string | null; gifts: GiftCount; star: boolean; built: string[] };
 const STARS = 3, STAR_FROM = 3;
@@ -56,9 +59,9 @@ export async function publicHomes(guild: Guild, settings: ModerationConfig["king
   await Promise.all([ensureActivityRanksTable(), ensureBotStateTable()]);
   const { rows } = await pool.query<{ discord_id: string; total_xp: number }>(
     `SELECT discord_id, total_xp FROM activity_ranks
-     WHERE guild_id = $1 AND total_xp > 0 AND NOT EXISTS (SELECT 1 FROM bot_state WHERE key = 'home_hidden:' || $1 || ':' || discord_id)
+     WHERE guild_id = $1 AND total_xp >= $3 AND NOT EXISTS (SELECT 1 FROM bot_state WHERE key = 'home_hidden:' || $1 || ':' || discord_id)
      ORDER BY total_xp DESC, discord_id ASC LIMIT $2`,
-    [guild.id, HOMES_MAX + 280],
+    [guild.id, HOMES_MAX + 280, HOME_XP],
   );
   const members = await membersOf(guild, rows.map((row) => row.discord_id), now);
   const owners = rows.flatMap((row) => { const member = members.get(row.discord_id); return member && !member.user.bot ? [{ member, xp: row.total_xp }] : []; }).slice(0, HOMES_MAX);
@@ -103,7 +106,7 @@ export async function siteHome(guild: Guild, userId: string) {
   await homesAreOpen(guild);
   const owner = await homeOwner(guild, userId);
   const visited = (await visitedToday(guild.id, userId)).map((id) => homeId(guild.id, id));
-  if (!owner) return { home: null, visited };
+  if (!owner) return { home: null, visited, note: NO_HOME };
   const [styles, visits, { left, built }] = await Promise.all([stylesOf(guild.id, [userId]), visitsTo(guild, userId), bricksOf(guild.id, userId)]);
   return { visited, home: { id: homeId(guild.id, userId), ...owner, style: wornStyle(styles.get(userId), owner), options: styleOptions(owner), visits, bricks: left, bricksADay: BRICKS_A_DAY, buildings: BUILDINGS.map((item) => ({ ...item, built: built.includes(item.id) })) } };
 }
@@ -111,7 +114,7 @@ export async function siteHome(guild: Guild, userId: string) {
 /** Pune o construcție lângă casă, din cărămizile strânse. */
 export async function buildHome(guild: Guild, userId: string, id: unknown) {
   await homesAreOpen(guild);
-  if (!(await homeOwner(guild, userId))) throw new HomeError(404, "Încă n-ai casă pe hartă. Scrie pe chat sau intră pe voce și îți apare un cort.");
+  if (!(await homeOwner(guild, userId))) throw new HomeError(404, NO_HOME);
   await buildAtHome(guild.id, userId, id);
   cache.delete(guild.id);
 }
@@ -119,7 +122,7 @@ export async function buildHome(guild: Guild, userId: string, id: unknown) {
 export async function decorateHome(guild: Guild, userId: string, input: unknown) {
   await homesAreOpen(guild);
   const owner = await homeOwner(guild, userId);
-  if (!owner) throw new HomeError(404, "Încă n-ai casă pe hartă. Scrie pe chat sau intră pe voce și îți apare un cort.");
+  if (!owner) throw new HomeError(404, NO_HOME);
   await saveHomeStyle(guild.id, userId, owner, input);
   cache.delete(guild.id);
 }
@@ -128,11 +131,48 @@ export async function decorateHome(guild: Guild, userId: string, input: unknown)
 export async function visitHome(guild: Guild, visitorId: string, id: unknown, gift: unknown): Promise<void> {
   await homesAreOpen(guild);
   if (typeof id !== "string" || !(await cachedHomes(guild)).some((home) => home.id === id)) throw new HomeError(404, "Casa asta nu mai e pe hartă.");
-  const { rows } = await pool.query<{ discord_id: string }>("SELECT discord_id FROM activity_ranks WHERE guild_id = $1 AND total_xp > 0", [guild.id]);
+  const { rows } = await pool.query<{ discord_id: string }>("SELECT discord_id FROM activity_ranks WHERE guild_id = $1 AND total_xp >= $2", [guild.id, HOME_XP]);
   const owner = rows.find((row) => homeId(guild.id, row.discord_id) === id)?.discord_id;
   if (!owner || (await homeOwner(guild, owner))?.hidden !== false) throw new HomeError(404, "Casa asta nu mai e pe hartă.");
   await leaveGift(guild.id, visitorId, owner, gift);
   cache.delete(guild.id);
+}
+
+/* ------------------------------------------------------------------ */
+/* Anunțul „ai primit casă”                                             */
+/* ------------------------------------------------------------------ */
+
+/** Îi spune membrului, în chat, că și-a deblocat casa. O singură dată pentru fiecare om, chiar dacă pierde și recapătă nivelul. */
+export async function announceHome(member: GuildMember, level: number, levelsChannelId: string | null): Promise<boolean> {
+  const { guild } = member;
+  const { kingdomMap, permissions } = await getConfigCached(guild.id);
+  if (!kingdomMap.enabled || !kingdomMap.homes || member.user.bot) return false;
+  if ((await homeOwner(guild, member.id))?.hidden !== false) return false;
+  const chat = placesFor(guild, kingdomMap, permissions.staffRoleIds).find((place) => place.id === "taverna")?.channel?.id;
+  const me = guild.members.me;
+  const channel = [kingdomMap.homesChannelId, chat, levelsChannelId].map((id) => (id ? guild.channels.cache.get(id) : undefined))
+    .find((item) => item?.isTextBased() && me && item.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]));
+  if (!channel?.isTextBased()) { logger.warn({ guildId: guild.id, userId: member.id }, "New home not announced: no channel the bot can write in"); return false; }
+  const key = `home_told:${guild.id}:${member.id}`;
+  const first = await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ($1, '1', now()) ON CONFLICT (key) DO NOTHING", [key]);
+  if (!first.rowCount) return false;
+  cache.delete(guild.id);
+  try {
+    await channel.send({
+      content: `🏠 <@${member.id}>, ți-ai deblocat casa pe Harta Regatului!`,
+      embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("Ai casă în regat!").setThumbnail(member.displayAvatarURL({ size: 256 }))
+        .setDescription(`Ai ajuns la **nivelul ${level}**, așa că ți s-a ridicat un cort pe hartă. Crește odată cu tine: de la nivelul **${HOME_STEPS[1][1]}** se face ${HOME_STEPS[1][0]}.\n\n🧱 Fiecare mesaj aduce o cărămidă. Din ele construiești gard, grădină, fântână, turn și chiar un dragon de aur.`)],
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`https://codelinked.app/harta?casa=${homeId(guild.id, member.id)}`).setLabel("Vezi casa").setEmoji("🏠"),
+        new ButtonBuilder().setStyle(ButtonStyle.Link).setURL("https://codelinked.app/harta?casa=mea").setLabel("Construiește").setEmoji("🧱"),
+      )],
+      allowedMentions: { users: [member.id] },
+    });
+  } catch (error) {
+    await pool.query("DELETE FROM bot_state WHERE key = $1", [key]);
+    throw error;
+  }
+  return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -150,8 +190,9 @@ async function myHome(guild: Guild, userId: string) {
     return { flags, allowedMentions: none, content: "🙈 Casa ta e ascunsă. Numele tău nu apare pe hartă.", components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("home_show").setStyle(ButtonStyle.Success).setLabel("Arată-mi casa"))] };
   }
   const xp = rows[0]?.total_xp ?? 0;
-  if (xp <= 0) return { flags, allowedMentions: none, content: "⛺ Încă n-ai casă pe hartă. Scrie pe chat sau intră pe voce și îți apare un cort.", components: [] };
-  const level = activityLevelForXp(xp), step = HOME_STEPS.filter(([, from]) => level >= from).length - 1, next = HOME_STEPS[step + 1];
+  const level = activityLevelForXp(xp);
+  if (level < HOME_LEVEL) return { flags, allowedMentions: none, content: `⛺ ${NO_HOME} Acum ai nivelul **${level}**.`, components: [] };
+  const step = HOME_STEPS.filter(([, from]) => level >= from).length - 1, next = HOME_STEPS[step + 1];
   const [homes, visits, { left }] = await Promise.all([cachedHomes(guild).catch(() => [] as PublicHome[]), visitsTo(guild, userId), bricksOf(guild.id, userId)]), id = homeId(guild.id, userId), at = homes.findIndex((home) => home.id === id);
   return {
     flags, allowedMentions: none,

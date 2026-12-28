@@ -177,7 +177,9 @@ import {
   isEligibleActivityMessage,
 } from "./activity-ranks-core";
 import { canAttach } from "./cards";
-import { handleHomeButton } from "./homes";
+import { announceHome, handleHomeButton } from "./homes";
+import { HOME_LEVEL } from "./home-style";
+import { MAIN_GUILD_ID } from "./license-core";
 import { handleRankThemeSelect, leaderboardMessage, levelUpImage, rankMessage } from "./rank-themes";
 import { claimBotInstance, getBotInstanceHolder, loadInviteTrackingConfig } from "./db";
 import {
@@ -1024,6 +1026,10 @@ async function afterActivityAward(
     void syncActivityMilestoneRole(rankMember, level).catch((err) =>
       logger.warn({ err, guildId, userId, level }, "Activity milestone role could not be synchronized"),
     );
+  }
+
+  if (rankMember && guildId === MAIN_GUILD_ID && previousLevel < HOME_LEVEL && level >= HOME_LEVEL) {
+    void announceHome(rankMember, level, config.notificationChannelId).catch((err) => logger.warn({ err, guildId, userId }, "New home could not be announced"));
   }
 
   if (!config.notificationChannelId) return;

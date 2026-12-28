@@ -93,7 +93,7 @@ export function MapPage() {
     const got = await me.load();
     if (got?.home?.hidden) setNote("Casa ta e ascunsă. O arăți din butonul „Casa mea” de pe Discord.");
     else if (got?.home) setWanted(got.home.id);
-    else if (got) setNote("Încă n-ai casă. Scrie pe chat sau intră pe voce și îți apare un cort.");
+    else if (got) setNote(got.note ?? "Încă n-ai casă pe hartă.");
     else setWanted(quiet ? "ask" : "login");
   }
   useEffect(() => {
@@ -239,7 +239,7 @@ export function MapPage() {
         {flat ? null : (
           <>
             {isles ? <button type="button" className="kmap-cartier" onClick={() => (spot ? leave() : (setChosen(null), setSpot({ isle: 0, home: null })))} data-testid="map-cartier">{spot ? "Înapoi la regat" : "Casele membrilor"}</button> : null}
-            {isles ? <button type="button" className="kmap-mine" disabled={me.busy} onClick={() => void openMine()} data-testid="map-mine">Casa mea</button> : null}
+            {map && !closed ? <button type="button" className="kmap-mine" disabled={me.busy} onClick={() => void openMine()} data-testid="map-mine">Casa mea</button> : null}
             <button type="button" className="kmap-dragon" aria-pressed={follow} onClick={() => world.current?.follow(!follow)} data-testid="map-dragon">Urmărește dragonul</button>
             <div className="kmap-zoom">
               <button type="button" aria-label="Apropie" onClick={() => world.current?.zoom(1)}>+</button>

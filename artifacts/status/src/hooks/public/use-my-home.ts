@@ -10,7 +10,7 @@ export interface MyHome {
   bricks: number; bricksADay: number; buildings: Array<{ id: string; label: string; cost: number; built: boolean }>;
   options: Record<HomePart, HomeOption[]>; visits: Array<{ name: string; gift: Gift; at: number }>;
 }
-export interface MyHomeState { login: "unknown" | "out" | "in"; home: MyHome | null; visited: string[]; busy: boolean; error: string | null }
+export interface MyHomeState { login: "unknown" | "out" | "in"; home: MyHome | null; visited: string[]; busy: boolean; error: string | null; note?: string | null }
 
 const BASE = `${API_BASE}/api/moderation/profile/home`;
 /** După conectare te întorci pe hartă, la casa ta. */
@@ -27,9 +27,9 @@ export function useMyHome() {
     let good = false;
     try {
       const response = await fetch(`${BASE}${path}`, { credentials: "same-origin", ...init, headers: { "Content-Type": "application/json" } });
-      const data = await response.json().catch(() => ({})) as { home?: MyHome | null; visited?: string[]; error?: string };
+      const data = await response.json().catch(() => ({})) as { home?: MyHome | null; visited?: string[]; error?: string; note?: string };
       good = response.ok;
-      next = response.ok ? { login: "in", home: data.home ?? null, visited: data.visited ?? [] }
+      next = response.ok ? { login: "in", home: data.home ?? null, visited: data.visited ?? [], note: data.note ?? null }
         : response.status === 401 ? { login: "out", home: null, visited: [] }
         : { error: data.error ?? "Nu s-a putut acum. Mai încearcă puțin.", ...(response.status === 403 && !init ? { login: "in" as const } : {}) };
     } catch { next = { error: "Nu ajung la server. Verifică internetul și încearcă iar." }; }

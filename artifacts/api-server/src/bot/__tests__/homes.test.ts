@@ -3,13 +3,13 @@ import { ChannelType, Collection, PermissionsBitField } from "discord.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModerationConfigSchema } from "../../moderation/config";
 const kingdomMap = ModerationConfigSchema.parse({}).kingdomMap;
-vi.mock("../config-cache", () => ({ getConfigCached: async () => ({ kingdomMap }) }));
+vi.mock("../config-cache", () => ({ getConfigCached: async () => ({ kingdomMap, permissions: { staffRoleIds: [] } }) }));
 import { ensureActivityRanksTable } from "../activity-ranks";
 import { BoostersPostError, postBoosters } from "../boosters";
 import { gateLook } from "../cards";
 import { ensureDailyStatsTables } from "../daily-stats";
 import { ensureBotStateTable } from "../db";
-import { __homes, buildHome, decorateHome, handleHomeButton, homeId, publicHomes, siteHome, visitHome } from "../homes";
+import { __homes, announceHome, buildHome, decorateHome, handleHomeButton, homeId, publicHomes, siteHome, visitHome } from "../homes";
 import { BRICKS_A_DAY, VISITS_A_DAY, wornStyle } from "../home-style";
 
 const G = "881000000000000001";
@@ -27,16 +27,16 @@ const press = (customId: string, id = "881000000000000011") => {
 beforeAll(async () => { await ensureActivityRanksTable(); await ensureBotStateTable(); await ensureDailyStatsTables(); });
 beforeEach(async () => {
   await clean(); __homes.gone.clear(); fetch.mockClear();
-  await xp("881000000000000011", 700); await xp("881000000000000012", 20_000); await xp("881000000000000013", 90_000); await xp("881000000000000014", 50); await xp("881000000000000015", 60); await xp("881000000000000016", 0);
+  await xp("881000000000000011", 25_000); await xp("881000000000000012", 60_000); await xp("881000000000000013", 90_000); await xp("881000000000000014", 19_000); await xp("881000000000000015", 19_100); await xp("881000000000000016", 18_999);
 });
 afterAll(clean);
 
 describe("casele membrilor", () => {
-  it("arată doar membrii de pe server, fără ID-uri și fără boți", async () => {
+  it("arată doar membrii de la nivelul 20 în sus, de pe server, fără ID-uri și fără boți", async () => {
     const homes = await publicHomes(guild, kingdomMap);
     expect(homes.map(({ name, boost }) => [name, boost])).toEqual([["Vlad", true], ["Ana Maria", false], ["Nou", false]]);
     expect(homes[0]!.level).toBeGreaterThan(homes[1]!.level);
-    expect(homes.at(-1)).toMatchObject({ level: 1, theme: "cenusa" });
+    expect(homes.at(-1)).toMatchObject({ level: 20, theme: "cenusa" });
     expect(JSON.stringify(homes)).not.toContain("8810000");
     // Cine a plecat e întrebat la Discord o singură dată.
     await publicHomes(guild, kingdomMap);
@@ -57,7 +57,7 @@ describe("casele membrilor", () => {
     expect((await publicHomes(guild, kingdomMap)).map((home) => home.name)).not.toContain("Ana Maria");
     expect((await press("home_show")).editReply.mock.calls[0]![0].content).toContain("cort");
     expect((await publicHomes(guild, kingdomMap)).map((home) => home.name)).toContain("Ana Maria");
-    expect((await press("home_mine", "881000000000000099")).editReply.mock.calls[0]![0].content).toContain("n-ai casă");
+    expect((await press("home_mine", "881000000000000099")).editReply.mock.calls[0]![0].content).toContain("nivelul 20");
   });
 });
 
@@ -69,7 +69,7 @@ describe("decorul și vizitele", () => {
   it("salvează decorul permis și refuză ce e încuiat", async () => {
     await decorateHome(guild, ANA, style);
     expect(await homeOf(ANA)).toMatchObject({ roof: "#a3201c", flag: null, light: null });
-    await expect(decorateHome(guild, ANA, { ...style, roof: "aur" })).rejects.toThrow("nivelul 50");
+    await expect(decorateHome(guild, ANA, { ...style, roof: "aur" })).rejects.toThrow("nivelul 70");
     await expect(decorateHome(guild, ANA, { ...style, flag: "aur" })).rejects.toThrow("boost");
     await expect(decorateHome(guild, ANA, { ...style, roof: "#ffffff" })).rejects.toMatchObject({ status: 400 });
     await expect(decorateHome(guild, "881000000000000016", style)).rejects.toMatchObject({ status: 404 });
@@ -128,18 +128,44 @@ describe("construcțiile din mesaje", () => {
     expect((await siteHome(guild, ANA)).home).toMatchObject({ bricks: 30 + BRICKS_A_DAY });
   });
   it("construiește, scade cărămizile și nu lasă pe datorie sau de două ori", async () => {
-    await wrote("2026-12-01", 180);
+    await wrote("2026-12-01", 200); await wrote("2026-12-02", 180);
     await buildHome(guild, ANA, "gard");
     expect(await yard()).toEqual(["gard"]);
-    expect((await siteHome(guild, ANA)).home!.bricks).toBe(130);
+    expect((await siteHome(guild, ANA)).home!.bricks).toBe(180);
     await expect(buildHome(guild, ANA, "gard")).rejects.toMatchObject({ status: 409 });
-    await expect(buildHome(guild, ANA, "gradina")).rejects.toThrow("20 cărămizi");
+    await expect(buildHome(guild, ANA, "gradina")).rejects.toThrow("420 cărămizi");
     await expect(buildHome(guild, ANA, "palat")).rejects.toMatchObject({ status: 400 });
   });
   it("două construcții cerute deodată nu trec peste ce ai strâns", async () => {
-    await wrote("2026-12-01", 160);
+    for (let day = 10; day < 13; day++) await wrote(`2026-12-${day}`, 200);
     await Promise.allSettled([buildHome(guild, ANA, "gard"), buildHome(guild, ANA, "gradina")]);
     expect(await yard()).toHaveLength(1);
+  });
+});
+
+describe("anunțul că ai casă", () => {
+  const ANA = "881000000000000011", CHAT = "881000000000000091";
+  const send = vi.fn(async (_: any) => undefined);
+  const channels = new Collection([[CHAT, { id: CHAT, type: ChannelType.GuildText, name: "x", isTextBased: () => true, send, permissionsFor: () => new PermissionsBitField(PermissionsBitField.All) }]]);
+  const member: any = { id: ANA, user: { bot: false }, displayAvatarURL: () => "https://cdn.discordapp.com/x.png", guild: { ...guild, channels: { cache: channels }, client: { user: { id: "1" } }, roles: { everyone: { permissionsIn: () => ({ has: () => false }) }, cache: new Collection() } } };
+  it("scrie o singură dată, cu linkul spre casa lui, și îl anunță doar pe el", async () => {
+    send.mockClear();
+    expect(await announceHome(member, 20, CHAT)).toBe(true);
+    const sent = send.mock.calls[0]![0];
+    expect(sent.content).toContain(`<@${ANA}>`);
+    expect(sent.allowedMentions).toEqual({ users: [ANA] });
+    expect(sent.components[0].toJSON().components[0].url).toBe(`https://codelinked.app/harta?casa=${homeId(G, ANA)}`);
+    expect(await announceHome(member, 20, CHAT)).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("tace dacă omul și-a ascuns casa sau n-are unde scrie, și încearcă iar dacă trimiterea pică", async () => {
+    send.mockClear();
+    expect(await announceHome(member, 20, null)).toBe(false);
+    send.mockRejectedValueOnce(new Error("Discord"));
+    await expect(announceHome(member, 20, CHAT)).rejects.toThrow("Discord");
+    expect(await announceHome(member, 20, CHAT)).toBe(true);
+    await clean(); await xp(ANA, 25_000); await press("home_hide");
+    expect(await announceHome(member, 20, CHAT)).toBe(false);
   });
 });
 

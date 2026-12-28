@@ -6,7 +6,7 @@
  * iar torțele și florile de la poartă sunt de la cei care i-au trecut pe acasă.
  */
 const R = 13.6, STEP = 30.5, FIRST = 34.4;
-export const HOME_STEPS = [{ id: 'cort', name: 'Cort', level: 0 }, { id: 'coliba', name: 'Colibă', level: 5 }, { id: 'casa', name: 'Casă', level: 15 }, { id: 'conac', name: 'Conac', level: 30 }, { id: 'castel', name: 'Castel', level: 50 }];
+export const HOME_STEPS = [{ id: 'cort', name: 'Cort', level: 20 }, { id: 'coliba', name: 'Colibă', level: 30 }, { id: 'casa', name: 'Casă', level: 40 }, { id: 'conac', name: 'Conac', level: 60 }, { id: 'castel', name: 'Castel', level: 80 }];
 export const homeStep = (level) => HOME_STEPS.reduce((best, step, i) => (level >= step.level ? i : best), 0);
 const ROWS = [[7, 4.4, 1.12], [12, 7.9, 1.04], [17, 11.3, 1]], TOP = [1.1, 1.5, 2.1, 2.7, 3.7];
 export const HOMES_MAX = ROWS.reduce((sum, [n]) => sum + n, 0);
