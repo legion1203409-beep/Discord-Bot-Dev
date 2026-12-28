@@ -170,9 +170,10 @@ export async function postMap(client: Client | null, guildId: string, channelId:
   if (!channel?.isTextBased() || !("guildId" in channel) || channel.guildId !== guildId || !("send" in channel)) throw new MapPostError(404, "Nu găsesc canalul ales pe server.");
   const payload = {
     embeds: [new EmbedBuilder().setColor(0xff9a4d).setTitle("🗺️ Harta Regatului")
-      .setDescription("Fiecare canal e un loc din regat. Unde se vorbește, se aprind luminile.\n\nApasă pe un loc și ajungi direct pe canalul lui. Ai grijă la dragon, scuipă foc!")
+      .setDescription("Fiecare canal e un loc din regat. Unde se vorbește, se aprind luminile.\n\nApasă pe un loc și ajungi direct pe canalul lui. Ai grijă la dragon, scuipă foc!\n\nȘi tu ai o casă acolo, care crește cu nivelul tău. Apasă pe **Casa mea** ca să afli unde e sau ca s-o ascunzi.")
       .setImage("https://codelinked.app/map/harta.gif").setFooter({ text: "Se deschide în browser, pe telefon și pe calculator." })],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(MAP_URL).setLabel("Deschide harta").setEmoji("🐉"))],
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(MAP_URL).setLabel("Deschide harta").setEmoji("🐉"),
+      new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId("home_mine").setLabel("Casa mea").setEmoji("🏠"))],
     allowedMentions: { parse: [] as never[] },
   };
   await ensureBotStateTable();

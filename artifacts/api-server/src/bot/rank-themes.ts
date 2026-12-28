@@ -34,7 +34,7 @@ export async function rankThemeOf(guildId: string, userId: string, booster: bool
   return (await rankThemesOf(guildId, [{ userId, booster }]))[0]!;
 }
 
-async function rankThemesOf(guildId: string, people: Array<{ userId: string; booster: boolean }>): Promise<RankTheme[]> {
+export async function rankThemesOf(guildId: string, people: Array<{ userId: string; booster: boolean }>): Promise<RankTheme[]> {
   const chosen = new Map<string, string>();
   try {
     const { rows } = await pool.query<{ key: string; value: string }>("SELECT key, value FROM bot_state WHERE key = ANY($1::text[])", [people.map(({ userId }) => keyOf(guildId, userId))]);

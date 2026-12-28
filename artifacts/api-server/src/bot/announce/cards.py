@@ -8,7 +8,8 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   lfg         {game, details, here, total, avatars}           „Caut coechipieri”, cu locurile libere
   welcome     {name, avatar, number, server, inviter}         cine a intrat; inviter e fraza întreagă
   leave       {name, avatar, stayed}                          cine a plecat, aproape fără culoare
-  boost       {name, avatar, count, tier, next}               mulțumirea pentru boost
+  boost       {name, avatar, count, tier, next, look}         poarta se deschide pentru cine a dat boost (gate.py)
+  boosters    {people: [{name, avatar}], more, look}          la fel, cu toți cei care dau boost acum
   sanction    {type, name, avatar, server, duration}          mesajul privat la avertisment, mute, kick, ban
   ticket      {id, type, label, name, avatar}                 biletul de la deschiderea tichetului
   ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
@@ -29,6 +30,7 @@ from pathlib import Path
 # Python pornește izolat (-I), deci folderul scriptului trebuie adăugat de noi.
 sys.path.insert(0, str(Path(__file__).parent))
 
+import gate  # noqa: E402
 import render as base  # noqa: E402
 import theme as skin  # noqa: E402
 from theme import ACTIVE, luminance, shade  # noqa: E402
@@ -347,56 +349,6 @@ def leave(data):
     ground = base.background()
     ground = Image.blend(base.ImageOps.grayscale(ground).convert("RGB"), ground, 0.2)
     return base.animate(ground, layer, False)
-
-
-PINK, VIOLET = (255, 142, 224), (170, 92, 240)
-
-
-def gem(layer, cx, cy, size):
-    s = size * 4
-    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(big)
-    p = lambda x, y: (x * s, y * s)
-    top, left, right, tip = 0.2, 0.06, 0.94, 0.92
-    d.polygon([p(0.27, top), p(0.73, top), p(right, 0.42), p(0.5, tip), p(left, 0.42)], fill=(214, 96, 226))
-    d.polygon([p(0.27, top), p(0.38, 0.42), p(left, 0.42)], fill=(255, 176, 236))
-    d.polygon([p(0.27, top), p(0.5, top), p(0.38, 0.42)], fill=(246, 140, 232))
-    d.polygon([p(0.5, top), p(0.62, 0.42), p(0.38, 0.42)], fill=(255, 206, 246))
-    d.polygon([p(0.73, top), p(right, 0.42), p(0.62, 0.42)], fill=(198, 84, 224))
-    d.polygon([p(0.38, 0.42), p(0.62, 0.42), p(0.5, tip)], fill=(236, 122, 232))
-    d.polygon([p(left, 0.42), p(0.38, 0.42), p(0.5, tip)], fill=(196, 80, 216))
-    d.polygon([p(right, 0.42), p(0.62, 0.42), p(0.5, tip)], fill=(150, 60, 200))
-    layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (int(cx - size / 2), int(cy - size / 2)))
-
-
-def boost(data):
-    base.H = 360
-    layer, x, right = member_card(data, "Mulțumim pentru boost", PINK, VIOLET + (190,), (226, 160, 236))
-    base.disc(layer, 268, 252, 37, PINK + (255,))
-    base.disc(layer, 268, 252, 33, DARK)
-    gem(layer, 268, 253, 46)
-    count, tier, goal = max(0, int(data.get("count") or 0)), max(0, int(data.get("tier") or 0)), int(data.get("next") or 0)
-    d = ImageDraw.Draw(layer)
-    boosts = "1 boost" if count == 1 else f"{count} {'de ' if count and (count % 100 >= 20 or count % 100 == 0) else ''}boost-uri"
-    share = min(1, count / goal) if goal else 1
-    d.rounded_rectangle((x, 212, right, 240), radius=14, fill=(40, 26, 48, 255))
-    if share:
-        bar, mask = blank(), Image.new("L", (W, base.H), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((x, 212, right, 240), radius=14, fill=255)
-        paint = ImageDraw.Draw(bar)
-        end = max(28, int((right - x) * share))
-        for step in range(end):
-            k = step / (right - x)
-            paint.line((x + step, 212, x + step, 240), fill=tuple(int(a + (b - a) * k) for a, b in zip(VIOLET, PINK)) + (255,))
-        layer = Image.alpha_composite(layer, Image.composite(bar, blank(), mask))
-        d = ImageDraw.Draw(layer)
-    fnt = base.font(SANS, 23)
-    d.text((x, 274), boosts, font=fnt, fill=(255, 226, 248), anchor="lm")
-    left = goal - count
-    note = f"încă {left} până la nivelul {tier + 1}" if goal and left > 0 else f"nivelul {tier or 3} atins"
-    d.text((right, 274), note, font=base.font(SANS, 21), fill=(214, 170, 226), anchor="rm")
-    ground = Image.blend(base.background(), Image.new("RGB", (W, base.H), (44, 14, 62)), 0.5)
-    return base.animate(ground, layer)
 
 
 SANCTIONS = {
@@ -851,7 +803,7 @@ def penalties(data):
     return themed(layer, look)
 
 
-KINDS = {"penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": boost, "sanction": sanction}
+KINDS = {"penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
 
 
 def main():
@@ -860,7 +812,8 @@ def main():
     if data.get("kind") not in ("rulebook", "penalties"):
         skin.apply(base, data.get("theme"))
     out = KINDS[data.get("kind")](data)
-    out[0].save(sys.stdout.buffer, format="GIF", save_all=True, append_images=out[1:], duration=90, loop=0, disposal=1)
+    out, duration = out if isinstance(out, tuple) else (out, 90)
+    out[0].save(sys.stdout.buffer, format="GIF", save_all=True, append_images=out[1:], duration=duration, loop=0, disposal=1)
 
 
 if __name__ == "__main__":

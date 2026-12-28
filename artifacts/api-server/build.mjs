@@ -143,6 +143,8 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   await cp(path.join(artifactDir, "src/bot/announce/render.py"), path.join(announceDir, "render.py"));
   await cp(path.join(artifactDir, "src/bot/announce/cards.py"), path.join(announceDir, "cards.py"));
   await cp(path.join(artifactDir, "src/bot/announce/theme.py"), path.join(announceDir, "theme.py"));
+  await cp(path.join(artifactDir, "src/bot/announce/gate.py"), path.join(announceDir, "gate.py"));
+  for (const look of ["craciun", "iarna", "vara"]) await cp(path.join(artifactDir, `assets/boost-gate-${look}.jpg`), path.join(announceDir, `boost-gate-${look}.jpg`));
   await cp(path.join(artifactDir, "src/bot/announce/rank.py"), path.join(announceDir, "rank.py"));
   await cp(path.join(artifactDir, "assets/announce-font-serif.ttf"), path.join(announceDir, "announce-font-serif.ttf"));
   await cp(path.join(artifactDir, "assets/announce-font-sans.ttf"), path.join(announceDir, "announce-font-sans.ttf"));

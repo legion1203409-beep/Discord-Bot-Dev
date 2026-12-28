@@ -7,6 +7,7 @@ import { completedStatsDay, getDailyStats, getServerTrends, type ServerTrends } 
 import { getConfigCached } from "../bot/config-cache";
 import { cachedPublicPartners } from "../bot/partner-top";
 import { publicMap, type PublicMap } from "../bot/kingdom-map";
+import { cachedHomes } from "../bot/homes";
 import { publicRooms } from "../bot/voice-rooms";
 import { thanksTop, type ThanksTop } from "../bot/thanks";
 
@@ -96,6 +97,21 @@ router.get("/discord/rooms", async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Failed to read the open voice rooms");
     res.status(503).json({ error: "Camerele nu sunt disponibile momentan." });
+  }
+});
+
+/** Casele membrilor de pe hartă, fără ID-uri de Discord. */
+router.get("/discord/homes", async (req, res) => {
+  const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
+  if (!guild) {
+    res.status(503).json({ error: "Casele nu sunt disponibile momentan." });
+    return;
+  }
+  try {
+    res.set("Cache-Control", "public, max-age=60").status(200).json({ homes: await cachedHomes(guild) });
+  } catch (err) {
+    req.log.error({ err }, "Failed to build the homes list");
+    res.status(503).json({ error: "Casele nu sunt disponibile momentan." });
   }
 });
 

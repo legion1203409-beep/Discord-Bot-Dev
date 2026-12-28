@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { resilientOpenAI } from "../lib/openai-resilient";
 import { Events, MessageType, type Client, type GuildMember, type Message, type TextChannel } from "discord.js";
 import { pool } from "@workspace/db";
-import { avatarOf, canAttach, renderCard, type CardFile } from "./cards";
+import { avatarOf, canAttach, gateLook, renderCard, type CardFile } from "./cards";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
 import { getSeasonalAiThemeInstruction } from "./seasonal-themes";
@@ -190,7 +190,7 @@ export async function sendBoostThanks(member: GuildMember, now = Date.now(), set
   await new Promise((resolve) => setTimeout(resolve, settleMs));
   const count = Math.max(1, member.guild.premiumSubscriptionCount ?? 1);
   const card = config.cards && canAttach(channel)
-    ? await renderCard({ kind: "boost", name: member.displayName, count, ...nextBoostGoal(count), avatar: await avatarOf(member) }, member.guild.id) : null;
+    ? await renderCard({ kind: "boost", name: member.displayName, count, ...nextBoostGoal(count), look: gateLook(), avatar: await avatarOf(member) }, member.guild.id) : null;
   await (channel as TextChannel).send({
     content: `💎 <@${member.id}> a dat boost serverului! Îți mulțumim din suflet.`,
     ...(card ? { files: [card] } : {}), allowedMentions: { parse: [], users: [member.id] },

@@ -345,6 +345,8 @@ export const ModerationConfigSchema = z.object({
   // Harta Regatului de pe site (codelinked.app/harta), doar pentru serverul principal.
   kingdomMap: z.object({
     enabled: z.boolean().default(true),
+    /** Insulele cu casele membrilor. */
+    homes: z.boolean().default(true),
     /** Locul → canalul lui; „auto” îl potrivește după nume, „none” lasă locul stins. */
     places: z.partialRecord(z.enum(["castel", "taverna", "piata", "galeria", "arena", "hanul", "poarta", "turnul", "sfatul", "solia"]), z.union([snowflake, z.enum(["auto", "none"])])).default({}),
   }).prefault({}),

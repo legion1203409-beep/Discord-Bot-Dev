@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { findHomes, homeText, mapHomes, residentsOf } from "./homes";
+import { HOMES_MAX, ISLANDS_MAX, ISLAND_NAMES, islandSpots } from "./village";
+
+const home = (id: string, level: number, more = {}) => ({ id, name: id, level, theme: "gheata", boost: false, ...more });
+describe("casele membrilor", () => {
+  it("pune nivelurile mari pe prima insulă și umple insulele pe rând", () => {
+    const list = residentsOf(Array.from({ length: HOMES_MAX + 1 }, (_, i) => home(`m${i}`, i + 1)));
+    expect(list[0]).toMatchObject({ id: `m${HOMES_MAX}`, isle: 0, index: HOMES_MAX });
+    expect(list.at(-1)).toMatchObject({ id: "m0", isle: 1 });
+  });
+  it("găsește o casă după nume, fără diacritice", () => {
+    const list = residentsOf([home("a", 3, { name: "Ștefan" }), home("b", 2, { name: "Mara" })]);
+    expect(findHomes(list, " stef").map((item) => item.id)).toEqual(["a"]);
+    expect(findHomes(list, "  ")).toEqual([]);
+  });
+  it("spune ce casă are fiecare", () => {
+    expect([1, 5, 15, 30, 50].map((level) => homeText({ level, boost: false }))).toEqual(["Cort", "Colibă", "Casă", "Conac", "Castel"]);
+    expect(homeText({ level: 20, boost: true })).toBe("Casă, cu steag de aur");
+    expect(mapHomes([home("x", 1, { theme: "necunoscută" })])[0]!.color).toBe("#c04a24");
+  });
+  it("insulele nu se ating și au mereu de unde să pornească podul", () => {
+    const all = islandSpots(99);
+    expect(all).toHaveLength(ISLANDS_MAX);
+    expect(ISLAND_NAMES).toHaveLength(ISLANDS_MAX);
+    expect(islandSpots(3)).toEqual(all.slice(0, 3));
+    for (const [i, spot] of all.entries()) {
+      expect(Math.hypot(spot.x, spot.z)).toBeGreaterThan(28);
+      if (i) expect(spot.from).toBeLessThan(i); else expect(spot.from).toBe(-1);
+      for (const other of all.slice(0, i)) expect(Math.hypot(spot.x - other.x, spot.z - other.z)).toBeGreaterThan(spot.r + other.r + 1);
+    }
+  });
+});

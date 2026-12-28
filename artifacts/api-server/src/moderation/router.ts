@@ -30,6 +30,7 @@ import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
+import { BoostersPostError, postBoosters } from "../bot/boosters";
 import { MapPostError, placesFor, postMap } from "../bot/kingdom-map";
 import { askAboutServer, forgetMissed, loadMissed, serverFacts } from "../bot/server-answers";
 import { RANK_THEMES, renderRankImage } from "../bot/rank-themes";
@@ -3746,6 +3747,21 @@ router.post("/guilds/:guildId/kingdom-map/post", asyncRoute(async (req, res) => 
     res.set("Cache-Control", "no-store").json(sent);
   } catch (error) {
     if (error instanceof MapPostError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  }
+}));
+
+/** Animația cu toți boosterii, pe canalul ales. */
+router.post("/guilds/:guildId/boosters/post", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { channelId } = parse(z.object({ channelId: snowflake }).strict(), req.body);
+  try {
+    const sent = await postBoosters(getModerationClient(), guildId, channelId);
+    await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "boosters.posted", targetType: "channel", targetId: channelId, detail: { count: sent.count } }).catch(() => undefined);
+    res.set("Cache-Control", "no-store").json(sent);
+  } catch (error) {
+    if (error instanceof BoostersPostError) throw new ModerationAuthError(error.status, error.message);
     throw error;
   }
 }));

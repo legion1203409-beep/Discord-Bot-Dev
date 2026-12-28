@@ -12,7 +12,7 @@ import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Spinner, SwitchField } from "./fields";
 
 const SECTIONS = [{ key: "kingdomMap", label: "Harta Regatului" }] as const;
-type Settings = { enabled?: boolean; places?: Record<string, string> };
+type Settings = { enabled?: boolean; homes?: boolean; places?: Record<string, string> };
 type Found = { id: string; why: "auto" | "chosen" | "none" | "hidden"; channel: string | null };
 const TEXT = [0, 5, 15, "GuildText", "GuildAnnouncement", "GuildForum"] as Array<number | string>;
 const VOICE = [2, 4, 13, "GuildVoice", "GuildCategory", "GuildStageVoice"] as Array<number | string>;
@@ -59,8 +59,12 @@ function Module({ guildId }: { guildId: string }) {
             label="Harta deschisă" testId="map-enabled" hint="Când e oprită, pagina rămâne, dar fără canale și cifre."
             checked={settings.enabled !== false} onChange={(next) => set(["kingdomMap", "enabled"], next)}
           />
+          <SwitchField
+            label="Casele membrilor" testId="map-homes-switch" hint="Oricine a scris sau a stat pe voce are o casă, cu numele lui. Cine nu vrea și-o ascunde din butonul „Casa mea” de pe Discord."
+            checked={settings.homes !== false} onChange={(next) => set(["kingdomMap", "homes"], next)}
+          />
         </Fields>
-        <Note tone="plain">Pe hartă apar doar numele canalelor și câte mesaje sau oameni sunt, niciodată ce scriu. Canalele de staff nu apar, nici dacă le alegi. <a href="/harta" target="_blank" rel="noreferrer">Vezi harta</a></Note>
+        <Note tone="plain">Din canale apar doar numele și câte mesaje sau oameni sunt, niciodată ce scrie lumea. Canalele de staff nu apar, nici dacă le alegi. <a href="/harta" target="_blank" rel="noreferrer">Vezi harta</a></Note>
       </SectionCard>
       <SectionCard title="Ce canal e la fiecare loc" testId="map-places">
         <Fields>
@@ -82,7 +86,7 @@ function Module({ guildId }: { guildId: string }) {
       </SectionCard>
       <SectionCard title="Pe Discord" testId="map-post-card">
         <Fields>
-          <ChannelField label="Unde pun mesajul" hint="O imagine animată cu harta și butonul „Deschide harta”. Dacă îl trimiți iar pe același canal, se schimbă cel vechi." value={target} channels={channels} onChange={setTarget} />
+          <ChannelField label="Unde pun mesajul" hint="O imagine animată cu harta și butoanele „Deschide harta” și „Casa mea”. Dacă îl trimiți iar pe același canal, se schimbă cel vechi." value={target} channels={channels} onChange={setTarget} />
         </Fields>
         <p style={{ margin: "14px 0 0" }}>
           <button type="button" className="pn-btn pn-btn-sm" data-testid="map-post" disabled={!target || posting} onClick={() => void post()}>{posting ? <Spinner /> : <Ico name="message" />}{posting ? "Trimite…" : "Pune harta pe canal"}</button>

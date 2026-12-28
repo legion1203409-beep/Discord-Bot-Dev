@@ -5,6 +5,7 @@
  */
 import React, { useId, useState } from "react";
 import { Link } from "wouter";
+import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-api";
 import { usePanel } from "./context";
 import {
   ChannelField, Fields, Fld, IdPicker, Ico, NoteRow, Pill, SectionCard, Seg, Switch, SwitchField, cx, roleOptions, type IconName,
@@ -449,13 +450,39 @@ function WelcomeCard() {
   );
 }
 
+/** Animația cu toți boosterii, trimisă pe loc; nu ține de butonul Salvează. */
+function AllBoosters() {
+  const { channels } = usePanel();
+  const { guildId } = useActiveGuild();
+  const [target, setTarget] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [result, setResult] = useState<{ tone: "plain" | "bad"; text: string; url?: string } | null>(null);
+  const post = async () => {
+    if (!target || !guildId) return;
+    setPosting(true); setResult(null);
+    try {
+      const { data } = await apiFetchWithMeta<{ url: string; count: number }>(`/guilds/${guildId}/boosters/post`, { method: "POST", body: JSON.stringify({ channelId: target }) });
+      setResult({ tone: "plain", text: data.count === 1 ? "Trimis, cu un booster." : `Trimis, cu ${data.count}${data.count % 100 >= 20 || data.count % 100 === 0 ? " de" : ""} boosteri.`, url: data.url });
+    } catch (error) { setResult({ tone: "bad", text: error instanceof Error ? error.message : "Animația nu s-a putut trimite." }); } finally { setPosting(false); }
+  };
+  return (
+    <Fields>
+      <ChannelField label="Mulțumește tuturor boosterilor" selectLabel="Canalul pentru animația cu toți boosterii" hint="O singură animație cu toți cei care dau boost acum. Pleacă imediat ce apeși pe buton." value={target} channels={channels} wide onChange={setTarget} />
+      <p style={{ margin: 0 }}>
+        <button type="button" className="pn-btn pn-btn-sm" data-testid="settings-boosters-post" disabled={!target || posting} onClick={() => void post()}><Ico name="send" />{posting ? "Trimite…" : "Trimite animația"}</button>
+      </p>
+      <div aria-live="polite">{result ? <NoteRow tone={result.tone}>{result.text}{result.url ? <> <a href={result.url} target="_blank" rel="noreferrer">Vezi mesajul</a></> : null}</NoteRow> : null}</div>
+    </Fields>
+  );
+}
+
 function BoostCard() {
   const { messages, setMessages } = useMemberMessages();
   const { channels } = usePanel();
   return (
     <SectionCard title="Mulțumire pentru boost" testId="settings-boost">
       <Fields>
-        <SwitchField label="La boost" testId="settings-boost-switch" checked={messages.boostEnabled} hint="Când cineva dă boost: îi mulțumește și arată câte boost-uri mai sunt până la nivelul următor." onChange={(next) => setMessages({ boostEnabled: next })} />
+        <SwitchField label="La boost" testId="settings-boost-switch" checked={messages.boostEnabled} hint="Când cineva dă boost, poarta regatului se deschide și apar poza și numele lui, cu câte boosturi mai sunt până la nivelul următor." onChange={(next) => setMessages({ boostEnabled: next })} />
         <ChannelField
           label="Canalul" selectLabel="Canalul pentru mulțumirea la boost" value={messages.boostChannelId || null} channels={channels}
           hint="Neconfigurat, apare pe canalul de bun venit." wide onChange={(next) => setMessages({ boostChannelId: next ?? "" })}
@@ -463,6 +490,7 @@ function BoostCard() {
         {messages.boostEnabled && !messages.boostChannelId && !messages.channelId ? <NoteRow tone="bad" role="alert">Alege un canal aici sau la bun venit.</NoteRow> : null}
         <NoteRow tone="plain">Ca să prindă și al doilea boost al aceluiași om, lasă pornite în Discord mesajele de boost (Setări server → Prezentare generală → Mesaje de sistem).</NoteRow>
       </Fields>
+      <AllBoosters />
     </SectionCard>
   );
 }

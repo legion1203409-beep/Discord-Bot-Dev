@@ -47,27 +47,44 @@
 .kmap-join a { color: #ffc793; text-decoration: underline; text-underline-offset: 3px; }
 .kmap-bar { position: absolute; left: max(20px, env(safe-area-inset-left)); right: 18px; bottom: 18px; display: flex; gap: 10px; align-items: center; pointer-events: none; }
 .kmap-bar > * { pointer-events: auto; }
-.kmap-cta, .kmap-dragon { display: grid; place-items: center; min-height: 52px; padding: 0 18px; border-radius: 11px; text-decoration: none; white-space: nowrap; }
+.kmap-cta, .kmap-dragon, .kmap-cartier { display: grid; place-items: center; min-height: 52px; padding: 0 18px; border-radius: 11px; text-decoration: none; white-space: nowrap; }
 .kmap-cta { background: var(--ember); color: #2a1210; font-weight: 600; }
-.kmap-dragon { background: var(--plate); border: 1px solid var(--line); }
+.kmap-dragon, .kmap-cartier { background: var(--plate); border: 1px solid var(--line); }
 .kmap-dragon[aria-pressed="true"] { background: #8e2f2c; border-color: #e0704a; }
 .kmap-zoom { display: flex; margin-left: auto; padding: 3px; border-radius: 11px; background: var(--plate); border: 1px solid var(--line); }
 .kmap-zoom button { min-width: 44px; min-height: 44px; padding: 0 15px; border: 0; border-radius: 8px; background: none; }
 .kmap.is-flat { overflow: auto; }
 .kmap.is-flat header { position: static; padding: 20px; }
 .kmap.is-flat .kmap-list { position: static; width: auto; max-height: none; margin: 0 20px 110px; }
+.kmap-home { padding: 3px 8px 4px; border-radius: 7px; }
+.kmap-home b { font-size: 15px; }
+.kmap-home span { font-size: 12px; }
+.kmap-isle { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; }
+.kmap-list .kmap-isle button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); font-size: 22px; }
+.kmap-isle button:disabled { opacity: .35; }
+.kmap-isle span { text-align: center; color: #ffc793; line-height: 1.25; }
+.kmap-isle small { display: block; }
+.kmap-list small { grid-column: 1 / -1; color: var(--soft); font-size: 13px; }
+.kmap-homes input { width: calc(100% - 8px); height: 44px; margin: 0 4px 6px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: rgba(12, 7, 17, .6); color: var(--ink); font: inherit; }
+.kmap-homes .kmap-rows > p { padding: 8px 10px; color: var(--soft); }
+.kmap-homes .kmap-rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kmap.is-visit header { max-width: min(360px, calc(100% - 40px)); }
 body:has(.kmap) .ambient-sound { display: none; }
 @media (max-width: 820px) {
   .kmap:not(.is-flat) .kmap-list { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: none; border-radius: 0; border-width: 1px 0 0; padding: 6px 10px max(8px, env(safe-area-inset-bottom)); }
   .kmap:not(.is-flat) .kmap-list h2 { display: none; }
-  .kmap:not(.is-flat) .kmap-list > div { display: flex; gap: 4px; overflow-x: auto; }
+  .kmap:not(.is-flat) .kmap-list > .kmap-rows { display: flex; gap: 4px; overflow-x: auto; }
   .kmap:not(.is-flat) .kmap-list button { flex: none; width: 158px; }
   .kmap:not(.is-flat) .kmap-grow { display: none; }
   .kmap .kmap-level { display: block; margin-top: 2px; }
   .kmap-bar { left: 12px; right: 12px; bottom: 78px; }
   .kmap-card { left: 12px; bottom: 78px; width: calc(100% - 24px); }
   .kmap.is-open .kmap-bar { display: none; }
+  .kmap.is-visit .kmap-bar { bottom: 174px; }
+  .kmap:not(.is-flat) .kmap-list .kmap-isle { padding: 0 0 4px; }
+  .kmap:not(.is-flat) .kmap-list .kmap-isle button { width: 44px; }
+  .kmap.is-visit .kmap-level { display: none; }
   .kmap-pin { padding: 4px 9px 5px; }
 }
-@media (max-width: 560px) { .kmap-zoom, .kmap-pin span { display: none; } .kmap-cta, .kmap-dragon { flex: 1 1 auto; padding: 0 12px; } }
+@media (max-width: 560px) { .kmap-zoom, .kmap-pin span { display: none; } .kmap-cta, .kmap-dragon, .kmap-cartier { flex: 1 1 auto; padding: 0 10px; font-size: 15px; } .kmap-bar { gap: 6px; } .kmap:has(.kmap-cartier) .kmap-dragon { display: none; } }
 @media (prefers-reduced-motion: reduce) { .kmap *, .kmap *::after { transition: none !important; } }

@@ -6,11 +6,14 @@
 import "./map.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
+import { useHomes } from "../../../hooks/public/use-homes";
 import { useMap } from "../../../hooks/public/use-map";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { armorFor, builtFor, dateLook } from "./growth";
+import { findHomes, homeText, mapHomes, residentsOf } from "./homes";
 import { agoText, fullness, growthText, nowText } from "./map-text";
 import { KINGDOM, PLACE_NAMES } from "./places";
+import { ISLAND_NAMES } from "./village";
 import { createWorld, type KingdomWorld } from "./world";
 
 const NONE: never[] = [];
@@ -32,11 +35,19 @@ export function MapPage() {
   // Anotimpul și ora sunt cele din România; ce s-a construit ține de membri, armura dragonului de boosturi.
   const minute = Math.floor(now / 60_000);
   const { season, holiday, hour } = useMemo(() => dateLook(new Date(minute * 60_000)), [minute]);
-  const known = map !== null || failed;
+  const { homes, ready } = useHomes();
+  const closed = map !== null && !map.enabled;
+  const residents = useMemo(() => (closed ? [] : residentsOf(homes)), [homes, closed]);
+  const isles = (residents.at(-1)?.isle ?? -1) + 1;
+  // `spot`: pe ce insulă ești și ce casă e deschisă; null = ești în regat.
+  const [spot, setSpot] = useState<{ isle: number; home: number | null } | null>(null);
+  const [query, setQuery] = useState("");
+  const neighbours = spot ? (query.trim() ? findHomes(residents, query) : residents.filter((home) => home.isle === spot.isle)) : [];
+  const known = (map !== null || failed) && ready;
   const built = builtFor(map?.members ?? 0), armor = armorFor(map?.boosts ?? 0);
   const growth = map?.enabled ? growthText(map.members, map.boosts) : null;
-  const latest = useRef({ places, chosen, hour });
-  latest.current = { places, chosen, hour };
+  const latest = useRef({ places, chosen, hour, spot });
+  latest.current = { places, chosen, hour, spot };
   const here = chosen ? live.get(chosen) : undefined;
 
   useEffect(() => {
@@ -47,20 +58,35 @@ export function MapPage() {
   useEffect(() => {
     if (!known) return;
     try {
-      world.current = createWorld(host.current!, pins.current!, { onChoose: setChosen, onFollow: setFollow }, { season, holiday, hour: latest.current.hour, built, armor });
+      world.current = createWorld(host.current!, pins.current!, {
+        onChoose: (id) => { setChosen(id); if (id) setSpot(null); }, onFollow: (on) => { setFollow(on); if (on) setSpot(null); },
+        onHome: (home, isle) => { setQuery(""); setChosen(null); setSpot((old) => ({ isle, home: old?.home === home ? null : home })); },
+      }, { season, holiday, hour: latest.current.hour, built, armor, homes: mapHomes(closed ? [] : homes) });
       world.current.update(latest.current.places);
       if (latest.current.chosen) world.current.choose(latest.current.chosen);
+      if (latest.current.spot) world.current.visit(true, latest.current.spot.home, latest.current.spot.isle);
     } catch { setFlat(true); }
     return () => { world.current?.destroy(); world.current = null; setFollow(false); };
-  }, [known, season, holiday, built, armor]);
+  }, [known, season, holiday, built, armor, homes, closed]);
   useEffect(() => { world.current?.setHour(hour); }, [hour]);
   useEffect(() => { world.current?.update(places); }, [places]);
-  useEffect(() => { world.current?.choose(chosen); }, [chosen]);
+  useEffect(() => { if (chosen || !latest.current.spot) world.current?.choose(chosen); }, [chosen]);
+  useEffect(() => { if (spot) world.current?.visit(true, spot.home, spot.isle); }, [spot]);
+  // Linkul „Vezi casa mea” de pe Discord deschide direct casa.
+  const link = useRef(new URLSearchParams(window.location.search).get("casa"));
+  useEffect(() => {
+    const mine = link.current ? residents.find((home) => home.id === link.current) : undefined;
+    if (!mine || !known) return;
+    link.current = null;
+    setSpot({ isle: mine.isle, home: mine.index });
+  }, [residents, known]);
+  const leave = () => { setSpot(null); setQuery(""); world.current?.zoom(0); };
+  const stroll = (step: number) => { setQuery(""); setSpot((old) => ({ isle: ((old?.isle ?? 0) + step + isles) % isles, home: null })); };
   // Un loc scos din panou cât timp e deschis: cardul se închide.
   useEffect(() => { if (chosen && map && !live.has(chosen)) setChosen(null); }, [chosen, live, map]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setChosen(null); world.current?.follow(false); } };
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setChosen(null); setSpot(null); setQuery(""); world.current?.follow(false); world.current?.zoom(0); } };
     window.addEventListener("keydown", close);
     return () => { window.clearInterval(timer); window.removeEventListener("keydown", close); };
   }, []);
@@ -76,22 +102,40 @@ export function MapPage() {
     return () => window.clearTimeout(timer);
   }, [map?.boostAt, map === null]);
 
-  const pick = (id: string) => setChosen((old) => (old === id ? null : id));
-  const closed = map !== null && !map.enabled;
+  const pick = (id: string) => { setSpot(null); setChosen((old) => (old === id ? null : id)); };
+  const home = spot && spot.home !== null ? residents.find((item) => item.index === spot.home) : undefined;
   return (
-    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}`} data-testid="kingdom-map">
+    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}`} data-testid="kingdom-map">
       <div className="kmap-world" ref={host}><div className="kmap-pins" ref={pins} /></div>
       <header>
         <Link href="/server" className="kmap-back">Înapoi la server</Link>
         <h1>Harta Regatului</h1>
-        <p role="status">{closed ? "Harta e închisă pentru moment." : party ? "Cineva tocmai a dat boost! Dragonul sărbătorește." : nowText(map, failed, PLACE_NAMES)}</p>
+        <p role="status">{closed ? "Harta e închisă pentru moment." : spot ? (home ? `${home.name}, nivelul ${home.level}. ${homeText(home)}.` : "Fiecare casă e a unui membru și crește cu nivelul lui. Apasă pe una.") : party ? "Cineva tocmai a dat boost! Dragonul sărbătorește." : nowText(map, failed, PLACE_NAMES)}</p>
         {growth ? <p className="kmap-level">{growth.title}</p> : null}
         {flat ? <p>Browserul tău nu poate desena harta 3D, dar locurile din listă te duc pe canale.</p> : null}
       </header>
-      {places.length ? (
+      {spot ? (
+        <nav className="kmap-list kmap-homes" aria-label="Casele membrilor" data-testid="map-homes">
+          <h2>Cartierul</h2>
+          <div className="kmap-isle">
+            <button type="button" aria-label="Insula dinainte" disabled={isles < 2} onClick={() => stroll(-1)}>‹</button>
+            <span>Insula {ISLAND_NAMES[spot.isle]}<small>{spot.isle + 1} din {isles}</small></span>
+            <button type="button" aria-label="Insula următoare" disabled={isles < 2} onClick={() => stroll(1)}>›</button>
+          </div>
+          <input type="search" value={query} placeholder="Caută un membru" aria-label="Caută casa unui membru" onChange={(event) => setQuery(event.target.value)} data-testid="map-home-search" />
+          <div className="kmap-rows">
+            {neighbours.map((item) => (
+              <button key={item.id} type="button" aria-pressed={spot.home === item.index} onClick={() => setSpot({ isle: item.isle, home: spot.home === item.index ? null : item.index })}>
+                <span>{item.name}</span><em>nivel {item.level}</em><small>{homeText(item)}</small>
+              </button>
+            ))}
+            {neighbours.length ? null : <p>Nu găsesc pe nimeni cu numele ăsta.</p>}
+          </div>
+        </nav>
+      ) : places.length ? (
         <nav className="kmap-list" aria-label="Locurile de pe hartă">
           <h2>Unde se vorbește</h2>
-          <div>
+          <div className="kmap-rows">
             {KINGDOM.filter((item) => live.has(item.id)).map((item) => {
               const at = live.get(item.id)!;
               return (
@@ -137,11 +181,12 @@ export function MapPage() {
         <a className="kmap-cta" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe server</a>
         {flat ? null : (
           <>
+            {isles ? <button type="button" className="kmap-cartier" onClick={() => (spot ? leave() : (setChosen(null), setSpot({ isle: 0, home: null })))} data-testid="map-cartier">{spot ? "Înapoi la regat" : "Casele membrilor"}</button> : null}
             <button type="button" className="kmap-dragon" aria-pressed={follow} onClick={() => world.current?.follow(!follow)} data-testid="map-dragon">Urmărește dragonul</button>
             <div className="kmap-zoom">
               <button type="button" aria-label="Apropie" onClick={() => world.current?.zoom(1)}>+</button>
               <button type="button" aria-label="Depărtează" onClick={() => world.current?.zoom(-1)}>−</button>
-              <button type="button" onClick={() => { setChosen(null); world.current?.zoom(0); }}>Tot regatul</button>
+              <button type="button" onClick={() => { setChosen(null); leave(); }}>Tot regatul</button>
             </div>
           </>
         )}

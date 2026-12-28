@@ -82,6 +82,9 @@ export function renderRankCard(input: RankCardInput, guildId?: string): Promise<
   return renderBanner({ ...input, avatar: input.avatar?.toString("base64") ?? null, icon: input.icon?.toString("base64") ?? null }, "render.py", guildId);
 }
 
+/** Discord primește până la 10 MB de la un bot; poarta de la boost are în jur de 4. */
+const MAX_BANNER_BYTES = 8_000_000;
+
 export async function renderBanner(card: object, script: "render.py" | "cards.py" = "render.py", guildId?: string | null): Promise<Buffer | null> {
   const input = guildId && !("theme" in card && card.theme) ? { ...card, theme: await loadCardTheme(guildId) } : card;
   return new Promise((resolve) => {
@@ -89,12 +92,12 @@ export async function renderBanner(card: object, script: "render.py" | "cards.py
     const out: Buffer[] = [];
     let bytes = 0;
     const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
-    child.stdout.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= 4_000_000) out.push(chunk); });
+    child.stdout.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= MAX_BANNER_BYTES) out.push(chunk); });
     child.stderr.resume();
     child.on("error", (err) => { clearTimeout(timer); logger.warn({ err }, "Announcement banner render failed"); resolve(null); });
     child.on("close", (code) => {
       clearTimeout(timer);
-      resolve(code === 0 && bytes > 0 && bytes <= 4_000_000 ? Buffer.concat(out) : null);
+      resolve(code === 0 && bytes > 0 && bytes <= MAX_BANNER_BYTES ? Buffer.concat(out) : null);
     });
     // Dacă Python moare înainte să citească tot, „close” se ocupă; fără asta ar pica procesul (EPIPE).
     child.stdin.on("error", () => undefined);

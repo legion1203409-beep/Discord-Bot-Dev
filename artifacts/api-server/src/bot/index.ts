@@ -176,6 +176,7 @@ import {
   isEligibleActivityMessage,
 } from "./activity-ranks-core";
 import { canAttach } from "./cards";
+import { handleHomeButton } from "./homes";
 import { handleRankThemeSelect, leaderboardMessage, levelUpImage, rankMessage } from "./rank-themes";
 import { claimBotInstance, getBotInstanceHolder, loadInviteTrackingConfig } from "./db";
 import {
@@ -5744,6 +5745,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === REPORT_COMMAND) dispatch(handleReportCommand(interaction));
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
+      if (customId.startsWith("home_")) {
+        dispatch(handleHomeButton(interaction as ButtonInteraction));
+        return;
+      }
       if ([CONSENT_YES, CONSENT_NO, STOP_BUTTON].includes(customId)) {
         dispatch(voiceAi.handleButton(interaction as ButtonInteraction, () => isVoiceManager(interaction as ButtonInteraction)));
         return;
@@ -6475,7 +6480,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "stopai") dispatch(handleStopAI(interaction));
       if (interaction.commandName === "startai") dispatch(handleStartAI(interaction));
     } else if (interaction.isButton()) {
-      dispatch(handleButton(interaction as ButtonInteraction));
+      dispatch(interaction.customId.startsWith("home_") ? handleHomeButton(interaction as ButtonInteraction) : handleButton(interaction as ButtonInteraction));
     } else if (interaction.isStringSelectMenu()) {
       let handled = false;
       if (interaction.customId === "leaderboard_profile_select") {

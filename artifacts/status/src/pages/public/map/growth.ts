@@ -1,7 +1,7 @@
 /** Cum arată regatul: anotimpul, sărbătoarea și ce s-a construit până acum. */
 export type Season = "iarna" | "primavara" | "vara" | "toamna";
 export type Holiday = "craciun" | "halloween" | null;
-export interface Look { season: Season; holiday: Holiday; hour: number; built: number; armor: number; /** Fundal pentru „Bine ai venit”: insula stă la mijloc, deasupra cardului. */ hello?: boolean }
+export interface Look { season: Season; holiday: Holiday; hour: number; built: number; armor: number; /** Fundal pentru „Bine ai venit”: insula stă la mijloc, deasupra cardului. */ hello?: boolean; homes?: ReadonlyArray<{ name: string; level: number; color: string; boost: boolean }> }
 
 export const BUILDINGS = [
   { id: "moara", name: "Moara", members: 100, text: "se învârte lângă Arenă" },

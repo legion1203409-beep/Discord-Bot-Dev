@@ -7,6 +7,7 @@ import { PermissionFlagsBits, type Channel, type Guild, type GuildMember, type U
 import { logger } from "../lib/logger";
 
 export type CardFile = { attachment: Buffer; name: string };
+export type GateLook = "craciun" | "iarna" | "vara";
 type PodiumRow = { name: string; value: string; avatar?: Buffer | null };
 export type TicketVerdict = "complete" | "accepted" | "solved" | "rejected";
 type CardInput =
@@ -17,7 +18,8 @@ type CardInput =
   | { kind: "lfg"; game: string; details: string; here: number; total: number; faces: Array<{ name: string; avatar: Buffer | null }> }
   | { kind: "welcome"; name: string; number: number; server: string; inviter: string | null; avatar: Buffer | null }
   | { kind: "leave"; name: string; stayed: string | null; avatar: Buffer | null }
-  | { kind: "boost"; name: string; count: number; tier: number; next: number | null; avatar: Buffer | null }
+  | { kind: "boost"; name: string; count: number; tier: number; next: number | null; look: GateLook; avatar: Buffer | null }
+  | { kind: "boosters"; people: Array<{ name: string; avatar: Buffer | null }>; more: number; look: GateLook }
   | { kind: "sanction"; type: "warn" | "mute" | "kick" | "ban"; name: string; server: string; duration: string | null; avatar: Buffer | null }
   | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
@@ -29,9 +31,16 @@ type CardInput =
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;
 
+/** Cum arată poarta acum: cu beculețe până pe 7 ianuarie, cu zăpadă până la 1 martie, apoi fără. Luna e cea din România. */
+export function gateLook(now = new Date()): GateLook {
+  const [month, day] = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Bucharest", month: "numeric", day: "numeric" }).format(now).split("/").map(Number) as [number, number];
+  return month === 12 || (month === 1 && day <= 7) ? "craciun" : month < 3 ? "iarna" : "vara";
+}
+
 /** `guildId` aduce tema serverului; fără el, culorile obișnuite. */
 export async function renderCard(input: CardInput, guildId?: string | null): Promise<CardFile | null> {
   const data = input.kind === "podium" ? { ...input, rows: input.rows.map((row) => ({ ...row, avatar: encode(row.avatar) })) }
+    : input.kind === "boosters" ? { ...input, people: input.people.map((person) => ({ ...person, avatar: encode(person.avatar) })) }
     : input.kind === "lfg" ? { ...input, faces: input.faces.map((face) => ({ ...face, avatar: encode(face.avatar) })) }
     : "avatar" in input ? { ...input, avatar: encode(input.avatar) } : input;
   const { renderBanner } = await import("./announcements");
