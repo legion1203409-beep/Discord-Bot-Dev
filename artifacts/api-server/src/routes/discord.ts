@@ -6,6 +6,7 @@ import { fetchDiscordGuildStats, fetchDiscordGuildStatsViaRest } from "./discord
 import { completedStatsDay, getDailyStats, getServerTrends, type ServerTrends } from "../bot/daily-stats";
 import { getConfigCached } from "../bot/config-cache";
 import { cachedPublicPartners } from "../bot/partner-top";
+import { publicMap, type PublicMap } from "../bot/kingdom-map";
 import { publicRooms } from "../bot/voice-rooms";
 import { thanksTop, type ThanksTop } from "../bot/thanks";
 
@@ -95,6 +96,24 @@ router.get("/discord/rooms", async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Failed to read the open voice rooms");
     res.status(503).json({ error: "Camerele nu sunt disponibile momentan." });
+  }
+});
+
+/** Harta Regatului: doar cifre și nume de canale; oricâți vizitatori ar fi, se socotește o dată la 4 secunde. */
+let mapCache: { at: number; value: Promise<PublicMap> } | null = null;
+router.get("/discord/map", async (req, res) => {
+  const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
+  if (!guild) {
+    res.status(503).json({ error: "Harta nu e disponibilă momentan." });
+    return;
+  }
+  try {
+    if (!mapCache || Date.now() - mapCache.at > 4_000) mapCache = { at: Date.now(), value: getConfigCached(GUILD_ID).then((config) => publicMap(guild, config)) };
+    res.set("Cache-Control", "public, max-age=4").status(200).json(await mapCache.value);
+  } catch (err) {
+    mapCache = null;
+    req.log.error({ err }, "Failed to build the kingdom map");
+    res.status(503).json({ error: "Harta nu e disponibilă momentan." });
   }
 });
 

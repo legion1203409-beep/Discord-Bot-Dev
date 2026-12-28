@@ -83,6 +83,7 @@ import { recordInviteLeave } from "./invite-sources";
 import { handleChatHeat, handleChatHeatButton } from "./chat-heat";
 import { REPORT_COMMAND, handleReportButton, handleReportCommand, handleReportModal } from "./message-reports";
 import { handleServerAnswer } from "./server-answers";
+import { noteMapMessage } from "./kingdom-map";
 import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
@@ -5402,6 +5403,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    noteMapMessage(message);
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );
@@ -6150,6 +6152,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
+    noteMapMessage(message);
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );

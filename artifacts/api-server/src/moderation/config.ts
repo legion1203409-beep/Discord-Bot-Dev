@@ -342,6 +342,12 @@ export const ModerationConfigSchema = z.object({
     /** Canale sau categorii pe care nu le urmărește. */
     ignoredChannelIds: z.array(snowflake).max(100).default([]),
   }).prefault({}),
+  // Harta Regatului de pe site (codelinked.app/harta), doar pentru serverul principal.
+  kingdomMap: z.object({
+    enabled: z.boolean().default(true),
+    /** Locul → canalul lui; „auto” îl potrivește după nume, „none” lasă locul stins. */
+    places: z.partialRecord(z.enum(["castel", "taverna", "piata", "galeria", "arena", "hanul", "poarta", "turnul", "sfatul", "solia"]), z.union([snowflake, z.enum(["auto", "none"])])).default({}),
+  }).prefault({}),
   // „Raportează” din click dreapta pe un mesaj.
   messageReports: z.object({
     enabled: z.boolean().default(false),

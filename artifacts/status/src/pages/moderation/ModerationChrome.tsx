@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Palette, ScrollText, Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Flag, MessageCircleQuestion, Snowflake, HeartHandshake, Thermometer, Volume2,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Flag, Map as MapIcon, MessageCircleQuestion, Snowflake, HeartHandshake, Thermometer, Volume2,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
 import { SeerEye } from "./SeerEye";
@@ -19,14 +19,14 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { useActiveGuild, useModerationConfig, useSession } from "../../hooks/use-moderation-api";
 import { SectionJump } from "./SectionJump";
-import { ownerOnMain } from "./panel/hub-model";
+import { MAIN_GUILD_ID, ownerOnMain } from "./panel/hub-model";
 import "./fantasy.css";
 import {
   cleanPath, isLogsRoute, isOracleRoute, isProtectionRoute, isSanctionsRoute, isSettingsRoute, isTicketsRoute, isVerificationRoute, isWidePanelRoute,
   LOGS_ROUTE, ORACLE_ROUTE, panelGroupRoute, PROTECTION_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE, VERIFICATION_ROUTE,
 } from "./panel/model";
 
-type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean; mainOwnerOnly?: boolean };
+type NavigationItem = { id: string; label: string; description: string; href: string; icon: typeof Home; tint: string; keywords?: string; ownerOnly?: boolean; mainOwnerOnly?: boolean; /** Doar pe serverul principal. */ mainOnly?: boolean };
 
 const normalizeSearchText = (value: string) =>
   value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("ro");
@@ -50,6 +50,7 @@ const primaryItems: NavigationItem[] = [
   { id: "reports", label: "Raportări", description: "Mesajele raportate de membri", href: "/raportari", icon: Flag, tint: "blue", keywords: "raportari raport report mesaj click dreapta staff warn mute" },
   { id: "answers", label: "Răspunsuri cu AI", description: "Botul răspunde la întrebările despre server", href: "/raspunsuri", icon: MessageCircleQuestion, tint: "violet", keywords: "raspunsuri intrebari ai faq automat ajutor canal" },
   { id: "rulebook", label: "Regulament", description: "Regulile serverului și pedepsele", href: "/regulament", icon: ScrollText, tint: "gold", keywords: "regulament reguli rules pergament capitole sanctiuni" },
+  { id: "kingdom-map", label: "Harta Regatului", description: "Ce canal e la fiecare loc de pe hartă", href: "/harta", icon: MapIcon, tint: "gold", keywords: "harta regat canale dragon site 3d taverna castel", mainOnly: true },
   { id: "card-theme", label: "Tema pozelor", description: "Culorile tuturor pozelor botului", href: "/tema-poze", icon: Palette, tint: "gold", keywords: "tema poze culori imagini design card ai" },
   { id: "thanks", label: "Mulțumiri", description: "Puncte de respect cu /multumesc", href: "/multumiri", icon: HeartHandshake, tint: "gold", keywords: "multumiri multumesc respect puncte ajutor" },
   { id: "voice-rooms", label: "Camera ta", description: "Camere vocale proprii și Caut coechipieri", href: "/camere", icon: Volume2, tint: "gold", keywords: "camera camere voce voice vocal canal temporar coechipieri lfg" },
@@ -343,6 +344,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
     const needle = normalizeSearchText(query.trim());
     const items = allItems.flatMap((group) => group.items.map((item) => ({ ...item, heading: group.heading })))
       .filter((item) => (!item.ownerOnly || session?.isBotOwner)
+        && (!item.mainOnly || guildId === MAIN_GUILD_ID)
         && (!item.mainOwnerOnly || ownerOnMain(Boolean(session?.isBotOwner), guildId)));
     if (!needle) return items.slice(0, 10);
     return items.filter((item) => normalizeSearchText(`${item.label} ${item.description} ${item.keywords || ""} ${item.heading}`).includes(needle)).slice(0, 16);

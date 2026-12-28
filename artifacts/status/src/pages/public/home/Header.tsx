@@ -8,6 +8,7 @@ const NAV = [
   { href: "#clasament", label: "Top", mobile: "Clasamentul lunii" },
   { href: "#staff", label: "Staff", mobile: "Staff-ul acum" },
   { href: "#oracol", label: "Oracolul", mobile: "Întreabă Oracolul" },
+  { href: "/harta", label: "Harta", mobile: "Harta Regatului" },
   { href: "#recrutare", label: "Recrutare", mobile: "Recrutare" },
   { href: "/profil", label: "Profilul meu", mobile: "Profilul meu" },
 ] as const;

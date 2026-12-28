@@ -30,6 +30,7 @@ import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
+import { MapPostError, placesFor, postMap } from "../bot/kingdom-map";
 import { askAboutServer, forgetMissed, loadMissed, serverFacts } from "../bot/server-answers";
 import { RANK_THEMES, renderRankImage } from "../bot/rank-themes";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
@@ -3722,6 +3723,31 @@ router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
   const image = await rulebookPreview(card);
   if (!image) throw new ModerationAuthError(503, "Pergamentul nu s-a putut desena acum.");
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
+}));
+
+/** Ce canal are acum fiecare loc de pe hartă, cu alegerile de pe ecran (și nesalvate). */
+router.post("/guilds/:guildId/kingdom-map/places", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const kingdomMap = parse(ModerationConfigSchema.shape.kingdomMap, req.body);
+  const guild = getModerationClient()?.guilds.cache.get(guildId);
+  if (!guild) throw new ModerationAuthError(503, "Botul nu e conectat acum la server.");
+  const { config } = await moderationStore.getConfig(guildId);
+  res.set("Cache-Control", "no-store").json({ places: placesFor(guild, kingdomMap, config.permissions.staffRoleIds).map(({ id, channel, why }) => ({ id, why, channel: channel?.name ?? null })) });
+}));
+
+router.post("/guilds/:guildId/kingdom-map/post", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { channelId } = parse(z.object({ channelId: snowflake }).strict(), req.body);
+  try {
+    const sent = await postMap(getModerationClient(), guildId, channelId);
+    await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "kingdom_map.posted", targetType: "channel", targetId: channelId, detail: {} }).catch(() => undefined);
+    res.set("Cache-Control", "no-store").json(sent);
+  } catch (error) {
+    if (error instanceof MapPostError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  }
 }));
 
 /** Întrebările la care botul n-a știut să răspundă. */

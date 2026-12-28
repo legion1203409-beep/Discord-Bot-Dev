@@ -15,7 +15,7 @@ import { useDailyStats } from "../../../hooks/public/use-daily-stats";
 import { useSoulStoneStats } from "../../../hooks/public/use-stats";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { CommunitySection } from "./CommunitySection";
-import { ComingSoonSection } from "./ComingSoonSection";
+import { MapSection } from "./MapSection";
 import { DragonIntro } from "./DragonIntro";
 import { Footer } from "./Footer";
 import { formatReportDay } from "./format";
@@ -182,7 +182,7 @@ export function HomePage() {
         <Divider />
         <OracleSection facts={facts} sparks={AMBIENCE.oracle} />
         <Divider />
-        <ComingSoonSection />
+        <MapSection />
         <Divider />
         <RecruitmentSection view={view} />
         <InvitationSection invite={invite} sparks={AMBIENCE.invitation} />

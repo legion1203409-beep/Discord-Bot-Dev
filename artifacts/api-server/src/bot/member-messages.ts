@@ -6,6 +6,7 @@ import { avatarOf, canAttach, renderCard, type CardFile } from "./cards";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
 import { getSeasonalAiThemeInstruction } from "./seasonal-themes";
+import { noteMapBoost } from "./kingdom-map";
 import { logger } from "../lib/logger";
 
 type MemberMessageEvent = "welcome" | "leave";
@@ -201,6 +202,7 @@ const BOOST_MESSAGES = new Set<MessageType>([MessageType.GuildBoost, MessageType
 
 export function registerBoostThanks(client: Pick<Client, "on">): void {
   const thank = (member: GuildMember | null) => {
+    if (member) noteMapBoost(member.guild.id);
     if (member) void sendBoostThanks(member).catch((err) => logger.warn({ err, guildId: member.guild.id, userId: member.id }, "Boost thanks could not be sent"));
   };
   // Mesajul Discord prinde fiecare boost, dar poate fi oprit din setările serverului;

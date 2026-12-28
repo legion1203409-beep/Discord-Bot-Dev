@@ -50,12 +50,17 @@ describe("answer", () => {
     expect(answer("spune-mi viitorul", facts, first)).toMatch(/Profeția ta/);
   });
 
-  it("spune că jocul vechi s-a încheiat și anunță jocul medieval care urmează", () => {
+  it("spune că jocul vechi s-a încheiat și nu promite altul", () => {
     for (const question of ["cum merge jocul?", "Vine un joc nou?", "mai e RPG-ul?"]) {
       const answerText = answer(question, facts);
-      expect(answerText).toMatch(/joc medieval nou/);
+      expect(answerText).toMatch(/Jocul vechi s-a încheiat/);
+      expect(answerText).not.toMatch(/va urma|medieval/i);
       expect(answerText).not.toMatch(/Oboli/);
     }
+  });
+
+  it("explică harta", () => {
+    expect(answer("Ce e Harta Regatului?", facts)).toMatch(/fiecare loc e un canal/);
   });
 
   it("explică nivelurile și comenzile de progres", () => {

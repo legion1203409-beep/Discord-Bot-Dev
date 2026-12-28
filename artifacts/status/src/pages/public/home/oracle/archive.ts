@@ -29,7 +29,7 @@ export const SUGGESTIONS = [
   "Ce face Oracolul pe server?",
   "Cum intru în comunitate?",
   "Cât de activ e serverul?",
-  "Vine un joc nou?",
+  "Ce e Harta Regatului?",
   "Spune-mi o profeție",
 ] as const;
 
@@ -104,8 +104,11 @@ export function answer(question: string, facts: OracleFacts, random: () => numbe
   const has = (...words: string[]) => words.some((w) => n.includes(w));
 
   if (has("profet", "runa", "rune", "noroc", "viitor", "soarta", "prezic", "horoscop")) return prophecy(random);
+  if (has("harta", "dragon", "insula")) {
+    return "**Harta Regatului** e serverul văzut de sus: fiecare loc e un canal și se luminează când se vorbește acolo. O deschizi din meniul de sus, la **Harta**. Pe acolo zboară și un dragon.";
+  }
   if (has("rpg", "joc", "clasa", "clase", "oboli", "boss", "misiun", "relicv", "cufar", "companion", "aventur", "medieval")) {
-    return "Jocul vechi s-a încheiat și a fost scos din bot. **Va urma un joc medieval nou**, cu săbii, cetăți și legende. Când e gata, îl anunțăm primii pe Discord.";
+    return "Jocul vechi s-a încheiat și a fost scos din bot. Pe Discord poți juca **Fazan** pe chat, iar aici te poți plimba pe **Harta Regatului**.";
   }
   if (has("nivel", "rang", "xp")) {
     return "Pe server strângi **XP** când scrii și când stai pe voce, urci în **nivel** și primești roluri la anumite praguri. Îți vezi rangul cu `/rank` și cardul cu `/card`.";
@@ -129,5 +132,5 @@ export function answer(question: string, facts: OracleFacts, random: () => numbe
   if (has("cine esti", "ce esti", "ce faci", "ce stii", "ce poti", "oracol", "bot")) {
     return "Sunt **Oracolul Cenușii**, botul regatului. Pe Discord ajut la moderare, tichete și verificarea membrilor noi, iar când sunt întrebat răspund despre comunitate. Aici îți spun ce se întâmplă în comunitate sau îți citesc o profeție.";
   }
-  return "Arhiva mea nu are încă un răspuns la asta. Întreabă-mă despre **comunitate**, despre **ce face botul**, despre **jocul care vine** sau cere-mi o **profeție**. Pentru restul te ajută staff-ul pe Discord.";
+  return "Arhiva mea nu are încă un răspuns la asta. Întreabă-mă despre **comunitate**, despre **ce face botul**, despre **Harta Regatului** sau cere-mi o **profeție**. Pentru restul te ajută staff-ul pe Discord.";
 }

@@ -66,6 +66,8 @@ export const HUB_HALLS: readonly HubHall[] = [
         keywords: "sugestii sugestie idei voturi propuneri cutie" },
       { id: "rulebook", title: "Regulament", text: "Regulile serverului pe capitole și ce primești dacă le încalci.", href: "/regulament", icon: "scroll",
         keywords: "regulament reguli rules pergament capitole sanctiuni" },
+      { id: "kingdom-map", title: "Harta Regatului", text: "Harta 3D de pe site: ce canal e la fiecare loc și mesajul de pe Discord.", href: "/harta", icon: "star",
+        keywords: "harta regat canale dragon site 3d" },
       { id: "card-theme", title: "Tema pozelor", text: "O singură temă pentru toate pozele botului; o poate face și AI-ul.", href: "/tema-poze", icon: "star",
         keywords: "tema poze culori imagini design card ai" },
       { id: "answers", title: "Răspunsuri cu AI", text: "Botul răspunde singur la întrebările despre server, pe canalele alese.", href: "/raspunsuri", icon: "message",
@@ -167,6 +169,8 @@ export const OWNER_HEALTH_CARD: HubCard = {
 export const MAIN_GUILD_ID = "1382035307607883816";
 /** Module disponibile numai proprietarului pe serverul principal. */
 export const OWNER_MAIN_CARD_IDS: readonly string[] = ["promo", "director"];
+/** Module care au sens doar pe serverul principal, pentru oricine are acces la panou. */
+export const MAIN_CARD_IDS: readonly string[] = ["kingdom-map"];
 
 export const ownerOnMain = (isOwner: boolean, guildId: string | null | undefined) =>
   isOwner && guildId === MAIN_GUILD_ID;
@@ -178,7 +182,7 @@ export function hallsFor(
 ): HubHall[] {
   const canManageMain = ownerOnMain(isOwner, guildId);
   const visible = halls
-    .map((hall) => canManageMain ? hall : { ...hall, cards: hall.cards.filter((card) => !OWNER_MAIN_CARD_IDS.includes(card.id)) })
+    .map((hall) => canManageMain ? hall : { ...hall, cards: hall.cards.filter((card) => !OWNER_MAIN_CARD_IDS.includes(card.id) && (guildId === MAIN_GUILD_ID || !MAIN_CARD_IDS.includes(card.id))) })
     .filter((hall) => hall.cards.length > 0);
   if (!isOwner) return visible;
   return visible.map((hall) => (hall.id === "turn" ? { ...hall, cards: [OWNER_CARD, OWNER_HEALTH_CARD, ...hall.cards] } : hall));

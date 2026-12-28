@@ -50,6 +50,8 @@ const VoiceAiPage = lazy(() => import("./pages/moderation/panel/voice-ai").then(
 const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant").then((module) => ({ default: module.OfflineAssistant })));
 const TranslatorPage = lazy(() => import("./pages/moderation/TranslatorPage").then((module) => ({ default: module.TranslatorPage })));
 const HomePage = lazy(() => import("./pages/public/home/HomePage").then((module) => ({ default: module.HomePage })));
+const MapPage = lazy(() => import("./pages/public/map/MapPage").then((module) => ({ default: module.MapPage })));
+const KingdomMapPage = lazy(() => import("./pages/moderation/panel/kingdom-map").then((module) => ({ default: module.KingdomMapPage })));
 const OperatorHealthPage = lazy(() => import("./pages/public/OperatorHealthPage").then((module) => ({ default: module.OperatorHealthPage })));
 const VerificationPage = lazy(() => import("./pages/public/VerificationPage").then((module) => ({ default: module.VerificationPage })));
 const AppealPage = lazy(() => import("./pages/public/AppealPage").then((module) => ({ default: module.AppealPage })));
@@ -199,6 +201,7 @@ function ModerationApp() {
           <Route path="/realizari" component={AchievementsPage} />
           <Route path="/sugestii" component={SuggestionsPage} />
           <Route path="/termometru" component={ChatHeatPage} />
+          <Route path="/harta" component={KingdomMapPage} />
           <Route path="/raportari" component={ReportsPage} />
           <Route path="/raspunsuri" component={AnswersPage} />
           <Route path="/garda" component={GuardPage} />
@@ -248,6 +251,7 @@ export default function App() {
         <Switch>
           <Route path="/" component={HomeApp} />
           <Route path="/server" component={HomePage} />
+          <Route path="/harta" component={MapPage} />
           <Route path="/joc" component={() => <Redirect to="/server" replace />} />
           <Route path="/verificare" component={VerificationPage} />
           <Route path="/contestatie" component={AppealPage} />
