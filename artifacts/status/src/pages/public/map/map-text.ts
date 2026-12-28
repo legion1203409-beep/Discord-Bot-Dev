@@ -1,5 +1,5 @@
 import type { PublicMap, PublicPlace } from "../../../hooks/public/use-map";
-import { ARMORS, BUILDINGS, armorFor, builtFor } from "./growth";
+import { BUILDINGS, builtFor } from "./growth";
 import { plural } from "../home/trends";
 
 /** Cât de plin e un loc, de la 0 la 100; la voce contează oamenii. Aceeași socoteală ca lumina din world.js. */
@@ -28,14 +28,15 @@ export function nowText(map: PublicMap | null, failed: boolean, names: Record<st
   return `${plural(people, "om e", "oameni sunt")} prin regat acum. Cel mai plin loc e ${names[top.id] ?? top.channel}.`;
 }
 
-/** La ce nivel e regatul, ce urmează și ce poartă dragonul. */
-export function growthText(members: number, boosts: number): { title: string; done: number; next: string; dragon: string } {
+/** „1 boost”, „7 boosturi”, „20 de boosturi”. */
+export const boostText = (count: number) => plural(count, "boost", count % 100 >= 20 || (count > 0 && count % 100 === 0) ? "de boosturi" : "boosturi");
+
+/** La ce nivel e regatul și ce urmează. */
+export function growthText(members: number): { title: string; done: number; next: string } {
   const level = builtFor(members), next = BUILDINGS[level], from = level ? BUILDINGS[level - 1]!.members : 0;
-  const armor = armorFor(boosts), better = ARMORS[armor], worn = armor ? ARMORS[armor - 1]!.name : null;
   return {
     title: `Regatul, nivelul ${level} din ${BUILDINGS.length}`,
     done: next ? Math.round(((members - from) / (next.members - from)) * 100) : 100,
     next: next ? `Urmează ${next.name}, la ${next.members.toLocaleString("ro-RO")} de membri. Mai lipsesc ${(next.members - members).toLocaleString("ro-RO")}.` : "S-a construit tot ce se putea.",
-    dragon: `${worn ? `Dragonul poartă: ${worn}.` : "Dragonul n-are încă armură."}${better ? ` La ${plural(better.boosts, "boost", better.boosts < 20 ? "boosturi" : "de boosturi")}: ${better.name}.` : ""}`,
   };
 }

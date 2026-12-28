@@ -110,6 +110,24 @@
 .kmap-hunt { display: grid; gap: 2px; width: fit-content; max-width: 340px; margin-top: 12px; padding: 10px 14px 11px; border-radius: 11px; border: 1px solid rgba(255, 207, 90, .5); background: var(--plate); text-shadow: none; }
 .kmap-hunt strong { font: 600 19px/1.2 var(--serif); color: #ffd98a; }
 .kmap-hunt a { padding: 6px 0 2px; color: #ffc793; pointer-events: auto; }
+.kmap-wyrm-tag { border-color: rgba(255, 154, 77, .8); background: linear-gradient(180deg, rgba(110, 24, 18, .94), rgba(40, 14, 20, .94)); transition: opacity .3s; }
+.kmap-wyrm-tag span { color: #ffd0a0; }
+.kmap-wyrm-bar { display: block; height: 7px; margin: 8px 0; border-radius: 4px; background: linear-gradient(90deg, #b3261e, #ffb347) 0 0 / var(--w, 0%) 100% no-repeat rgba(246, 236, 226, .12); }
+.kmap-wyrm strong { color: var(--ink); }
+.kmap-wyrm ol { margin: 10px 0 0; padding: 0; list-style: none; }
+.kmap-wyrm li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; color: var(--soft); opacity: .72; }
+.kmap-wyrm li span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.kmap-wyrm li b { font-weight: 500; }
+.kmap-wyrm li em { font-style: normal; font-size: 14px; font-variant-numeric: tabular-nums; }
+.kmap-wyrm li.is-done { opacity: 1; color: var(--ink); }
+.kmap-wyrm li.is-done span { border-color: transparent; background: linear-gradient(180deg, #ffb347, #c2452a); color: #2a1210; font-weight: 700; }
+.kmap-wyrm li.is-done em { color: #ffc793; }
+.kmap-wyrm li.is-next { opacity: 1; }
+.kmap-wyrm li.is-next span { border-color: var(--ember); }
+.kmap-wyrm li[aria-current] b { font-weight: 700; }
+.kmap-list .kmap-wyrm-row { margin: 6px -6px 0; width: calc(100% + 12px); padding: 7px 6px; }
+.kmap-wyrm-row i { margin: 3px 0 0; }
+.kmap.is-wyrm header h1, .kmap.is-wyrm header p, .kmap.is-wyrm .kmap-hunt { visibility: hidden; }
 .kmap.is-visit header { max-width: min(360px, calc(100% - 40px)); }
 body:has(.kmap) .ambient-sound { display: none; }
 @media (max-width: 820px) {

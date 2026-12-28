@@ -18,6 +18,9 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   (rulebook și penalties primesc și `theme`: paper, ink, roll, seal, glow, sparks, motion)
   penalties   {steps: [{when, action, name, detail}]}        pergamentul cu ce primești la fiecare abatere
   rulebook    {number, title, note}                          pergament: coperta (fără număr) sau un capitol
+  treasure    {hint, clear, xp, bricks}                       comoara de pe hartă; clear = al doilea indiciu
+  treasure-found {name, avatar, xp, bricks}                   cine a găsit-o
+  home        {name, avatar, level, step}                     membrul și-a deblocat casa de pe hartă
   suggestion  {id, name, status, up, down, avatar}            ștampila apare când decide staff-ul
 """
 import json
@@ -803,7 +806,121 @@ def penalties(data):
     return themed(layer, look)
 
 
-KINDS = {"penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
+def chest(size=230, wide=False):
+    """Cufărul întredeschis, cu lumină și monede. Lemnul și aurul lui nu se schimbă cu tema."""
+    s = 760
+    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    wood, dark, metal, bright = (138, 78, 44, 255), (92, 48, 28, 255), (240, 181, 58, 255), (255, 226, 138, 255)
+    up = 110 if wide else 46
+    # Capacul, apoi lumina dintre el și ladă
+    d.pieslice((70, 150 - up, 690, 610 - up), 180, 360, fill=wood)
+    d.rectangle((70, 372 - up, 690, 392 - up), fill=metal)
+    for x in (150, 550):
+        d.rectangle((x, 196 - up, x + 60, 380 - up), fill=metal)
+    d.arc((70, 150 - up, 690, 610 - up), 180, 360, fill=metal, width=20)
+    d.rectangle((92, 392 - up, 668, 420), fill=(255, 214, 110, 255))
+    rnd = random.Random(5)
+    for k in range(26 if wide else 14):
+        x, r = 120 + k * (520 / (26 if wide else 14)), rnd.randint(26, 40)
+        y = 408 - rnd.randint(0, up // 2 + 6)
+        d.ellipse((x - r, y - r * 0.62, x + r, y + r * 0.62), fill=bright, outline=(198, 134, 32, 255), width=6)
+    d.rounded_rectangle((60, 410, 700, 690), radius=22, fill=wood)
+    for y in (500, 595):
+        d.line((60, y, 700, y), fill=dark, width=7)
+    for x in (150, 550):
+        d.rectangle((x, 410, x + 60, 690), fill=metal)
+    d.rectangle((60, 410, 700, 442), fill=metal)
+    d.rounded_rectangle((322, 420, 438, 556), radius=18, fill=bright, outline=(198, 134, 32, 255), width=8)
+    d.ellipse((360, 454, 400, 494), fill=dark)
+    d.polygon([(372, 484), (388, 484), (396, 530), (364, 530)], fill=dark)
+    return big.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def cottage(step, size=236):
+    """Casa de pe hartă, la prima ei treaptă: cort pentru `cort`, altfel căsuță."""
+    s = 760
+    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    roof, shade_, wall, dark, lit = (163, 32, 28, 255), (112, 20, 20, 255), (216, 196, 174, 255), (42, 24, 26, 255), (255, 178, 82, 255)
+    d.ellipse((30, 610, 730, 720), fill=(238, 232, 226, 60))
+    if step == "cort":
+        d.polygon([(380, 110), (690, 660), (70, 660)], fill=roof)
+        d.polygon([(380, 110), (690, 660), (520, 660)], fill=shade_)
+        d.polygon([(380, 300), (490, 660), (270, 660)], fill=dark)
+        d.polygon([(380, 380), (440, 660), (320, 660)], fill=lit)
+        d.line((380, 40, 380, 130), fill=(201, 176, 141, 255), width=14)
+        d.polygon([(386, 44), (500, 76), (386, 112)], fill=(240, 181, 58, 255))
+    else:
+        d.rectangle((150, 360, 610, 660), fill=wall)
+        d.polygon([(380, 90), (700, 380), (60, 380)], fill=roof)
+        d.rectangle((330, 480, 430, 660), fill=dark)
+        for x in (190, 480):
+            d.rectangle((x, 440, x + 90, 540), fill=lit)
+    return big.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def heading(layer, tag, x, y, right):
+    d = ImageDraw.Draw(layer)
+    small, text = base.font(SANS, 17), " ".join(tag.upper())
+    d.text((x, y), text, font=small, fill=SOFT, anchor="lm")
+    d.line((x + d.textlength(text, font=small) + 18, y, right, y), fill=LINE, width=2)
+
+
+def prize(data):
+    return f"{int(data.get('xp') or 0)} XP  +  {int(data.get('bricks') or 0)} cărămizi"
+
+
+def treasure(data):
+    base.H = 360
+    layer = glow(blank(), lambda g: g.ellipse((44, 36, 344, 336), fill=(255, 196, 84, 210)), 40)
+    layer.alpha_composite(chest(), (78, 62))
+    x, right = 372, W - 60
+    heading(layer, "Alt indiciu" if data.get("clear") else "Comoara zilei", x, 74, right)
+    d = ImageDraw.Draw(layer)
+    hint = label(data.get("hint"), "Undeva pe hartă sclipește ceva.")
+    for size in range(46, 23, -2):
+        fnt = base.font(SERIF, size)
+        lines = base.wrap(d, hint, fnt, right - x)
+        if len(lines) <= 3 and len(lines) * size * 1.22 <= 150:
+            break
+    top = 172 - (len(lines) - 1) * size * 0.61
+    for k, line in enumerate(lines[:3]):
+        layer = glow(layer, lambda g, k=k, line=line: g.text((x, top + k * size * 1.22 + 3), line, font=fnt, fill=(255, 107, 61, 130), anchor="lm"), 9)
+    d = ImageDraw.Draw(layer)
+    for k, line in enumerate(lines[:3]):
+        d.text((x, top + k * size * 1.22), line, font=fnt, fill=GOLD, anchor="lm")
+    pill(layer, x, 292, prize(data), (196, 74, 32, 255), GOLD, (255, 244, 226), right - x, 23)
+    return base.animate(base.background(), layer)
+
+
+def treasure_found(data):
+    base.H = 360
+    layer, x, right = member_card(data, "A găsit comoara", GOLD, (255, 122, 52, 175), SOFT)
+    layer.alpha_composite(chest(138, True), (232, 202))
+    pill(layer, x + 30, 240, prize(data), (196, 74, 32, 255), GOLD, (255, 244, 226), right - x - 30)
+    ImageDraw.Draw(layer).text((x + 30, 298), "Mâine se ascunde alta", font=base.font(SANS, 21), fill=(214, 196, 170), anchor="lm")
+    return base.animate(base.background(), layer)
+
+
+def home(data):
+    base.H = 360
+    layer = glow(blank(), lambda g: g.ellipse((40, 40, 340, 340), fill=(255, 150, 70, 190)), 40)
+    layer.alpha_composite(cottage(data.get("step")), (72, 48))
+    name = label(data.get("name"), "Un membru")
+    portrait(layer, 300, 268, 46, GOLD, data.get("avatar"), name)
+    x, right = 392, W - 60
+    heading(layer, "Casă nouă în regat", x, 80, right)
+    d = ImageDraw.Draw(layer)
+    title, big = base.fitted(d, name, SERIF, 66, 30, right - x)
+    layer = glow(layer, lambda g: g.text((x, 153), title, font=big, fill=(255, 107, 61, 170), anchor="lm"), 12)
+    ImageDraw.Draw(layer).text((x, 150), title, font=big, fill=GOLD, anchor="lm")
+    pill(layer, x, 230, f"Nivelul {max(1, int(data.get('level') or 1))}", (196, 74, 32, 255), GOLD, (255, 244, 226), right - x)
+    ImageDraw.Draw(layer).text((x, 290), "Fiecare mesaj aduce o cărămidă", font=base.font(SANS, 22), fill=(214, 196, 170), anchor="lm")
+    return base.animate(base.background(), layer)
+
+
+KINDS = {"treasure": treasure, "treasure-found": treasure_found, "home": home, "penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
 
 
 def main():

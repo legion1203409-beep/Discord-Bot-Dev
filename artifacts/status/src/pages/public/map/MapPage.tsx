@@ -11,10 +11,11 @@ import { HOME_LOGIN_URL, useMyHome, type Gift, type HomePart, type HomeStyle } f
 import { TREASURE_LOGIN_URL, useTreasure } from "../../../hooks/public/use-treasure";
 import { useMap } from "../../../hooks/public/use-map";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
-import { armorFor, builtFor, dateLook } from "./growth";
+import { DragonCard } from "./DragonCard";
+import { armorFor, builtFor, dateLook, dragonState } from "./growth";
 import { HomeCard } from "./HomeCard";
 import { findHomes, homeText, mapHome, mapHomes, residentsOf } from "./homes";
-import { agoText, fullness, growthText, nowText } from "./map-text";
+import { agoText, boostText, fullness, growthText, nowText } from "./map-text";
 import { KINGDOM, PLACE_NAMES } from "./places";
 import { TREASURE_AT } from "./treasure";
 import { ISLAND_NAMES } from "./village";
@@ -57,9 +58,10 @@ export function MapPage() {
   const neighbours = spot ? (query.trim() ? findHomes(residents, query) : residents.filter((home) => home.isle === spot.isle)) : [];
   const known = (map !== null || failed) && ready;
   const built = builtFor(map?.members ?? 0), armor = armorFor(map?.boosts ?? 0);
-  const growth = map?.enabled ? growthText(map.members, map.boosts) : null;
-  const latest = useRef({ places, chosen, hour, spot, shown, chestAt, takeChest });
-  latest.current = { places, chosen, hour, spot, shown, chestAt, takeChest };
+  const wyrm = dragonState(map?.boosts ?? 0), wyrmTag = map ? `nivel ${wyrm.level} · ${boostText(map.boosts)}` : null;
+  const growth = map?.enabled ? growthText(map.members) : null;
+  const latest = useRef({ places, chosen, hour, spot, shown, chestAt, takeChest, wyrmTag });
+  latest.current = { places, chosen, hour, spot, shown, chestAt, takeChest, wyrmTag };
   const here = chosen ? live.get(chosen) : undefined;
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export function MapPage() {
       }, { season, holiday, hour: latest.current.hour, built, armor, homes: mapHomes(closed ? [] : latest.current.shown) });
       world.current.update(latest.current.places);
       world.current.treasure(latest.current.chestAt);
+      world.current.dragonTag(latest.current.wyrmTag);
       if (latest.current.chosen) world.current.choose(latest.current.chosen);
       if (latest.current.spot) world.current.visit(true, latest.current.spot.home, latest.current.spot.isle);
     } catch { setFlat(true); }
@@ -85,6 +88,7 @@ export function MapPage() {
   useEffect(() => { world.current?.setHour(hour); }, [hour]);
   useEffect(() => { world.current?.update(places); }, [places]);
   useEffect(() => { world.current?.treasure(chestAt); }, [chestAt]);
+  useEffect(() => { world.current?.dragonTag(wyrmTag); }, [wyrmTag]);
   useEffect(() => { if (chosen || !latest.current.spot) world.current?.choose(chosen); }, [chosen]);
   useEffect(() => { if (spot) world.current?.visit(true, spot.home, spot.isle); }, [spot]);
   // Linkul „Vezi casa mea” de pe Discord deschide direct casa.
@@ -169,7 +173,7 @@ export function MapPage() {
   const pick = (id: string) => { setSpot(null); setChosen((old) => (old === id ? null : id)); };
   const home = spot && spot.home !== null ? residents.find((item) => item.index === spot.home) : undefined;
   return (
-    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}${spot && spot.home !== null ? " is-house" : ""}`} data-testid="kingdom-map">
+    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}${(spot && spot.home !== null) || follow ? " is-house" : ""}${follow ? " is-wyrm" : ""}`} data-testid="kingdom-map">
       <div className="kmap-world" ref={host}><div className="kmap-pins" ref={pins} /></div>
       <header>
         <Link href="/server" className="kmap-back">Înapoi la server</Link>
@@ -222,7 +226,7 @@ export function MapPage() {
               <strong>{growth.title}</strong>
               <i style={{ "--w": `${growth.done}%` } as React.CSSProperties} />
               <p>{growth.next}</p>
-              <p>{growth.dragon}</p>
+              <button type="button" className="kmap-wyrm-row" onClick={() => world.current?.follow(true)} data-testid="map-dragon-row"><span>Dragonul, nivelul {wyrm.level}</span><em>{boostText(map?.boosts ?? 0)}</em><i style={{ "--w": `${wyrm.done}%` } as React.CSSProperties} /></button>
             </section>
           ) : null}
         </nav>
@@ -248,6 +252,7 @@ export function MapPage() {
           <p className="kmap-join">Nu ești pe server? <a href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră întâi aici</a>.</p>
         </section>
       ) : null}
+      {follow && map ? <DragonCard boosts={map.boosts} onClose={() => world.current?.follow(false)} /> : null}
       {spot && home ? <HomeCard key={home.id} home={home} me={me} now={now} onClose={() => setSpot({ isle: home.isle, home: null })} onDecorate={(style) => void decorate(home, style)} onBuild={(id) => void build(home, id)} onVisit={(gift) => void leaveGift(home, gift)} /> : null}
       <div className="kmap-bar">
         <a className="kmap-cta" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe server</a>
@@ -255,7 +260,7 @@ export function MapPage() {
           <>
             {isles ? <button type="button" className="kmap-cartier" onClick={() => (spot ? leave() : (setChosen(null), setSpot({ isle: 0, home: null })))} data-testid="map-cartier">{spot ? "Înapoi la regat" : "Casele membrilor"}</button> : null}
             {map && !closed ? <button type="button" className="kmap-mine" disabled={me.busy} onClick={() => void openMine()} data-testid="map-mine">Casa mea</button> : null}
-            <button type="button" className="kmap-dragon" aria-pressed={follow} onClick={() => world.current?.follow(!follow)} data-testid="map-dragon">Urmărește dragonul</button>
+            <button type="button" className="kmap-dragon" aria-pressed={follow} onClick={() => world.current?.follow(!follow)} data-testid="map-dragon">Dragonul</button>
             <div className="kmap-zoom">
               <button type="button" aria-label="Apropie" onClick={() => world.current?.zoom(1)}>+</button>
               <button type="button" aria-label="Depărtează" onClick={() => world.current?.zoom(-1)}>−</button>

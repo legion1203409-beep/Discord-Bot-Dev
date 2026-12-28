@@ -16,17 +16,29 @@ export const BUILDINGS = [
   { id: "gheata", name: "Dragonul de gheață", members: 10_000, text: "al doilea dragon al regatului" },
 ] as const;
 export type BuildingId = (typeof BUILDINGS)[number]["id"];
+/** Nivelurile dragonului, după boosturile serverului. Ordinea e folosită și în dragon.js (`armor` = câte sunt atinse). */
 export const ARMORS = [
-  { name: "Coarne și țepi de aur", boosts: 2 },
-  { name: "Platoșă de aur", boosts: 7 },
-  { name: "Aripi cu aur", boosts: 14 },
-  { name: "Coroană", boosts: 20 },
-  { name: "Foc albastru", boosts: 30 },
+  { name: "Coarne de aur", boosts: 1 },
+  { name: "Scântei de aur", boosts: 3 },
+  { name: "Platoșă de aur", boosts: 5 },
+  { name: "Dragon mare", boosts: 8 },
+  { name: "Aripi cu aur", boosts: 12 },
+  { name: "Coroană", boosts: 16 },
+  { name: "Foc albastru", boosts: 20 },
+  { name: "Solzi negri", boosts: 25 },
+  { name: "Aripi în flăcări", boosts: 30 },
+  { name: "Dragonul Legendar", boosts: 40 },
 ] as const;
 
 const reached = (steps: readonly number[], value: number) => steps.filter((step) => value >= step).length;
 export const builtFor = (members: number) => reached(BUILDINGS.map((item) => item.members), members);
 export const armorFor = (boosts: number) => reached(ARMORS.map((item) => item.boosts), boosts);
+
+/** Dragonul acum: nivelul, câte boosturi mai trebuie și cât din drum s-a făcut. */
+export function dragonState(boosts: number) {
+  const level = armorFor(boosts), next = ARMORS[level] ?? null, from = level ? ARMORS[level - 1]!.boosts : 0;
+  return { level, name: level ? ARMORS[level - 1]!.name : "Dragon tânăr", next, missing: next ? next.boosts - boosts : 0, done: next ? Math.round(((boosts - from) / (next.boosts - from)) * 100) : 100 };
+}
 
 /** Luna și ora sunt cele din România, oriunde ar fi vizitatorul. */
 export function dateLook(now: Date, timeZone = "Europe/Bucharest"): Pick<Look, "season" | "holiday" | "hour"> {

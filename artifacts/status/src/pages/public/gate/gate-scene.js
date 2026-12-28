@@ -112,7 +112,7 @@ export function createGate(host, look) {
   dragon.speed = 3.4; dragon.u = .93; dragon.t = 1.1; dragon.step(0);
   /* Doi dragoni de piatră păzesc podul */
   const stone = new T.MeshLambertMaterial({ color: snow ? 0xa9a4bd : 0x8a8098, side: T.DoubleSide }), eyes = [];
-  { const at = dragon.pos.clone(), turn = Math.atan2(dragon.dir.x, dragon.dir.z), n = dragon.parts[0].geometry.drawRange.count, f = new T.BufferGeometry(); for (const a of ['position', 'normal']) f.setAttribute(a, new T.BufferAttribute(dragon.parts[0].geometry.attributes[a].array.slice(0, n * 3), 3));
+  { const at = dragon.pos.clone(), turn = Math.atan2(dragon.dir.x, dragon.dir.z), f = dragon.parts[0].geometry.clone();
     for (const s of [-1, 1]) {
       const g = new T.Group(), body = new T.Mesh(f, stone), head = dragon.parts[1].clone(), hold = new T.Group(); head.traverse((q) => { if (q.isMesh) q.material = stone; }); hold.add(body, head); for (const c of [body, head]) c.position.sub(at); hold.rotation.y = -turn; g.add(hold); g.scale.set(.56 * s, .56, .56); g.position.set(s * 7.9, 4.35, 11.5); g.rotation.y = -s * .42; body.castShadow = true; scene.add(g);
       g.updateMatrixWorld(true); const p = head.getWorldPosition(new T.Vector3()); eyes.push(glow(0xff8a2a, 0, p.x, p.y + .12, p.z + .35, 1.5));

@@ -27,6 +27,9 @@ type CardInput =
   | { kind: "penalties"; steps: Array<{ when: string; action: "warn" | "mute" | "kick" | "ban"; name: string; detail: string }>; theme?: object }
   | { kind: "rulebook"; number: string; title: string; note: string; theme?: object }
   | { kind: "ticket-panel"; type: string; title: string; note: string }
+  | { kind: "treasure"; hint: string; clear: boolean; xp: number; bricks: number }
+  | { kind: "treasure-found"; name: string; xp: number; bricks: number; avatar: Buffer | null }
+  | { kind: "home"; name: string; level: number; step: string; avatar: Buffer | null }
   | { kind: "suggestion"; id: number; name: string; status: string; up: number; down: number; avatar: Buffer | null };
 
 const encode = (image: Buffer | null | undefined) => image?.toString("base64") ?? null;

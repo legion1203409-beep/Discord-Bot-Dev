@@ -49,7 +49,7 @@ describe("comoara ascunsă", () => {
     await tickTreasure(guild, at(today, minute));
     expect(await tickTreasure(guild, at(today, minute + 60))).toBe("hinted");
     expect(await tickTreasure(guild, at(today, minute + 90))).toBeNull();
-    expect(send.mock.calls[1]![0].content).toContain(TREASURE_SPOTS[spot][1]);
+    expect(JSON.stringify(send.mock.calls[1])).toContain(TREASURE_SPOTS[spot][1]);
     expect(await tickTreasure(guild, at(tomorrow, 1))).toBe("closed");
     expect(await treasureFor(guild)).toEqual({ spot: null });
   });
@@ -63,7 +63,7 @@ describe("comoara ascunsă", () => {
     expect(award).toHaveBeenCalledWith(G, expect.any(String), TREASURE_XP, null);
     const bricks = await Promise.all([ANA, VLAD].map(async (id) => (await bricksOf(G, id)).left));
     expect(bricks.sort((a, b) => a - b)).toEqual([0, TREASURE_BRICKS]);
-    expect(send).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(await tickTreasure(guild, at(today, minute + 5))).toBeNull();
   });
 

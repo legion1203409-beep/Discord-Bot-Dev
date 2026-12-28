@@ -12,6 +12,7 @@ import type { ModerationConfig } from "../moderation/config";
 import { CRIMSON } from "./brand";
 import { ensureActivityRanksTable } from "./activity-ranks";
 import { activityLevelForXp } from "./activity-ranks-core";
+import { avatarOf, canAttach, renderCard } from "./cards";
 import { getConfigCached } from "./config-cache";
 import { ensureBotStateTable } from "./db";
 import { BRICKS_A_DAY, BUILDINGS, HOME_LEVEL, HOME_XP, HomeError, bricksOf, buildAtHome, buildingsOf, giftsOf, homeOwner, leaveGift, saveHomeStyle, styleColors, styleOptions, stylesOf, visitedToday, visitsTo, wornStyle, type GiftCount } from "./home-style";
@@ -165,10 +166,17 @@ export async function announceHome(member: GuildMember, level: number, levelsCha
   if (!first.rowCount) return false;
   cache.delete(guild.id);
   try {
+    const card = canAttach(channel) ? await renderCard({ kind: "home", name: member.displayName, level, step: HOME_STEPS[0][0], avatar: await avatarOf(member) }, guild.id) : null;
+    const embed = new EmbedBuilder().setColor(CRIMSON).setTitle("🏠 Ai casă în regat!")
+      .setDescription(`### Ai ajuns la nivelul ${level}\nȚi s-a ridicat un ${HOME_STEPS[0][0]} pe Harta Regatului, cu numele tău pe el.`)
+      .addFields(
+        { name: "📈 Crește cu tine", value: `La nivelul **${HOME_STEPS[1][1]}** se face ${HOME_STEPS[1][0]},\nla **${HOME_STEPS[4][1]}** ajunge ${HOME_STEPS[4][0]}`, inline: true },
+        { name: "🧱 Construiește", value: "Un mesaj = o cărămidă.\nGard, grădină, turn, dragon", inline: true },
+      );
+    if (card) embed.setImage(`attachment://${card.name}`); else embed.setThumbnail(member.displayAvatarURL({ size: 256 }));
     await channel.send({
-      content: `🏠 <@${member.id}>, ți-ai deblocat casa pe Harta Regatului!`,
-      embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("Ai casă în regat!").setThumbnail(member.displayAvatarURL({ size: 256 }))
-        .setDescription(`Ai ajuns la **nivelul ${level}**, așa că ți s-a ridicat un cort pe hartă. Crește odată cu tine: de la nivelul **${HOME_STEPS[1][1]}** se face ${HOME_STEPS[1][0]}.\n\n🧱 Fiecare mesaj aduce o cărămidă. Din ele construiești gard, grădină, fântână, turn și chiar un dragon de aur.`)],
+      content: `<@${member.id}>, ți-ai deblocat casa!`,
+      embeds: [embed], files: card ? [card] : [],
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`https://codelinked.app/harta?casa=${homeId(guild.id, member.id)}`).setLabel("Vezi casa").setEmoji("🏠"),
         new ButtonBuilder().setStyle(ButtonStyle.Link).setURL("https://codelinked.app/harta?casa=mea").setLabel("Construiește").setEmoji("🧱"),

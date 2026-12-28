@@ -5,12 +5,13 @@
  * Doar pe Regatul Cenușii.
  */
 import { createHmac } from "node:crypto";
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type Client, type Guild, type GuildMember } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type Client, type Guild, type GuildMember, type GuildTextBasedChannel } from "discord.js";
 import { pool } from "@workspace/db";
 import { z } from "zod";
 import { logger } from "../lib/logger";
 import { CRIMSON, GOLD } from "./brand";
 import { ensureActivityRanksTable } from "./activity-ranks";
+import { avatarOf, canAttach, quickCard, renderCard, type CardFile } from "./cards";
 import { getConfigCached } from "./config-cache";
 import { ensureBotStateTable } from "./db";
 import { HomeError, giveBricks } from "./home-style";
@@ -75,6 +76,15 @@ const isOn = (map: { enabled: boolean; treasure: boolean }) => map.enabled && ma
 const hintOf = (state: State) => TREASURE_SPOTS[state.spot][state.hinted ? 1 : 0];
 const searchRow = () => new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL("https://codelinked.app/harta").setLabel("Caută pe hartă").setEmoji("🗺️"));
 
+/** Mesajul cu poză; dacă poza nu iese, indiciul rămâne scris. */
+async function sayHint(channel: GuildTextBasedChannel, state: State): Promise<void> {
+  const hint = hintOf(state), card = canAttach(channel) ? await renderCard({ kind: "treasure", hint, clear: state.hinted, xp: TREASURE_XP, bricks: TREASURE_BRICKS }, channel.guildId) : null;
+  const embed = new EmbedBuilder().setColor(GOLD).setTitle(state.hinted ? "🗝️ Comoara e încă ascunsă" : "🗝️ O comoară s-a ascuns pe hartă!")
+    .setDescription(`### „${hint}”\n${state.hinted ? "Indiciul ăsta e mai clar. Grăbește-te, n-a găsit-o nimeni." : "Primul care găsește cufărul și apasă pe el ia premiul."}`)
+    .addFields({ name: "🎁 Premiul", value: `**${TREASURE_XP}** XP\n**${TREASURE_BRICKS}** de cărămizi`, inline: true }, { name: "🔎 Cum cauți", value: "Învârte harta\nși apropie-te, e mic", inline: true }, { name: "⏳ Până când", value: "La miezul nopții,\nora României", inline: true });
+  await channel.send({ embeds: [card ? embed.setImage(`attachment://${card.name}`) : embed], files: card ? [card] : [], components: [searchRow()], allowedMentions: { parse: [] } });
+}
+
 /** Pornește comoara zilei când îi vine ora, dă al doilea indiciu și o închide la miezul nopții. */
 export async function tickTreasure(guild: Guild, now = new Date()): Promise<"opened" | "hinted" | "closed" | null> {
   const { kingdomMap, permissions } = await getConfigCached(guild.id);
@@ -90,7 +100,7 @@ export async function tickTreasure(guild: Guild, now = new Date()): Promise<"ope
     if (!known.state.open || known.state.hinted || now.getTime() - known.state.at < SECOND_HINT_MS) return null;
     const next = { ...known.state, hinted: true };
     if (!(await swap(guild.id, known.raw, next))) return null;
-    await channel?.send({ content: `🗝️ Comoara e încă ascunsă. Alt indiciu: **${hintOf(next)}**`, components: [searchRow()], allowedMentions: { parse: [] } });
+    if (channel) await sayHint(channel, next);
     return "hinted";
   }
   const plan = planFor(guild.id, day, known?.state.spot);
@@ -101,12 +111,7 @@ export async function tickTreasure(guild: Guild, now = new Date()): Promise<"ope
   const saved = known ? await swap(guild.id, known.raw, state)
     : Boolean((await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [stateKey(guild.id), JSON.stringify(state)])).rowCount);
   if (!saved) return null;
-  await channel.send({
-    embeds: [new EmbedBuilder().setColor(GOLD).setTitle("🗝️ O comoară s-a ascuns pe hartă!")
-      .setDescription(`*„${hintOf(state)}”*\n\nPrimul care o găsește și apasă pe ea ia **${TREASURE_XP} XP** și **${TREASURE_BRICKS} de cărămizi** pentru casa lui.\n\nÎnvârte harta și apropie-te, cufărul e mic. Trebuie să fii conectat cu Discord.`)
-      .setFooter({ text: "Dispare la miezul nopții." })],
-    components: [searchRow()], allowedMentions: { parse: [] },
-  });
+  await sayHint(channel, state);
   return "opened";
 }
 
@@ -146,11 +151,18 @@ export async function claimTreasure(guild: Guild, userId: string, spot: unknown)
   await giveBricks(guild.id, userId, TREASURE_BRICKS);
   const member = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
   await award(guild.id, userId, TREASURE_XP, member).catch((err: unknown) => logger.warn({ err, guildId: guild.id, userId }, "Treasure XP could not be given"));
-  await chatChannel(guild, kingdomMap, permissions.staffRoleIds)?.send({
-    embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("🎉 Comoara a fost găsită!").setDescription(`<@${userId}> a găsit cufărul și a luat **${TREASURE_XP} XP** și **${TREASURE_BRICKS} de cărămizi**.\n\nMâine se ascunde alta, la altă oră și în alt loc.`)],
-    allowedMentions: { parse: [] },
-  }).catch((err: unknown) => logger.warn({ err, guildId: guild.id }, "Treasure winner could not be announced"));
+  // Site-ul nu așteaptă poza: câștigătorul își vede premiul imediat.
+  void announceWinner(guild, chatChannel(guild, kingdomMap, permissions.staffRoleIds), userId, member).catch((err: unknown) => logger.warn({ err, guildId: guild.id }, "Treasure winner could not be announced"));
   return { xp: TREASURE_XP, bricks: TREASURE_BRICKS };
+}
+
+async function announceWinner(guild: Guild, channel: GuildTextBasedChannel | null, userId: string, member: GuildMember | null): Promise<void> {
+  if (!channel) return;
+  const card: CardFile | null = member && canAttach(channel) ? await quickCard(async () => renderCard({ kind: "treasure-found", name: member.displayName, xp: TREASURE_XP, bricks: TREASURE_BRICKS, avatar: await avatarOf(member) }, guild.id), 12_000) : null;
+  const embed = new EmbedBuilder().setColor(CRIMSON).setTitle("🎉 Comoara a fost găsită!")
+    .setDescription(`### <@${userId}> a ajuns primul la cufăr\nMâine se ascunde alta, la altă oră și în alt loc.`)
+    .addFields({ name: "🎁 A luat", value: `**${TREASURE_XP}** XP și **${TREASURE_BRICKS}** de cărămizi` });
+  await channel.send({ embeds: [card ? embed.setImage(`attachment://${card.name}`) : embed], files: card ? [card] : [], allowedMentions: { parse: [] } });
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { placeHint } from "../../moderation/panel/kingdom-map";
-import { dateLook } from "./growth";
-import { agoText, fullness, growthText, nowText, visitText } from "./map-text";
+import { ARMORS, armorFor, dateLook, dragonState } from "./growth";
+import { agoText, boostText, fullness, growthText, nowText, visitText } from "./map-text";
 import { PLACE_NAMES } from "./places";
 
 const place = (id: string, messages: number, people: number) => ({ id, channel: "#x", url: "u", messages, people, lastAt: null });
@@ -30,10 +30,17 @@ describe("harta", () => {
     expect(placeHint({ id: "taverna", why: "hidden", channel: null }, false)).toContain("nu e văzut de membri");
     expect(placeHint({ id: "taverna", why: "auto", channel: "general" }, false)).toContain("#general");
   });
-  it("spune nivelul regatului, ce urmează și armura dragonului", () => {
-    expect(growthText(0, 0)).toMatchObject({ title: "Regatul, nivelul 0 din 10", done: 0, dragon: "Dragonul n-are încă armură. La 2 boosturi: Coarne și țepi de aur." });
-    expect(growthText(175, 7)).toMatchObject({ title: "Regatul, nivelul 1 din 10", done: 50, next: "Urmează Ferma, la 250 de membri. Mai lipsesc 75.", dragon: "Dragonul poartă: Platoșă de aur. La 14 boosturi: Aripi cu aur." });
-    expect(growthText(12_000, 40)).toMatchObject({ title: "Regatul, nivelul 10 din 10", done: 100, next: "S-a construit tot ce se putea.", dragon: "Dragonul poartă: Foc albastru." });
+  it("spune nivelul regatului și ce urmează", () => {
+    expect(growthText(0)).toMatchObject({ title: "Regatul, nivelul 0 din 10", done: 0 });
+    expect(growthText(175)).toEqual({ title: "Regatul, nivelul 1 din 10", done: 50, next: "Urmează Ferma, la 250 de membri. Mai lipsesc 75." });
+    expect(growthText(12_000)).toMatchObject({ title: "Regatul, nivelul 10 din 10", done: 100, next: "S-a construit tot ce se putea." });
+  });
+  it("crește dragonul după boosturi", () => {
+    expect(dragonState(0)).toMatchObject({ level: 0, name: "Dragon tânăr", missing: 1, done: 0 });
+    expect(dragonState(10)).toMatchObject({ level: 4, name: "Dragon mare", missing: 2, done: 50 });
+    expect(dragonState(99)).toMatchObject({ level: 10, name: "Dragonul Legendar", next: null, done: 100 });
+    expect(ARMORS.map((item) => armorFor(item.boosts))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect([0, 1, 7, 20, 101].map(boostText)).toEqual(["0 boosturi", "1 boost", "7 boosturi", "20 de boosturi", "101 boosturi"]);
   });
   it("ia anotimpul, sărbătoarea și ora din România", () => {
     const look = (iso: string) => dateLook(new Date(iso));

@@ -458,7 +458,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   /* Dragonul și umbra lui pe pământ */
   const shade = new T.Mesh(new T.PlaneGeometry(9, 9), new T.MeshBasicMaterial({ map: blob, color: 0x0a0510, transparent: true, opacity: .5, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.renderOrder = 1; scene.add(shade);
   const dragon = createDragon({
-    scene, armor: look.armor, bag, add, mesh, col, clamp, smooth, cloud,
+    scene, armor: look.armor, big: true, bag, add, mesh, col, clamp, smooth, cloud,
     path: [[16, 9.6, 1], [11, 10.6, 11], [0, 9, 14.5], [-11, 9.4, 10.5], [-17, 11, -1], [-17, 12.6, -11], [-9, 13.6, -18], [2, 15.6, -19], [12, 13.6, -13]],
     moved: ({ x, z }) => { const over = Math.hypot(x, z) < edge(Math.atan2(z, x) + (z < 0 ? Math.PI * 2 : 0)) - 1.5; shade.visible = over; if (over) shade.position.set(x + 2, Math.max(ground(x + 2, z), .4) + .5, z); },
   });
@@ -466,8 +466,8 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   if (has('statuia')) {
     dragon.u = .2; dragon.t = 1.1; dragon.step(0);
     const [x, z] = STATUE, y = ground(x, z), g = new T.Group(), gold = new T.MeshLambertMaterial({ color: 0xffc247, emissive: 0x6a3a08, emissiveIntensity: .7, side: T.DoubleSide }), at = dragon.pos.clone();
-    for (const o of dragon.parts) { const c = o.clone(); if (o === dragon.parts[0]) { const n = o.geometry.drawRange.count, f = new T.BufferGeometry(); for (const a of ['position', 'normal']) f.setAttribute(a, new T.BufferAttribute(o.geometry.attributes[a].array.slice(0, n * 3), 3)); c.geometry = f; } c.traverse((q) => { if (q.isMesh) q.material = gold; }); c.position.sub(at); g.add(c); }
-    g.scale.setScalar(.42); g.position.set(x, y + 2.75, z); scene.add(g);
+    for (const o of dragon.parts) { const c = o.clone(); if (o === dragon.parts[0]) c.geometry = o.geometry.clone(); c.traverse((q) => { if (q.isMesh) q.material = gold; }); c.position.sub(at); g.add(c); }
+    g.scale.setScalar(.42 / dragon.size); g.position.set(x, y + 2.75, z); scene.add(g);
     const b = bag(), k = kit(x, y - .1, z, .5, b, null); k.tube(1.35, .4, 0, 0, 0, STONE2, 1.25, 8); k.tube(.95, 1.5, 0, .4, 0, STONE, .75, 8); k.tube(1, .22, 0, 1.9, 0, '#e0a93c', .95, 8); const m = mesh(b, plain); m.castShadow = true; scene.add(m); dragon.u = .05;
   }
   /* Dragonul de gheață zboară mereu de partea cealaltă */
@@ -477,7 +477,10 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     g.add(body, head); g.rotation.y = Math.PI; g.position.y = 2.2; scene.add(g); twin = head;
   }
   let follow = false;
-  const track = (go) => { leave(); follow = go; onFollow(go); if (go) { if (chosen) { onChoose(null); follow = true; onFollow(true); } dragon.next = Math.min(dragon.next, 1.2); Object.assign(goal, { d: W / H < .8 ? 44 : 31, p: .3 }); wake(); } else Object.assign(goal, HOME, { a: goal.a }); };
+  /* Eticheta care zboară cu dragonul; apăsată, îl urmărești */
+  const wyrm = document.createElement('button'), wyrmName = document.createElement('b'), wyrmText = document.createElement('span'); let wyrmSize = [0, 0];
+  wyrm.type = 'button'; wyrm.className = 'kmap-pin kmap-wyrm-tag'; wyrm.tabIndex = -1; wyrm.dataset.off = '1'; wyrmName.textContent = 'Dragonul'; wyrm.append(wyrmName, wyrmText); on(wyrm, 'click', () => track(true)); pinHost.append(wyrm);
+  const track = (go) => { leave(); follow = go; onFollow(go); if (go) { if (chosen) { onChoose(null); follow = true; onFollow(true); } dragon.next = Math.min(dragon.next, 1.2); Object.assign(goal, { d: (W / H < .8 ? 40 : 29) * Math.max(1, dragon.size * .92), p: .26 }); wake(); } else Object.assign(goal, HOME, { a: goal.a }); };
 
   const zoom = (k) => { goal.d = clamp(goal.d * k, 13, isles.length > 3 ? 260 : 170); idle = 0; wake(); };
   const cv = gl.domElement, touch = new Map(); let moved = 0, pinch = 0;
@@ -510,7 +513,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   function place() {
     const d = eye.d * (1 + (fit - 1) * smooth(20, 80, eye.d)), q = Math.cos(eye.p) * d;
     cam.position.set(eye.x + Math.sin(eye.a) * q, eye.y + Math.sin(eye.p) * d, eye.z + Math.cos(eye.a) * q); cam.lookAt(eye.x, eye.y, eye.z);
-    cam.aspect = W / H; cam.far = d + 190; cam.setViewOffset(W, H, shift, look.hello ? H * (W > 820 ? .21 : .17) : W > 820 ? -14 : quarter ? H * (visited ? .2 : .1) : 18, W, H); cam.updateMatrixWorld();
+    cam.aspect = W / H; cam.far = d + 190; cam.setViewOffset(W, H, follow ? 0 : shift, look.hello ? H * (W > 820 ? .21 : .17) : W > 820 ? -14 : quarter ? H * (visited ? .2 : .1) : follow ? H * .2 : 18, W, H); cam.updateMatrixWorld();
   }
   const sizes = pins.map(() => [0, 0]);
   function label() {
@@ -523,6 +526,8 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       const hit = boxes.some(([a, b, c, e]) => x < a + c + 6 && x + w + 6 > a && y < b + e + 4 && y + h + 4 > b), out = (p !== chosen && pass.some(([a, b]) => a > x - wide && a < x + w + wide && b > y - wide && b < y + h + wide)) || x < 4 || y < 4 || x + w > W - (W > 820 ? 292 : 4) || y + h > H - (W > 820 ? 70 : 130) || (y < 134 && !chosen && x < Math.min(W, 470)) || follow || (chosen && x < 390 && y + h > H - (W > 820 ? 366 : 380));
       el.dataset.off = hit || out ? 1 : 0; if (!hit && !out) { boxes.push([x, y, w, h]); el.style.transform = `translate(${x}px,${y}px)`; }
     }
+    { if (!wyrmSize[0]) wyrmSize = [wyrm.offsetWidth, wyrm.offsetHeight]; const [w, h] = wyrmSize; V.copy(dragon.pos).setY(dragon.pos.y + 2.6 * dragon.size).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
+      const off = !wyrmText.textContent || quarter || follow || look.hello || chosen || x < 4 || y < 4 || x + w > W - (W > 820 ? 292 : 4) || y + h > H - 130 || (y < 190 && x < Math.min(W, 470)); wyrm.dataset.off = off ? 1 : 0; if (!off) wyrm.style.transform = `translate(${x}px,${y}px)`; }
     for (const i of tags.map((_, k) => k).sort((a, b) => (resident[b] === visited) - (resident[a] === visited))) {
       const el = tags[i], q = resident[i]; if (!q) { el.dataset.off = 1; continue; } if (!quarter || eye.d > 76) { el.dataset.off = 1; continue; } if (!tagSize[i][0]) tagSize[i] = [el.offsetWidth, el.offsetHeight];
       const [w, h] = tagSize[i]; V.set(q.x, q.y + q.top + .15, q.z).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
@@ -530,7 +535,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       el.dataset.off = hit ? 1 : 0; if (!hit) { boxes.push([x, y, w, h]); el.style.transform = `translate(${x}px,${y}px)`; }
     }
   }
-  if (document.fonts) document.fonts.ready.then(() => { [...sizes, ...tagSize].forEach((s) => { s[0] = 0; }); wake(); });
+  if (document.fonts) document.fonts.ready.then(() => { [...sizes, ...tagSize, wyrmSize].forEach((s) => { s[0] = 0; }); wake(); });
 
   /* Ora: cerul, soarele sau luna, stelele și cât de tare se văd luminile */
   const SKY3 = { night: ['#6b3a45', '#3f2946', '#211730', '#17111f'], day: ['#f0d2b0', '#a9c6d2', '#5c90b6', '#356592'], dusk: ['#ff9f5e', '#c65f5c', '#643a66', '#2c1f42'] };
@@ -601,6 +606,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     isles: isles.length,
     /** Mergi acolo. */
     visit,
+    dragonTag(text) { wyrmText.textContent = text ?? ''; wyrmSize = [0, 0]; wake(); },
     treasure(at, won) { if (won) { dragon.party = 2; dragon.fire = 1; } putChest(at); },
     /** Schimbă decorul sau darurile unei case, fără să refacă toată harta. */
     restyle(index, patch) {

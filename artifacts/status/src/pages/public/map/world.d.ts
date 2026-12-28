@@ -11,6 +11,8 @@ export interface KingdomWorld {
   restyle(home: number, patch: Partial<MapHome>): void;
   /** Pune cufărul la [x, z] sau îl ia; `true` la final îl deschide cu scântei. */
   treasure(at: readonly [number, number] | null, won?: boolean): void;
+  /** Ce scrie lângă dragon; null = nimic. */
+  dragonTag(text: string | null): void;
   zoom(step: number): void;
   setHour(hour: number): void;
   celebrate(): void;
