@@ -17,3 +17,11 @@
 .pn .fz-pv-chat { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
 .pn .fz-pv-chat b { color: #f2f3f5; margin-right: 6px; }
 .pn .fz-pv-chat small { display: block; color: #949ba4; font-size: 12.5px; margin-left: 2px; }
+/* Răspunsuri cu AI */
+.pn .an-try { display: flex; gap: 8px; margin-bottom: 12px; }
+.pn .an-try .pn-inp { flex: 1; min-width: 0; }
+.pn .an-try .pn-btn { flex: none; }
+.pn .an-missed { list-style: none; margin: 0; padding: 0; display: grid; }
+.pn .an-missed li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.pn .an-missed li:first-child { border-top: 0; }
+.pn .an-missed span { flex: 1 1 240px; overflow-wrap: anywhere; }

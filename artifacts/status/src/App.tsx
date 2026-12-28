@@ -31,6 +31,8 @@ const DirectorPanelPage = lazy(() => import("./pages/moderation/panel/director")
 const AnnouncePage = lazy(() => import("./pages/moderation/panel/announce").then((module) => ({ default: module.AnnouncePage })));
 const LicensesPage = lazy(() => import("./pages/moderation/panel/licenses").then((module) => ({ default: module.LicensesPage })));
 const SeasonThemesPage = lazy(() => import("./pages/moderation/panel/season").then((module) => ({ default: module.SeasonThemesPage })));
+const ReportsPage = lazy(() => import("./pages/moderation/panel/reports").then((module) => ({ default: module.ReportsPage })));
+const AnswersPage = lazy(() => import("./pages/moderation/panel/answers").then((module) => ({ default: module.AnswersPage })));
 const ChatHeatPage = lazy(() => import("./pages/moderation/panel/chat-heat").then((module) => ({ default: module.ChatHeatPage })));
 const GuardPage = lazy(() => import("./pages/moderation/panel/guard").then((module) => ({ default: module.GuardPage })));
 const CardThemePage = lazy(() => import("./pages/moderation/panel/card-theme").then((module) => ({ default: module.CardThemePage })));
@@ -197,6 +199,8 @@ function ModerationApp() {
           <Route path="/realizari" component={AchievementsPage} />
           <Route path="/sugestii" component={SuggestionsPage} />
           <Route path="/termometru" component={ChatHeatPage} />
+          <Route path="/raportari" component={ReportsPage} />
+          <Route path="/raspunsuri" component={AnswersPage} />
           <Route path="/garda" component={GuardPage} />
           <Route path="/multumiri" component={ThanksPage} />
           <Route path="/regulament" component={RulebookPage} />

@@ -4,7 +4,7 @@ import {
   Activity, Bot, BookOpen, Check, ChevronLeft, ChevronRight, Command,
   Download, FileDown, Gavel, History, Home, LogOut, MessageCircle, RefreshCw, Search,
   Palette, ScrollText, Server, Settings2, Shield, ShieldAlert, SlidersHorizontal, Sparkles, Ticket,
-  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Snowflake, HeartHandshake, Thermometer, Volume2,
+  Trophy, Upload, BadgeCheck, Users, Languages, KeyRound, Award, TrendingUp, Wand2, Lightbulb, Bird, Flag, MessageCircleQuestion, Snowflake, HeartHandshake, Thermometer, Volume2,
 } from "lucide-react";
 import { AssistantEye } from "./AssistantEye";
 import { SeerEye } from "./SeerEye";
@@ -47,6 +47,8 @@ const primaryItems: NavigationItem[] = [
   { id: "suggestions", label: "Sugestii", description: "Membrii propun idei, ceilalți votează", href: "/sugestii", icon: Lightbulb, tint: "gold", keywords: "sugestii sugestie idei voturi propuneri cutie" },
   { id: "guard", label: "Garda Regatului", description: "Oprește atacurile din staff și reface serverul", href: "/garda", icon: ShieldAlert, tint: "blue", keywords: "garda anti nuke carantina atac backup copie siguranta refacere incident aprobare doi" },
   { id: "chat-heat", label: "Termometrul chatului", description: "Anunță staff-ul când se încinge o ceartă", href: "/termometru", icon: Thermometer, tint: "blue", keywords: "termometru cearta conflict chat tensiune alerta staff slowmode" },
+  { id: "reports", label: "Raportări", description: "Mesajele raportate de membri", href: "/raportari", icon: Flag, tint: "blue", keywords: "raportari raport report mesaj click dreapta staff warn mute" },
+  { id: "answers", label: "Răspunsuri cu AI", description: "Botul răspunde la întrebările despre server", href: "/raspunsuri", icon: MessageCircleQuestion, tint: "violet", keywords: "raspunsuri intrebari ai faq automat ajutor canal" },
   { id: "rulebook", label: "Regulament", description: "Regulile serverului și pedepsele", href: "/regulament", icon: ScrollText, tint: "gold", keywords: "regulament reguli rules pergament capitole sanctiuni" },
   { id: "card-theme", label: "Tema pozelor", description: "Culorile tuturor pozelor botului", href: "/tema-poze", icon: Palette, tint: "gold", keywords: "tema poze culori imagini design card ai" },
   { id: "thanks", label: "Mulțumiri", description: "Puncte de respect cu /multumesc", href: "/multumiri", icon: HeartHandshake, tint: "gold", keywords: "multumiri multumesc respect puncte ajutor" },

@@ -1220,6 +1220,10 @@ export async function maybeReplyAsOracle(discordClient: Client, message: Message
     }
 
     const mood = getCurrentMood(message.guildId ?? undefined);
+    const facts = await import("./server-answers").then(({ oracleFacts }) => oracleFacts(message)).catch((err: unknown) => {
+      logger.warn({ err, guildId: message.guildId }, "Server facts could not be read for the Oracle");
+      return null;
+    });
     const reply = await generateOracleReply(
       cleaned,
       memory,
@@ -1230,7 +1234,7 @@ export async function maybeReplyAsOracle(discordClient: Client, message: Message
       relationship,
       council,
       false,
-      oracleStyleInstruction(settings) ?? undefined,
+      [oracleStyleInstruction(settings), facts].filter(Boolean).join("\n\n") || undefined,
     );
     if (!reply) {
       await sendFallback(message);

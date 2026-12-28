@@ -342,6 +342,22 @@ export const ModerationConfigSchema = z.object({
     /** Canale sau categorii pe care nu le urmărește. */
     ignoredChannelIds: z.array(snowflake).max(100).default([]),
   }).prefault({}),
+  // „Raportează” din click dreapta pe un mesaj.
+  messageReports: z.object({
+    enabled: z.boolean().default(false),
+    /** Canalul staff-ului unde ajung rapoartele. */
+    channelId: snowflake.nullable().default(null),
+    pingRoleId: snowflake.nullable().default(null),
+  }).prefault({}),
+  // Răspunsuri cu AI la întrebările despre server, doar pe canalele alese.
+  serverAnswers: z.object({
+    enabled: z.boolean().default(false),
+    channelIds: z.array(snowflake).max(50).default([]),
+    /** Ce știe staff-ul și nu scrie în regulament. */
+    notes: z.string().max(6_000).default(""),
+    /** Unde îi trimite pe membri când nu știe; null = tace. */
+    helpChannelId: snowflake.nullable().default(null),
+  }).prefault({}),
   // Camera ta: intri pe un canal și botul îți face camera ta vocală.
   voiceRooms: z.object({
     enabled: z.boolean().default(false),

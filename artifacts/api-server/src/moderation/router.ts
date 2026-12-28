@@ -30,6 +30,7 @@ import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
+import { askAboutServer, forgetMissed, loadMissed, serverFacts } from "../bot/server-answers";
 import { RANK_THEMES, renderRankImage } from "../bot/rank-themes";
 import { ANNOUNCEMENT_LIMITS, decodeAnnouncementImage, editAnnouncement, listRecentAnnouncements, sendAnnouncement } from "../bot/announcements";
 import {
@@ -3721,6 +3722,34 @@ router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
   const image = await rulebookPreview(card);
   if (!image) throw new ModerationAuthError(503, "Pergamentul nu s-a putut desena acum.");
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
+}));
+
+/** Întrebările la care botul n-a știut să răspundă. */
+router.get("/guilds/:guildId/server-answers/missed", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json({ missed: await loadMissed(guildId) });
+}));
+
+router.delete("/guilds/:guildId/server-answers/missed/:id", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  res.set("Cache-Control", "no-store").json({ missed: await forgetMissed(guildId, parse(z.string().uuid(), req.params.id)) });
+}));
+
+/** O probă din panou, cu notițele de pe ecran (și nesalvate); nu trimite nimic pe Discord. */
+router.post("/guilds/:guildId/server-answers/try", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const input = parse(z.object({ question: z.string().trim().min(3).max(700), notes: z.string().max(6_000), channelId: snowflake.nullable() }).strict(), req.body);
+  const guild = getModerationClient()?.guilds.cache.get(guildId);
+  if (!guild) throw new ModerationAuthError(503, "Botul nu e conectat acum la server.");
+  const config = (await moderationStore.getConfig(guildId)).config;
+  const facts = await serverFacts(guild, input.channelId, { ...config.serverAnswers, notes: input.notes }, config.permissions.staffRoleIds);
+  const verdict = await askAboutServer(facts, input.question);
+  if (verdict === "unavailable") throw new ModerationAuthError(503, "AI-ul nu a răspuns acum. Încearcă din nou peste puțin.");
+  const channels = Object.fromEntries([...facts.channelIds].map((id) => [id, guild.channels.cache.get(id)?.name ?? "canal"]));
+  res.set("Cache-Control", "no-store").json({ ...verdict, answer: verdict.answer?.replace(/<#(\d+)>/g, (_all, id: string) => `#${channels[id]}`) ?? null });
 }));
 
 /** Cum arată imaginile de nivel în fiecare temă, cu membri de probă. */

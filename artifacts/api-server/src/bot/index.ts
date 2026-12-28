@@ -81,6 +81,8 @@ import {
 import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal } from "./suggestions";
 import { recordInviteLeave } from "./invite-sources";
 import { handleChatHeat, handleChatHeatButton } from "./chat-heat";
+import { REPORT_COMMAND, handleReportButton, handleReportCommand, handleReportModal } from "./message-reports";
+import { handleServerAnswer } from "./server-answers";
 import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
@@ -664,6 +666,9 @@ const slashCommands = [
       .setRequired(true)),
   new ContextMenuCommandBuilder()
     .setName("Tradu în română")
+    .setType(ApplicationCommandType.Message),
+  new ContextMenuCommandBuilder()
+    .setName(REPORT_COMMAND)
     .setType(ApplicationCommandType.Message),
   new SlashCommandBuilder()
     .setName("traducere")
@@ -4741,6 +4746,10 @@ async function handleButton(interaction: ButtonInteraction) {
     return handleGuardButton(interaction);
   }
 
+  if (id.startsWith("report_")) {
+    return handleReportButton(interaction);
+  }
+
   if (id.startsWith("heat_")) {
     return handleChatHeatButton(interaction);
   }
@@ -5445,7 +5454,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (handled) {
         return;
       }
-      void maybeReplyAsOracle(client, message);
+      void handleServerAnswer(message)
+        .catch((err: unknown) => { logger.warn({ err, guildId: message.guildId }, "Server answer handling failed"); return false; })
+        .then((answered) => { if (!answered) void maybeReplyAsOracle(client, message); });
     }).catch((err) => {
       // Moderation storage/config failure must not turn into a second Oracle
       // sanction. The next message will retry after the operator resolves it.
@@ -5728,6 +5739,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "Tradu în română") {
         dispatch(handleTranslateMessageContext(interaction));
       }
+      if (interaction.commandName === REPORT_COMMAND) dispatch(handleReportCommand(interaction));
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
       if ([CONSENT_YES, CONSENT_NO, STOP_BUTTON].includes(customId)) {
@@ -5749,6 +5761,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("sugg_") ||
         customId.startsWith("heat_") ||
         customId.startsWith("falsealarm_") ||
+        customId.startsWith("report_") ||
         customId.startsWith("rules_") ||
         customId.startsWith("guard_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
@@ -5792,6 +5805,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("sugg_")) {
         handled = true;
         dispatch(handleSuggestionModal(interaction));
+      }
+      if (interaction.customId.startsWith("report_")) {
+        handled = true;
+        dispatch(handleReportModal(interaction));
       }
       if (interaction.customId.startsWith("ticket_answer_")) {
         handled = true;
@@ -6175,7 +6192,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (handled) {
         return;
       }
-      void maybeReplyAsOracle(client, message);
+      void handleServerAnswer(message)
+        .catch((err: unknown) => { logger.warn({ err, guildId: message.guildId }, "Server answer handling failed"); return false; })
+        .then((answered) => { if (!answered) void maybeReplyAsOracle(client, message); });
     }).catch((err) => {
       // Moderation storage/config failure must not turn into a second Oracle
       // sanction. The next message will retry after the operator resolves it.
@@ -6385,6 +6404,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("heat_") ||
           interaction.customId.startsWith("falsealarm_") ||
+          interaction.customId.startsWith("report_") ||
           interaction.customId.startsWith("rules_") ||
           interaction.customId.startsWith("guard_") ||
           interaction.customId.startsWith("sugg_") ||
@@ -6486,6 +6506,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("sugg_")) {
         handled = true;
         dispatch(handleSuggestionModal(interaction));
+      }
+      if (interaction.customId.startsWith("report_")) {
+        handled = true;
+        dispatch(handleReportModal(interaction));
       }
       if (interaction.customId.startsWith("ticket_answer_")) {
         handled = true;
