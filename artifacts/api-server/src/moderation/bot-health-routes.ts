@@ -6,6 +6,7 @@
 import type { RequestHandler, Response, Router } from "express";
 import type { Client } from "discord.js";
 import type { AuthenticatedRequest } from "./auth";
+import { nativeRuleTotal } from "../bot/native-automod";
 import { clearJournal, journalCounts, journalEntries, journalStartedAt } from "../lib/error-journal";
 
 export interface BotHealthRouteDeps {
@@ -44,6 +45,7 @@ export function registerBotHealthRoutes(router: Router, deps: BotHealthRouteDeps
         readyAt: ready ? client!.readyAt?.toISOString() ?? null : null,
         pingMs: typeof ping === "number" && ping >= 0 ? Math.round(ping) : null,
         guilds: ready ? client!.guilds.cache.size : null,
+        autoModRules: ready ? nativeRuleTotal(client!) : null,
       },
       process: {
         startedAt: new Date(journalStartedAt()).toISOString(),

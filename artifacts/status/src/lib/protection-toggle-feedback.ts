@@ -16,7 +16,7 @@ function nativeAutoModWarning(status?: NativeAutoModSyncStatus): string | null {
     case "missing_permission":
       return "Botul nu are permisiunea Manage Server pentru regulile Discord AutoMod. Moderarea internă rămâne disponibilă.";
     case "conflict":
-      return "Discord are deja o regulă AutoMod administrată manual de același tip. Regula botului nu a fost creată; moderarea internă rămâne disponibilă.";
+      return "Unele reguli AutoMod nu au încăput: serverul are deja reguli de același fel, puse manual. Celelalte au fost puse; moderarea internă rămâne disponibilă.";
     case "failed":
       return "Regulile Discord AutoMod nu au putut fi sincronizate. Verifică permisiunile botului și încearcă din nou.";
     default:

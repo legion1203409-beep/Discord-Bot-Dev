@@ -17,7 +17,7 @@ describe("Discord moderation activation feedback", () => {
   it("warns when an existing administrator rule blocks a managed native rule", () => {
     const notice = protectionToggleToastOptions(true, "not_applicable", undefined, "conflict");
     expect(notice.title).toContain("incompletă");
-    expect(notice.description).toContain("administrată manual");
+    expect(notice.description).toContain("puse manual");
   });
 
   it("keeps normal success feedback when native rules are synchronized", () => {

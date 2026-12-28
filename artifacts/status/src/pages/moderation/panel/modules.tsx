@@ -91,6 +91,11 @@ export function AutoModModule() {
           />
           <Fields>
             <SwitchField
+              label="Scutul Discord" testId="anti-scam-shield" checked={config.protection?.shield !== false}
+              hint="Reguli puse direct în AutoMod-ul Discord: mesajul e blocat înainte să apară. Opresc linkurile false, linkurile care fură IP-ul, înșelătoriile, cheile secrete scăpate și insultele grave. Merg cât timp AutoMod sau Anti-spam e pornit."
+              onChange={(next) => set(["protection", "shield"], next)}
+            />
+            <SwitchField
               label="Linkuri false (Discord, Steam, Roblox)" testId="anti-scam-phishing" checked={auto.scamFilter?.blockPhishingLinks !== false}
               hint="Oprește domeniile care imită site-urile cunoscute, ca „dlscord-nitro.com” sau „steamcommunlty.ru”."
               onChange={(next) => set(["autoMod", "scamFilter", "blockPhishingLinks"], next)}

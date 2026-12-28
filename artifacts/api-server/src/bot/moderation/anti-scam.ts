@@ -95,6 +95,11 @@ export function phishingReason(url: URL, trustedHosts: readonly string[] = []): 
       }
       if (name.length >= 6 && variants.includes(name)) return `Imită ${brand}: ${split.registrable} e scris cu litere schimbate`;
     }
+    // Letter changed and bait together: "dlscord-nitro.com".
+    const core = BAIT_WORDS.reduce((value, word) => value.replace(word, ""), readable);
+    if (core !== readable && officialNames.some((name) => name.length >= 6 && levenshtein(core, name) <= 1)) {
+      return `Imită ${brand}: ${split.registrable} seamănă cu ${brand} și promite ceva`;
+    }
     // Brand plus bait: "discord-nitro.com", "steam-gift.ru", "robloxfree.xyz".
     const brandInName = readable.includes(brand);
     const bait = BAIT_WORDS.find((word) => readable.includes(word));

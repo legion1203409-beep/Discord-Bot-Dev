@@ -653,6 +653,7 @@ export function ruleSummary(def: RuleDef, rule: RuleLike | null | undefined, mod
  */
 export const PROTECTION_SECTIONS = [
   { key: "protection.enabled", label: "Protecția serverului" },
+  { key: "protection.shield", label: "Scutul Discord" },
   { key: "autoMod", label: "AutoMod" },
   { key: "antiSpam", label: "Anti-spam" },
   { key: "antiFlood", label: "Anti-flood" },

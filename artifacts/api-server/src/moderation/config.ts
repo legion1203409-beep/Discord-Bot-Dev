@@ -145,6 +145,8 @@ export const ModerationConfigSchema = z.object({
   // rebuilding every rule.
   protection: z.object({
     enabled: z.boolean().default(true),
+    /** Scutul Discord: reguli AutoMod puse de bot care blochează linkurile false, cheile scăpate și înșelătoriile înainte să apară. */
+    shield: z.boolean().default(true),
   }).prefault({}),
   // 1. AutoMod
   autoMod: z.object({

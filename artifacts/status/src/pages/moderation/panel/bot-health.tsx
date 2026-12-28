@@ -118,6 +118,10 @@ export function BotHealthPage() {
               sub={data.db.ok ? "Răspunde" : "Verifică DATABASE_URL pe Replit"} />
             <Vital testId="vital-oracle" label="Oracolul" tone={data.oracle.mode === "full" ? "good" : "warn"}
               value={oracleLabel(data.oracle)} />
+            {typeof data.bot.autoModRules === "number" ? (
+              <Vital testId="vital-automod" label="Insigna Uses AutoMod" tone={data.bot.autoModRules >= 100 ? "good" : "plain"}
+                value={`${data.bot.autoModRules} din 100`} sub={data.bot.autoModRules >= 100 ? "Ai destule reguli pentru ea" : "reguli puse de bot pe toate serverele"} />
+            ) : null}
             <Vital testId="vital-memory" label="Memorie" tone={data.process.memoryMb > 900 ? "warn" : "plain"}
               value={`${data.process.memoryMb} MB`} sub={`Node ${data.process.node}`} />
           </div>

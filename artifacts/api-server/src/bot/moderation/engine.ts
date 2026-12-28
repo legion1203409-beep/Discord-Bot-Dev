@@ -31,7 +31,7 @@ import { describeConfiguredPlan, describeMemberActions, describeRulePlan, planRu
 import { deliverWarningInGuild } from "./warning-delivery";
 import { announceThenRemove, buildSanctionDm, sanctionCard, sendSanctionDm, shouldSendSanctionDm, withSanctionCard, type SanctionDmInput } from "./sanction-dm";
 import type { AutoModerationActionExecution } from "discord.js";
-import { NATIVE_AUTOMOD_KEYWORD_RULE_NAME } from "../native-automod";
+import { nativeRuleKind } from "../native-automod";
 import { detectContent, detectScamContent, detectScamImageText, SlidingRateLimiter, SlidingUniqueMessageRateLimiter, type ContentThresholds, type Detection } from "./detectors";
 import { readScamImageTexts } from "./image-scam-ocr";
 import { CrossChannelFloodTracker, detectDangerousAttachment, detectPhishingLink, floodDetection } from "./anti-scam";
@@ -1624,12 +1624,10 @@ async function handleNativeAutoModerationExecution(
 ): Promise<void> {
   const config = await getConfig(execution.guild.id);
   const { autoMod, protection } = config;
-  const rule = autoMod.wordFilter;
   const channelId = execution.channelId;
   if (
     !protection.enabled ||
     !autoMod.enabled ||
-    !rule.enabled ||
     !channelId ||
     config.channels.ignoredChannelIds.includes(channelId) ||
     config.channels.protectedChannelIds.includes(channelId)
@@ -1638,7 +1636,11 @@ async function handleNativeAutoModerationExecution(
   const managedRule = execution.autoModerationRule ??
     (await execution.guild.autoModerationRules.fetch().catch(() => null))?.get(execution.ruleId) ??
     null;
-  if (managedRule?.name !== NATIVE_AUTOMOD_KEYWORD_RULE_NAME) return;
+  // Un mesaj blocat de Discord nu mai ajunge la bot, deci pedeapsa aleasă în panou se aplică de aici.
+  const kind = nativeRuleKind(managedRule?.name);
+  if (!kind) return;
+  const scam = kind === "scam", rule = scam ? autoMod.scamFilter : autoMod.wordFilter;
+  if (!rule.enabled) return;
 
   const target = await getMember(execution.guild, execution.userId).catch(() => null);
   if (!target || target.user.bot || target.roles.cache.some((role) =>
@@ -1651,7 +1653,8 @@ async function handleNativeAutoModerationExecution(
   const escalated = ruleAtEscalationLevel(rule, step?.level);
   // Discord already blocked the message itself; only the member-facing ticks remain.
   const plan = planRuleActions(escalated.rule, { selectedAction: escalated.selectedAction });
-  const matched = execution.matchedKeyword?.trim();
+  const matched = scam ? undefined : execution.matchedKeyword?.trim();
+  const caught = scam ? "Link sau mesaj de înșelătorie" : "Cuvânt interzis detectat";
   if (autoMod.logChannelId || plan.alertStaff) {
     await notify(
       config,
@@ -1659,13 +1662,13 @@ async function handleNativeAutoModerationExecution(
       "AutoMod",
       buildAutomaticModerationLogDescription(
         "AutoMod",
-        `Cuvânt interzis detectat${matched ? ` („${matched}”)` : ""}`,
+        `${caught}${matched ? ` („${matched}”)` : ""}`,
         target.id,
         channelId,
         {
           detailed: true,
           source: "AutoMod Discord",
-          category: "Cuvânt interzis",
+          category: scam ? "Scam" : "Cuvânt interzis",
           messageContent: execution.content ?? "",
           deletedContent: execution.action.type === AutoModerationActionType.BlockMessage ? execution.content : undefined,
           actionSummary: (execution.action.type === AutoModerationActionType.BlockMessage
@@ -1683,7 +1686,7 @@ async function handleNativeAutoModerationExecution(
       {
         ...(plan.alertStaff ? { pingStaff: true } : {}),
         rich: await buildAutomodEmbed({
-          guild: execution.guild, kind: "word", detail: `Cuvânt interzis detectat${matched ? ` („${matched}”)` : ""}`,
+          guild: execution.guild, kind, detail: `${caught}${matched ? ` („${matched}”)` : ""}`,
           userId: target.id, channelId,
           actionSummary: (execution.action.type === AutoModerationActionType.BlockMessage
             ? ["Mesaj blocat de AutoMod Discord", ...describeMemberActions(plan)].join(" + ")
@@ -1699,9 +1702,9 @@ async function handleNativeAutoModerationExecution(
     target.id,
     channelId,
     plan,
-    `AutoMod: cuvânt interzis${matched ? ` „${matched}”` : ""}`,
-    `automod:${execution.guild.id}:${target.id}:word:${Math.floor(Date.now() / 60_000)}`,
-    [{ messageId: execution.messageId ?? undefined, channelId, kind: "word" }],
+    `AutoMod: ${scam ? "înșelătorie" : "cuvânt interzis"}${matched ? ` „${matched}”` : ""}`,
+    `automod:${execution.guild.id}:${target.id}:${kind}:${Math.floor(Date.now() / 60_000)}`,
+    [{ messageId: execution.messageId ?? undefined, channelId, kind }],
   );
 }
 
