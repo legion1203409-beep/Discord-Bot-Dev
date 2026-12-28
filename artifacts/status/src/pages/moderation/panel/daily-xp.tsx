@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiFetchWithMeta } from "../../../hooks/use-moderation-api";
 import { Fields, Fld, Ico, Note, NumField, Spinner, SwitchField, cx } from "./fields";
+import { useReportUnsaved } from "./unsaved";
 
 export interface DailyXpConfig {
   enabled: boolean;
@@ -100,6 +101,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
     return () => controller.abort();
   }, [guildId]);
 
+  useReportUnsaved(view && draft && !same(draftOf(view.config), draft) ? ["Daily XP"] : [], busy === "save");
   if (error) return <Note tone="bad" role="alert" testId="daily-xp-load-error">{error}</Note>;
   if (!view || !draft) return <p className="pn-fh"><Spinner /> Se încarcă Daily XP…</p>;
 

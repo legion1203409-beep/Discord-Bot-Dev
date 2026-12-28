@@ -10,6 +10,7 @@ import { Link } from "wouter";
 import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../../hooks/use-moderation-api";
 import { PageHead } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, NoteRow, SectionCard, Seg, Spinner, SwitchField, roleOptions } from "./fields";
+import { useReportUnsaved } from "./unsaved";
 import { deepEqual } from "./model";
 import { boldParts } from "./xp-model";
 import { Drawn } from "./card-theme";
@@ -150,6 +151,7 @@ export function RulebookPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guildId]);
 
+  useReportUnsaved(saved && !deepEqual(cleanDraft(draft), draftOf(saved)) ? ["Regulament"] : [], busy === "save");
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să scrii regulamentul.</p></div>;
   const guildName = metadata?.guild.name ?? "Serverul meu";
   const channel = metadata?.channels?.find((item) => item.id === draft.channelId);

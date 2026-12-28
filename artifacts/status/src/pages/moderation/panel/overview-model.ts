@@ -1,7 +1,6 @@
 /**
  * Logica paginii Privire generală (/moderare), fără React: modulele de
- * protecție cu starea lor, ce trebuie verificat acum pe server și harta
- * paginilor panoului, fiecare cu starea ei.
+ * protecție cu starea lor și ce trebuie verificat acum pe server.
  *
  * Comutatoarele de aici trimit PUT /guilds/:id/protection-toggle (api-server
  * moderation/router.ts), care schimbă doar cheia aleasă, sub lacăt, ca să nu se
@@ -131,57 +130,4 @@ export function attentionItems({ config, bot, capabilities, openCases, unconfirm
     items.push({ key: "verification", tone: "warn", text: "Verificarea e pornită, dar nu are canal pentru panou.", href: "/verificare", cta: "Verificare" });
   }
   return items;
-}
-
-/* ------------------------------------------------------------------ */
-/* Harta paginilor                                                     */
-/* ------------------------------------------------------------------ */
-
-export type MapLink = { title: string; href: string; state: string; tone: "on" | "paused" | "off" | "info" };
-export type MapGroup = { key: string; title: string; icon: IconName; links: MapLink[] };
-
-const onOff = (on: boolean | undefined, onText = "Pornit", offText = "Oprit"): Pick<MapLink, "state" | "tone"> =>
-  on === undefined ? { state: "Setări", tone: "info" } : { state: on ? onText : offText, tone: on ? "on" : "off" };
-
-/** Every page of the panel, by area, with what is on. */
-export function pageMap(config: any, bot: any): MapGroup[] {
-  const known = (value: unknown) => (bot ? Boolean(value) : undefined);
-  return [
-    {
-      key: "moderation", title: "Moderare", icon: "gavel",
-      links: [
-        { title: "Sancțiuni", href: "/sanctiuni", ...onOff(config ? Boolean(config.escalation?.enabled) : undefined, "Escaladare pornită", "Fără escaladare") },
-        { title: "Comenzi", href: "/comenzi", ...onOff(config ? Boolean(config.manualTools?.enabled) : undefined, "Pornite", "Oprite") },
-        { title: "Cazuri și audit", href: "/cazuri", state: "Listă", tone: "info" },
-        { title: "Jurnale", href: "/jurnale", ...onOff(config ? Boolean(config.activityLog?.enabled) : undefined, "Jurnale pornite", "Jurnale oprite") },
-        { title: "Mesaje de moderare", href: "/config/mesaje", state: "Texte", tone: "info" },
-      ],
-    },
-    {
-      key: "members", title: "Membri", icon: "users",
-      links: [
-        { title: "Verificare", href: "/verificare", ...onOff(known(bot?.verification?.enabled)) },
-        { title: "Tichete", href: "/tichete", state: "Fluxuri", tone: "info" },
-        { title: "Bun venit", href: "/setari/bun-venit", ...onOff(known(bot?.gameplayConfig?.memberMessages?.welcomeEnabled)) },
-        { title: "Ranguri de activitate", href: "/ranguri-activitate", state: "Ranguri", tone: "info" },
-      ],
-    },
-    {
-      key: "bot", title: "Botul", icon: "bot",
-      links: [
-        { title: "Oracolul", href: "/oracol", ...onOff(bot ? bot.oracle?.enabled !== false : undefined) },
-        { title: "Invitații", href: "/control/invitatii", ...onOff(known(bot?.inviteTracking?.enabled), "Urmărite", "Oprite") },
-        { title: "Raport zilnic", href: "/control/raport", ...onOff(bot ? Boolean(bot.dailyStats?.channelId) : undefined, "Se postează", "Fără canal") },
-        { title: "Canale și acces", href: "/control/canale", state: "Canale", tone: "info" },
-        { title: "Setări bot", href: "/setari", state: "Acces staff", tone: "info" },
-      ],
-    },
-    {
-      key: "setup", title: "Pornire", icon: "star",
-      links: [
-        { title: "Pornire server", href: "/pornire-server", state: "Ghid", tone: "info" },
-        { title: "Toate modulele", href: "/config", state: "Listă", tone: "info" },
-      ],
-    },
-  ];
 }

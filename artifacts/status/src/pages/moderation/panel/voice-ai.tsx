@@ -175,9 +175,7 @@ export function VoiceAiPage() {
         </div>
       </div>
 
-      {dirty ? (
-        <SaveBar changed={[{ key: "voice", label: "AI Voice Assistant" }]} saving={saving} blocked={Boolean(problem)} onSave={() => void save()} onDiscard={() => { setDraft(overview.settings); setNote(null); }} testId="voice-ai" />
-      ) : null}
+      <SaveBar changed={dirty ? [{ key: "voice", label: "AI Voice Assistant" }] : []} saving={saving} blocked={Boolean(problem)} onSave={() => void save()} onDiscard={() => { setDraft(overview.settings); setNote(null); }} testId="voice-ai" />
       {dirty && problem ? <Note tone="warn">{problem}</Note> : null}
     </div>
   );

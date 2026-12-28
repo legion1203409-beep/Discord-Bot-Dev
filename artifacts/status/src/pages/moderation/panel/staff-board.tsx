@@ -175,7 +175,7 @@ export function StaffBoardPage() {
           </div>
         </aside>
       </div>
-      {dirty ? <SaveBar changed={[{ key: "staff", label: "Staff Hall" }]} saving={busy === "save"} blocked={Boolean(problem)} onSave={() => void save()} onDiscard={() => { setDraft(saved); setNote(null); }} testId="staff-board" /> : null}
+      <SaveBar changed={dirty ? [{ key: "staff", label: "Staff Hall" }] : []} saving={busy === "save"} blocked={Boolean(problem)} onSave={() => void save()} onDiscard={() => { setDraft(saved); setNote(null); }} testId="staff-board" />
       {dirty && problem ? <Note tone="warn">{problem}</Note> : null}
     </div>
   );

@@ -11,7 +11,7 @@ const link: CSSProperties = {
   alignItems: "center",
   minHeight: "44px",
   fontSize: "15px",
-  color: "#B7B3AD",
+  color: "#afadb7",
 };
 
 export function Footer({ invite, inviteLabel, live }: { invite: string; inviteLabel: string; live: boolean }) {
@@ -43,12 +43,12 @@ export function Footer({ invite, inviteLabel, live }: { invite: string; inviteLa
                 width: "40px",
                 height: "40px",
                 borderRadius: "50%",
-                boxShadow: "0 0 0 1px rgba(226,180,103,.6), 0 0 18px rgba(255,107,61,.25)",
+                boxShadow: "0 0 0 1px rgba(182, 175, 215,.6), 0 0 18px rgba(143, 102, 255,.25)",
               }}
             />
             <span style={{ display: "inline-flex", alignItems: "baseline", gap: "8px", lineHeight: "1" }}>
-              <span style={{ fontWeight: "700", fontSize: "16px", letterSpacing: ".24em", color: "#F6F1EA" }}>REGATUL</span>
-              <span style={{ fontWeight: "500", fontSize: "10.5px", letterSpacing: ".42em", color: "#E2B467" }}>CENUȘII</span>
+              <span style={{ fontWeight: "700", fontSize: "16px", letterSpacing: ".24em", color: "#eeedf3" }}>REGATUL</span>
+              <span style={{ fontWeight: "500", fontSize: "10.5px", letterSpacing: ".42em", color: "#b6afd7" }}>CENUȘII</span>
             </span>
           </div>
           <p style={mono({ margin: "18px 0 0", maxWidth: "30em", fontSize: "13px", lineHeight: "1.6", color: "#8F8B86" })}>
@@ -61,10 +61,10 @@ export function Footer({ invite, inviteLabel, live }: { invite: string; inviteLa
             rel="noopener noreferrer"
             onClick={() => trackEvent("discord_cta_click", { location: "server_guide_custom_footer" })}
             data-testid="link-server-guide-footer-invite"
-            style={mono({ display: "inline-flex", alignItems: "center", gap: "8px", minHeight: "44px", marginTop: "4px", fontSize: "13px", color: "#F3D08E" })}
+            style={mono({ display: "inline-flex", alignItems: "center", gap: "8px", minHeight: "44px", marginTop: "4px", fontSize: "13px", color: "#d8d4ea" })}
           >
             {inviteLabel}
-            <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" style={{ color: "#FF8A5B" }}>
+            <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" style={{ color: "#8f66ff" }}>
               <path d="M5 12h14M13 6l6 6-6 6" />
             </svg>
           </a>

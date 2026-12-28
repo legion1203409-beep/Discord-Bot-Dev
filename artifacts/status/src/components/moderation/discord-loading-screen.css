@@ -1,11 +1,11 @@
 .discord-auth-loading {
   --loading-bg: var(--void, #101114);
   --loading-card: var(--panel, #1b1e23);
-  --loading-border: var(--line, rgba(243, 238, 230, .16));
-  --loading-fg: var(--paper, #f3eee6);
+  --loading-border: var(--line, rgba(234, 232, 241, .16));
+  --loading-fg: var(--paper, #eae8f1);
   --loading-muted: var(--ash, #9d9b9a);
-  --loading-accent: var(--ember-light, #d66a4d);
-  --loading-accent-dark: var(--ember, #a94431);
+  --loading-accent: var(--ember-light, #9c83e2);
+  --loading-accent-dark: var(--ember, #5131a9);
 
   display: flex;
   min-height: 100vh;
@@ -20,8 +20,8 @@
     max(1.25rem, env(safe-area-inset-bottom, 0px))
     max(1.25rem, env(safe-area-inset-left, 0px));
   background:
-    radial-gradient(circle at 20% 15%, rgba(217, 74, 43, .1), transparent 45%),
-    radial-gradient(circle at 80% 10%, rgba(217, 74, 43, .08), transparent 40%),
+    radial-gradient(circle at 20% 15%, rgba(154, 125, 232, .1), transparent 45%),
+    radial-gradient(circle at 80% 10%, rgba(154, 125, 232, .08), transparent 40%),
     var(--loading-bg);
   color: var(--loading-fg);
   font-family: var(--body, "DM Sans", sans-serif);
@@ -55,7 +55,7 @@
   position: absolute;
   inset: -14px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(217, 74, 43, .35), transparent 70%);
+  background: radial-gradient(circle, rgba(154, 125, 232, .35), transparent 70%);
   filter: blur(3px);
   animation: discord-auth-loading-pulse 2s ease-in-out infinite;
 }
@@ -75,7 +75,7 @@
   z-index: 1;
   width: 34px;
   height: 34px;
-  filter: drop-shadow(0 0 6px rgba(217, 74, 43, .55));
+  filter: drop-shadow(0 0 6px rgba(154, 125, 232, .55));
   animation: discord-auth-loading-breathe 2s ease-in-out infinite;
 }
 

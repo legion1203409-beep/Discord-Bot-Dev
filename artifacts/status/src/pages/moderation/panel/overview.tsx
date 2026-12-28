@@ -8,22 +8,23 @@
  * schimbarea se vede imediat și revine dacă serverul o refuză.
  */
 import "./panel.css";
-import { ModuleHall } from "./hub";
-import React, { useState } from "react";
+import { HallTile, ModuleGrid } from "./hub";
+import { filterHalls, hallCount, hallsFor, hubCardCount } from "./hub-model";
+import { SeerEye } from "../SeerEye";
+import React, { useMemo, useState } from "react";
 import { Link } from "wouter";
 import {
-  useActiveGuild, useBotControl, useModerationConfig, useModerationMetadata,
+  useActiveGuild, useBotControl, useModerationConfig, useModerationMetadata, useSession,
 } from "../../../hooks/use-moderation-api";
 import { presentAuditActor, presentAuditLog } from "../../../lib/moderation-audit";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
-import { CountSummary, PageHead } from "./draft";
 import { Ico, Note, Spinner, Switch, cx } from "./fields";
 import { countLabel, isDiscordId } from "./model";
 import {
-  PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, pageMap, protectionOn, withToggle, type ToggleKey,
+  PROTECTION_CARDS, attentionItems, cardEnabled, cardState, protectionOn, withToggle, type ToggleKey,
 } from "./overview-model";
 import { AUDIT_CATEGORY_ICONS, auditCategory, clockTime, fullTime, relativeTime } from "./records-model";
-import { errorText, useAuditPage, useCaseCountsState, useLedger, usePeople } from "./records-data";
+import { errorText, useAuditPage, useCaseCountsState, useLedger, usePeople, useServerSummary } from "./records-data";
 
 const NO_AUDIT_FILTERS = { search: "", category: "all", start: "", end: "", page: 0 };
 
@@ -46,6 +47,11 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
   const recent = audit.data?.items.slice(0, 7) ?? [];
   const person = usePeople(guildId, recent.map((event) => event.actorId ?? "").filter(isDiscordId));
   const [pending, setPending] = useState<Partial<Record<ToggleKey, boolean>>>({});
+  const [query, setQuery] = useState("");
+  const { session } = useSession();
+  const halls = useMemo(() => hallsFor(Boolean(session?.isBotOwner), undefined, guildId), [session?.isBotOwner, guildId]);
+  const found = query.trim() ? filterHalls(query, halls) : null;
+  const summary = useServerSummary(guildId);
   const [toggleError, setToggleError] = useState<string | null>(null);
   // What the switches show: the saved settings with the changes still on their way.
   const shown = (Object.entries(pending) as Array<[ToggleKey, boolean]>).reduce((current, [key, value]) => withToggle(current, key, value), config.data);
@@ -74,14 +80,29 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
 
   return (
     <div className="pn" data-testid="overview-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
-      <PageHead
-        icon={<Ico name="eye" />} guildName="Privire generală" title={guildName}
-        lede="Ce face botul acum pe server, ce trebuie verificat și drumul scurt spre fiecare setare."
-        summary={shown ? <CountSummary on={activeCards(shown)} total={PROTECTION_CARDS.length} label={<>module de<br />protecție active</>} testId="overview-summary" /> : null}
-      />
+      <section className="hm-hero pn-rv" aria-labelledby="hm-title">
+        <div>
+          <span className={cx("hm-live", capabilities?.online === false ? "is-off" : capabilities ? "is-on" : null)} data-testid="overview-bot" role="status">
+            <i aria-hidden="true" />{capabilities ? capabilities.online === false ? "Botul e offline" : `Botul e online pe ${guildName}` : metadata.error && !metadata.loading ? "Starea botului nu a putut fi citită" : "Se verifică botul…"}
+          </span>
+          <h1 id="hm-title">Oracolul Cenușii</h1>
+          <p>Apără serverul, răspunde membrilor și ține evidența a tot ce se întâmplă. {shown && bot.data ? <>Acum are <b data-testid="overview-summary">{hallCount(halls.flatMap((hall) => hall.cards), shown, bot.data).on} module active</b>.</> : null}</p>
+        </div>
+        <span className="hm-eye seer-host" aria-hidden="true"><SeerEye /></span>
+      </section>
 
-      <ModuleHall />
-      <h2 className="pn-ov-state-t">Starea serverului</h2>
+      <label className="hm-search">
+        <Ico name="search" /><span className="pn-sr">Caută un modul</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Caută un modul: boost, tichete, raid…" data-testid="hub-search" autoComplete="off" />
+      </label>
+
+      {found ? (
+        <section aria-label="Module găsite" data-testid="hub-results">
+          {hubCardCount(found) ? <ModuleGrid halls={found} config={shown} bot={bot.data} showPlace /> : <p className="hb-empty" role="status">Niciun modul nu se potrivește cu „{query.trim()}”. Încearcă alt cuvânt, de exemplu „tichete” sau „xp”.</p>}
+        </section>
+      ) : <Home halls={halls} config={shown} bot={bot.data} summary={summary}/>}
+      {found ? null : <>
+      <div className="hm-sec hm-h"><h2>Ce se întâmplă acum</h2></div>
 
       <div className="pn-ov-top pn-rv" style={{ "--i": 3 } as React.CSSProperties}>
         <section className="pn-card pn-ov-att" aria-labelledby="ov-att" data-testid="overview-attention">
@@ -111,10 +132,6 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
             <span className="pn-ov-gname"><small>Serverul oficial</small><b>{guildName}</b><span>{DISCORD_INVITE.replace(/^https?:\/\//, "")}</span></span>
             <Ico name="arrow" />
           </a>
-          <p className={cx("pn-ov-bot", capabilities?.online === false ? "is-off" : capabilities ? "is-on" : null)} data-testid="overview-bot">
-            <span className="pn-ov-dot" aria-hidden="true" />
-            {capabilities ? capabilities.online === false ? "Botul e offline" : "Botul e online" : metadata.error && !metadata.loading ? "Starea botului nu a putut fi citită" : "Se verifică botul…"}
-          </p>
           <nav className="pn-ov-quick" aria-label="Scurtături">
             <Link href="/comenzi" className="pn-ov-q" data-testid="quick-command"><Ico name="slash" /><span>Dă o comandă</span></Link>
             <Link href="/cazuri" className="pn-ov-q" data-testid="quick-cases"><Ico name="gavel" /><span>Caută un caz</span></Link>
@@ -217,27 +234,54 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
         </section>
       </div>
 
-      <section className="pn-ov-map" aria-labelledby="ov-map" data-testid="dashboard-capability-directory">
-        <div className="pn-ov-sh"><h2 id="ov-map">Toate paginile</h2></div>
-        <div className="pn-ov-groups">
-          {pageMap(config.data, bot.data).map((group) => (
-            <section key={group.key} className="pn-card pn-ov-group" aria-label={group.title} data-testid={`directory-group-${group.key}`}>
-              <h3 className="pn-card-t"><span className="pn-ov-gi" aria-hidden="true"><Ico name={group.icon} /></span>{group.title}</h3>
-              <ul>
-                {group.links.map((link) => (
-                  <li key={link.href}>
-                    <Link href={link.href} className="pn-ov-link">
-                      <span>{link.title}</span>
-                      <em className={`is-${link.tone}`}>{link.state}</em>
-                      <Ico name="arrow" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </section>
+      </>}
     </div>
+  );
+}
+
+const nf = new Intl.NumberFormat("ro-RO");
+/** Diferența față de ziua dinainte, doar dacă botul a numărat și atunci. */
+function change(now: number, before: number | undefined): string {
+  if (before === undefined) return "";
+  const diff = now - before;
+  return diff === 0 ? "la fel ca în ziua dinainte" : `cu ${nf.format(Math.abs(diff))} mai ${diff > 0 ? "mult" : "puțin"} decât în ziua dinainte`;
+}
+const weekday = (day: string) => new Intl.DateTimeFormat("ro-RO", { weekday: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+const longDay = (day: string) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+
+/** Categoriile și cifrele reale ale serverului. */
+function Home({ halls, config, bot, summary }: { halls: ReturnType<typeof hallsFor>; config: any; bot: any; summary: ReturnType<typeof useServerSummary> }) {
+  const data = summary.data;
+  const top = Math.max(1, ...(data?.activity ?? []).map((item) => item.messages));
+  return (
+    <>
+      <div className="hb-tiles" data-testid="module-hall">{halls.map((hall, index) => <HallTile key={hall.id} hall={hall} config={config} bot={bot} index={index} />)}</div>
+      <section className="hm-sec" aria-labelledby="hm-stats" data-testid="overview-stats">
+        <div className="hm-h"><h2 id="hm-stats">Statistici</h2>{data?.recorded ? <small>Chatul: {longDay(data.day)}</small> : null}</div>
+        {data ? (
+          <div className="hm-stats">
+            <dl className="hm-nums">
+              <div><dt>Membri</dt><dd>{data.server ? nf.format(data.server.members) : "–"}{data.recorded ? <small>{nf.format(data.metrics.joins)} intrați, {nf.format(data.metrics.leaves)} plecați</small> : null}</dd></div>
+              <div><dt>Boosturi</dt><dd>{data.server ? nf.format(data.server.boosts) : "–"}{data.server ? <small>nivelul {data.server.boostTier} al serverului</small> : null}</dd></div>
+              <div><dt>Mesaje într-o zi</dt><dd>{data.recorded ? nf.format(data.metrics.messages) : "–"}{data.recorded ? <small>{change(data.metrics.messages, data.previous?.messages)}</small> : null}</dd></div>
+              <div><dt>Membri care au scris</dt><dd>{data.recorded ? nf.format(data.metrics.uniqueUsers) : "–"}{data.recorded ? <small>{change(data.metrics.uniqueUsers, data.previous?.uniqueUsers)}</small> : null}</dd></div>
+            </dl>
+            <figure className="hm-chart" style={{ margin: 0 }}>
+              <p id="hm-chart">Mesaje pe zi, ultimele 7 zile</p>
+              {data.recorded ? (
+                <ol className="hm-bars" aria-labelledby="hm-chart">
+                  {data.activity.map((item) => (
+                    <li key={item.day} title={`${longDay(item.day)}: ${nf.format(item.messages)} mesaje`}>
+                      <div><b>{nf.format(item.messages)}</b><i style={{ "--h": `${(item.messages / top) * 84}%` } as React.CSSProperties} aria-hidden="true" /></div><span>{weekday(item.day)}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="hm-none">Botul n-a numărat încă nicio zi întreagă pe serverul ăsta.</p>}
+            </figure>
+          </div>
+        ) : summary.error && !summary.loading ? <Note tone="warn" role="alert">{errorText(summary.error, "Statisticile nu au putut fi citite.")}</Note>
+          : <div className="pn-state" role="status"><Spinner /><span className="pn-sr">Se încarcă statisticile…</span></div>}
+      </section>
+    </>
   );
 }

@@ -31,32 +31,32 @@
 
 /* Lumina caldă care urmează mouse-ul. */
 .fx-glow {
-  background: radial-gradient(150px circle at var(--mx) var(--my), rgba(255, 168, 88, .26), rgba(255, 88, 28, .1) 42%, transparent 72%);
+  background: radial-gradient(150px circle at var(--mx) var(--my), rgba(143, 102, 255, .26), rgba(143, 102, 255, .1) 42%, transparent 72%);
 }
 .fx-hover.is-light .fx-glow {
-  background: radial-gradient(150px circle at var(--mx) var(--my), rgba(255, 246, 225, .34), rgba(255, 200, 140, .12) 45%, transparent 72%);
+  background: radial-gradient(150px circle at var(--mx) var(--my), rgba(238, 237, 243, .34), rgba(222, 219, 237, .12) 45%, transparent 72%);
 }
 
 /* Marginea care se aprinde lângă mouse (doar conturul, prin mască). */
 .fx-rim {
   padding: 1.5px;
-  background: radial-gradient(110px circle at var(--mx) var(--my), rgba(255, 226, 160, .95), rgba(255, 120, 44, .7) 32%, rgba(255, 70, 20, .18) 60%, transparent 78%);
+  background: radial-gradient(110px circle at var(--mx) var(--my), rgba(224, 221, 238, .95), rgba(143, 102, 255, .7) 32%, rgba(143, 102, 255, .18) 60%, transparent 78%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .fx-card-edge .fx-rim {
   padding: 1.5px;
-  background: radial-gradient(240px circle at var(--mx) var(--my), rgba(255, 214, 150, 1), rgba(255, 110, 40, .6) 30%, rgba(255, 70, 20, .15) 55%, transparent 70%);
+  background: radial-gradient(240px circle at var(--mx) var(--my), rgba(224, 221, 238, 1), rgba(143, 102, 255, .6) 30%, rgba(143, 102, 255, .15) 55%, transparent 70%);
 }
 .fx-card-edge .fx-glow {
-  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(255, 120, 50, .085), rgba(255, 80, 30, .03) 45%, transparent 70%);
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(143, 102, 255, .085), rgba(143, 102, 255, .03) 45%, transparent 70%);
 }
 
 /* Licărirea care trece o dată peste buton când intri pe el. */
 .fx-shine {
   opacity: 0;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 236, 205, .2) 44%, rgba(255, 252, 240, .42) 50%, rgba(255, 236, 205, .2) 56%, transparent 70%);
+  background: linear-gradient(105deg, transparent 30%, rgba(226, 224, 236, .2) 44%, rgba(246, 246, 249, .42) 50%, rgba(226, 224, 236, .2) 56%, transparent 70%);
   background-size: 260% 100%;
   background-repeat: no-repeat;
   background-position: 130% 0;
@@ -87,12 +87,12 @@
   border-radius: 50%;
 }
 .fx-ripple i {
-  background: radial-gradient(circle, rgba(255, 244, 214, .9) 0%, rgba(255, 170, 80, .62) 18%, rgba(255, 90, 30, .32) 40%, transparent 66%);
+  background: radial-gradient(circle, rgba(231, 230, 239, .9) 0%, rgba(185, 179, 217, .62) 18%, rgba(143, 102, 255, .32) 40%, transparent 66%);
   transform: scale(0);
   animation: fx-ripple 620ms cubic-bezier(.18, .7, .3, 1) forwards;
 }
 .fx-ripple b {
-  box-shadow: inset 0 0 0 2px rgba(255, 190, 110, .85), 0 0 14px rgba(255, 110, 40, .6);
+  box-shadow: inset 0 0 0 2px rgba(204, 199, 227, .85), 0 0 14px rgba(143, 102, 255, .6);
   transform: scale(0);
   animation: fx-ring 560ms cubic-bezier(.2, .8, .3, 1) forwards;
 }
@@ -111,13 +111,13 @@
 /* Comutatorul tocmai pornit: o licărire de jar în jurul lui. */
 .fx-switch-flash { animation: fx-switch-flash 650ms ease-out; }
 @keyframes fx-switch-flash {
-  0% { box-shadow: 0 0 0 0 rgba(255, 150, 60, .75), 0 0 0 0 rgba(255, 80, 20, .5); }
-  45% { box-shadow: 0 0 0 4px rgba(255, 150, 60, .35), 0 0 18px 4px rgba(255, 80, 20, .45); }
-  100% { box-shadow: 0 0 0 8px rgba(255, 150, 60, 0), 0 0 22px 6px rgba(255, 80, 20, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(143, 102, 255, .75), 0 0 0 0 rgba(143, 102, 255, .5); }
+  45% { box-shadow: 0 0 0 4px rgba(143, 102, 255, .35), 0 0 18px 4px rgba(143, 102, 255, .45); }
+  100% { box-shadow: 0 0 0 8px rgba(143, 102, 255, 0), 0 0 22px 6px rgba(143, 102, 255, 0); }
 }
 
 /* Textul selectat, în culoarea jarului, și în panou. */
-.oracle-console ::selection { background: rgba(255, 107, 61, .38); color: #fff; }
+.oracle-console ::selection { background: rgba(143, 102, 255, .38); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) {
   .fx-hover, .fx-card-edge { transition: none; }

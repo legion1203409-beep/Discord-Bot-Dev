@@ -11,6 +11,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 const ModerationLayout = lazy(() => import("./pages/moderation/ModerationLayout").then((module) => ({ default: module.ModerationLayout })));
 const OverviewPage = lazy(() => import("./pages/moderation/panel/overview").then((module) => ({ default: module.OverviewPage })));
+const HallPage = lazy(() => import("./pages/moderation/panel/hub").then((module) => ({ default: module.HallPage })));
 const ConfigOverviewPage = lazy(() => import("./pages/moderation/ConfigOverview").then((module) => ({ default: module.ConfigOverviewPage })));
 const ProtectionGroupPage = lazy(() => import("./pages/moderation/panel/ProtectionGroup").then((module) => ({ default: module.ProtectionGroupPage })));
 const JudgePage = lazy(() => import("./pages/moderation/panel/JudgePage").then((module) => ({ default: module.JudgePage })));
@@ -123,6 +124,7 @@ function ModerationApp() {
       <div key={guildId ?? "no-guild"}>
         <Switch>
           <Route path="/" component={OverviewPage} />
+          <Route path="/categorie/:id" component={HallPage} />
           {/* The protection group is one page: the same component on all six routes keeps unsaved changes while moving between modules. */}
           <Route path="/protectie" component={ProtectionGroupPage} />
           <Route path="/automod" component={ProtectionGroupPage} />

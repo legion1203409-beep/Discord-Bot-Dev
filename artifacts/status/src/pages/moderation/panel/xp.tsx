@@ -12,6 +12,7 @@ import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../.
 import type { ActivityRoleReward } from "../../../lib/activity-role-rewards";
 import { DailyXpSection } from "./daily-xp";
 import { PageHead, PanelState } from "./draft";
+import { useReportUnsaved } from "./unsaved";
 import { Fields, Fld, Ico, Note, Spinner, Switch, cx } from "./fields";
 import {
   DEFAULT_XP_CONFIG, XP_AUTO_LEVELS, XP_CHAT, XP_CHAT_COOLDOWN_SECONDS, XP_LADDER, XP_MAX_LEVEL, XP_MAX_LEVEL_ROLE,
@@ -364,6 +365,7 @@ export function XpPage() {
   const channel = textChannels.find((item) => item.id === draft.notificationChannelId) ?? null;
   const guildName = metadata?.guild.name ?? "Serverul meu";
   const changed = changedXpParts(saved, draft);
+  useReportUnsaved(changed, saving);
   const problem = guildId ? xpDraftError(draft, metadata ? roles : undefined, guildId) : "";
   const set = <K extends keyof XpConfig>(key: K, value: XpConfig[K]) => { setSaveState(null); setDraft((current) => ({ ...current, [key]: value })); };
 

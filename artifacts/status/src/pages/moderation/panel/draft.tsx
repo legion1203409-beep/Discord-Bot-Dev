@@ -10,6 +10,7 @@ import { configSaveToastOptions } from "../../../lib/protection-toggle-feedback"
 import { rebaseDraftChanges } from "../../../lib/utils";
 import type { PanelApi } from "./context";
 import { Ico, Spinner, cx } from "./fields";
+import { useReportUnsaved } from "./unsaved";
 import { changedSectionsOf, getAt, setAt, type DraftSection, type Path } from "./model";
 
 export function useConfigDraft({ sections, validate }: {
@@ -245,6 +246,7 @@ export function SaveBar({ changed, saving, onSave, onDiscard, testId, blocked }:
   /** Saving is not possible right now; the page says why. */
   blocked?: boolean;
 }) {
+  useReportUnsaved(changed.map((section) => section.label), saving);
   if (!changed.length) return null;
   return (
     <div className="pn-save" role="region" aria-label="Modificări nesalvate" data-testid={`${testId}-save-bar`}>

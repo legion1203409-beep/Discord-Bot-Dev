@@ -34,7 +34,7 @@ export function OracleSection({ facts, sparks }: { facts: OracleFacts; sparks: S
             padding: "clamp(20px,3vw,36px)",
             boxSizing: "border-box",
             borderRadius: "24px",
-            border: "1px solid rgba(226,180,103,.18)",
+            border: "1px solid rgba(182, 175, 215,.18)",
             background: "linear-gradient(180deg,#121317 0%,#0D0E11 100%)",
             overflow: "hidden",
           }}

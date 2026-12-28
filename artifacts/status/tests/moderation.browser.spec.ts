@@ -300,67 +300,36 @@ test.describe("authenticated moderation console", () => {
     await expect(failure).toHaveCount(0);
   });
 
-  test("keeps all twelve dock destinations reachable on mobile and desktop", async ({ page }) => {
-    test.setTimeout(45_000);
-    const dockIds = [
-      "overview", "translator", "protection", "judge", "sanctions", "cases",
-      "verification", "tickets", "rpg", "oracle", "settings", "assistant",
-    ] as const;
-
+  test("keeps every category and its modules reachable on mobile, tablet and desktop", async ({ page }) => {
+    test.setTimeout(60_000);
+    const categories = ["mesaje", "siguranta", "comenzi", "tichete", "comunitate", "divertisment", "statistici", "staff", "bot"] as const;
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     await page.setViewportSize({ width: 320, height: 780 });
     await page.goto("/moderare");
     await chooseFirstGuild(page);
-
-    const dock = page.getByRole("navigation", { name: "Navigare rapidă" });
-    const dockItems = dock.locator(".oracle-dock-items");
-    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(12);
-    await expect(dock).toBeVisible();
-    const mobileMetrics = await dockItems.evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-      viewportWidth: window.innerWidth,
-      documentWidth: document.documentElement.scrollWidth,
-    }));
-    expect(mobileMetrics.scrollWidth).toBeGreaterThan(mobileMetrics.clientWidth);
-    expect(mobileMetrics.documentWidth).toBeLessThanOrEqual(mobileMetrics.viewportWidth);
-    await page.screenshot({ path: "/tmp/moderation-panel-mobile-320.png" });
-
-    for (const id of dockIds) {
-      const item = page.getByTestId(`dock-${id}`);
-      await item.scrollIntoViewIfNeeded();
-      await expect(item).toBeVisible();
-      await item.click();
-      await expect(item).toHaveAttribute("aria-current", "page");
-    }
-
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto("/moderare");
-    await expect(page.getByRole("navigation", { name: "Navigare rapidă" })).toBeVisible();
-    for (const id of dockIds) {
-      await expect(page.getByTestId(`dock-${id}`)).toBeVisible();
-    }
-    const desktopMetrics = await page.evaluate(() => ({
-      viewportWidth: window.innerWidth,
-      documentWidth: document.documentElement.scrollWidth,
-    }));
-    expect(desktopMetrics.documentWidth).toBeLessThanOrEqual(desktopMetrics.viewportWidth);
-    await page.screenshot({ path: "/tmp/moderation-panel-desktop-1440.png" });
-
-    await page.getByTestId("button-open-customization").click();
-    await page.getByTestId("switch-dock-position").click();
+    const menu = page.getByTestId("console-menu");
+    await expect(menu).toBeHidden();
+    await page.getByTestId("button-open-menu").click();
+    await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator(".oracle-dock-items")).toHaveCSS("flex-direction", "column");
-    await page.setViewportSize({ width: 1280, height: 600 });
-    await expect(page.locator(".oracle-dock-items")).toHaveCSS("flex-direction", "row");
-    for (const id of dockIds) {
-      await expect(page.getByTestId(`dock-${id}`)).toBeInViewport();
+    await expect(menu).toBeHidden();
+    for (const id of categories) {
+      await page.getByTestId("button-open-menu").click();
+      await page.getByTestId(`menu-${id}`).click();
+      await expect(page).toHaveURL(`/moderare/categorie/${id}`);
+      await expect(page.getByTestId(`hall-${id}`)).toBeVisible();
+      await expect(menu).toBeHidden();
+      expect(await fits()).toBe(true);
     }
-    await expect(page.getByTestId("button-open-customization")).toBeInViewport();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator(".oracle-dock-items")).toHaveCSS("flex-direction", "row");
-    await page.getByTestId("dock-assistant").scrollIntoViewIfNeeded();
-    await page.getByTestId("dock-assistant").click();
-    await expect(page.getByTestId("dock-assistant")).toHaveAttribute("aria-current", "page");
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect(menu).toBeVisible();
+    await expect(page.getByTestId("menu-item-bot")).toBeHidden();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByTestId("menu-mesaje").click();
+    await page.getByTestId("menu-item-welcome").click();
+    await expect(page).toHaveURL("/moderare/setari/bun-venit");
+    await expect(page.getByTestId("menu-item-welcome")).toHaveAttribute("aria-current", "page");
+    expect(await fits()).toBe(true);
   });
 
   test("keeps the active server selector readable at phone widths", async ({ page }) => {
@@ -432,27 +401,27 @@ test.describe("authenticated moderation console", () => {
     const searchInput = page.getByTestId("input-settings-search");
     await expect(searchInput).toBeVisible();
     await searchInput.fill("canale si acces");
-    await expect(page.getByTestId("search-result-provisioning")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("search-result-channels")).toHaveAttribute("aria-selected", "true");
 
     await searchInput.fill("tichete");
     const ticketsResult = page.getByTestId("search-result-tickets");
     await expect(ticketsResult).toHaveAttribute("aria-selected", "false");
     await ticketsResult.click();
-    await expect(page).toHaveURL(/\/moderare\/tichete$/);
+    await expect(page).toHaveURL("/moderare/tichete/aplicatii");
 
     await page.keyboard.press("Meta+k");
     await expect(searchInput).toBeVisible();
-    await searchInput.fill("statistici bot");
-    const statisticsResult = page.getByTestId("search-result-bot-statistics");
+    await searchInput.fill("invitatii");
+    const statisticsResult = page.getByTestId("search-result-invites");
     await expect(statisticsResult).toHaveAttribute("aria-selected", "false");
     await statisticsResult.click();
     await expect(page).toHaveURL("/moderare/control/invitatii");
 
     await page.keyboard.press("Control+k");
     await expect(searchInput).toBeVisible();
-    await searchInput.fill("statistici bot");
-    await expect(page.getByTestId("search-result-bot-statistics")).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByTestId("dock-overview")).not.toHaveAttribute("aria-current", "page");
+    await searchInput.fill("invitatii");
+    await expect(page.getByTestId("search-result-invites")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("menu-home")).not.toHaveAttribute("aria-current", "page");
   });
 
   test("reduces motion without hiding controls and honors the system preference", async ({ page }) => {
@@ -460,14 +429,15 @@ test.describe("authenticated moderation console", () => {
     await page.goto("/moderare");
     await chooseFirstGuild(page);
 
-    const dock = page.locator(".oracle-dock");
-    const animationMilliseconds = async () => dock.evaluate((element) => {
+    const view = page.locator(".oracle-page-view");
+    const openSettings = async () => { await page.getByTestId("button-open-menu").click(); await page.getByTestId("button-open-customization").click(); };
+    const animationMilliseconds = async () => view.evaluate((element) => {
       const duration = getComputedStyle(element).animationDuration.split(",")[0]!.trim();
       return duration.endsWith("ms") ? Number.parseFloat(duration) : Number.parseFloat(duration) * 1000;
     });
     expect(await animationMilliseconds()).toBeGreaterThan(100);
 
-    await page.getByTestId("button-open-customization").click();
+    await openSettings();
     const motionSwitch = page.getByRole("switch", { name: "Mișcare și animații" });
     await expect(motionSwitch).toBeChecked();
     await motionSwitch.click();
@@ -475,27 +445,25 @@ test.describe("authenticated moderation console", () => {
     await expect.poll(() => page.locator("html").getAttribute("data-motion")).toBe("reduced");
     expect(await animationMilliseconds()).toBeLessThanOrEqual(0.02);
     await page.keyboard.press("Escape");
-    await expect(dock).toBeVisible();
-    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(12);
+    await expect(view).toBeVisible();
     await expect(page.locator(".oracle-page-view")).toBeVisible();
     await page.screenshot({ path: "/tmp/moderation-panel-mobile-reduced-motion.png" });
 
-    const savedMotion = await page.evaluate(() => localStorage.getItem("oracol.panel.preferences.v1"));
+    const savedMotion = await page.evaluate(() => localStorage.getItem("oracol.panel.preferences.v2"));
     expect(savedMotion).toContain('"motion":false');
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
-    await expect(dock).toBeVisible();
+    await expect(view).toBeVisible();
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.getByTestId("button-open-customization").click();
+    await openSettings();
     const restoredMotionSwitch = page.getByRole("switch", { name: "Mișcare și animații" });
     await expect(restoredMotionSwitch).not.toBeChecked();
     await restoredMotionSwitch.click();
     await expect(restoredMotionSwitch).toBeChecked();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "full");
     expect(await animationMilliseconds()).toBeLessThanOrEqual(0.02);
-    await expect(dock).toBeVisible();
-    await expect(dock.locator("a.oracle-dock-item")).toHaveCount(12);
+    await expect(view).toBeVisible();
   });
 
   test("keeps staff questions and member answers visible after switching cases and reloading", async ({ page }) => {
@@ -654,7 +622,7 @@ test.describe("authenticated moderation console", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId(`case-row-${openCase.id}`)).toContainText("Închis");
 
-    await page.getByTestId("nav-records-audit").click();
+    await page.getByTestId("menu-item-audit").click();
     await expect(page).toHaveURL("/moderare/audit");
     await expect(page.getByTestId("audit-ledger")).toContainText("Timeout de 10 minute");
     await page.getByTestId("ledger-check-ledger-1").click();
@@ -825,11 +793,10 @@ test.describe("authenticated moderation console", () => {
   test("the overview lists what needs a look and links to where it is fixed", async ({ page }) => {
     await page.goto("/moderare");
     await chooseFirstGuild(page);
-    await expect(page.getByRole("heading", { name: "Cenușa Nordului", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Oracolul Cenușii", level: 1 })).toBeVisible();
     const attention = page.getByTestId("overview-attention");
     await expect(attention.getByTestId("attention-audit")).toContainText("Auditul e oprit");
     await expect(attention.getByTestId("attention-commands")).toContainText("Comenzile staff-ului sunt oprite");
-    await expect(page.getByTestId("overview-summary")).toContainText("/8");
     await attention.getByTestId("attention-audit").getByRole("link").click();
     await expect(page).toHaveURL("/moderare/jurnale/audit");
   });
@@ -943,8 +910,7 @@ test.describe("authenticated moderation console", () => {
     await page.goto("/moderare/sanctiuni");
     await chooseFirstGuild(page);
     await expect(page.getByRole("heading", { name: "Escaladarea sancțiunilor" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Modulele sancțiunilor" }).getByRole("link")).toHaveCount(6);
-    await expect(page.getByTestId("nav-sanctions-escalation")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("menu-item-escalation")).toHaveAttribute("aria-current", "page");
 
     await page.getByRole("switch", { name: "Activează escaladarea" }).click();
     // One saved step; each new one starts one offense later with a stronger sanction.
@@ -1009,7 +975,7 @@ test.describe("authenticated moderation console", () => {
     await banRoles.getByRole("checkbox", { name: "@Moderatori" }).click();
     await expect(page.getByTestId("command-ban")).toContainText("Ban Members sau 1 rol ales");
 
-    await page.getByTestId("nav-sanctions-policies").click();
+    await page.getByTestId("menu-item-policies").click();
     await expect(page).toHaveURL("/moderare/sanctiuni/roluri-canale");
     const strict = page.getByTestId("policy-strict-channels");
     // Forum and voice channels hold no messages the bot can moderate here.
@@ -1017,13 +983,12 @@ test.describe("authenticated moderation console", () => {
     await expect(strict.getByRole("checkbox", { name: "#voice" })).toHaveCount(0);
     await strict.getByRole("checkbox", { name: "#audit" }).click();
 
-    await page.getByTestId("nav-sanctions-schedule").click();
+    await page.getByTestId("menu-item-schedule").click();
     await page.getByRole("switch", { name: "Noapte strictă", exact: true }).click();
     await page.getByTestId("schedule-timezone").selectOption("Europe/Bucharest");
     await page.getByTestId("schedule-strictNight-end").selectOption("6");
     await expect(page.getByTestId("profile-strictNight")).toContainText("22:00 – 06:59");
     // The unsaved commands are still there after visiting two other modules.
-    await expect(page.getByTestId("nav-sanctions-commands").getByRole("img", { name: "are modificări nesalvate" })).toBeVisible();
 
     const saveResponse = page.waitForResponse((response) =>
       response.url().includes("/api/moderation/guilds/111111111/config")
@@ -1056,7 +1021,7 @@ test.describe("authenticated moderation console", () => {
     await page.goto("/moderare/sanctiuni/contestatii");
     await chooseFirstGuild(page);
     await expect(page.getByRole("heading", { name: "Contestații de ban" })).toBeVisible();
-    await expect(page.getByTestId("nav-sanctions-appeals")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("menu-item-appeals")).toHaveAttribute("aria-current", "page");
     await page.getByRole("switch", { name: "Activează contestațiile de pe site" }).click();
     // On without a staff channel: the page says so and refuses to save.
     await expect(page.getByText("Alege canalul, altfel contestațiile nu ajung la nimeni.")).toBeVisible();
@@ -1111,7 +1076,7 @@ test.describe("authenticated moderation console", () => {
     await page.getByRole("button", { name: "Salvează", exact: true }).click();
     expect((await saveResponse).ok()).toBe(true);
     expect((savedConfigs.get(guilds[0].id) as any).banEvasion).toMatchObject({ enabled: true, alertChannelId: "444444444", matchAvatar: false, watchDays: 60 });
-    await expect(page.getByTestId("nav-sanctions-evasion")).toContainText("ultimele 60 zile");
+    await expect(page.getByTestId("menu-item-evasion")).toContainText("ultimele 60 zile");
   });
 
   test("a banned person signs in, appeals, answers a question and sees the result on the public page", async ({ page }) => {
@@ -1262,7 +1227,7 @@ test.describe("authenticated moderation console", () => {
     await expect(page).toHaveURL("/moderare");
     await expect(page.locator(".hero-section")).toHaveCount(0);
     await chooseFirstGuild(page);
-    await expect(page.getByRole("heading", { name: "Cenușa Nordului" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Oracolul Cenușii", level: 1 })).toBeVisible();
     await page.screenshot({ path: "/tmp/moderation-dashboard-desktop.png", fullPage: true });
     const destinations = [
       {
@@ -1377,7 +1342,7 @@ test.describe("authenticated moderation console", () => {
     await expect(page.getByTestId("control-invites-log")).toBeVisible();
     await page.getByTestId("control-invites-switch").click();
     await page.getByRole("combobox", { name: "Canalul jurnalului de intrări" }).selectOption("444444444");
-    await page.getByTestId("nav-control-daily").click();
+    await page.getByTestId("menu-item-daily").click();
     await expect(page.getByTestId("control-daily-preview")).toContainText("Activitate · ultimele 7 zile");
     await expect(page.getByTestId("control-daily-preview")).toContainText("Top 5 canale active");
     await page.getByRole("combobox", { name: "Canalul raportului zilnic" }).selectOption("444444444");
@@ -1642,10 +1607,9 @@ test.describe("authenticated moderation console", () => {
     const globalSwitch = page.getByRole("switch", { name: "Activează sau oprește toate modulele de protecție" });
     await expect(globalSwitch).toHaveCount(1);
     await expect(globalSwitch).toBeChecked();
-    // "/protectie" opens the first module of the group, with all five in its menu.
+    // "/protectie" opens the first module of the group, next to the general switch.
     await expect(page.getByRole("heading", { name: "AutoMod pentru mesaje" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Modulele de protecție" }).getByRole("link")).toHaveCount(5);
-    await expect(page.getByTestId("nav-module-automod")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("menu-item-protection")).toHaveAttribute("aria-current", "page");
 
     await globalSwitch.click();
     const saveResponse = page.waitForResponse((response) =>
@@ -1835,7 +1799,6 @@ test.describe("authenticated moderation console", () => {
     await page.getByTestId("logs-tab-messages").click();
     await page.getByTestId("log-message_update-open").click();
     await page.getByTestId("log-message_update-title").fill("Editare în {channel}");
-    await expect(page.getByTestId("nav-messages-logs").getByRole("img", { name: "are modificări nesalvate" })).toBeVisible();
 
     // Meanwhile another screen changed a channel and another log's text: both must stay.
     (savedConfigs.get(guilds[0].id)!.activityLog as any).templates = { channel_create: { title: "Canal nou", description: "" } };
@@ -2165,13 +2128,13 @@ test.describe("authenticated moderation console", () => {
     await page.getByLabel("Cuvinte interzise", { exact: true }).fill("nord");
     await page.getByLabel("Cuvinte interzise", { exact: true }).press("Enter");
 
-    await page.getByTestId("nav-module-antiraid").click();
+    await page.getByTestId("menu-item-anti-raid").click();
     await expect(page).toHaveURL("/moderare/anti-raid");
     await expect(page.getByTestId("protection-save-bar")).toContainText("AutoMod");
     await page.getByRole("switch", { name: "Activează anti-raid" }).click();
     await expect(page.getByTestId("protection-save-bar")).toContainText("Anti-raid");
 
-    await page.getByTestId("nav-module-automod").click();
+    await page.getByTestId("menu-item-automod").click();
     await page.getByTestId("rule-automod-wordFilter-open").click();
     await expect(page.getByRole("button", { name: "Șterge nord" })).toBeVisible();
 
@@ -2231,7 +2194,6 @@ test.describe("authenticated moderation console", () => {
     // The attempted activation is still an unsaved draft; only the persisted
     // fixture stays off after the server rejects the request.
     await expect(page.getByRole("switch", { name: "Activează jurnalele de activitate" })).toBeChecked();
-    await expect(page.getByTestId("nav-logs-activity").getByRole("img", { name: "are modificări nesalvate" })).toBeVisible();
     expect(savedConfigs.get(guilds[0].id)?.activityLog.enabled).toBe(false);
   });
 
@@ -2379,7 +2341,7 @@ test.describe("authenticated moderation console", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/moderare");
     await chooseFirstGuild(page);
-    await expect(page.getByRole("heading", { name: "Cenușa Nordului" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Oracolul Cenușii", level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Deschide meniul" }).click();
     await expectNavGroupExpanded(page, "protection");
     await page.getByTestId("link-nav-anti-flood").click();
@@ -3010,7 +2972,7 @@ test.describe("tickets page", () => {
     await expect(page.getByTestId("tickets-staff-state")).toHaveText("Oprit · fără categorie");
     await page.getByRole("combobox", { name: "Categoria pentru Aplicații staff" }).selectOption("333333333");
     await expect(page.getByTestId("tickets-staff-state")).toHaveText("Pornit");
-    await expect(page.getByTestId("nav-tickets-staff").locator(".pn-nav-dirty")).toBeVisible();
+    await expect(page.getByTestId("menu-item-tickets").locator(".cx-pending")).toBeVisible();
     await page.getByTestId("button-save-tickets").click();
     await expect.poll(() => putBodies.get(guilds[0].id)?.length).toBe(1);
     expect(putBodies.get(guilds[0].id)?.[0].tickets.categories.staff).toBe("333333333");
@@ -3080,7 +3042,8 @@ test.describe("tickets page", () => {
     await expect.poll(() => publishes.length).toBe(1);
     await expect(page.getByTestId("tickets-bot-panel")).toContainText("Panoul e în canal");
 
-    await page.getByTestId("nav-tickets-reputation").click();
+    await page.getByRole("button", { name: "Arată modulele din Echipa" }).click();
+    await page.getByTestId("menu-item-reputation").click();
     await expect(page.getByTestId("tickets-reputation-rows")).toContainText("Adina");
     await expect(page.getByTestId("tickets-reputation-rows")).toContainText("4,8 ⭐");
   });
@@ -3306,12 +3269,12 @@ test.describe("bot settings page", () => {
     await expect(page.getByRole("heading", { name: "Acces staff", exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Modulele setărilor" }).getByRole("link")).toHaveCount(4);
     await page.getByTestId("settings-staff-roles-picker").getByRole("checkbox", { name: "@Moderator" }).click();
-    await page.getByTestId("nav-settings-notices").click();
+    await page.getByTestId("menu-item-notices").click();
     await page.getByTestId("settings-embeds-switch").click();
     await page.getByRole("button", { name: "Jar" }).click();
     await page.getByTestId("settings-template-recommended").click();
     await expect(page.getByTestId("settings-notice-preview")).toContainText("🛡️ Timeout aplicat");
-    await page.getByTestId("nav-settings-dm").click();
+    await page.getByTestId("menu-item-dm").click();
     await expect(page.getByTestId("settings-dm-off")).toBeVisible();
     await page.getByTestId("settings-dm-switch").click();
     await page.getByTestId("settings-dm-action-warn").click();
@@ -3451,7 +3414,7 @@ test.describe("bot control page", () => {
     await page.getByTestId("control-invites-frequency").getByRole("radio", { name: "Săptămânal" }).click();
     await page.getByTestId("control-invites-weekday").getByRole("radio", { name: "V" }).click();
     await expect(page.getByTestId("control-invites-report")).toContainText("în fiecare vineri la 09:00");
-    await page.getByTestId("nav-control-daily").click();
+    await page.getByTestId("menu-item-daily").click();
     const daily = page.getByRole("combobox", { name: "Canalul raportului zilnic" });
     await expect(daily.locator("option", { hasText: "cufere" })).toHaveCount(0);
     await daily.selectOption("444444444");
@@ -3639,7 +3602,7 @@ test.describe("bot control page", () => {
   test("old addresses lead here and the bot's missing permissions are shown", async ({ page }) => {
     await openControl(page, "/moderare/provisioning");
     await expect(page).toHaveURL("/moderare/control/canale");
-    await page.getByTestId("nav-control-server").click();
+    await page.getByTestId("menu-item-bot").click();
     await expect(page.getByTestId("control-checks")).toContainText("Ban Members");
     await expect(page.getByTestId("control-checks").locator("li.is-bad")).toHaveCount(1);
   });
@@ -3667,7 +3630,7 @@ test.describe("moderation guild chooser", () => {
     });
     await page.goto("/moderare");
     await expect(page.getByRole("heading", { name: "Alege serverul" })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("heading", { name: "Cenușa Nordului" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Oracolul Cenușii", level: 1 })).toHaveCount(0);
     await page.getByRole("button", { name: "Turnul Gol" }).click();
     await expect(page.getByRole("combobox").first()).toContainText("Turnul Gol");
   });

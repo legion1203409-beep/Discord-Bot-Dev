@@ -589,7 +589,7 @@ export function panelGroupRoute(path: string): string | null {
 /** Pages built with the panel, which use the whole width of the console column. */
 export function isWidePanelRoute(path: string): boolean {
   // The overview ("/") and the commands page lay out their cards side by side too.
-  return panelGroupRoute(path) !== null || [JUDGE_ROUTE, "/comenzi", "/"].includes(cleanPath(path));
+  return panelGroupRoute(path) !== null || [JUDGE_ROUTE, "/comenzi", "/"].includes(cleanPath(path)) || cleanPath(path).startsWith("/categorie/");
 }
 
 /** What a module header needs: the module's key in the configuration and its texts. */

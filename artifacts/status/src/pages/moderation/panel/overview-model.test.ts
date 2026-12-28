@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isWidePanelRoute } from "./model";
-import { PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, pageMap, withToggle } from "./overview-model";
+import { PROTECTION_CARDS, activeCards, attentionItems, cardEnabled, cardState, withToggle } from "./overview-model";
 
 const config = (change: Record<string, unknown> = {}) => ({
   protection: { enabled: true },
@@ -51,15 +51,5 @@ describe("the overview", () => {
     expect(items[3]!.text).toBe("3 cazuri deschise așteaptă să fie închise.");
     const offline = attentionItems({ config: config(), capabilities: { online: false, canBanMembers: false } });
     expect(offline.map((item) => item.key)).toEqual(["offline"]);
-  });
-
-  it("maps every page with what is on", () => {
-    const map = pageMap(config(), { verification: { enabled: true }, dailyStats: { channelId: "" }, oracle: { enabled: true }, inviteTracking: { enabled: false } });
-    const link = (title: string) => map.flatMap((group) => group.links).find((item) => item.title === title)!;
-    expect(map.map((group) => group.key)).toEqual(["moderation", "members", "bot", "setup"]);
-    expect(link("Comenzi")).toMatchObject({ state: "Pornite", tone: "on" });
-    expect(link("Verificare")).toMatchObject({ state: "Pornit", tone: "on" });
-    expect(link("Raport zilnic")).toMatchObject({ state: "Fără canal", tone: "off" });
-    expect(pageMap(null, null).flatMap((group) => group.links).find((item) => item.title === "Verificare")).toMatchObject({ state: "Setări", tone: "info" });
   });
 });

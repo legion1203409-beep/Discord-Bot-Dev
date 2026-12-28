@@ -10,6 +10,7 @@ import { apiFetchWithMeta, useActiveGuild, useModerationMetadata } from "../../.
 import { MOTIONS, SCROLL_THEMES, type ScrollTheme } from "./card-theme-model";
 import { PageHead } from "./draft";
 import { Fields, Fld, Ico, Note, SectionCard, Seg, Spinner } from "./fields";
+import { useReportUnsaved } from "./unsaved";
 import { deepEqual } from "./model";
 
 /** Poza desenată de bot, aceeași ca pe Discord; ce primește ca `children` ține locul cât se desenează sau dacă nu merge. */
@@ -91,6 +92,7 @@ export function CardThemePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guildId]);
 
+  useReportUnsaved(saved !== null && !deepEqual(saved, theme) ? ["Tema pozelor"] : [], busy === "save");
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să schimbi tema pozelor.</p></div>;
   const dirty = saved !== null && !deepEqual(saved, theme);
   return (

@@ -131,6 +131,19 @@ export function useCaseCountsState(guildId: string | null, refreshKey = 0) {
   return { counts: loaded.data?.counts, failed: Boolean(loaded.error) && !loaded.loading };
 }
 
+export type ServerSummary = {
+  server: { members: number; boosts: number; boostTier: number } | null;
+  bot: { online: boolean; since: string | null; pingMs: number | null };
+  day: string; recorded: boolean;
+  metrics: { messages: number; uniqueUsers: number; boosts: number; joins: number; leaves: number; peakVoice: number };
+  previous: { messages: number; uniqueUsers: number } | null;
+  activity: Array<{ day: string; messages: number }>;
+};
+/** Cifrele de pe pagina principală (moderation/router.ts, /summary). */
+export function useServerSummary(guildId: string | null) {
+  return useLoad<ServerSummary>(guildId ? `${guildId}|summary` : null, (signal) => get<ServerSummary>(`/guilds/${guildId}/summary`, signal));
+}
+
 export function useCaseDetails(guildId: string | null, caseId: string | null) {
   const loaded = useLoad<CaseDetails>(guildId && caseId ? `${guildId}|${caseId}` : null, (signal) => get<CaseDetails>(`/guilds/${guildId}/cases/${caseId}`, signal));
   return loaded;

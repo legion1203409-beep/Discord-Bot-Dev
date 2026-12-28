@@ -30,6 +30,7 @@ import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
 import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
+import { completedStatsDay, getDailyStats, hasRecordedStats } from "../bot/daily-stats";
 import { BoostersPostError, postBoosters } from "../bot/boosters";
 import { MapPostError, placesFor, postMap } from "../bot/kingdom-map";
 import { askAboutServer, forgetMissed, loadMissed, serverFacts } from "../bot/server-answers";
@@ -5239,6 +5240,25 @@ router.get("/guilds/:guildId/metadata", asyncRoute(async (req, res) => {
       canKickMembers: guild.members.me?.permissions.has("KickMembers") ?? false,
       canBanMembers: guild.members.me?.permissions.has("BanMembers") ?? false,
     },
+  });
+}));
+
+/** Cifrele de pe pagina principală: serverul acum și ultima zi încheiată, așa cum le-a numărat botul. */
+router.get("/guilds/:guildId/summary", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "operations");
+  const client = getModerationClient();
+  const guild = client?.guilds.cache.get(guildId);
+  const report = await getDailyStats(guildId, completedStatsDay());
+  res.set("Cache-Control", "no-store").json({
+    server: guild ? { members: guild.memberCount, boosts: guild.premiumSubscriptionCount ?? 0, boostTier: guild.premiumTier } : null,
+    bot: { online: Boolean(client?.isReady()), since: client?.readyAt?.toISOString() ?? null, pingMs: client?.isReady() && client.ws.ping >= 0 ? Math.round(client.ws.ping) : null },
+    day: report.day,
+    // Fără nicio zi numărată, panoul spune asta în loc să arate zerouri.
+    recorded: hasRecordedStats(report) || report.activity.some((item) => item.messages > 0),
+    metrics: report.metrics,
+    previous: report.previous ?? null,
+    activity: report.activity,
   });
 }));
 

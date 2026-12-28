@@ -21,9 +21,9 @@ const panelIcon: CSSProperties = {
   width: "46px",
   height: "46px",
   borderRadius: "13px",
-  border: "1px solid rgba(226,180,103,.3)",
-  background: "rgba(226,180,103,.09)",
-  color: "#E2B467",
+  border: "1px solid rgba(182, 175, 215,.3)",
+  background: "rgba(182, 175, 215,.09)",
+  color: "#b6afd7",
 };
 
 const monoSmall: CSSProperties = {
@@ -42,7 +42,7 @@ const heading: CSSProperties = {
   fontWeight: "600",
   fontSize: "clamp(25px,3.4vw,30px)",
   lineHeight: "1.1",
-  color: "#F6F1EA",
+  color: "#eeedf3",
 };
 
 function PanelHead({ icon, label, title }: { icon: ReactNode; label: string; title: string }) {
@@ -68,7 +68,7 @@ const rowRank: CSSProperties = {
   fontSize: "13px",
   fontWeight: "500",
   lineHeight: "1.3",
-  color: "#FF8A5B",
+  color: "#8f66ff",
 };
 const rowName: CSSProperties = {
   flex: "1 1 auto",
@@ -77,7 +77,7 @@ const rowName: CSSProperties = {
   fontSize: "16px",
   fontWeight: "500",
   lineHeight: "1.3",
-  color: "#F6F1EA",
+  color: "#eeedf3",
 };
 const rowCount: CSSProperties = {
   flex: "none",
@@ -85,9 +85,9 @@ const rowCount: CSSProperties = {
   fontFamily: MONO,
   fontSize: "12.5px",
   lineHeight: "1.5",
-  color: "#B7B3AD",
+  color: "#afadb7",
 };
-const quiet: CSSProperties = { margin: "0", fontSize: "16px", lineHeight: "1.5", color: "#B7B3AD" };
+const quiet: CSSProperties = { margin: "0", fontSize: "16px", lineHeight: "1.5", color: "#afadb7" };
 
 function Leaderboard({ dashboard }: { dashboard: RecruitmentDashboard }) {
   return (
@@ -155,8 +155,8 @@ function Personal({ dashboard }: { dashboard: RecruitmentDashboard }) {
           <div style={{ marginTop: "22px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(120px,100%), 1fr))", gap: "16px" }}>
             {totals.map(([label, value]) => (
               <div key={label}>
-                <span style={{ display: "block", fontSize: "14px", fontWeight: "500", lineHeight: "1.3", color: "#B7B3AD" }}>{label}</span>
-                <p style={{ margin: "8px 0 0", fontFamily: SERIF, fontWeight: "600", fontSize: "44px", lineHeight: "1", color: "#F6F1EA" }}>
+                <span style={{ display: "block", fontSize: "14px", fontWeight: "500", lineHeight: "1.3", color: "#afadb7" }}>{label}</span>
+                <p style={{ margin: "8px 0 0", fontFamily: SERIF, fontWeight: "600", fontSize: "44px", lineHeight: "1", color: "#eeedf3" }}>
                   <Odometer value={value} kind="s" />
                 </p>
               </div>
@@ -170,12 +170,12 @@ function Personal({ dashboard }: { dashboard: RecruitmentDashboard }) {
                   <li
                     key={`${invitee.displayName}-${invitee.verifiedAt}-${i}`}
                     data-testid={`data-recruitment-invitee-${i}`}
-                    style={{ display: "flex", justifyContent: "space-between", gap: "14px", padding: "10px 0", fontSize: "16px", lineHeight: "1.3", color: "#F6F1EA" }}
+                    style={{ display: "flex", justifyContent: "space-between", gap: "14px", padding: "10px 0", fontSize: "16px", lineHeight: "1.3", color: "#eeedf3" }}
                   >
                     <span style={{ minWidth: "0", overflowWrap: "anywhere" }}>{invitee.displayName}</span>
                     <time
                       dateTime={invitee.verifiedAt}
-                      style={{ flex: "none", fontFamily: MONO, fontSize: "12.5px", lineHeight: "1.5", color: "#B7B3AD" }}
+                      style={{ flex: "none", fontFamily: MONO, fontSize: "12.5px", lineHeight: "1.5", color: "#afadb7" }}
                     >
                       {formatTimestamp(invitee.verifiedAt)}
                     </time>
@@ -206,7 +206,7 @@ function Inactive() {
         minWidth: "0",
         position: "relative",
         borderRadius: "16px",
-        border: "1px dashed rgba(226,180,103,.4)",
+        border: "1px dashed rgba(182, 175, 215,.4)",
         background: "linear-gradient(180deg,#15171B 0%,#0F1114 100%)",
         padding: "clamp(22px,3vw,30px)",
         boxSizing: "border-box",
@@ -225,9 +225,9 @@ function Inactive() {
             width: "46px",
             height: "46px",
             borderRadius: "13px",
-            border: "1px solid rgba(226,180,103,.3)",
-            background: "rgba(226,180,103,.08)",
-            color: "#E2B467",
+            border: "1px solid rgba(182, 175, 215,.3)",
+            background: "rgba(182, 175, 215,.08)",
+            color: "#b6afd7",
           }}
         >
           <svg className="ico" viewBox="0 0 24 24" width="22" height="22">
@@ -250,14 +250,14 @@ function Inactive() {
             letterSpacing: ".16em",
             lineHeight: "1",
             textTransform: "uppercase",
-            color: "#B7B3AD",
+            color: "#afadb7",
           }}
         >
-          <span className="blink" aria-hidden="true" style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#9A968F" }} />
+          <span className="blink" aria-hidden="true" style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#918f9a" }} />
           Inactiv
         </span>
       </div>
-      <p style={{ position: "relative", margin: "22px 0 0", fontSize: "19px", fontWeight: "700", lineHeight: "1.45", color: "#F6F1EA" }}>
+      <p style={{ position: "relative", margin: "22px 0 0", fontSize: "19px", fontWeight: "700", lineHeight: "1.45", color: "#eeedf3" }}>
         Programul de recrutare nu este activ momentan.
       </p>
     </div>

@@ -53,9 +53,9 @@ export function OracleAura({ busy, spoke, typed }: { busy: boolean; spoke: boole
       return s;
     };
     const sprites = [
-      sprite([[0, "rgba(255,246,214,1)"], [0.35, "rgba(255,196,100,.7)"], [1, "rgba(255,150,60,0)"]]),
-      sprite([[0, "rgba(255,176,80,.95)"], [0.45, "rgba(255,104,44,.5)"], [1, "rgba(255,80,30,0)"]]),
-      sprite([[0, "rgba(226,70,34,.75)"], [0.5, "rgba(150,24,18,.3)"], [1, "rgba(110,16,12,0)"]]),
+      sprite([[0, "rgba(231, 230, 239,1)"], [0.35, "rgba(197, 192, 224,.7)"], [1, "rgba(143, 102, 255,0)"]]),
+      sprite([[0, "rgba(185, 179, 217,.95)"], [0.45, "rgba(143, 102, 255,.5)"], [1, "rgba(143, 102, 255,0)"]]),
+      sprite([[0, "rgba(151, 120, 237,.75)"], [0.5, "rgba(61, 35, 133,.3)"], [1, "rgba(46, 43, 79,0)"]]),
     ];
 
     // Inelul de jar de la baza flăcărilor, pre-desenat o dată.
@@ -65,10 +65,10 @@ export function OracleAura({ busy, spoke, typed }: { busy: boolean; spoke: boole
       const c = g.getContext("2d");
       if (c) {
         const gr = c.createRadialGradient(128, 128, 76, 128, 128, 128);
-        gr.addColorStop(0, "rgba(255,120,50,0)");
-        gr.addColorStop(0.42, "rgba(255,150,70,.55)");
-        gr.addColorStop(0.62, "rgba(255,90,40,.22)");
-        gr.addColorStop(1, "rgba(255,70,30,0)");
+        gr.addColorStop(0, "rgba(143, 102, 255,0)");
+        gr.addColorStop(0.42, "rgba(143, 102, 255,.55)");
+        gr.addColorStop(0.62, "rgba(143, 102, 255,.22)");
+        gr.addColorStop(1, "rgba(143, 102, 255,0)");
         c.fillStyle = gr;
         c.fillRect(0, 0, 256, 256);
       }

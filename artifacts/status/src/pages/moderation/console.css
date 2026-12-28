@@ -1,0 +1,134 @@
+/*
+ * Consola: negru cărbune, mov și argintiu. Aici sunt culorile de bază, meniul
+ * lateral și bara de sus; restul paginilor își iau culorile din variabile.
+ */
+:root .oracle-console, :root:has(.oracle-console) {
+  --oracle-ground: #0c0c10; --oracle-panel: #15151b; --oracle-ink: #efedf6; --oracle-ink-2: #bbb8c8; --oracle-ink-3: #918ea0; --oracle-ink-4: #77748a;
+  --oracle-line: rgba(200, 200, 224, .1); --oracle-line-2: rgba(200, 200, 224, .17);
+  --oracle-accent: #9b7bff; --oracle-accent-2: #c9bbff; --oracle-gold: #c3c6d6; --oracle-green: #3ddc97;
+}
+:root[data-acc="silver"] .oracle-console, :root[data-acc="silver"]:has(.oracle-console) { --oracle-accent: #b4b7c9; --oracle-accent-2: #e2e3ee; }
+:root[data-acc="blue"] .oracle-console, :root[data-acc="blue"]:has(.oracle-console) { --oracle-accent: #5aa9ff; --oracle-accent-2: #b9dcff; }
+:root[data-acc="green"] .oracle-console, :root[data-acc="green"]:has(.oracle-console) { --oracle-accent: #2fcb8c; --oracle-accent-2: #9df0c8; }
+:root[data-acc="ember"] .oracle-console, :root[data-acc="ember"]:has(.oracle-console) { --oracle-accent: #ff6b3d; --oracle-accent-2: #ffb79a; }
+.mod-shell.dark.oracle-console {
+  --background: 240 14% 6%; --foreground: 252 30% 95%; --card: 240 12% 10%; --card-foreground: 252 30% 95%; --popover: 240 12% 11%; --popover-foreground: 252 30% 95%;
+  --primary: 254 100% 74%; --primary-foreground: 250 40% 8%; --ring: 254 100% 74%;
+  --cx-w: 276px;
+  background: radial-gradient(60% 42% at 82% -6%, rgba(155, 123, 255, .13), transparent 70%), radial-gradient(50% 36% at 20% 106%, rgba(120, 90, 230, .12), transparent 70%), #0c0c10;
+}
+/* Un singur accent în tot panoul, oricare ar fi culoarea veche a modulului. */
+.oracle-main .pn, .oracle-main .pn [style*="--tc"] { --tc: var(--oracle-accent) !important; }
+.oracle-main .pn { --pn-on-acc: #0f0a20; }
+.oracle-aurora { opacity: .3; }
+
+/* ---------- meniul lateral ---------- */
+.cx-menu { position: fixed; z-index: 60; inset: 0 auto 0 0; display: flex; flex-direction: column; width: var(--cx-w); padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-right: 1px solid var(--oracle-line); background: #101015; font: 400 15px/1.35 "DM Sans", sans-serif; color: var(--oracle-ink-2); }
+.cx-menu a, .cx-menu button { color: inherit; text-decoration: none; }
+.cx-menu :focus-visible { outline: 2px solid var(--oracle-accent-2); outline-offset: -2px; }
+.cx-brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 18px; }
+.cx-brand b { display: block; color: #f1eefa; font: 700 17px/1.15 "Cinzel", Georgia, serif; }
+.cx-brand small { color: var(--oracle-ink-3); font-size: 13px; }
+.cx-nav { flex: 1; min-height: 0; overflow: hidden auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; scrollbar-color: #33323f transparent; overscroll-behavior: contain; }
+.cx-hall, .cx-foot button { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: none; font: 500 15px/1.25 "DM Sans", sans-serif; text-align: left; cursor: pointer; transition: background .2s, color .2s; }
+.cx-hall:hover, .cx-foot button:hover, .cx-more:hover { background: rgba(200, 195, 235, .07); color: var(--oracle-ink); }
+.cx-ic { display: grid; flex: none; place-items: center; width: 24px; font-size: 19px; color: var(--oracle-ink-3); transition: color .2s; }
+.cx-menu .pn-ico { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cx-hall .cx-t { min-width: 0; flex: 1; }
+.cx-hall em { flex: none !important; color: var(--oracle-ink-3); font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cx-row { display: flex; align-items: center; border-radius: 12px; }
+.cx-group.is-active > .cx-row, .cx-hall[aria-current="page"] { color: #fff; }
+.cx-group.is-active > .cx-row { background: rgba(200, 195, 235, .06); }
+.cx-group.is-active .cx-row .cx-ic, .cx-hall[aria-current="page"] .cx-ic { color: var(--oracle-accent-2); }
+.cx-nav > .cx-hall[aria-current="page"], .cx-row:has([aria-current="page"]) { background: color-mix(in oklab, var(--oracle-accent) 22%, transparent) !important; }
+.cx-more { display: grid; flex: none; place-items: center; width: 36px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--oracle-ink-3) !important; cursor: pointer; font-size: 16px; }
+.cx-more .pn-ico { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+.cx-group.is-open .cx-more .pn-ico { transform: rotate(180deg); }
+.cx-sub { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.2, .8, .2, 1); }
+.cx-group.is-open .cx-sub { grid-template-rows: 1fr; }
+.cx-sub ul { overflow: hidden; margin: 0 0 0 21px; padding: 0 0 0 12px; border-left: 1px solid var(--oracle-line); list-style: none; }
+.cx-sub li:first-child { padding-top: 4px; } .cx-sub li:last-child { padding-bottom: 8px; }
+.cx-sub a { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 5px 10px; border-radius: 10px; font-size: 14px; transition: background .2s, color .2s; }
+.cx-sub a:hover { background: rgba(200, 195, 235, .07); color: var(--oracle-ink); }
+.cx-sub a[aria-current="page"] { background: color-mix(in oklab, var(--oracle-accent) 24%, transparent); color: #fff; }
+.cx-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #5d5a6e; }
+.cx-dot.is-on { border-color: transparent; background: var(--oracle-green); }
+.cx-dot.is-paused { border-color: transparent; background: #f5c451; }
+.cx-dot.is-none { border-color: transparent; background: #3a3847; }
+.cx-pending { margin-left: auto; color: #f5c451; font-weight: 500; font-size: 13px; }
+.cx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cx-foot { display: grid; padding-top: 10px; border-top: 1px solid var(--oracle-line); }
+.cx-scrim { position: fixed; z-index: 55; inset: 0; background: rgba(5, 5, 9, .66); opacity: 0; pointer-events: none; transition: opacity .25s; }
+
+/* ---------- bara de sus și pagina ---------- */
+.oracle-top { left: var(--cx-w); border-color: var(--oracle-line); background: rgba(12, 12, 16, .86); }
+.oracle-top-inner { width: auto; max-width: 1240px; padding: 0 32px; }
+.oracle-main { width: auto; max-width: 1240px; margin: 0 auto; padding: calc(88px + env(safe-area-inset-top, 0px)) 32px 60px; }
+.oracle-console { padding-left: var(--cx-w); }
+.oracle-page-view { padding: 0; }
+.oracle-server-select { position: static; transform: none; }
+.oracle-guild-trigger { width: 236px; }
+.cx-burger { display: none; width: 44px; height: 44px; flex: none; border: 1px solid var(--oracle-line-2); border-radius: 12px; color: var(--oracle-ink); }
+.cx-crumbs { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; overflow: hidden; color: var(--oracle-ink-3); font-size: 15px; white-space: nowrap; }
+.cx-crumbs a { color: var(--oracle-ink-2); text-decoration: none; } .cx-crumbs a:hover { color: #fff; }
+.cx-crumbs [aria-current] { overflow: hidden; color: var(--oracle-ink); text-overflow: ellipsis; }
+.cx-crumbs svg { width: 15px; height: 15px; flex: none; }
+.oracle-logout { display: none; }
+.oracle-save-state { height: 38px; border-color: var(--oracle-line-2); color: var(--oracle-ink-2); font-size: 13.5px; transition: border-color .25s, color .25s, background .25s; }
+.oracle-save-state.is-pending { border-color: rgba(245, 196, 81, .5); background: rgba(245, 196, 81, .09); color: #f8d98a; }
+.oracle-save-state.is-pending i { background: #f5c451; box-shadow: 0 0 9px #f5c451; }
+.oracle-footer { font: 400 13px/1.3 "DM Sans", sans-serif; letter-spacing: 0; color: var(--oracle-ink-3); }
+.oracle-sheet { inset: 0 0 0 auto; width: min(440px, 100vw); max-height: none; height: 100dvh; margin: 0; border-width: 0 0 0 1px; border-radius: 0; background: #121217; }
+.oracle-sheet-body { max-height: calc(100dvh - 96px); }
+.oracle-setting-label { color: var(--oracle-ink-2); font-size: 14px; letter-spacing: 0; text-transform: none; }
+.oracle-result-icon { border-color: var(--oracle-line-2); background: #23212f; color: #dcd6f2; }
+.oracle-result-icon .pn-ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pn .pn-save { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); animation: cx-save-in .4s cubic-bezier(.2, .9, .25, 1); }
+@keyframes cx-save-in { from { opacity: 0; transform: translateY(28px); } }
+.oracle-seer-wrap { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+body:has(.pn .pn-save) .oracle-seer-wrap { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+.oracle-main .pn .pn-h1 { font-size: clamp(32px, 4.2vw, 48px); }
+
+/* Modulele grupului sunt deja în meniu: pagina începe direct cu modulul. */
+.cx-flat .pn > .pn-head { display: none; }
+.cx-flat .pn .pn-grid { grid-template-columns: minmax(0, 1fr); }
+.cx-flat .pn .pn-grid > nav { display: none; }
+.oracle-main .pn .pn-ov-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+body:has(.oracle-console) .ambient-sound { left: calc(var(--cx-w, 276px) + 16px); z-index: 45; }
+@media (max-width: 1120px) { body:has(.oracle-console) .ambient-sound { left: 88px; } }
+@media (max-width: 760px) { body:has(.oracle-console) .ambient-sound { left: 12px; } }
+
+@media (max-width: 760px) { body:has(.pn .pn-save) .ambient-sound { display: none; } }
+
+/* Tabletă: doar pictogramele; meniul întreg vine de la buton. */
+@media (min-width: 761px) and (max-width: 1120px) {
+  .mod-shell.dark.oracle-console { --cx-w: 72px; }
+  .cx-menu:not(.is-open) .cx-t, .cx-menu:not(.is-open) .cx-more, .cx-menu:not(.is-open) .cx-sub { display: none; }
+  .cx-menu:not(.is-open) .cx-hall, .cx-menu:not(.is-open) .cx-foot button { justify-content: center; padding: 0; }
+  .cx-menu:not(.is-open) .cx-brand { justify-content: center; padding-inline: 0; }
+  .cx-menu.is-open { width: 296px; box-shadow: 30px 0 80px #000; }
+  .cx-scrim.is-open { opacity: 1; pointer-events: auto; }
+  .cx-burger { display: grid; }
+  .oracle-top-inner, .oracle-main { padding-inline: 22px; }
+  .oracle-search-button span, .oracle-search-button kbd { display: none; }
+}
+@media (max-width: 760px) {
+  .mod-shell.dark.oracle-console { --cx-w: 0px; }
+  .cx-menu { width: min(312px, 86vw); transform: translateX(-102%); visibility: hidden; transition: transform .32s cubic-bezier(.2, .8, .2, 1), visibility 0s .32s; }
+  .cx-menu.is-open { transform: none; visibility: visible; transition: transform .32s cubic-bezier(.2, .8, .2, 1); box-shadow: 30px 0 80px #000; }
+  .cx-scrim.is-open { opacity: 1; pointer-events: auto; }
+  .cx-burger { display: grid; }
+  .cx-crumbs { display: none; }
+  .cx-sub a { min-height: 42px; }
+  .oracle-top-inner { width: auto; gap: 8px; padding: 0 12px; }
+  .oracle-server-select { flex: 1; min-width: 0; } .oracle-guild-trigger { width: 100%; }
+  .oracle-search-button, .oracle-save-state { width: 44px; height: 44px; justify-content: center; padding: 0; border-radius: 12px; }
+  .oracle-main { padding: calc(78px + env(safe-area-inset-top, 0px)) 14px 96px; }
+  .oracle-seer-wrap { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); right: 12px; }
+  body:has(.pn .pn-save) .oracle-seer-wrap { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .cx-menu, .cx-menu *, .cx-scrim { transition: none !important; } }
+:root[data-motion="reduced"] .cx-menu, :root[data-motion="reduced"] .cx-menu *, :root[data-motion="reduced"] .cx-scrim { transition: none !important; }
+
+/* Butoanele de configurare: textul lung trece pe rândul doi, nu iese din buton. */
+.oracle-action-grid button { height: auto; min-height: 40px; white-space: normal; text-align: left; }
