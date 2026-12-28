@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { placeHint } from "../../moderation/panel/kingdom-map";
 import { dateLook } from "./growth";
-import { agoText, fullness, growthText, nowText } from "./map-text";
+import { agoText, fullness, growthText, nowText, visitText } from "./map-text";
 import { PLACE_NAMES } from "./places";
 
 const place = (id: string, messages: number, people: number) => ({ id, channel: "#x", url: "u", messages, people, lastAt: null });
+describe("vizitele", () => {
+  it("spune de când a trecut cineva", () => {
+    const now = 1_000 * 3_600_000, ago = (hours: number) => visitText(now - hours * 3_600_000, now);
+    expect([0.5, 1, 5, 22, 25, 70].map(ago)).toEqual(["acum", "acum o oră", "acum 5 ore", "acum 22 de ore", "acum o zi", "acum 2 zile"]);
+  });
+});
 describe("harta", () => {
   it("spune cât de plin e un loc", () => {
     expect(fullness(place("taverna", 0, 0))).toBe(0);

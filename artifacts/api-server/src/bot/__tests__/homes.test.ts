@@ -7,8 +7,10 @@ vi.mock("../config-cache", () => ({ getConfigCached: async () => ({ kingdomMap }
 import { ensureActivityRanksTable } from "../activity-ranks";
 import { BoostersPostError, postBoosters } from "../boosters";
 import { gateLook } from "../cards";
+import { ensureDailyStatsTables } from "../daily-stats";
 import { ensureBotStateTable } from "../db";
-import { __homes, handleHomeButton, homeId, publicHomes } from "../homes";
+import { __homes, buildHome, decorateHome, handleHomeButton, homeId, publicHomes, siteHome, visitHome } from "../homes";
+import { BRICKS_A_DAY, VISITS_A_DAY, wornStyle } from "../home-style";
 
 const G = "881000000000000001";
 const person = (id: string, name: string, boost = false, bot = false) => ({ id, displayName: name, premiumSince: boost ? new Date(1_000 + Number(id.slice(-2))) : null, user: { bot } });
@@ -16,13 +18,13 @@ const people = [person("881000000000000011", "  Ana\nMaria "), person("881000000
 const fetch = vi.fn(async (_options?: any) => new Collection([["881000000000000014", person("881000000000000014", "Nou")]]));
 const guild: any = { id: G, members: { cache: new Collection(people.map((item) => [item.id, item])), fetch, me: {} } };
 const xp = (id: string, total: number) => pool.query("INSERT INTO activity_ranks (guild_id, discord_id, total_xp, daily_key, month_key) VALUES ($1, $2, $3, 'd', 'm')", [G, id, total]);
-const clean = async () => { await pool.query("DELETE FROM activity_ranks WHERE guild_id = $1", [G]); await pool.query("DELETE FROM bot_state WHERE key LIKE $1", [`%:${G}:%`]); };
+const clean = async () => { await pool.query("DELETE FROM discord_daily_users WHERE guild_id = $1", [G]); await pool.query("DELETE FROM activity_ranks WHERE guild_id = $1", [G]); await pool.query("DELETE FROM bot_state WHERE key LIKE $1", [`%:${G}:%`]); };
 const press = (customId: string, id = "881000000000000011") => {
   const interaction = { customId, guild, user: { id }, reply: vi.fn(async (_: any) => undefined), deferReply: vi.fn(async () => undefined), deferUpdate: vi.fn(async () => undefined), editReply: vi.fn(async (_: any) => undefined) };
   return handleHomeButton(interaction as never).then(() => interaction);
 };
 
-beforeAll(async () => { await ensureActivityRanksTable(); await ensureBotStateTable(); });
+beforeAll(async () => { await ensureActivityRanksTable(); await ensureBotStateTable(); await ensureDailyStatsTables(); });
 beforeEach(async () => {
   await clean(); __homes.gone.clear(); fetch.mockClear();
   await xp("881000000000000011", 700); await xp("881000000000000012", 20_000); await xp("881000000000000013", 90_000); await xp("881000000000000014", 50); await xp("881000000000000015", 60); await xp("881000000000000016", 0);
@@ -49,12 +51,95 @@ describe("casele membrilor", () => {
   it("butonul spune ce casă ai și o poate ascunde", async () => {
     const mine = (await press("home_mine")).editReply.mock.calls[0]![0];
     expect(mine.content).toContain("cort");
-    expect(mine.components[0].toJSON().components[0].url).toBe(`https://codelinked.app/harta?casa=${homeId(G, "881000000000000011")}`);
+    expect(mine.components[0].toJSON().components[0].url).toBe("https://codelinked.app/harta?casa=mea");
+    expect(mine.components[0].toJSON().components[1].url).toBe(`https://codelinked.app/harta?casa=${homeId(G, "881000000000000011")}`);
     expect((await press("home_hide")).editReply.mock.calls[0]![0].content).toContain("ascunsă");
     expect((await publicHomes(guild, kingdomMap)).map((home) => home.name)).not.toContain("Ana Maria");
     expect((await press("home_show")).editReply.mock.calls[0]![0].content).toContain("cort");
     expect((await publicHomes(guild, kingdomMap)).map((home) => home.name)).toContain("Ana Maria");
     expect((await press("home_mine", "881000000000000099")).editReply.mock.calls[0]![0].content).toContain("n-ai casă");
+  });
+});
+
+describe("decorul și vizitele", () => {
+  const ANA = "881000000000000011", VLAD = "881000000000000012";
+  const style = { roof: "rubin", flag: "fara", light: "calda" };
+  const homeOf = async (id: string) => (await publicHomes(guild, kingdomMap)).find((home) => home.id === homeId(G, id))!;
+
+  it("salvează decorul permis și refuză ce e încuiat", async () => {
+    await decorateHome(guild, ANA, style);
+    expect(await homeOf(ANA)).toMatchObject({ roof: "#a3201c", flag: null, light: null });
+    await expect(decorateHome(guild, ANA, { ...style, roof: "aur" })).rejects.toThrow("nivelul 50");
+    await expect(decorateHome(guild, ANA, { ...style, flag: "aur" })).rejects.toThrow("boost");
+    await expect(decorateHome(guild, ANA, { ...style, roof: "#ffffff" })).rejects.toMatchObject({ status: 400 });
+    await expect(decorateHome(guild, "881000000000000016", style)).rejects.toMatchObject({ status: 404 });
+    expect((await siteHome(guild, ANA)).home).toMatchObject({ id: homeId(G, ANA), hidden: false, style });
+  });
+
+  it("boosterii au steag de aur din start și îl pierd când se oprește boostul", async () => {
+    expect((await homeOf(VLAD)).flag).toBe("#ffcf3a");
+    expect(wornStyle({ roof: "trandafir", flag: "aur" }, { level: 3, boost: false })).toEqual({ roof: "tema", flag: "fara", light: "calda" });
+    expect(wornStyle({ flag: "fara" }, { level: 3, boost: true }).flag).toBe("fara");
+  });
+
+  it("un dar pe zi la aceeași casă, văzut cu nume doar de stăpân", async () => {
+    const id = homeId(G, ANA);
+    await visitHome(guild, VLAD, id, "torta");
+    expect((await homeOf(ANA)).gifts).toEqual({ torta: 1, floare: 0 });
+    await expect(visitHome(guild, VLAD, id, "floare")).rejects.toMatchObject({ status: 409 });
+    expect((await siteHome(guild, ANA)).home!.visits).toMatchObject([{ name: "Vlad", gift: "torta" }]);
+    expect((await siteHome(guild, VLAD)).visited).toEqual([id]);
+    await pool.query("UPDATE bot_state SET updated_at = now() - interval '25 hours' WHERE key = $1", [`home_visit:${G}:${ANA}:${VLAD}`]);
+    await visitHome(guild, VLAD, id, "floare");
+    expect((await homeOf(ANA)).gifts).toEqual({ torta: 0, floare: 1 });
+    await pool.query("UPDATE bot_state SET updated_at = now() - interval '8 days' WHERE key = $1", [`home_visit:${G}:${ANA}:${VLAD}`]);
+    expect((await homeOf(ANA)).gifts).toEqual({ torta: 0, floare: 0 });
+  });
+
+  it("două apăsări deodată lasă un singur dar", async () => {
+    const results = await Promise.allSettled([1, 2, 3].map(() => visitHome(guild, VLAD, homeId(G, ANA), "torta")));
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("nu poți vizita casa ta, una ascunsă sau una inventată, nici prea multe pe zi", async () => {
+    await expect(visitHome(guild, ANA, homeId(G, ANA), "torta")).rejects.toThrow("casa ta");
+    await expect(visitHome(guild, VLAD, "inventat", "torta")).rejects.toMatchObject({ status: 404 });
+    await expect(visitHome(guild, VLAD, homeId(G, ANA), "bombă")).rejects.toMatchObject({ status: 400 });
+    for (let i = 0; i < VISITS_A_DAY; i++) await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ($1, 'torta', now())", [`home_visit:${G}:99900000000000${100 + i}:${VLAD}`]);
+    await expect(visitHome(guild, VLAD, homeId(G, ANA), "torta")).rejects.toMatchObject({ status: 429 });
+    await press("home_hide");
+    await expect(visitHome(guild, VLAD, homeId(G, ANA), "torta")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("strălucesc doar cele mai vizitate case, de la 3 oameni în sus", async () => {
+    for (let i = 0; i < 3; i++) await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ($1, 'floare', now())", [`home_visit:${G}:${ANA}:99900000000000${100 + i}`]);
+    await visitHome(guild, ANA, homeId(G, VLAD), "torta");
+    expect([(await homeOf(ANA)).star, (await homeOf(VLAD)).star]).toEqual([true, false]);
+  });
+});
+
+describe("construcțiile din mesaje", () => {
+  const ANA = "881000000000000011";
+  const wrote = (day: string, messages: number) => pool.query("INSERT INTO discord_daily_users (guild_id, day, user_id, message_count) VALUES ($1, $2, $3, $4)", [G, day, ANA, messages]);
+  const yard = async () => (await publicHomes(guild, kingdomMap)).find((home) => home.id === homeId(G, ANA))!.built;
+
+  it("fiecare mesaj aduce o cărămidă, cu limită pe zi", async () => {
+    await wrote("2026-12-01", 30); await wrote("2026-12-02", 5_000);
+    expect((await siteHome(guild, ANA)).home).toMatchObject({ bricks: 30 + BRICKS_A_DAY });
+  });
+  it("construiește, scade cărămizile și nu lasă pe datorie sau de două ori", async () => {
+    await wrote("2026-12-01", 180);
+    await buildHome(guild, ANA, "gard");
+    expect(await yard()).toEqual(["gard"]);
+    expect((await siteHome(guild, ANA)).home!.bricks).toBe(130);
+    await expect(buildHome(guild, ANA, "gard")).rejects.toMatchObject({ status: 409 });
+    await expect(buildHome(guild, ANA, "gradina")).rejects.toThrow("20 cărămizi");
+    await expect(buildHome(guild, ANA, "palat")).rejects.toMatchObject({ status: 400 });
+  });
+  it("două construcții cerute deodată nu trec peste ce ai strâns", async () => {
+    await wrote("2026-12-01", 160);
+    await Promise.allSettled([buildHome(guild, ANA, "gard"), buildHome(guild, ANA, "gradina")]);
+    expect(await yard()).toHaveLength(1);
   });
 });
 

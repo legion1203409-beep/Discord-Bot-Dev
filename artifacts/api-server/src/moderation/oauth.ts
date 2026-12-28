@@ -191,8 +191,8 @@ export function beginAppealOAuth(res: Response, guildId: string): string {
 }
 
 /** Pagina „Profilul meu”: doar cine ești (identify). */
-export function beginProfileOAuth(res: Response): string {
-  return beginOAuth(res, { purpose: "profile" });
+export function beginProfileOAuth(res: Response, returnTo?: "/harta?casa=mea"): string {
+  return beginOAuth(res, { purpose: "profile", ...(returnTo ? { returnTo } : {}) });
 }
 
 /** Autentificare pe Cronica Cenușii: doar cine ești (identify). */

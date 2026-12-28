@@ -12,6 +12,12 @@ export function agoText(at: number | null, now: number): string {
   return seconds < 60 ? `${seconds} s` : seconds < 3_600 ? `${Math.round(seconds / 60)} min` : "peste o oră";
 }
 
+/** Când a trecut un vizitator: ore, apoi zile. */
+export function visitText(at: number, now: number): string {
+  const hours = Math.floor((now - at) / 3_600_000), days = Math.floor(hours / 24);
+  return hours < 1 ? "acum" : hours === 1 ? "acum o oră" : hours < 20 ? `acum ${hours} ore` : hours < 24 ? `acum ${hours} de ore` : days === 1 ? "acum o zi" : `acum ${days} zile`;
+}
+
 /** Rândul de sub titlu. */
 export function nowText(map: PublicMap | null, failed: boolean, names: Record<string, string>): string {
   if (!map) return failed ? "Nu pot afla acum ce se vorbește. Mai încerc." : "Regatul se trezește…";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findHomes, homeText, mapHomes, residentsOf } from "./homes";
+import { findHomes, giftText, homeText, mapHomes, residentsOf } from "./homes";
 import { HOMES_MAX, ISLANDS_MAX, ISLAND_NAMES, islandSpots } from "./village";
 
 const home = (id: string, level: number, more = {}) => ({ id, name: id, level, theme: "gheata", boost: false, ...more });
@@ -16,8 +16,17 @@ describe("casele membrilor", () => {
   });
   it("spune ce casă are fiecare", () => {
     expect([1, 5, 15, 30, 50].map((level) => homeText({ level, boost: false }))).toEqual(["Cort", "Colibă", "Casă", "Conac", "Castel"]);
-    expect(homeText({ level: 20, boost: true })).toBe("Casă, cu steag de aur");
+    expect(homeText({ level: 20, boost: true })).toBe("Casă, dă boost");
+    expect(homeText({ level: 20, boost: false, star: true })).toBe("Casă, foarte vizitată");
     expect(mapHomes([home("x", 1, { theme: "necunoscută" })])[0]!.color).toBe("#c04a24");
+  });
+  it("culoarea aleasă trece peste cea de la /rank", () => {
+    expect(mapHomes([home("x", 1, { roof: "#112233", flag: "#ffffff" })])[0]).toMatchObject({ color: "#112233", flag: "#ffffff", light: null });
+  });
+  it("numără darurile pe românește", () => {
+    expect(giftText({ torta: 1, floare: 2 })).toBe("La poartă: o torță și 2 flori.");
+    expect(giftText({ torta: 21, floare: 0 })).toBe("La poartă: 21 de torțe.");
+    expect(giftText(undefined)).toContain("n-a trecut nimeni");
   });
   it("insulele nu se ating și au mereu de unde să pornească podul", () => {
     const all = islandSpots(99);

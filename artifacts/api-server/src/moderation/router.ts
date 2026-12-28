@@ -206,6 +206,8 @@ import { ChannelNamesAiError, MAX_THEME_LENGTH, channelNamesAiAvailable, normali
 import { normalizeActiveTopConfig } from "../bot/active-top";
 import { loadActiveTopSettings, saveActiveTopSettings } from "../bot/db";
 import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
+import { buildHome, decorateHome, siteHome, visitHome } from "../bot/homes";
+import { HomeError } from "../bot/home-style";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
 import { buildMemberProfile, buildOtherMemberProfile, isGuildMember, searchProfiles, topProfiles } from "./member-profile";
 import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from "./appeal-auth";
@@ -2156,8 +2158,8 @@ async function finishCronicaOAuth(req: Request, res: Response, returnTo: string 
 }
 
 /** Întoarcere pe „Profilul meu”: cookie-ul de profil, apoi înapoi pe /profil. */
-async function finishProfileOAuth(req: Request, res: Response): Promise<void> {
-  const back = (error?: string) => res.redirect(error ? `/profil?profile_error=${error}` : "/profil");
+async function finishProfileOAuth(req: Request, res: Response, toMap: boolean): Promise<void> {
+  const back = (error?: string) => res.redirect(toMap ? (error ? "/harta?casa=eroare" : "/harta?casa=mea") : error ? `/profil?profile_error=${error}` : "/profil");
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined;
   if (oauthError === "access_denied") { back("cancelled"); return; }
   const code = typeof req.query.code === "string" ? req.query.code : undefined;
@@ -2204,6 +2206,34 @@ async function profileViewer(req: Request, res: Response): Promise<boolean> {
   }
   return true;
 }
+
+/** Casa de pe hartă a celui logat: decorul ei și darurile la vecini. */
+type HomeGuild = Parameters<typeof siteHome>[0];
+async function homeVisitor(req: Request, res: Response): Promise<{ guild: HomeGuild; userId: string } | null> {
+  res.setHeader("Cache-Control", "no-store");
+  const identity = profileIdentityFromRequest(req);
+  if (!identity) { res.status(401).json({ error: "Conectează-te cu Discord." }); return null; }
+  if (!profileLookupAllowed(identity.userId)) { res.status(429).json({ error: "Prea repede. Mai încearcă peste un minut." }); return null; }
+  const guild = getModerationClient()?.guilds.cache.get(GUILD_ID);
+  if (!guild) { res.status(503).json({ error: "Botul nu e conectat acum. Mai încearcă puțin." }); return null; }
+  if (!(await isGuildMember(getModerationClient(), GUILD_ID, identity.userId))) { res.status(403).json({ error: "Doar membrii regatului au case. Intră întâi pe server." }); return null; }
+  return { guild, userId: identity.userId };
+}
+const homeRoute = (work: (who: { guild: HomeGuild; userId: string }, req: Request) => Promise<unknown>) => asyncRoute(async (req, res) => {
+  const who = await homeVisitor(req, res);
+  if (!who) return;
+  try {
+    await work(who, req);
+    res.json(await siteHome(who.guild, who.userId));
+  } catch (error) {
+    if (!(error instanceof HomeError)) throw error;
+    res.status(error.status).json({ error: error.message });
+  }
+});
+router.get("/profile/home", homeRoute(async () => undefined));
+router.put("/profile/home", homeRoute(({ guild, userId }, req) => decorateHome(guild, userId, req.body)));
+router.post("/profile/home/build", homeRoute(({ guild, userId }, req) => buildHome(guild, userId, req.body?.id)));
+router.post("/profile/home/visit", homeRoute(({ guild, userId }, req) => visitHome(guild, userId, req.body?.id, req.body?.gift)));
 
 router.get("/profile/u/:userId", asyncRoute(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -2318,7 +2348,7 @@ router.get("/oauth/discord", (req, res) =>
       return;
     }
     if (req.query.profile === "1") {
-      res.redirect(beginProfileOAuth(res));
+      res.redirect(beginProfileOAuth(res, req.query.to === "harta" ? "/harta?casa=mea" : undefined));
       return;
     }
     if (req.query.appeal === "1") {
@@ -2435,7 +2465,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
     return;
   }
   if (pendingState.purpose === "profile") {
-    await finishProfileOAuth(req, res);
+    await finishProfileOAuth(req, res, pendingState.returnTo === "/harta?casa=mea");
     return;
   }
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined

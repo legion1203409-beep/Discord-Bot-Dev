@@ -6,11 +6,13 @@
 import "./map.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { useHomes } from "../../../hooks/public/use-homes";
+import { useHomes, type PublicHome } from "../../../hooks/public/use-homes";
+import { HOME_LOGIN_URL, useMyHome, type Gift, type HomePart, type HomeStyle } from "../../../hooks/public/use-my-home";
 import { useMap } from "../../../hooks/public/use-map";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { armorFor, builtFor, dateLook } from "./growth";
-import { findHomes, homeText, mapHomes, residentsOf } from "./homes";
+import { HomeCard } from "./HomeCard";
+import { findHomes, homeText, mapHome, mapHomes, residentsOf } from "./homes";
 import { agoText, fullness, growthText, nowText } from "./map-text";
 import { KINGDOM, PLACE_NAMES } from "./places";
 import { ISLAND_NAMES } from "./village";
@@ -37,7 +39,12 @@ export function MapPage() {
   const { season, holiday, hour } = useMemo(() => dateLook(new Date(minute * 60_000)), [minute]);
   const { homes, ready } = useHomes();
   const closed = map !== null && !map.enabled;
-  const residents = useMemo(() => (closed ? [] : residentsOf(homes)), [homes, closed]);
+  // Ce ai schimbat tu acum (decor, daruri) se vede imediat, fără să refacem harta.
+  const [fresh, setFresh] = useState<Record<string, Partial<PublicHome>>>({});
+  const shown = useMemo(() => homes.map((home) => (fresh[home.id] ? { ...home, ...fresh[home.id] } : home)), [homes, fresh]);
+  const residents = useMemo(() => (closed ? [] : residentsOf(shown)), [shown, closed]);
+  const me = useMyHome();
+  const [note, setNote] = useState<string | null>(null);
   const isles = (residents.at(-1)?.isle ?? -1) + 1;
   // `spot`: pe ce insulă ești și ce casă e deschisă; null = ești în regat.
   const [spot, setSpot] = useState<{ isle: number; home: number | null } | null>(null);
@@ -46,8 +53,8 @@ export function MapPage() {
   const known = (map !== null || failed) && ready;
   const built = builtFor(map?.members ?? 0), armor = armorFor(map?.boosts ?? 0);
   const growth = map?.enabled ? growthText(map.members, map.boosts) : null;
-  const latest = useRef({ places, chosen, hour, spot });
-  latest.current = { places, chosen, hour, spot };
+  const latest = useRef({ places, chosen, hour, spot, shown });
+  latest.current = { places, chosen, hour, spot, shown };
   const here = chosen ? live.get(chosen) : undefined;
 
   useEffect(() => {
@@ -61,7 +68,7 @@ export function MapPage() {
       world.current = createWorld(host.current!, pins.current!, {
         onChoose: (id) => { setChosen(id); if (id) setSpot(null); }, onFollow: (on) => { setFollow(on); if (on) setSpot(null); },
         onHome: (home, isle) => { setQuery(""); setChosen(null); setSpot((old) => ({ isle, home: old?.home === home ? null : home })); },
-      }, { season, holiday, hour: latest.current.hour, built, armor, homes: mapHomes(closed ? [] : homes) });
+      }, { season, holiday, hour: latest.current.hour, built, armor, homes: mapHomes(closed ? [] : latest.current.shown) });
       world.current.update(latest.current.places);
       if (latest.current.chosen) world.current.choose(latest.current.chosen);
       if (latest.current.spot) world.current.visit(true, latest.current.spot.home, latest.current.spot.isle);
@@ -74,6 +81,55 @@ export function MapPage() {
   useEffect(() => { if (spot) world.current?.visit(true, spot.home, spot.isle); }, [spot]);
   // Linkul „Vezi casa mea” de pe Discord deschide direct casa.
   const link = useRef(new URLSearchParams(window.location.search).get("casa"));
+  useEffect(() => {
+    if (link.current === "mea") { link.current = null; void openMine(true); }
+    if (link.current === "eroare") { link.current = null; setNote("Conectarea n-a mers. Apasă iar pe „Casa mea”."); }
+    // Doar la intrare; `openMine` citește mereu ce e nou.
+  }, []);
+  /** Casa ta: dacă nu ești conectat, te trimite întâi la Discord. */
+  const [wanted, setWanted] = useState<string | null>(null);
+  async function openMine(quiet = false) {
+    setNote(null);
+    const got = await me.load();
+    if (got?.home?.hidden) setNote("Casa ta e ascunsă. O arăți din butonul „Casa mea” de pe Discord.");
+    else if (got?.home) setWanted(got.home.id);
+    else if (got) setNote("Încă n-ai casă. Scrie pe chat sau intră pe voce și îți apare un cort.");
+    else setWanted(quiet ? "ask" : "login");
+  }
+  useEffect(() => {
+    if (!wanted || me.busy) return;
+    if (wanted === "login") { setWanted(null); if (me.login === "out") window.location.assign(HOME_LOGIN_URL); return; }
+    if (wanted === "ask") { setWanted(null); if (me.login === "out") setNote("Apasă pe „Casa mea” și conectează-te cu Discord."); return; }
+    if (!known) return;
+    const mine = residents.find((home) => home.id === wanted);
+    setWanted(null);
+    if (mine) { setChosen(null); setQuery(""); setSpot({ isle: mine.isle, home: mine.index }); }
+    else setNote("Casa ta se ridică acum. Reîncarcă pagina peste un minut.");
+  }, [wanted, me.busy, me.login, known, residents]);
+  useEffect(() => { if (wanted === null && me.error && !spot) setNote(me.error); }, [me.error]);
+  useEffect(() => { if (spot || chosen) setNote(null); }, [spot, chosen]);
+  // Prima casă deschisă: aflăm cine ești, ca să știm ce butoane arătăm.
+  const opened = spot?.home ?? null;
+  useEffect(() => { if (opened !== null && me.login === "unknown" && !me.busy && !me.error) void me.load(); }, [opened, me.login, me.busy, me.error]);
+  const restyle = (home: PublicHome, patch: Partial<PublicHome>) => {
+    setFresh((old) => ({ ...old, [home.id]: { ...old[home.id], ...patch } }));
+    const index = homes.findIndex((item) => item.id === home.id);
+    if (index >= 0) world.current?.restyle(index, mapHome({ ...home, ...patch }));
+  };
+  const decorate = async (home: PublicHome, style: HomeStyle) => {
+    if (!me.home) return;
+    const tone = (from: HomeStyle) => Object.fromEntries((["roof", "flag", "light"] as HomePart[]).map((part) => [part, me.home!.options[part].find((item) => item.id === from[part])?.color ?? null]));
+    const before = tone(me.home.style);
+    restyle(home, tone(style));
+    if (!(await me.decorate(style))) restyle(home, before);
+  };
+  const build = async (home: PublicHome, id: string) => {
+    const got = await me.build(id);
+    if (got?.home) restyle(home, { built: got.home.buildings.filter((item) => item.built).map((item) => item.id) });
+  };
+  const leaveGift = async (home: PublicHome, gift: Gift) => {
+    if (await me.visit(home.id, gift)) restyle(home, { gifts: { torta: 0, floare: 0, ...home.gifts, [gift]: (home.gifts?.[gift] ?? 0) + 1 } });
+  };
   useEffect(() => {
     const mine = link.current ? residents.find((home) => home.id === link.current) : undefined;
     if (!mine || !known) return;
@@ -105,12 +161,12 @@ export function MapPage() {
   const pick = (id: string) => { setSpot(null); setChosen((old) => (old === id ? null : id)); };
   const home = spot && spot.home !== null ? residents.find((item) => item.index === spot.home) : undefined;
   return (
-    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}`} data-testid="kingdom-map">
+    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}${spot && spot.home !== null ? " is-house" : ""}`} data-testid="kingdom-map">
       <div className="kmap-world" ref={host}><div className="kmap-pins" ref={pins} /></div>
       <header>
         <Link href="/server" className="kmap-back">Înapoi la server</Link>
         <h1>Harta Regatului</h1>
-        <p role="status">{closed ? "Harta e închisă pentru moment." : spot ? (home ? `${home.name}, nivelul ${home.level}. ${homeText(home)}.` : "Fiecare casă e a unui membru și crește cu nivelul lui. Apasă pe una.") : party ? "Cineva tocmai a dat boost! Dragonul sărbătorește." : nowText(map, failed, PLACE_NAMES)}</p>
+        <p role="status">{closed ? "Harta e închisă pentru moment." : note ?? (spot ? (home ? `${home.name}, nivelul ${home.level}. ${homeText(home)}.` : "Fiecare casă e a unui membru și crește cu nivelul lui. Apasă pe una.") : party ? "Cineva tocmai a dat boost! Dragonul sărbătorește." : nowText(map, failed, PLACE_NAMES))}</p>
         {growth ? <p className="kmap-level">{growth.title}</p> : null}
         {flat ? <p>Browserul tău nu poate desena harta 3D, dar locurile din listă te duc pe canale.</p> : null}
       </header>
@@ -177,11 +233,13 @@ export function MapPage() {
           <p className="kmap-join">Nu ești pe server? <a href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră întâi aici</a>.</p>
         </section>
       ) : null}
+      {spot && home ? <HomeCard key={home.id} home={home} me={me} now={now} onClose={() => setSpot({ isle: home.isle, home: null })} onDecorate={(style) => void decorate(home, style)} onBuild={(id) => void build(home, id)} onVisit={(gift) => void leaveGift(home, gift)} /> : null}
       <div className="kmap-bar">
         <a className="kmap-cta" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe server</a>
         {flat ? null : (
           <>
             {isles ? <button type="button" className="kmap-cartier" onClick={() => (spot ? leave() : (setChosen(null), setSpot({ isle: 0, home: null })))} data-testid="map-cartier">{spot ? "Înapoi la regat" : "Casele membrilor"}</button> : null}
+            {isles ? <button type="button" className="kmap-mine" disabled={me.busy} onClick={() => void openMine()} data-testid="map-mine">Casa mea</button> : null}
             <button type="button" className="kmap-dragon" aria-pressed={follow} onClick={() => world.current?.follow(!follow)} data-testid="map-dragon">Urmărește dragonul</button>
             <div className="kmap-zoom">
               <button type="button" aria-label="Apropie" onClick={() => world.current?.zoom(1)}>+</button>

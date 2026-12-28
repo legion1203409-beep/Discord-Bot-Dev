@@ -1,4 +1,5 @@
 import type { Look } from "./growth";
+import type { MapHome } from "./homes";
 export interface LivePlace { id: string; channel: string; messages: number; people: number; lastAt: number | null }
 export interface KingdomWorld {
   update(live: readonly LivePlace[]): void;
@@ -6,6 +7,8 @@ export interface KingdomWorld {
   follow(on: boolean): void;
   /** Mergi pe insulele membrilor: cu `home` la casa lui (numărul din lista dată), altfel pe insula `isle`. */
   visit(go: true, home: number | null, isle?: number): void;
+  /** Schimbă o casă pe loc. */
+  restyle(home: number, patch: Partial<MapHome>): void;
   zoom(step: number): void;
   setHour(hour: number): void;
   celebrate(): void;

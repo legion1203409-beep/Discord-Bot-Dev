@@ -5,8 +5,9 @@ import { HOMES_MAX, HOME_STEPS, ISLANDS_MAX, homeStep } from "./village";
 export const ROOFS: Record<string, string> = {
   cenusa: "#c04a24", gheata: "#4a9ad8", noapte: "#6a4ad0", padure: "#3f9a54", ocean: "#1a9aa8", craciun: "#c02a38", galaxie: "#c83aa8", aur: "#dca232", neon: "#ff4aa8",
 };
-export interface MapHome { name: string; level: number; color: string; boost: boolean }
-export const mapHomes = (homes: readonly PublicHome[]): MapHome[] => homes.map(({ name, level, theme, boost }) => ({ name, level, boost, color: ROOFS[theme] ?? ROOFS.cenusa! }));
+export interface MapHome { name: string; level: number; color: string; boost: boolean; flag: string | null; light: string | null; gifts: { torta: number; floare: number }; star: boolean; built: readonly string[] }
+export const mapHome = ({ name, level, theme, boost, roof, flag, light, gifts, star, built }: PublicHome): MapHome => ({ name, level, boost, color: roof ?? ROOFS[theme] ?? ROOFS.cenusa!, flag: flag ?? null, light: light ?? null, gifts: gifts ?? { torta: 0, floare: 0 }, star: Boolean(star), built: built ?? [] });
+export const mapHomes = (homes: readonly PublicHome[]): MapHome[] => homes.map(mapHome);
 
 export type Resident = PublicHome & { index: number; isle: number };
 /** Aceeași ordine ca în world.js: nivelul cel mai mare pe insula de lângă regat. */
@@ -19,7 +20,14 @@ export const findHomes = (residents: readonly Resident[], query: string): Reside
   return wanted ? residents.filter((home) => plain(home.name).includes(wanted)).slice(0, HOMES_MAX) : [];
 };
 
-export function homeText({ level, boost }: Pick<PublicHome, "level" | "boost">): string {
+export function homeText({ level, boost, star }: Pick<PublicHome, "level" | "boost" | "star">): string {
   const step = homeStep(level);
-  return `${HOME_STEPS[step]!.name}${boost ? ", cu steag de aur" : ""}`;
+  return `${HOME_STEPS[step]!.name}${boost ? ", dă boost" : ""}${star ? ", foarte vizitată" : ""}`;
+}
+
+/** „2 torțe și o floare la poartă”. */
+export function giftText(gifts: PublicHome["gifts"]): string {
+  const count = (n: number, one: string, many: string) => (n === 0 ? "" : n === 1 ? one : `${n} ${n % 100 >= 20 || n % 100 === 0 ? "de " : ""}${many}`);
+  const parts = [count(gifts?.torta ?? 0, "o torță", "torțe"), count(gifts?.floare ?? 0, "o floare", "flori")].filter(Boolean);
+  return parts.length ? `La poartă: ${parts.join(" și ")}.` : "Încă n-a trecut nimeni săptămâna asta.";
 }

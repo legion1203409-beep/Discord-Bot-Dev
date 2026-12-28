@@ -1,0 +1,216 @@
+/**
+ * Decorul caselor de pe Harta Regatului și vizitele. Fiecare membru își alege pe
+ * site acoperișul, steagul și lumina; o parte se deschid la niveluri mai mari
+ * sau la boost. La casa altcuiva lași o torță sau o floare: ține 7 zile, iar
+ * numele celor care au trecut le vede doar stăpânul casei. Fiecare mesaj scris pe
+ * server aduce o cărămidă, iar din cărămizi se construiesc lucruri lângă casă.
+ */
+import type { Guild } from "discord.js";
+import { pool } from "@workspace/db";
+import { z } from "zod";
+import { activityLevelForXp } from "./activity-ranks-core";
+import { ensureActivityRanksTable } from "./activity-ranks";
+import { ensureDailyStatsTables } from "./daily-stats";
+import { ensureBotStateTable } from "./db";
+
+type Choice = { id: string; label: string; color: string | null; level: number; boost?: true };
+/** Prima din fiecare e cea obișnuită; `color: null` = cum era casa înainte. */
+export const HOME_CHOICES = {
+  roof: [
+    { id: "tema", label: "Ca tema de la /rank", color: null, level: 0 },
+    { id: "rubin", label: "Rubin", color: "#a3201c", level: 0 },
+    { id: "muschi", label: "Mușchi", color: "#5c7a34", level: 0 },
+    { id: "ardezie", label: "Ardezie", color: "#56607c", level: 5 },
+    { id: "mare", label: "Mare", color: "#1f7f9c", level: 5 },
+    { id: "ametist", label: "Ametist", color: "#7a3fc4", level: 15 },
+    { id: "noapte", label: "Miez de noapte", color: "#2b2640", level: 15 },
+    { id: "gheata", label: "Gheață", color: "#a9dcf2", level: 30 },
+    { id: "aur", label: "Aur", color: "#e2ad2f", level: 50 },
+    { id: "trandafir", label: "Trandafir", color: "#ff6fa8", level: 0, boost: true },
+  ],
+  flag: [
+    { id: "fara", label: "Fără steag", color: null, level: 0 },
+    { id: "rosu", label: "Roșu", color: "#d23a2c", level: 5 },
+    { id: "alb", label: "Alb", color: "#f2ede4", level: 5 },
+    { id: "albastru", label: "Albastru", color: "#3f7fe0", level: 15 },
+    { id: "verde", label: "Verde", color: "#3fae5a", level: 15 },
+    { id: "negru", label: "Negru", color: "#241d2c", level: 30 },
+    { id: "aur", label: "Aur", color: "#ffcf3a", level: 0, boost: true },
+  ],
+  light: [
+    { id: "calda", label: "Caldă", color: null, level: 0 },
+    { id: "rosie", label: "Jar", color: "#ff4a2a", level: 5 },
+    { id: "albastra", label: "Albastră", color: "#4aa8ff", level: 15 },
+    { id: "verde", label: "Verde", color: "#5dff8a", level: 30 },
+    { id: "mov", label: "Violet", color: "#b478ff", level: 50 },
+    { id: "roz", label: "Roz", color: "#ff6fc8", level: 0, boost: true },
+  ],
+} as const satisfies Record<string, readonly Choice[]>;
+export type HomePart = keyof typeof HOME_CHOICES;
+export type HomeStyle = Record<HomePart, string>;
+export const HOME_PARTS = Object.keys(HOME_CHOICES) as HomePart[];
+export const homeStyleSchema = z.object({ roof: z.string().max(20), flag: z.string().max(20), light: z.string().max(20) }).strict();
+
+export type HomeOwner = { level: number; boost: boolean };
+const choicesOf = (part: HomePart): readonly Choice[] => HOME_CHOICES[part];
+const open = (choice: Choice, owner: HomeOwner) => owner.level >= choice.level && (!choice.boost || owner.boost);
+
+/** Decorul care se vede. Ce nu mai ai voie (ai oprit boostul) cade la cel obișnuit; boosterii au steag de aur din start. */
+export function wornStyle(saved: Partial<HomeStyle> | null | undefined, owner: HomeOwner): HomeStyle {
+  const pick = (part: HomePart, usual: string) => {
+    const choice = choicesOf(part).find((item) => item.id === saved?.[part]);
+    return choice && open(choice, owner) ? choice.id : usual;
+  };
+  return { roof: pick("roof", "tema"), flag: pick("flag", owner.boost ? "aur" : "fara"), light: pick("light", "calda") };
+}
+export const styleColors = (style: HomeStyle) => Object.fromEntries(HOME_PARTS.map((part) => [part, choicesOf(part).find((item) => item.id === style[part])?.color ?? null])) as Record<HomePart, string | null>;
+/** Ce poate alege membrul, cu motivul pentru cele încuiate. */
+export const styleOptions = (owner: HomeOwner) => Object.fromEntries(HOME_PARTS.map((part) => [part, choicesOf(part).map((choice) => ({
+  id: choice.id, label: choice.label, color: choice.color, open: open(choice, owner), need: open(choice, owner) ? null : choice.boost ? "boost" : `nivel ${choice.level}`,
+}))])) as Record<HomePart, Array<{ id: string; label: string; color: string | null; open: boolean; need: string | null }>>;
+
+const styleKey = (guildId: string, userId: string) => `home_style:${guildId}:${userId}`;
+const readStyle = (value: string | undefined): Partial<HomeStyle> | null => { try { return homeStyleSchema.partial().parse(JSON.parse(value ?? "null")); } catch { return null; } };
+
+export async function stylesOf(guildId: string, userIds: string[]): Promise<Map<string, Partial<HomeStyle>>> {
+  if (!userIds.length) return new Map();
+  const { rows } = await pool.query<{ key: string; value: string }>("SELECT key, value FROM bot_state WHERE key = ANY($1::text[])", [userIds.map((id) => styleKey(guildId, id))]);
+  return new Map(rows.flatMap((row) => { const style = readStyle(row.value); return style ? [[row.key.split(":")[2]!, style] as const] : []; }));
+}
+
+export class HomeError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+
+export async function saveHomeStyle(guildId: string, userId: string, owner: HomeOwner, input: unknown): Promise<HomeStyle> {
+  const parsed = homeStyleSchema.safeParse(input);
+  if (!parsed.success) throw new HomeError(400, "Alegerea nu e bună. Reîncarcă pagina.");
+  for (const part of HOME_PARTS) {
+    const choice = choicesOf(part).find((item) => item.id === parsed.data[part]);
+    if (!choice) throw new HomeError(400, "Alegerea nu e bună. Reîncarcă pagina.");
+    if (!open(choice, owner)) throw new HomeError(403, choice.boost ? `„${choice.label}” e pentru cei care dau boost.` : `„${choice.label}” se deschide la nivelul ${choice.level}.`);
+  }
+  await ensureBotStateTable();
+  await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [styleKey(guildId, userId), JSON.stringify(parsed.data)]);
+  return parsed.data;
+}
+
+/* ------------------------------------------------------------------ */
+/* Construcții                                                          */
+/* ------------------------------------------------------------------ */
+
+export const BUILDINGS = [
+  { id: "gard", label: "Gard de lemn", cost: 50 },
+  { id: "gradina", label: "Grădină cu flori", cost: 150 },
+  { id: "felinare", label: "Felinare la poartă", cost: 300 },
+  { id: "fantana", label: "Fântână", cost: 600 },
+  { id: "turn", label: "Turn de pază", cost: 1_500 },
+  { id: "statuie", label: "Dragon de aur", cost: 4_000 },
+] as const;
+/** Peste atâtea mesaje într-o zi nu mai vin cărămizi, ca să nu merite spamul. */
+export const BRICKS_A_DAY = 200;
+const builtKey = (guildId: string, userId: string) => `home_built:${guildId}:${userId}`;
+const readBuilt = (value: string | undefined): string[] => {
+  try { const list: unknown = JSON.parse(value ?? "[]"); return Array.isArray(list) ? BUILDINGS.filter((item) => list.includes(item.id)).map((item) => item.id) : []; } catch { return []; }
+};
+
+export async function buildingsOf(guildId: string, userIds: string[]): Promise<Map<string, string[]>> {
+  if (!userIds.length) return new Map();
+  const { rows } = await pool.query<{ key: string; value: string }>("SELECT key, value FROM bot_state WHERE key = ANY($1::text[])", [userIds.map((id) => builtKey(guildId, id))]);
+  return new Map(rows.map((row) => [row.key.split(":")[2]!, readBuilt(row.value)]));
+}
+
+/** Câte cărămizi a strâns omul din toate mesajele lui și câte a pus deja. */
+export async function bricksOf(guildId: string, userId: string): Promise<{ earned: number; left: number; built: string[] }> {
+  await ensureDailyStatsTables();
+  const [{ rows }, built] = await Promise.all([
+    pool.query<{ earned: number }>("SELECT COALESCE(SUM(LEAST(message_count, $3)), 0)::int AS earned FROM discord_daily_users WHERE guild_id = $1 AND user_id = $2", [guildId, userId, BRICKS_A_DAY]),
+    buildingsOf(guildId, [userId]).then((all) => all.get(userId) ?? []),
+  ]);
+  const earned = rows[0]?.earned ?? 0, spent = BUILDINGS.reduce((sum, item) => sum + (built.includes(item.id) ? item.cost : 0), 0);
+  return { earned, left: Math.max(0, earned - spent), built };
+}
+
+export async function buildAtHome(guildId: string, userId: string, id: unknown): Promise<void> {
+  const item = BUILDINGS.find((building) => building.id === id);
+  if (!item) throw new HomeError(400, "Construcția asta nu există. Reîncarcă pagina.");
+  await ensureBotStateTable();
+  const { left, built } = await bricksOf(guildId, userId);
+  if (built.includes(item.id)) throw new HomeError(409, "O ai deja construită.");
+  if (left < item.cost) throw new HomeError(403, `Îți mai trebuie ${item.cost - left} cărămizi. Fiecare mesaj aduce una.`);
+  // Se scrie doar dacă nimic nu s-a schimbat între timp: două apăsări deodată nu cheltuie aceleași cărămizi de două ori.
+  const before = (await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [builtKey(guildId, userId)])).rows[0]?.value ?? null;
+  const same = JSON.stringify(readBuilt(before ?? undefined)) === JSON.stringify(built);
+  const saved = same ? await pool.query(
+    "INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now() WHERE bot_state.value = $3",
+    [builtKey(guildId, userId), JSON.stringify([...built, item.id]), before ?? ""],
+  ) : null;
+  if (!saved?.rowCount) throw new HomeError(409, "Se construia deja ceva. Mai apasă o dată.");
+}
+
+/* ------------------------------------------------------------------ */
+/* Vizite                                                               */
+/* ------------------------------------------------------------------ */
+
+export const GIFTS = ["torta", "floare"] as const;
+export type Gift = (typeof GIFTS)[number];
+export type GiftCount = Record<Gift, number>;
+/** Atâtea case poate vizita un om într-o zi. */
+export const VISITS_A_DAY = 25;
+const visitPrefix = (guildId: string) => `home_visit:${guildId}:`;
+const like = (prefix: string) => `${prefix.replaceAll("_", "\\_")}%`;
+
+/** Darurile din ultimele 7 zile, pe case. Un rând pentru fiecare om și casă, deci numărul e chiar câți oameni au trecut. */
+export async function giftsOf(guildId: string): Promise<Map<string, GiftCount>> {
+  const { rows } = await pool.query<{ owner: string; gift: string; n: number }>(
+    "SELECT split_part(key, ':', 3) AS owner, value AS gift, count(*)::int AS n FROM bot_state WHERE key LIKE $1 AND updated_at > now() - interval '7 days' GROUP BY 1, 2", [like(visitPrefix(guildId))],
+  );
+  const out = new Map<string, GiftCount>();
+  for (const { owner, gift, n } of rows) {
+    if (!GIFTS.includes(gift as Gift)) continue;
+    const count = out.get(owner) ?? { torta: 0, floare: 0 };
+    count[gift as Gift] += n;
+    out.set(owner, count);
+  }
+  return out;
+}
+
+export async function leaveGift(guildId: string, visitorId: string, ownerId: string, gift: unknown): Promise<void> {
+  if (!GIFTS.includes(gift as Gift)) throw new HomeError(400, "Poți lăsa o torță sau o floare.");
+  if (visitorId === ownerId) throw new HomeError(400, "Asta e casa ta. Lasă un dar la vecini.");
+  await ensureBotStateTable();
+  const { rows } = await pool.query<{ n: number }>("SELECT count(*)::int AS n FROM bot_state WHERE key LIKE $1 AND updated_at > now() - interval '1 day'", [`${like(visitPrefix(guildId))}:${visitorId}`]);
+  if ((rows[0]?.n ?? 0) >= VISITS_A_DAY) throw new HomeError(429, "Ai trecut pe la destule case azi. Mai treci mâine.");
+  // O dată pe zi la aceeași casă; condiția e în scriere, ca două apăsări deodată să nu treacă amândouă.
+  const saved = await pool.query(
+    `INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now() WHERE bot_state.updated_at < now() - interval '1 day'`,
+    [`${visitPrefix(guildId)}${ownerId}:${visitorId}`, gift],
+  );
+  if (!saved.rowCount) throw new HomeError(409, "Ai trecut deja azi pe aici. Poți lăsa alt dar mâine.");
+}
+
+export type Visit = { name: string; gift: Gift; at: number };
+/** Cine a trecut pe la casa ta în ultimele 7 zile, cei mai noi întâi. */
+export async function visitsTo(guild: Guild, ownerId: string): Promise<Visit[]> {
+  const { rows } = await pool.query<{ visitor: string; gift: Gift; at: Date }>(
+    "SELECT split_part(key, ':', 4) AS visitor, value AS gift, updated_at AS at FROM bot_state WHERE key LIKE $1 AND updated_at > now() - interval '7 days' ORDER BY updated_at DESC LIMIT 20", [like(`${visitPrefix(guild.id)}${ownerId}:`)],
+  );
+  const missing = rows.map((row) => row.visitor).filter((id) => !guild.members.cache.has(id));
+  const fetched = missing.length ? await guild.members.fetch({ user: missing }).catch(() => null) : null;
+  return rows.map(({ visitor, gift, at }) => ({ name: ((guild.members.cache.get(visitor) ?? fetched?.get(visitor))?.displayName ?? "Fost membru").replace(/\s+/g, " ").trim().slice(0, 32), gift, at: new Date(at).getTime() }));
+}
+/** Casele la care ai lăsat ceva azi. */
+export async function visitedToday(guildId: string, visitorId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ owner: string }>("SELECT split_part(key, ':', 3) AS owner FROM bot_state WHERE key LIKE $1 AND updated_at > now() - interval '1 day'", [`${like(visitPrefix(guildId))}:${visitorId}`]);
+  return rows.map((row) => row.owner);
+}
+
+/** Casa unui om, din baza de date: nivelul lui și dacă și-a ascuns-o. */
+export async function homeOwner(guild: Guild, userId: string): Promise<(HomeOwner & { hidden: boolean }) | null> {
+  await Promise.all([ensureActivityRanksTable(), ensureBotStateTable()]);
+  const member = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
+  if (!member) return null;
+  const { rows } = await pool.query<{ total_xp: number; hidden: boolean }>(
+    "SELECT total_xp, EXISTS (SELECT 1 FROM bot_state WHERE key = 'home_hidden:' || $1 || ':' || $2) AS hidden FROM activity_ranks WHERE guild_id = $1 AND discord_id = $2 AND total_xp > 0", [guild.id, userId],
+  );
+  return rows[0] ? { level: activityLevelForXp(rows[0].total_xp), boost: Boolean(member.premiumSince), hidden: rows[0].hidden } : null;
+}
