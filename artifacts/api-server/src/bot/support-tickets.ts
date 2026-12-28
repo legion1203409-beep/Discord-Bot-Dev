@@ -296,6 +296,48 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   return (await channel.send({ ...payload, ...(card ? { files: [card] } : {}) })).id;
 }
 
+/**
+ * Un loc nou pentru un fel de tichet, făcut din panou: o categorie Discord privată (acolo se deschid
+ * tichetele) sau un canal pentru buton, cu aceleași drepturi ca panoul mare, în care membrii doar citesc.
+ */
+export async function createTicketPlace(guild: Guild, config: SupportTicketsConfig, kind: "category" | "channel", want: { id: string; label: string; emoji: string }): Promise<{ id: string; name: string; type: number; created: boolean }> {
+  const type = kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
+  const name = kind === "category" ? `${want.emoji} ${want.label}`.trim().slice(0, 100) : `${want.emoji}・${categorySlug(want.label) || "tichete"}`.slice(0, 100);
+  // Apăsat de două ori, nu face două.
+  const existing = guild.channels.cache.find((channel) => channel.type === type && channel.name === name);
+  if (existing) return { id: existing.id, name: existing.name, type, created: false };
+  const everyone = guild.roles.everyone.id, bot = guild.client.user!.id;
+  const reason = `Loc pentru tichete: ${want.label}`;
+  if (kind === "category") {
+    const staff = staffRolesFor(config, config.categories.find((category) => category.id === want.id)).filter((roleId) => guild.roles.cache.has(roleId));
+    const made = await guild.channels.create({
+      name, type: ChannelType.GuildCategory, reason,
+      permissionOverwrites: [
+        { id: everyone, deny: [PermissionFlagsBits.ViewChannel] },
+        { id: bot, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels] },
+        ...staff.map((id) => ({ id, allow: [PermissionFlagsBits.ViewChannel] })),
+      ],
+    });
+    return { id: made.id, name: made.name, type, created: true };
+  }
+  const main = guild.channels.cache.get(config.panelChannelId) as TextChannel | undefined;
+  // De la panoul mare se ia doar cine vede canalul; de scris nu scrie nimeni, ca panoul să rămână curat.
+  const seen = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory];
+  const copied = [...main?.permissionOverwrites?.cache.values() ?? []].filter((rule) => rule.id !== bot && rule.id !== everyone)
+    .map((rule) => ({ id: rule.id, type: rule.type, allow: seen.filter((bit) => rule.allow.has(bit)), deny: seen.filter((bit) => rule.deny.has(bit)) }))
+    .filter((rule) => rule.allow.length || rule.deny.length);
+  const base = main?.permissionOverwrites?.cache.get(everyone);
+  const made = await guild.channels.create({
+    name, type: ChannelType.GuildText, reason, ...(main?.parentId ? { parent: main.parentId } : {}),
+    permissionOverwrites: [
+      { id: everyone, allow: seen.filter((bit) => base?.allow.has(bit)), deny: [PermissionFlagsBits.SendMessages, ...seen.filter((bit) => base?.deny.has(bit))] },
+      { id: bot, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory] },
+      ...copied,
+    ],
+  });
+  return { id: made.id, name: made.name, type, created: true };
+}
+
 /** Pune sau actualizează toate panourile. Ce a reușit se întoarce chiar dacă altul a picat, ca să nu apară dubluri la următoarea încercare. */
 export async function publishSupportTicketPanels(client: Client, guildId: string, config: SupportTicketsConfig): Promise<{ panelMessageId: string; extraPanels: TicketPanelRef[]; error: string | null }> {
   const groups = panelGroups(config);

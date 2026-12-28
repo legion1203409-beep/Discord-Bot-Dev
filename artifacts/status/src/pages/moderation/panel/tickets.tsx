@@ -10,14 +10,14 @@ import { DiscordEmojiText } from "../../../components/moderation/DiscordEmojiTex
 import { useBotDraft } from "./bot-draft";
 import { usePanel } from "./context";
 import { ChannelField, Fields, Fld, Ico, IdPicker, Note, NoteRow, NumField, SectionCard, Seg, SwitchField, cx, roleOptions, type IconName } from "./fields";
-import { apiFetchWithMeta, publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
+import { apiFetchWithMeta, createTicketPlace, publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
 import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { ModuleNotes, ModuleView } from "./rules";
 import {
   DEADLINES, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
   duplicateKeys, editFlow, flowOf, isFlowOn, isLockedQuestion, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
   removeQuestion, setQuestion, type FlowKind, type TicketFlow, type TicketQuestion, type TicketsModuleId,
-  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, formCategories, supportTicketsProblem, type SupportCategory, type SupportTickets,
+  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, formCategories, hasTicketForm, supportTicketsProblem, ticketPanels, type SupportCategory, type SupportTickets,
 } from "./tickets-model";
 
 const MODULE: Record<TicketsModuleId, (typeof TICKETS_MODULES)[number]> = Object.fromEntries(
@@ -574,11 +574,11 @@ function CommonModule() {
 /* Tichetele botului                                                   */
 /* ------------------------------------------------------------------ */
 
-function SupportCategoryCard({ category, index, count, categories, onChange, onMove, onRemove }: {
-  category: SupportCategory; index: number; count: number; categories: Array<{ id: string; name: string }>;
+function SupportCategoryCard({ category, index, count, onChange, onMove, onRemove }: {
+  category: SupportCategory; index: number; count: number;
   onChange: (change: Partial<SupportCategory>) => void; onMove: (step: -1 | 1) => void; onRemove: () => void;
 }) {
-  const { roles, channels } = usePanel();
+  const { roles } = usePanel();
   const id = useId();
   return (
     <div className="pn-stk-cat" data-testid={`tickets-bot-category-${index}`}>
@@ -595,21 +595,12 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
       </div>
       {!category.label.trim() ? <p className="pn-err" role="alert">Categoria are nevoie de un nume.</p> : null}
       <Fields>
-        <ChannelField label="Panou separat" selectLabel={`Canalul panoului pentru ${category.label}`} value={category.panelChannelId || null} channels={channels} wide
-          hint="Gol: butonul stă pe panoul mare. Ales: categoria are panoul ei, cu banner și buton, în canalul acesta." onChange={(next) => onChange({ panelChannelId: next ?? "" })} />
         <Fld wide label="Descrierea din meniu" htmlFor={`${id}-d`} hint="Un rând scurt sub nume, în meniul din Discord.">
           <input id={`${id}-d`} className="pn-inp" maxLength={100} value={category.description} onChange={(event) => onChange({ description: event.target.value })} />
         </Fld>
         <Fld wide label="Primul mesaj din tichet" htmlFor={`${id}-w`} hint="{user} devine mențiunea membrului.">
           <textarea id={`${id}-w`} className="pn-inp" rows={3} maxLength={1_500} value={category.welcome} data-testid={`tickets-bot-category-${index}-welcome`}
             onChange={(event) => onChange({ welcome: event.target.value })} />
-        </Fld>
-        <Fld wide label="Categoria din Discord" htmlFor={`${id}-p`} hint="Unde apar canalele. Goală: aceeași cu a canalului cu panoul.">
-          <select id={`${id}-p`} className="pn-inp" value={category.parentId} onChange={(event) => onChange({ parentId: event.target.value })}>
-            <option value="">Ca panoul</option>
-            {category.parentId && !categories.some((item) => item.id === category.parentId) ? <option value={category.parentId}>Categorie salvată ({category.parentId})</option> : null}
-            {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
         </Fld>
         <SwitchField label="Cere motivul la deschidere" checked={category.askReason} testId={`tickets-bot-category-${index}-reason`}
           hint="Membrul scrie pe scurt despre ce e vorba înainte să se deschidă canalul."
@@ -624,9 +615,72 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
   );
 }
 
+const NEW_PLACE = "nou";
+
+/** Un tabel cu tot: pe ce canal e butonul fiecărui tichet și în ce categorie din Discord se deschide. */
+function TicketPlaces({ tickets, onChange }: { tickets: SupportTickets; onChange: (id: string, change: Partial<SupportCategory>) => void }) {
+  const { config, channels } = usePanel();
+  const { guildId } = useBotDraft();
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  // Locurile făcute acum nu sunt încă în lista de canale a paginii.
+  const [made, setMade] = useState<Array<{ id: string; name: string; type: number }>>([]);
+  const all = [...(channels ?? []), ...made.filter((item) => !(channels ?? []).some((channel) => channel.id === item.id))];
+  const texts = all.filter((channel) => channel.type === 0), folders = all.filter((channel) => channel.type === 4);
+  const main = texts.find((channel) => channel.id === tickets.panelChannelId);
+  const pick = async (category: SupportCategory, kind: "category" | "channel", value: string) => {
+    const save = (id: string) => onChange(category.id, kind === "category" ? { parentId: id } : { panelChannelId: id });
+    if (value !== NEW_PLACE) return save(value);
+    if (!guildId) return;
+    setBusy(`${category.id}-${kind}`);
+    setError("");
+    try {
+      const place = await createTicketPlace(guildId, { kind, id: category.id, label: category.label, emoji: category.emoji });
+      setMade((current) => [...current.filter((item) => item.id !== place.id), place]);
+      save(place.id);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Locul nu s-a putut face.");
+    } finally {
+      setBusy("");
+    }
+  };
+  const list = (category: SupportCategory, kind: "category" | "channel", label: string, value: string, options: Array<{ id: string; name: string }>, empty: string, create: string, locked = false) => (
+    <label className="pn-tpl-f">
+      <span>{label}</span>
+      <select className="pn-inp" value={value} disabled={Boolean(busy) || locked} aria-label={`${label}: ${category.label}`} data-testid={`ticket-place-${category.id}-${kind}`}
+        onChange={(event) => void pick(category, kind, event.target.value)}>
+        <option value="">{busy === `${category.id}-${kind}` ? "Se face…" : empty}</option>
+        <option value={NEW_PLACE} disabled={!category.label.trim()}>{create}</option>
+        {value && !options.some((item) => item.id === value) ? <option value={value}>Loc salvat ({value})</option> : null}
+        {options.map((item) => <option key={item.id} value={item.id}>{kind === "channel" ? `#${item.name}` : item.name}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <SectionCard title="Unde stă fiecare tichet" testId="ticket-places">
+      <p className="pn-tpl-lede">Pentru fiecare tichet alegi canalul cu butonul și locul în care se deschide. După ce salvezi, apasă „Publică panoul”.</p>
+      <div className="pn-tpl">
+        {tickets.categories.map((category) => {
+          const form = hasTicketForm(config, category);
+          return (
+            <div key={category.id} className="pn-tpl-row" data-testid={`ticket-place-${category.id}`}>
+              <b><DiscordEmojiText>{`${category.emoji} ${category.label || "Fără nume"}`}</DiscordEmojiText></b>
+              {list(category, "channel", "Butonul e pe", category.panelChannelId === tickets.panelChannelId ? "" : category.panelChannelId ?? "", texts.filter((item) => item.id !== tickets.panelChannelId), main ? `Panoul mare (#${main.name})` : "Panoul mare", "＋ Fă un canal nou")}
+              {list(category, "category", "Se deschide în", category.parentId, folders, "Lângă buton", "＋ Fă o categorie nouă", form)}
+              {form ? <small>Are formular legat de locul ăsta. Îl schimbi din pagina formularului, la „Categoria Discord”.</small> : null}
+            </div>
+          );
+        })}
+      </div>
+      {error ? <NoteRow tone="bad" role="alert">{error}</NoteRow> : null}
+    </SectionCard>
+  );
+}
+
 function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
-  const apart = all.categories.filter((category) => category.panelChannelId && category.panelChannelId !== all.panelChannelId);
-  const tickets = { ...all, categories: all.categories.filter((category) => !apart.includes(category)) };
+  const { channels } = usePanel();
+  const panels = ticketPanels(all), apart = panels.filter((panel) => panel.own);
+  const tickets = { ...all, categories: panels.find((panel) => !panel.own)?.categories ?? [] };
   const color = /^#[0-9a-f]{6}$/i.test(tickets.color) ? tickets.color : "#b3261e";
   return (
     <div className="pn-dc" data-testid="tickets-bot-preview">
@@ -651,8 +705,15 @@ function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
       </div>
       {apart.length ? (
         <>
-          <p className="pn-dc-k">Panouri separate, în canalul lor</p>
-          <div className="pn-stk-btns" aria-hidden="true" data-testid="tickets-bot-preview-apart">{apart.map((category) => <span key={category.id} data-tone={0}>{category.emoji} {category.label || "…"}</span>)}</div>
+          <p className="pn-dc-k">Panouri separate</p>
+          <div className="pn-tpl-apart" data-testid="tickets-bot-preview-apart">
+            {apart.map((panel) => (
+              <div key={panel.channelId}>
+                <small>#{channels?.find((channel) => channel.id === panel.channelId)?.name ?? "canal nou"}</small>
+                <div className="pn-stk-btns" aria-hidden="true">{panel.categories.map((category, index) => <span key={category.id} data-tone={index % 4}>{category.emoji} {category.label || "…"}</span>)}</div>
+              </div>
+            ))}
+          </div>
         </>
       ) : null}
       {tickets.rating.enabled ? (
@@ -670,7 +731,7 @@ function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
 }
 
 function BotTicketsModule() {
-  const { config, set, channels, roles } = usePanel();
+  const { config, set, update, channels, roles } = usePanel();
   const draft = useBotDraft();
   const tickets = supportTicketsOf(config);
   const setTickets = (change: Partial<SupportTickets>) => set(["supportTickets"], { ...tickets, ...change });
@@ -678,7 +739,6 @@ function BotTicketsModule() {
   // Dispare după ce formularele sunt deja pe panou.
   const forms = formCategories(config).filter(() => !formCategories(config).every((form) => tickets.categories.some((item) => item.parentId === form.parentId)));
   const problem = supportTicketsProblem({ supportTickets: tickets });
-  const discordCategories = (channels ?? []).filter((channel) => channel.type === 4).map((channel) => ({ id: channel.id, name: channel.name }));
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState<{ tone: "info" | "bad"; text: string } | null>(null);
   const unsaved = draft.changed.length > 0;
@@ -742,6 +802,10 @@ function BotTicketsModule() {
               {published ? <NoteRow tone={published.tone} role={published.tone === "bad" ? "alert" : undefined}>{published.text}</NoteRow> : null}
             </Fields>
           </SectionCard>
+          <TicketPlaces tickets={tickets} onChange={(target, change) => update(["supportTickets"], (current: Partial<SupportTickets> | undefined) => {
+            const now = supportTicketsOf({ supportTickets: current });
+            return { ...now, categories: now.categories.map((item) => (item.id === target ? { ...item, ...change } : item)) };
+          })} />
           <SectionCard title="Categorii" small={`${tickets.categories.length} din ${MAX_SUPPORT_CATEGORIES}`} testId="tickets-bot-categories">
             {forms.length ? (
               <NoteRow tone="info">
@@ -752,7 +816,7 @@ function BotTicketsModule() {
             <div className="pn-stk-cats">
               {tickets.categories.map((category, index) => (
                 <SupportCategoryCard
-                  key={category.id} category={category} index={index} count={tickets.categories.length} categories={discordCategories}
+                  key={category.id} category={category} index={index} count={tickets.categories.length}
                   onChange={(change) => setCategories(tickets.categories.map((item, at) => (at === index ? { ...item, ...change } : item)))}
                   onMove={(step) => {
                     const next = [...tickets.categories];

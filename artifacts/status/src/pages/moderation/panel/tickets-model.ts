@@ -376,6 +376,21 @@ export function formCategories(config: any): SupportCategory[] {
   ].filter((category) => category.parentId);
 }
 
+/** Categoria din Discord a unui formular (aplicații, parteneriate…): dacă tichetul se mută de acolo, formularul nu mai apare. */
+export function hasTicketForm(config: any, category: SupportCategory): boolean {
+  return Boolean(category.parentId) && Object.values(config?.tickets?.categories ?? {}).includes(category.parentId);
+}
+
+/** Panourile care vor fi pe Discord: cel mare și câte unul pentru fiecare canal ales separat. */
+export function ticketPanels(tickets: SupportTickets): Array<{ channelId: string; own: boolean; categories: SupportCategory[] }> {
+  const groups = new Map<string, SupportCategory[]>();
+  for (const category of tickets.categories) {
+    const key = category.panelChannelId && category.panelChannelId !== tickets.panelChannelId ? category.panelChannelId : "";
+    groups.set(key, [...(groups.get(key) ?? []), category]);
+  }
+  return [...groups].map(([key, categories]) => ({ channelId: key || tickets.panelChannelId, own: Boolean(key), categories }));
+}
+
 export function categoryIdFor(label: string, taken: string[]): string {
   const base = label.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "categorie";
   let id = base;

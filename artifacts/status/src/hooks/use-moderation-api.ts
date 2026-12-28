@@ -1072,6 +1072,11 @@ export async function publishSupportTicketPanel(guildId: string): Promise<{ mess
   return apiFetch(`/guilds/${guildId}/support-tickets/publish`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 }
 
+/** Botul face pe Discord un loc nou pentru un fel de tichet: categorie privată sau canal pentru buton. */
+export async function createTicketPlace(guildId: string, place: { kind: "category" | "channel"; id: string; label: string; emoji: string }): Promise<{ id: string; name: string; type: number; created: boolean }> {
+  return apiFetch(`/guilds/${guildId}/support-tickets/place`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(place) });
+}
+
 export type ChannelNameEntry = { key: string; kind: "category" | "text"; group: string; defaultName: string; purpose: string };
 export type ChannelNamesState = { theme: string; names: Record<string, string>; catalog: ChannelNameEntry[]; aiAvailable: boolean };
 

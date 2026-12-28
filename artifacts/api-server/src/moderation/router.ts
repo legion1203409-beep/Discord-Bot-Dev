@@ -198,7 +198,7 @@ import {
 } from "../bot/oracle-settings";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "../bot/db";
 import {
-  MAX_TICKET_CATEGORIES, REPUTATION_PERIODS, getStaffReputation, normalizeSupportTicketsConfig, publishSupportTicketPanels,
+  MAX_TICKET_CATEGORIES, REPUTATION_PERIODS, createTicketPlace, getStaffReputation, normalizeSupportTicketsConfig, publishSupportTicketPanels,
 } from "../bot/support-tickets";
 import { loadOracleSettings, loadChannelNamesSetting, saveChannelNamesSetting } from "../bot/db";
 import { CHANNEL_NAME_CATALOG, setChannelNamesLoader } from "../bot/channel-provisioning";
@@ -3403,6 +3403,31 @@ router.post("/guilds/:guildId/support-tickets/publish", asyncRoute(async (req, r
   const saved = await saveSupportTickets(guildId, { ...config, ...panels });
   if (error) throw new ModerationAuthError(400, error);
   res.set("Cache-Control", "no-store").json({ supportTickets: saved, messageId: panels.panelMessageId });
+}));
+
+/* Un loc nou pentru un fel de tichet: categorie Discord privată sau canal pentru buton. */
+router.post("/guilds/:guildId/support-tickets/place", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { kind, ...want } = z.object({
+    kind: z.enum(["category", "channel"]), id: z.string().trim().max(40),
+    label: z.string().trim().min(1, "Dă întâi un nume categoriei.").max(80), emoji: z.string().trim().max(32),
+  }).strict().parse(req.body);
+  const client = getModerationClient();
+  if (!client?.isReady()) throw new ModerationAuthError(503, "Botul nu este conectat la Discord.");
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) throw new ModerationAuthError(503, "Botul nu poate accesa serverul.");
+  const mine = guild.members.me?.permissions;
+  const missing = [!mine?.has(PermissionFlagsBits.ManageChannels) ? "Manage Channels" : null, !mine?.has(PermissionFlagsBits.ManageRoles) ? "Manage Roles" : null].filter(Boolean);
+  if (missing.length) throw new ModerationAuthError(403, `Botului îi lipsesc permisiunile: ${missing.join(", ")}.`);
+  // Un emoji propriu al serverului nu merge în numele unui canal.
+  if (/^<a?:/.test(want.emoji)) want.emoji = "🎫";
+  try {
+    res.set("Cache-Control", "no-store").json(await createTicketPlace(guild, await loadSupportTickets(guildId), kind, want));
+  } catch (error) {
+    logger.warn({ error, guildId, kind }, "Ticket place could not be created");
+    throw new ModerationAuthError(502, "Discord nu a lăsat botul să facă locul. Verifică dacă rolul botului e destul de sus și dacă serverul mai are loc de canale.");
+  }
 }));
 
 router.get("/guilds/:guildId/support-tickets/reputation", asyncRoute(async (req, res) => {
