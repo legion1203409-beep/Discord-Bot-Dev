@@ -119,7 +119,8 @@ export function placesFor(guild: Guild, settings: MapSettings, staffRoleIds: rea
 /* ------------------------------------------------------------------ */
 
 export type PublicPlace = { id: MapPlaceId; channel: string; url: string; messages: number; people: number; lastAt: number | null };
-export type PublicMap = { enabled: boolean; places: PublicPlace[]; boostAt: number | null };
+/** `members` și `boosts` hotărăsc ce s-a construit pe insulă și ce armură are dragonul. */
+export type PublicMap = { enabled: boolean; places: PublicPlace[]; boostAt: number | null; members: number; boosts: number };
 
 function voicePlace(guild: Guild, own: GuildBasedChannel | null, auto: boolean, staffRoleIds: readonly string[]): PublicPlace | null {
   if (!own && !auto) return null;
@@ -136,7 +137,8 @@ function voicePlace(guild: Guild, own: GuildBasedChannel | null, auto: boolean, 
 
 export async function publicMap(guild: Guild, config: Pick<ModerationConfig, "kingdomMap" | "permissions">, now = Date.now()): Promise<PublicMap> {
   const settings = config.kingdomMap;
-  if (!settings.enabled) return { enabled: false, places: [], boostAt: null };
+  const members = guild.memberCount, given = guild.premiumSubscriptionCount ?? 0;
+  if (!settings.enabled) return { enabled: false, places: [], boostAt: null, members, boosts: given };
   const staff = config.permissions.staffRoleIds;
   const places = placesFor(guild, settings, staff);
   await Promise.all(places.map(({ id, channel }) => (channel && id !== "hanul" ? fill(channel) : undefined)));
@@ -149,7 +151,7 @@ export async function publicMap(guild: Guild, config: Pick<ModerationConfig, "ki
       people: new Set(list.filter((item) => now - item.at < NOW_MS).map((item) => item.by)).size, lastAt: list.at(-1)?.at ?? null,
     }];
   });
-  return { enabled: true, places: open, boostAt: boosts.get(guild.id) ?? null };
+  return { enabled: true, places: open, boostAt: boosts.get(guild.id) ?? null, members, boosts: given };
 }
 
 /* ------------------------------------------------------------------ */

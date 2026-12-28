@@ -6,6 +6,7 @@ import {
   useGetVerificationStatus,
 } from "@workspace/api-client-react";
 import "./verification-page.css";
+import { GateView, canDrawGate } from "./gate/GateView";
 import { VX_BURST_EVENT, VerificationWelcome } from "./VerificationWelcome";
 import { DEFAULT_VERIFICATION_PAGE, verificationPageOf, type VerificationPageTexts } from "../../lib/verification-page-texts";
 
@@ -30,21 +31,13 @@ type VerificationParticle = {
   kind: "spark" | "smoke" | "ash" | "gold";
 };
 
-export function VerificationPage() {
+/** Verificarea propriu-zisă, la fel oricum ar arăta pagina. */
+export type Verification = ReturnType<typeof useVerification>;
+function useVerification() {
   const ticket = useMemo(() => new URLSearchParams(window.location.hash.slice(1)).get("ticket") ?? "", []);
   const legacyError = useMemo(() => new URLSearchParams(window.location.search).get("verification_error"), []);
   const guildId = useMemo(() => new URLSearchParams(window.location.search).get("guildId") ?? undefined, []);
   const [sliderValue, setSliderValue] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [fuseWidth, setFuseWidth] = useState(0);
-  const fuseRef = useRef<HTMLDivElement>(null);
-  const sliderRef = useRef<HTMLInputElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const markerRef = useRef<HTMLSpanElement>(null);
-  const ctaRef = useRef<HTMLButtonElement>(null);
-  const rippleSequence = useRef(0);
-  const rangePointerActive = useRef(false);
-  const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
   const completion = useCompleteWebsiteVerification();
   // The texts the server chose in the panel (Verificare → Mesaje); the defaults until they arrive.
   const [texts, setTexts] = useState<VerificationPageTexts>(DEFAULT_VERIFICATION_PAGE);
@@ -76,6 +69,55 @@ export function VerificationPage() {
         ? "Acest link nu a putut fi confirmat. Cere un link nou în Discord."
         : null;
 
+  const completeVerification = async () => {
+    if (!ticket || !sliderCompleted || completion.isPending || completion.isSuccess) return;
+    try {
+      await completion.mutateAsync({ data: { ticket, sliderCompleted: true } });
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    } catch {
+      // The mutation error is rendered below without exposing the opaque ticket.
+    }
+  };
+
+  const result = completion.data;
+  const isSuccess = result?.verified === true || status.data?.verified === true;
+  const statusError = status.isError || status.data?.reason === "bot_offline";
+  const errorText = legacyErrorText ?? (status.data?.reason === "bot_offline" ? "Botul Discord nu poate confirma starea acum." : "Starea verificării nu a putut fi încărcată.");
+  const view: "success" | "error" | "loading" | "status-error" | "missing" | "ask" = isSuccess ? "success" : legacyErrorText ? "error"
+    : ticket ? "ask" : status.isLoading ? "loading" : statusError ? "status-error" : "missing";
+  const successHeading = result?.result === "already_verified"
+    ? "Contul era deja verificat."
+    : result?.verified
+      ? texts.successTitle
+      : "Contul este verificat.";
+  return {
+    texts, textsReady, view, sliderValue, setSliderValue, sliderCompleted, successHeading, errorText,
+    busy: completion.isPending, confirmed: completion.isSuccess, guildId: result?.guildId ?? status.data?.guildId ?? guildId,
+    completionError: completion.error ? (completion.error instanceof Error ? completion.error.message : "Verificarea nu a putut fi finalizată. Solicită un link nou în Discord.") : null,
+    complete: () => void completeVerification(), retry: () => void status.refetch(),
+  };
+}
+
+/** Poarta 3D unde placa video o duce; altfel cardul simplu. Trecerea la card nu pierde nimic din verificare. */
+export function VerificationPage() {
+  const verification = useVerification();
+  const [gate, setGate] = useState(canDrawGate);
+  return gate ? <GateView verification={verification} onFail={() => setGate(false)} /> : <SimpleView verification={verification} />;
+}
+
+function SimpleView({ verification }: { verification: Verification }) {
+  const { texts, textsReady, view, sliderValue, setSliderValue, sliderCompleted, successHeading, errorText, busy, confirmed, guildId, completionError, complete, retry } = verification;
+  const [isDragging, setIsDragging] = useState(false);
+  const [fuseWidth, setFuseWidth] = useState(0);
+  const fuseRef = useRef<HTMLDivElement>(null);
+  const sliderRef = useRef<HTMLInputElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const ctaRef = useRef<HTMLButtonElement>(null);
+  const rippleSequence = useRef(0);
+  const rangePointerActive = useRef(false);
+  const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
+  const isSuccess = view === "success";
   useEffect(() => {
     const fuse = fuseRef.current;
     if (!fuse) return;
@@ -105,19 +147,6 @@ export function VerificationPage() {
     };
   }, []);
 
-  const completeVerification = async () => {
-    if (!ticket || !sliderCompleted || completion.isPending || completion.isSuccess) return;
-    try {
-      await completion.mutateAsync({ data: { ticket, sliderCompleted: true } });
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    } catch {
-      // The mutation error is rendered below without exposing the opaque ticket.
-    }
-  };
-
-  const result = completion.data;
-  const isSuccess = result?.verified === true || status.data?.verified === true;
-  const statusError = status.isError || status.data?.reason === "bot_offline";
   const progress = sliderValue / 1000;
   const travel = Math.max(0, fuseWidth - 48);
   const markerLeft = 24 + travel * progress;
@@ -127,9 +156,9 @@ export function VerificationPage() {
     isDragging ? "is-drag" : "",
     progress >= 0.78 ? "is-near" : "",
     sliderCompleted ? "is-done" : "",
-    completion.isPending ? "is-busy" : "",
+    busy ? "is-busy" : "",
     isSuccess ? "is-sent" : "",
-    completion.error ? "is-error" : "",
+    completionError ? "is-error" : "",
     textsReady ? "" : "is-texts-loading",
   ].filter(Boolean).join(" ");
   const markerStyle: CSSProperties = { left: `${markerLeft}px` };
@@ -137,12 +166,6 @@ export function VerificationPage() {
   const pageStyle = { "--vx-progress": progress } as CSSProperties;
   const effectState = useRef({ progress, isDragging, sliderCompleted, isSuccess });
   effectState.current = { progress, isDragging, sliderCompleted, isSuccess };
-  const successHeading = result?.result === "already_verified"
-    ? "Contul era deja verificat."
-    : result?.verified
-      ? texts.successTitle
-      : "Contul este verificat.";
-
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
@@ -365,7 +388,7 @@ export function VerificationPage() {
   }, []);
 
   const handleCtaPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!sliderCompleted || completion.isPending || completion.isSuccess) return;
+    if (!sliderCompleted || busy || confirmed) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     setRipple({ id: ++rippleSequence.current, x: event.clientX - bounds.left, y: event.clientY - bounds.top });
   };
@@ -426,28 +449,28 @@ export function VerificationPage() {
             </div>
           ) : null}
           {isSuccess ? (
-            <VerificationWelcome guildId={result?.guildId ?? status.data?.guildId ?? guildId} texts={texts} />
-          ) : legacyErrorText ? (
+            <VerificationWelcome guildId={guildId} texts={texts} />
+          ) : view === "error" ? (
             <div className="vx-message vx-message--error" role="alert" data-testid="status-verification-error">
               <TriangleAlert className="vx-message-icon" aria-hidden="true" />
-              <p>{legacyErrorText}</p>
+              <p>{errorText}</p>
             </div>
-          ) : !ticket && status.isLoading ? (
+          ) : view === "loading" ? (
             <div className="vx-message vx-message--muted" role="status" data-testid="status-verification-status-loading">
               <LoaderCircle className="vx-message-icon vx-spin" aria-hidden="true" />
               <p>Se verifică starea contului în Discord…</p>
             </div>
-          ) : !ticket && statusError ? (
+          ) : view === "status-error" ? (
             <div className="vx-message-wrap">
               <div className="vx-message vx-message--error" role="alert" data-testid="status-verification-status-error">
                 <TriangleAlert className="vx-message-icon" aria-hidden="true" />
-                <p>{status.data?.reason === "bot_offline" ? "Botul Discord nu poate confirma starea acum." : "Starea verificării nu a putut fi încărcată."}</p>
+                <p>{errorText}</p>
               </div>
-              <button type="button" onClick={() => void status.refetch()} className="vx-secondary-button" data-testid="button-retry-verification-status">
+              <button type="button" onClick={retry} className="vx-secondary-button" data-testid="button-retry-verification-status">
                 Încearcă din nou
               </button>
             </div>
-          ) : !ticket ? (
+          ) : view === "missing" ? (
             <div className="vx-message vx-message--muted" role="status" data-testid="status-verification-ticket-missing">
               <TriangleAlert className="vx-message-icon" aria-hidden="true" />
               <p>Deschide butonul personal de verificare primit în Discord. Biletul este unic și nu poate fi înlocuit cu autentificarea pe site.</p>
@@ -527,34 +550,34 @@ export function VerificationPage() {
                 </div>
               </div>
 
-              {completion.error && (
+              {completionError && (
                 <div className="vx-message vx-message--error vx-completion-error" role="alert" data-testid="status-verification-completion-error">
                   <TriangleAlert className="vx-message-icon" aria-hidden="true" />
-                  <span>{completion.error instanceof Error ? completion.error.message : "Verificarea nu a putut fi finalizată. Solicită un link nou în Discord."}</span>
+                  <span>{completionError}</span>
                 </div>
               )}
 
               <button
                 ref={ctaRef}
                 type="button"
-                onClick={() => void completeVerification()}
+                onClick={complete}
                 onPointerDown={handleCtaPointerDown}
-                disabled={!sliderCompleted || completion.isPending || completion.isSuccess}
-                aria-busy={completion.isPending}
+                disabled={!sliderCompleted || busy || confirmed}
+                aria-busy={busy}
                 className="vx-cta"
                 data-testid="button-complete-verification"
               >
-                {completion.isPending ? (
+                {busy ? (
                   <LoaderCircle className="vx-button-icon vx-spin" aria-hidden="true" />
-                ) : completion.isSuccess ? (
+                ) : confirmed ? (
                   <Check className="vx-button-icon" aria-hidden="true" />
                 ) : (
                   <Flame className="vx-button-icon" aria-hidden="true" />
                 )}
                 <span>
-                  {completion.isPending
+                  {busy
                     ? "Se confirmă…"
-                    : completion.isSuccess
+                    : confirmed
                       ? "Verificare confirmată"
                       : texts.ctaLabel}
                 </span>
@@ -568,7 +591,7 @@ export function VerificationPage() {
                   />
                 )}
               </button>
-              {completion.isSuccess && (
+              {confirmed && (
                 <p className="vx-submit-note" role="status">Totul e gata. Te poți întoarce în Discord.</p>
               )}
               <p className="vx-fine">

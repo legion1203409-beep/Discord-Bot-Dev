@@ -1,4 +1,4 @@
-.kmap { --sky: #17111f; --ink: #f6ece2; --soft: #cbbccb; --ember: #ff9a4d; --plate: rgba(26, 18, 34, .84); --line: rgba(246, 236, 226, .14); --serif: "Cormorant Garamond", Georgia, serif; position: fixed; inset: 0; overflow: hidden; color: var(--ink); font: 16px/1.5 "DM Sans", system-ui, sans-serif; background: radial-gradient(120% 80% at 50% 108%, #6b3a45 0, #3f2946 34%, #211730 64%, var(--sky) 100%); }
+.kmap { --sky: #17111f; --ink: #f6ece2; --soft: #cbbccb; --ember: #ff9a4d; --plate: rgba(26, 18, 34, .84); --line: rgba(246, 236, 226, .14); --serif: "Cormorant Garamond", Georgia, serif; position: fixed; inset: 0; overflow: hidden; color: var(--ink); font: 16px/1.5 "DM Sans", system-ui, sans-serif; background: #17111f; }
 .kmap *, .kmap *::before { box-sizing: border-box; min-width: 0; }
 .kmap p, .kmap h1, .kmap h2, .kmap dl, .kmap dd { margin: 0; }
 .kmap h2 { font: 600 24px/1.1 var(--serif); letter-spacing: 0; }
@@ -6,6 +6,7 @@
 .kmap :focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
 .kmap-world, .kmap-pins { position: absolute; inset: 0; overflow: hidden; }
 .kmap-world canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.kmap-world { background: radial-gradient(120% 85% at 50% 108%, var(--sky0, #6b3a45) 0, var(--sky1, #3f2946) 34%, var(--sky2, #211730) 66%, var(--sky3, #17111f) 100%); }
 .kmap-pins { pointer-events: none; }
 .kmap-pin { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px; max-width: 220px; padding: 5px 11px 6px; border-radius: 9px; background: var(--plate); border: 1px solid var(--line); pointer-events: auto; white-space: nowrap; will-change: transform; transition: opacity .25s, border-color .25s; }
 .kmap-pin b { font: 600 18px/1.1 var(--serif); }
@@ -26,6 +27,11 @@
 .kmap-list em { font-style: normal; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kmap-list i { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(246, 236, 226, .12); overflow: hidden; }
 .kmap-list i::after { content: ""; display: block; height: 100%; width: var(--w, 0%); background: linear-gradient(90deg, #c2452a, var(--ember)); transition: width .6s; }
+.kmap-grow { margin: 8px 10px 4px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+.kmap-grow strong { font: 600 19px/1.2 var(--serif); }
+.kmap-grow i { display: block; height: 5px; margin: 7px 0; border-radius: 3px; background: linear-gradient(90deg, #d9a549, #ffd98a) 0 0 / var(--w, 0%) 100% no-repeat rgba(246, 236, 226, .12); }
+.kmap-grow p { margin-top: 4px; color: var(--soft); }
+.kmap .kmap-level { display: none; }
 .kmap-card { position: absolute; left: max(20px, env(safe-area-inset-left)); bottom: 88px; width: min(360px, calc(100% - 40px)); padding: 18px 18px 14px; border-radius: 14px; background: var(--plate); border: 1px solid var(--line); }
 .kmap-card p { color: var(--soft); }
 .kmap-card .kmap-chan { margin: 2px 0 8px; color: #ffc793; overflow-wrap: anywhere; }
@@ -56,6 +62,8 @@ body:has(.kmap) .ambient-sound { display: none; }
   .kmap:not(.is-flat) .kmap-list h2 { display: none; }
   .kmap:not(.is-flat) .kmap-list > div { display: flex; gap: 4px; overflow-x: auto; }
   .kmap:not(.is-flat) .kmap-list button { flex: none; width: 158px; }
+  .kmap:not(.is-flat) .kmap-grow { display: none; }
+  .kmap .kmap-level { display: block; margin-top: 2px; }
   .kmap-bar { left: 12px; right: 12px; bottom: 78px; }
   .kmap-card { left: 12px; bottom: 78px; width: calc(100% - 24px); }
   .kmap.is-open .kmap-bar { display: none; }

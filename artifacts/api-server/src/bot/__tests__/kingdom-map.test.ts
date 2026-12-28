@@ -14,7 +14,7 @@ const text = (id: string, name: string, own = false) => ({
 const voice = (id: string, people: number) => ({ ...text(id, `voce ${id}`), type: ChannelType.GuildVoice, isVoiceBased: () => true, members: new Collection(Array.from({ length: people }, (_, i) => [`${id}${i}`, { user: { bot: i === 0 } }])) });
 const channels = [text("a1", "📣・anunțuri"), text("g1", "💬・general"), text("g2", "general-gaming"), text("m1", "𝐦𝐞𝐦𝐞"), text("s1", "general-staff"), text("t1", "ajutor-ana", true), voice("v1", 4), voice("v2", 1)];
 const guild = {
-  id: G, afkChannelId: null, client: { user: { id: "bot" } },
+  id: G, afkChannelId: null, memberCount: 640, premiumSubscriptionCount: 7, client: { user: { id: "bot" } },
   channels: { cache: new Collection(channels.map((item) => [item.id, item])) },
   roles: { everyone: role(G), cache: new Collection([[G, role(G)], [MEMBER, role(MEMBER)], [STAFF_ROLE, role(STAFF_ROLE, true)]]) },
 };
@@ -46,6 +46,7 @@ describe("harta regatului", () => {
     const map = await publicMap(guild as never, config(), now);
     expect(map.places.find((item) => item.id === "taverna")).toEqual({ id: "taverna", channel: "#💬・general", url: `https://discord.com/channels/${G}/g1`, messages: 3, people: 2, lastAt: now - 1_000 });
     expect(map.places.find((item) => item.id === "hanul")).toMatchObject({ people: 3, url: `https://discord.com/channels/${G}/v1` });
+    expect(map).toMatchObject({ members: 640, boosts: 7 });
     expect(JSON.stringify(map)).not.toMatch(/"ana"|"vlad"|staff/);
   });
 
@@ -61,7 +62,7 @@ describe("harta regatului", () => {
 
   it("închisă nu spune nimic, iar boostul ajunge fără nume", async () => {
     noteMapBoost(G);
-    expect(await publicMap(guild as never, config({ enabled: false }))).toEqual({ enabled: false, places: [], boostAt: null });
+    expect(await publicMap(guild as never, config({ enabled: false }))).toEqual({ enabled: false, places: [], boostAt: null, members: 640, boosts: 7 });
     expect((await publicMap(guild as never, config())).boostAt).toBeTypeOf("number");
   });
 

@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useMap } from "../../../hooks/public/use-map";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
-import { agoText, fullness, nowText } from "./map-text";
+import { armorFor, builtFor, dateLook } from "./growth";
+import { agoText, fullness, growthText, nowText } from "./map-text";
 import { KINGDOM, PLACE_NAMES } from "./places";
 import { createWorld, type KingdomWorld } from "./world";
 
@@ -28,6 +29,14 @@ export function MapPage() {
   const places = map?.places ?? NONE;
   const live = useMemo(() => new Map(places.map((place) => [place.id, place])), [places]);
   const place = KINGDOM.find((item) => item.id === chosen);
+  // Anotimpul și ora sunt cele din România; ce s-a construit ține de membri, armura dragonului de boosturi.
+  const minute = Math.floor(now / 60_000);
+  const { season, holiday, hour } = useMemo(() => dateLook(new Date(minute * 60_000)), [minute]);
+  const known = map !== null || failed;
+  const built = builtFor(map?.members ?? 0), armor = armorFor(map?.boosts ?? 0);
+  const growth = map?.enabled ? growthText(map.members, map.boosts) : null;
+  const latest = useRef({ places, chosen, hour });
+  latest.current = { places, chosen, hour };
   const here = chosen ? live.get(chosen) : undefined;
 
   useEffect(() => {
@@ -36,11 +45,15 @@ export function MapPage() {
     return () => { document.title = before; };
   }, []);
   useEffect(() => {
+    if (!known) return;
     try {
-      world.current = createWorld(host.current!, pins.current!, { onChoose: setChosen, onFollow: setFollow });
+      world.current = createWorld(host.current!, pins.current!, { onChoose: setChosen, onFollow: setFollow }, { season, holiday, hour: latest.current.hour, built, armor });
+      world.current.update(latest.current.places);
+      if (latest.current.chosen) world.current.choose(latest.current.chosen);
     } catch { setFlat(true); }
-    return () => { world.current?.destroy(); world.current = null; };
-  }, []);
+    return () => { world.current?.destroy(); world.current = null; setFollow(false); };
+  }, [known, season, holiday, built, armor]);
+  useEffect(() => { world.current?.setHour(hour); }, [hour]);
   useEffect(() => { world.current?.update(places); }, [places]);
   useEffect(() => { world.current?.choose(chosen); }, [chosen]);
   // Un loc scos din panou cât timp e deschis: cardul se închide.
@@ -72,6 +85,7 @@ export function MapPage() {
         <Link href="/server" className="kmap-back">Înapoi la server</Link>
         <h1>Harta Regatului</h1>
         <p role="status">{closed ? "Harta e închisă pentru moment." : party ? "Cineva tocmai a dat boost! Dragonul sărbătorește." : nowText(map, failed, PLACE_NAMES)}</p>
+        {growth ? <p className="kmap-level">{growth.title}</p> : null}
         {flat ? <p>Browserul tău nu poate desena harta 3D, dar locurile din listă te duc pe canale.</p> : null}
       </header>
       {places.length ? (
@@ -88,6 +102,14 @@ export function MapPage() {
               );
             })}
           </div>
+          {growth ? (
+            <section className="kmap-grow" data-testid="map-growth">
+              <strong>{growth.title}</strong>
+              <i style={{ "--w": `${growth.done}%` } as React.CSSProperties} />
+              <p>{growth.next}</p>
+              <p>{growth.dragon}</p>
+            </section>
+          ) : null}
         </nav>
       ) : null}
       {place && here ? (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { placeHint } from "../../moderation/panel/kingdom-map";
-import { agoText, fullness, nowText } from "./map-text";
+import { dateLook } from "./growth";
+import { agoText, fullness, growthText, nowText } from "./map-text";
 import { PLACE_NAMES } from "./places";
 
 const place = (id: string, messages: number, people: number) => ({ id, channel: "#x", url: "u", messages, people, lastAt: null });
@@ -11,7 +12,7 @@ describe("harta", () => {
     expect(fullness(place("hanul", 0, 9), true)).toBeGreaterThan(80);
   });
   it("scrie rândul de sub titlu", () => {
-    const map = (places: ReturnType<typeof place>[]) => ({ enabled: true, boostAt: null, places });
+    const map = (places: ReturnType<typeof place>[]) => ({ enabled: true, boostAt: null, members: 0, boosts: 0, places });
     expect(nowText(map([place("taverna", 90, 5), place("hanul", 0, 1)]), false, PLACE_NAMES)).toBe("6 oameni sunt prin regat acum. Cel mai plin loc e Taverna.");
     expect(nowText(map([place("taverna", 0, 0)]), false, PLACE_NAMES)).toContain("liniște");
     expect(nowText(null, true, PLACE_NAMES)).toContain("Nu pot afla");
@@ -22,5 +23,18 @@ describe("harta", () => {
   it("explică în panou de ce lipsește un canal", () => {
     expect(placeHint({ id: "taverna", why: "hidden", channel: null }, false)).toContain("nu e văzut de membri");
     expect(placeHint({ id: "taverna", why: "auto", channel: "general" }, false)).toContain("#general");
+  });
+  it("spune nivelul regatului, ce urmează și armura dragonului", () => {
+    expect(growthText(0, 0)).toMatchObject({ title: "Regatul, nivelul 0 din 10", done: 0, dragon: "Dragonul n-are încă armură. La 2 boosturi: Coarne și țepi de aur." });
+    expect(growthText(175, 7)).toMatchObject({ title: "Regatul, nivelul 1 din 10", done: 50, next: "Urmează Ferma, la 250 de membri. Mai lipsesc 75.", dragon: "Dragonul poartă: Platoșă de aur. La 14 boosturi: Aripi cu aur." });
+    expect(growthText(12_000, 40)).toMatchObject({ title: "Regatul, nivelul 10 din 10", done: 100, next: "S-a construit tot ce se putea.", dragon: "Dragonul poartă: Foc albastru." });
+  });
+  it("ia anotimpul, sărbătoarea și ora din România", () => {
+    const look = (iso: string) => dateLook(new Date(iso));
+    expect(look("2026-12-28T11:30:00Z")).toEqual({ season: "iarna", holiday: "craciun", hour: 13.5 });
+    expect(look("2027-01-07T22:30:00Z")).toMatchObject({ season: "iarna", holiday: null });
+    expect(look("2027-03-31T21:30:00Z")).toMatchObject({ season: "primavara", hour: .5 });
+    expect(look("2027-07-10T00:00:00Z")).toMatchObject({ season: "vara", holiday: null });
+    expect(look("2027-10-31T12:00:00Z")).toMatchObject({ season: "toamna", holiday: "halloween" });
   });
 });

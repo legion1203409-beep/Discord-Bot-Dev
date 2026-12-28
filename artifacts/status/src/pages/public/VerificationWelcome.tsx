@@ -13,44 +13,19 @@ function burstAt(element: Element | null, strength = 1) {
 
 const RING_TEXT = WELCOME_RUNES.map((rune) => rune.glyph).join(" · ");
 
-/**
- * Ce vede membrul după ce s-a verificat: pecetea regatului (un cerc de rune
- * care se aprinde), un buton spre server și „Trage-ți runa”: trei cărți vin
- * pe masă, membrul alege una, cartea explodează în scântei, se întoarce și îi
- * spune titlul și profeția, cuvânt cu cuvânt.
- */
-export function VerificationWelcome({ guildId, texts }: { guildId?: string | null; texts: VerificationPageTexts }) {
+/** Runa de bun venit: trei cărți, cea aleasă rămâne ținută minte pe dispozitiv. O folosesc și pagina simplă, și cea cu poarta 3D. */
+export function useWelcomeRune(guildId?: string | null) {
   const [cards] = useState(() => drawThree());
   const [remembered] = useState<WelcomeRune | null>(() => savedRune(guildId ?? undefined));
   const [picked, setPicked] = useState<WelcomeRune | null>(remembered);
   const [flipped, setFlipped] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const serverUrl = discordServerUrl(guildId);
-
-  useEffect(() => {
-    const seal = document.querySelector(".vx-seal");
-    const timer = window.setTimeout(() => burstAt(seal, 1.2), 350);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const pick = (index: number, element: HTMLElement) => {
+  const pick = (index: number) => {
     if (picked) return;
     setFlipped(index);
     setPicked(cards[index]);
     saveRune(guildId ?? undefined, cards[index]);
-    burstAt(element, 1.4);
-    window.setTimeout(() => burstAt(element, .8), 520);
     navigator.vibrate?.(30);
-  };
-  const tilt = (event: ReactPointerEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--rx", `${((event.clientY - rect.top) / rect.height - .5) * -16}deg`);
-    event.currentTarget.style.setProperty("--ry", `${((event.clientX - rect.left) / rect.width - .5) * 18}deg`);
-    event.currentTarget.style.setProperty("--mx", `${((event.clientX - rect.left) / rect.width) * 100}%`);
-  };
-  const untilt = (event: ReactPointerEvent<HTMLElement>) => {
-    event.currentTarget.style.setProperty("--rx", "0deg");
-    event.currentTarget.style.setProperty("--ry", "0deg");
   };
   const copy = async () => {
     if (!picked) return;
@@ -62,7 +37,40 @@ export function VerificationWelcome({ guildId, texts }: { guildId?: string | nul
       setCopied(false);
     }
   };
+  return { cards, remembered, picked, flipped, copied, pick, copy, serverUrl: discordServerUrl(guildId) };
+}
 
+/**
+ * Ce vede membrul după ce s-a verificat: pecetea regatului (un cerc de rune
+ * care se aprinde), un buton spre server și „Trage-ți runa”: trei cărți vin
+ * pe masă, membrul alege una, cartea explodează în scântei, se întoarce și îi
+ * spune titlul și profeția, cuvânt cu cuvânt.
+ */
+export function VerificationWelcome({ guildId, texts }: { guildId?: string | null; texts: VerificationPageTexts }) {
+  const { cards, remembered, picked, flipped, copied, pick: choose, copy, serverUrl } = useWelcomeRune(guildId);
+
+  useEffect(() => {
+    const seal = document.querySelector(".vx-seal");
+    const timer = window.setTimeout(() => burstAt(seal, 1.2), 350);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const pick = (index: number, element: HTMLElement) => {
+    if (picked) return;
+    choose(index);
+    burstAt(element, 1.4);
+    window.setTimeout(() => burstAt(element, .8), 520);
+  };
+  const tilt = (event: ReactPointerEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--rx", `${((event.clientY - rect.top) / rect.height - .5) * -16}deg`);
+    event.currentTarget.style.setProperty("--ry", `${((event.clientX - rect.left) / rect.width - .5) * 18}deg`);
+    event.currentTarget.style.setProperty("--mx", `${((event.clientX - rect.left) / rect.width) * 100}%`);
+  };
+  const untilt = (event: ReactPointerEvent<HTMLElement>) => {
+    event.currentTarget.style.setProperty("--rx", "0deg");
+    event.currentTarget.style.setProperty("--ry", "0deg");
+  };
   return (
     <div className="vx-welcome" data-testid="verification-welcome">
       <div className="vx-seal" aria-hidden="true">

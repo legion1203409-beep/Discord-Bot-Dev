@@ -3,10 +3,23 @@
  * fiecare loc și cât se vorbește vine din `update()`. Tipurile sunt în world.d.ts.
  */
 import * as T from 'three';
+import { createDragon } from './dragon';
+import { BUILDINGS } from './growth';
 import { KINGDOM } from './places';
 
+/* Culorile fiecărui anotimp: pământul (trei nuanțe), drumul, copacii și ce cade din cer. */
+const SEASONS = {
+  iarna: { grass: ['#c3cbe6', '#aebbdc', '#dbe1f2'], road: '#a08f92', pines: ['#3f5a58', '#48506a', '#35504c', '#4f5a78'], leafy: null, snow: true, fall: ['#ffffff', .62, 1.5, .7] },
+  primavara: { grass: ['#79a35f', '#5f8f5f', '#97b56c'], road: '#b89a80', pines: ['#3f6a4e', '#4a7a58'], leafy: ['#f3a9c6', '#f9cddb', '#e88fb4', '#8fbf6a'], share: .55, fall: ['#ffb8d2', .55, .8, 1.6] },
+  vara: { grass: ['#7f9f4c', '#5f8f4a', '#a3b058'], road: '#c4a57e', pines: ['#35654a', '#437a50'], leafy: ['#4f924c', '#6aa84f', '#3f8250', '#8ab652'], share: .5, fall: null },
+  toamna: { grass: ['#94804c', '#7c7048', '#ab8748'], road: '#a88a70', pines: ['#4a5f4a', '#5a6a4a'], leafy: ['#e07a2c', '#c94f28', '#e8ab3c', '#9a5a34'], share: .62, fall: ['#f0913a', .62, 1, 1.9] },
+};
+/* Când răsare și apune soarele. */
+const SUN = { iarna: [7.7, 17.2], primavara: [6.6, 19.8], vara: [5.7, 21.2], toamna: [7, 18.6] };
+
 /** Pornește harta în `host`; aruncă o eroare dacă browserul nu are WebGL. */
-export function createWorld(host, pinHost, { onChoose, onFollow }) {
+export function createWorld(host, pinHost, { onChoose, onFollow }, look) {
+  const S = SEASONS[look.season], xmas = look.holiday === 'craciun', spooky = look.holiday === 'halloween', has = (id) => BUILDINGS.findIndex((item) => item.id === id) < look.built;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const gl = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   const stop = new AbortController(), on = (target, type, fn, options) => target.addEventListener(type, fn, { ...options, signal: stop.signal });
@@ -31,7 +44,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   gl.domElement.setAttribute('role', 'img'); gl.domElement.setAttribute('aria-label', 'Harta 3D a regatului; locurile sunt și în listă');
   const scene = new T.Scene();
   const cam = new T.PerspectiveCamera(26, 1, 1, 260);
-  scene.add(new T.HemisphereLight(0xa99be0, 0x4a2a30, 1.15));
+  const hemi = new T.HemisphereLight(0xa99be0, 0x4a2a30, 1.15); scene.add(hemi);
   const moon = new T.DirectionalLight(0xc3c4ff, 2.3);
   moon.position.set(-24, 34, 8); moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 5, far: 90 });
@@ -55,6 +68,8 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   const roadGap = (x, z) => ROADS.reduce((d, r) => Math.min(d, near(r.pts, x, z)), 1e9);
   const noise = (x, z) => Math.sin(x * .7 + z * .31) * .5 + Math.sin(x * .23 - z * .83 + 2) * .5 + Math.sin(x * 1.9 + z * 1.4) * .16;
   const edge = (a) => 19 + Math.sin(a * 3 + 1) * 1.1 + Math.sin(a * 7) * .7 + Math.sin(a * 17 + 2) * .35;
+  const MILL = [16.2, 8.4], STATUE = [.2, 11], TREE = [6.1, 4.3], FARM = [10.9, -10.9], LIGHT = [17.4, 1.1], GEMS = [-16.4, -3], GATE = [-5.2, -14.4], TAKEN = [has('moara') && [...MILL, 1.6], has('ferma') && [...FARM, 2.7], has('farul') && [...LIGHT, 1.3], has('cristalele') && [...GEMS, 1.6], has('portalul') && [...GATE, 2.4], has('statuia') && [...STATUE, 1.7], xmas && [...TREE, 1.1], has('portul') && [6.2, 16.6, 1.6]].filter(Boolean);
+  const pads = [];
   function ground(x, z) {
     let y = .7 + noise(x, z) * .45;
     y += 3.8 * Math.exp(-((x - 1) ** 2 + (z + 12) ** 2) / 34) + 1.6 * Math.exp(-((x + 13) ** 2 + (z - 2) ** 2) / 26);
@@ -62,9 +77,13 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
     if (dv < 9) y += Math.max(0, 8.6 * (1 - dv / 7.4) ** 1.5 || 0) + Math.sin(Math.atan2(z + 10.6, x + 12.4) * 7) * .28 * smooth(7, 3, dv);
     if (dv < 1.7) y = Math.min(y, 5.6 - (1.7 - dv) * .8);
     for (const p of PLACES) { const t = 1 - smooth(p.r * .75, p.r * 1.5, Math.hypot(x - p.x, z - p.z)); y += (p.y - y) * t; }
+    for (const [px, pz, q, level] of pads) { const d = Math.hypot(x - px, z - pz); if (d < q * 1.6) y += (level - y) * (1 - smooth(q * .85, q * 1.6, d)); }
     const w = near(riverPts, x, z); if (dv > 1.4 && w < 1.9) y -= (1 - smooth(.5, 1.9, w)) * .75;
     return y;
   }
+
+  /* Clădirile noi stau pe loc drept */
+  for (const [x, z, q] of TAKEN) if (x !== 6.2) pads.push([x, z, q, ground(x, z)]);
 
   /* Un singur obiect mare din toate formele: se desenează dintr-un foc. */
   const bag = () => ({ p: [], n: [], c: [] });
@@ -85,7 +104,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
 
   { /* Pământul, pe cercuri, ca marginea să se lege cu stânca */
     const R = 84, A = 150, v = [], c = [];
-    const grass = [col('#5a4f6d'), col('#4c5a5c'), col('#6b5c70')], road = col('#a88a78'), burnt = col('#2a1c20'), rock = col('#544a5c'), dark = col('#33293a');
+    const grass = S.grass.map(col), road = col(S.road), burnt = col('#2a1c20'), rock = col(S.snow ? '#a9b0cc' : '#6b6070'), dark = col('#33293a');
     const pt = (i, j) => { const a = j / A * Math.PI * 2, r = edge(a) * Math.pow(i / R, .8), x = Math.cos(a) * r, z = Math.sin(a) * r; return [x, ground(x, z), z]; };
     const grid = Array.from({ length: R + 1 }, (_, i) => Array.from({ length: A }, (_, j) => pt(i, j)));
     const shade = (x, y, z) => {
@@ -154,8 +173,8 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
     const k = {
       box: (w, h, d, x, y, z, c, ry = 0) => put(new T.BoxGeometry(w, h, d), c, x, y + h / 2, z, ry),
       tube: (r, h, x, y, z, c, r2 = r, n = 9) => put(new T.CylinderGeometry(r2, r, h, n), c, x, y + h / 2, z, .2),
-      cone: (r, h, x, y, z, c, n = 9) => put(new T.ConeGeometry(r, h, n), c, x, y + h / 2, z, n === 4 ? Math.PI / 4 : .2),
-      roof: (w, h, d, x, y, z, c, ry = 0) => { const s = new T.Shape([new T.Vector2(-w / 2, 0), new T.Vector2(w / 2, 0), new T.Vector2(0, h)]); const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); put(g, c, x, y, z, ry); },
+      cone: (r, h, x, y, z, c, n = 9) => { put(new T.ConeGeometry(r, h, n), c, x, y + h / 2, z, .2); if (S.snow) put(new T.ConeGeometry(r * .66, h * .62, n), SNOW, x, y + h * .69 + .03, z, .2); },
+      roof: (w, h, d, x, y, z, c, ry = 0) => { const s = new T.Shape([new T.Vector2(-w / 2, 0), new T.Vector2(w / 2, 0), new T.Vector2(0, h)]); const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); put(g, c, x, y, z, ry); if (S.snow) { const q = new T.ExtrudeGeometry(new T.Shape([new T.Vector2(-w * .34, h * .32), new T.Vector2(w * .34, h * .32), new T.Vector2(0, h)]), { depth: d * .98, bevelEnabled: false }); q.translate(0, .06, -d * .49); put(q, SNOW, x, y, z, ry); } },
       win: (x, y, z, w = .24, h = .36, ry = 0) => put(new T.BoxGeometry(w, h, .07), '#fff', x, y, z, ry, 0, 0, win),
       flag: (x, y, z, c) => { put(new T.CylinderGeometry(.03, .03, 1.1, 4), '#c9b08d', x, y + .55, z); put(new T.BoxGeometry(.62, .34, .03), c, x + .33, y + .9, z, 0, 0, -.12); },
       crown: (r, x, y, z, c, n = 8) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; put(new T.BoxGeometry(.2, .28, .2), c, x + Math.cos(a) * r, y + .14, z + Math.sin(a) * r, -a); } },
@@ -163,7 +182,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
     k.house = (w, h, d, x, z, wall, roof, ry = 0) => { k.box(w, h, d, x, 0, z, wall, ry); k.roof(w + .3, h * .75, d + .3, x, h, z, roof, ry); };
     return k;
   };
-  const STONE = '#8d8098', STONE2 = '#6f6480', WOOD = '#7c5646', WOOD2 = '#543a36', PLASTER = '#c9b3a2', RED = '#a23f3a', SLATE = '#4b4766', GOLD = '#d7a45a';
+  const SNOW = '#eef2ff', STONE = '#8d8098', STONE2 = '#6f6480', WOOD = '#7c5646', WOOD2 = '#543a36', PLASTER = '#c9b3a2', RED = '#a23f3a', SLATE = '#4b4766', GOLD = '#d7a45a';
   const DRAW = {
     castel(k) {
       for (const [x, z] of [[-3, 2.4], [3, 2.4], [-3, -2.4], [3, -2.4]]) { k.tube(.8, 3, x, 0, z, STONE, .72); k.crown(.72, x, 3, z, STONE); k.cone(.78, 1.5, x, 3.1, z, SLATE); k.win(x, 2, z + .78); }
@@ -238,7 +257,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   /* Podul */
   { const [a, b] = BRIDGE, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, k = kit(x, .75, z, -Math.atan2(b[1] - a[1], b[0] - a[0]), still, null); k.box(4.4, .22, 1.2, 0, 0, 0, STONE); for (const s of [-.58, .58]) { k.box(4.4, .3, .14, 0, .22, s, STONE2); for (const q of [-2, 0, 2]) k.box(.24, .6, .24, q, .2, s, STONE); } }
   /* Căsuțe și brazi, departe de drumuri și lavă */
-  const free = (x, z, r) => Math.hypot(x, z) < edge(Math.atan2(z, x)) - 1.2 && near(riverPts, x, z) > r + 1.2 && Math.hypot(x + 12.4, z + 10.6) > 6.4 && PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + r);
+  const free = (x, z, r) => Math.hypot(x, z) < edge(Math.atan2(z, x)) - 1.2 && near(riverPts, x, z) > r + 1.2 && Math.hypot(x + 12.4, z + 10.6) > 6.4 && PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + r) && TAKEN.every(([a, b, q]) => Math.hypot(a - x, b - z) > q + r);
   const homes = []; const homeWin = bag();
   for (let i = 0; i < 900 && homes.length < 34; i++) {
     const x = rnd(-13, 18), z = rnd(-9, 17), g = roadGap(x, z);
@@ -247,14 +266,89 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
     k.house(1.05 * s, .85 * s, 1.1 * s, 0, 0, [PLASTER, '#a68f8f', '#b59a86'][i % 3], [RED, SLATE, '#7a4a3c', '#5d5a86'][i % 4]); k.win(-.2 * s, .45 * s, .57 * s, .2, .24); if (i % 2) k.win(.24 * s, .45 * s, .57 * s, .2, .24); k.box(.16, .5, .16, .3 * s, 1.1 * s, -.2, STONE2);
   }
   const homeGlass = new T.MeshBasicMaterial(); { const w = mesh(homeWin, homeGlass); w.geometry.deleteAttribute('color'); scene.add(w); }
-  let trees = 0;
+  const bulbs = []; let trees = 0;
   for (let i = 0; i < 4000 && trees < 330; i++) {
     const a = rnd(0, Math.PI * 2), r = 19 * Math.sqrt(rnd(.02, 1)), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (!free(x, z, .5) || roadGap(x, z) < .95 || homes.some(([h, q]) => Math.hypot(h - x, q - z) < 1.1) || noise(x * 1.2, z * 1.2) < -.12) continue;
-    trees++; const s = rnd(.65, 1.25), y = ground(x, z), c = ['#3f5a58', '#48506a', '#35504c', '#5a4a6a'][i % 4], k = kit(x, y - .1, z, rnd(0, 6), town, null);
+    trees++; const s = rnd(.65, 1.25), y = ground(x, z), c = S.pines[i % S.pines.length], k = kit(x, y - .1, z, rnd(0, 6), town, null);
+    if (S.leafy && rnd() < S.share) { const f = S.leafy[Math.floor(rnd(0, 4))]; k.tube(.09 * s, .8 * s, 0, 0, 0, WOOD2, .07 * s, 5); for (const [q, h, dx, dz] of [[.5, 1.1, 0, 0], [.36, .9, .3, .12], [.34, 1, -.27, -.14]]) add(town, new T.IcosahedronGeometry(q * s, 0), f, new T.Matrix4().makeRotationY(i).setPosition(x + dx * s, y + h * s, z + dz * s), .1); continue; }
+    if (xmas && trees % 3 === 0) for (let q = 0; q < 6; q++) { const t = q / 6, w = ((1 - t) * .62 + .07) * s; bulbs.push([x + Math.cos(q * 2.4) * w, y + (.45 + t * 1.05) * s, z + Math.sin(q * 2.4) * w]); }
     k.tube(.08 * s, .4 * s, 0, 0, 0, WOOD2, .07 * s, 5); k.cone(.55 * s, .95 * s, 0, .3 * s, 0, c, 6); k.cone(.4 * s, .85 * s, 0, .85 * s, 0, c, 6);
   }
   for (let i = 0; i < 90; i++) { const a = rnd(0, 6.28), r = rnd(3, 18.4), x = Math.cos(a) * r, z = Math.sin(a) * r; if (roadGap(x, z) < .8 || !PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > p.r)) continue; add(town, new T.DodecahedronGeometry(rnd(.1, .32), 0), '#6d6078', new T.Matrix4().makeRotationY(a).setPosition(x, ground(x, z), z)); }
+  const pumpkin = bag();
+  if (spooky) for (let i = 0, n = 0; i < 900 && n < 46; i++) {
+    const x = rnd(-14, 18), z = rnd(-9, 17), g = roadGap(x, z); if (g < .75 || g > 1.15 || !free(x, z, .1)) continue; n++;
+    const s = rnd(.2, .34), y = ground(x, z), a = rnd(0, 6), m = (dx, dy, dz, q) => new T.Matrix4().makeRotationY(a).multiply(new T.Matrix4().compose(new T.Vector3(dx, dy, dz), new T.Quaternion(), q)).premultiply(new T.Matrix4().makeTranslation(x, y, z));
+    add(still, new T.IcosahedronGeometry(s, 1), '#e8742a', m(0, s * .75, 0, new T.Vector3(1.15, .85, 1.15))); add(still, new T.CylinderGeometry(.02, .04, .14, 4), '#4a5a34', m(0, s * 1.65, 0, new T.Vector3(1, 1, 1)));
+    for (const e of [-.4, .4]) add(pumpkin, new T.ConeGeometry(s * .22, s * .3, 3), '#fff', m(e * s, s * .95, s * 1.02, new T.Vector3(1, 1, .5))); add(pumpkin, new T.BoxGeometry(s * .95, s * .17, .05), '#fff', m(0, s * .5, s * 1.05, new T.Vector3(1, 1, 1)));
+  }
+  if (spooky) { const m = mesh(pumpkin, new T.MeshBasicMaterial({ color: 0xffd36a })); m.geometry.deleteAttribute('color'); scene.add(m); }
+  if (xmas) { /* Bradul mare din mijloc */
+    const [x, z] = TREE, y = ground(x, z), k = kit(x, y - .1, z, .4, town, null); k.tube(.2, .7, 0, 0, 0, WOOD2, .18, 7);
+    [[1.25, 1.5, .5], [1.02, 1.4, 1.25], [.78, 1.25, 2], [.5, 1, 2.75]].forEach(([r, h, b]) => k.cone(r, h, 0, b, 0, '#2f6a4a', 9));
+    add(town, new T.OctahedronGeometry(.26, 0), '#ffd76a', new T.Matrix4().makeTranslation(x, y + 3.95, z));
+    for (let i = 0; i < 110; i++) { const t = i / 110, a = i * 2.4, w = (1 - t) * 1.42 + .14; bulbs.push([x + Math.cos(a) * w, y + .75 + t * 2.75, z + Math.sin(a) * w]); }
+    for (const [i, c] of [[0, '#c93a3a'], [1, '#3a7ac9'], [2, '#e0b04a'], [3, '#5aa06a']]) k.box(.34, .28, .3, Math.cos(i * 1.6 + .5) * 1.25, .08, Math.sin(i * 1.6 + .5) * 1.25, c, i);
+  }
+  /* Ce s-a construit pe măsură ce a crescut serverul */
+  const grow = bag(), growWin = bag(), turning = [], floating = [], plain = new T.MeshLambertMaterial({ vertexColors: true });
+  /* O corabie cu balon; elicea se învârte singură */
+  const sailing = (cloth) => {
+    const b = bag(), w = bag(), ship = kit(0, 0, 0, 0, b, w), hull = (sz, sx, y0, c) => add(b, new T.CylinderGeometry(.62, .3, .8, 6).scale(sx, 1, sz), c, new T.Matrix4().makeTranslation(0, y0, 0));
+    hull(2.6, 1.05, .1, '#8a5636'); ship.box(1.05, .1, 2.9, 0, .48, 0, '#b98556'); ship.box(.8, .62, .85, 0, .55, -.85, PLASTER); ship.roof(1, .34, 1.05, 0, 1.17, -.85, RED); ship.win(0, .9, -.4, .5, .22); for (const s of [-1, 1]) { ship.win(s * .42, .88, -.85, .3, .22, Math.PI / 2); for (const q of [-1, .9]) add(b, new T.CylinderGeometry(.025, .025, 1.55, 4), WOOD2, new T.Matrix4().makeRotationZ(s * -.18).setPosition(s * .52, 1.35, q)); }
+    add(b, new T.IcosahedronGeometry(1, 2).scale(1, .92, 2.05), cloth, new T.Matrix4().makeTranslation(0, 2.75, 0)); for (const q of [-.95, 0, .95]) add(b, new T.TorusGeometry(Math.sqrt(1 - (q / 2.05) ** 2) * .97, .055, 5, 16), GOLD, new T.Matrix4().makeTranslation(0, 2.75, q));
+    for (const [x, y1, ax] of [[0, 3.55, 0], [.62, 2.75, 1], [-.62, 2.75, 1]]) add(b, new T.BoxGeometry(ax ? .75 : .06, ax ? .06 : .75, .8), GOLD, new T.Matrix4().makeTranslation(x, y1, -1.85));
+    const g = new T.Group(), prop = bag(); add(prop, new T.BoxGeometry(1.1, .12, .05), WOOD2); const pm = mesh(prop, plain); pm.position.set(0, .7, -1.72); const wm = mesh(w, new T.MeshBasicMaterial({ color: 0xffc877 })); wm.geometry.deleteAttribute('color'); const bm = mesh(b, plain); bm.castShadow = false; g.add(bm, wm, pm); g.scale.setScalar(1.25); scene.add(g); turning.push([pm, 'z', 9]); return g;
+  };
+  if (has('moara')) {
+    const [x, z] = MILL, y = ground(x, z), k = kit(x, y - .1, z, .55, grow, growWin);
+    k.tube(1.05, 2.7, 0, 0, 0, PLASTER, .72, 8); k.cone(.95, 1.05, 0, 2.7, 0, RED, 8); k.box(.5, .85, .1, 0, 0, 1, WOOD2); k.win(0, 1.75, .86, .3, .4); k.box(.14, .14, .5, 0, 2.62, .85, WOOD2);
+    const b = bag(); for (let i = 0; i < 4; i++) { const m = new T.Matrix4().makeRotationZ(i * Math.PI / 2); add(b, new T.BoxGeometry(2.1, .07, .07).translate(1.05, 0, 0), WOOD2, m.clone()); add(b, new T.BoxGeometry(1.5, .46, .03).translate(1.3, .24, 0), '#efe2cc', m.clone()); }
+    const m = mesh(b, plain), holder = new T.Group(); m.castShadow = false; holder.add(m); holder.position.set(x + Math.sin(.55) * 1.14, y + 2.6, z + Math.cos(.55) * 1.14); holder.rotation.y = .55; scene.add(holder); turning.push([m, 'z', .7]);
+  }
+  if (has('portul')) {
+    const a = 1.24, R = edge(a), dx = Math.cos(a), dz = Math.sin(a), y = ground(dx * (R - 1), dz * (R - 1)), turn = Math.atan2(dx, dz), k = kit(dx * (R - .6), y, dz * (R - .6), turn, grow, growWin);
+    k.box(1.3, .14, 4.6, 0, .02, 1.5, WOOD); for (const q of [-.4, 1.4, 3.4]) for (const s of [-.6, .6]) k.box(.13, .75, .13, s, .1, q, WOOD2); k.box(2.8, .14, 1.4, 0, .02, 3.6, WOOD);
+    k.house(1.25, 1.1, 1.1, -1.7, -.9, PLASTER, '#3f6f8a'); k.win(-1.7, .6, -.32, .3, .36); k.box(.42, .4, .42, 1.1, .1, 3.4, '#a8744a'); k.box(.34, .32, .34, -1, .1, 3.9, '#c98f56'); k.box(.09, 1.7, .09, .95, 0, 4.1, WOOD2); k.win(.95, 1.72, 4.1, .2, .26);
+    const g = sailing('#d9543c');
+    g.position.set(dx * (R + 3.6) + dz * 2.2, y + .3, dz * (R + 3.6) - dx * 2.2); g.rotation.y = turn; floating.push([g, g.position.y, .28, 0]);
+  }
+  if (has('ferma')) {
+    const [x, z] = FARM, y = ground(x, z), k = kit(x, y - .1, z, .6, grow, growWin); k.house(1.7, 1.25, 1.5, -1.1, -.5, '#a8443a', '#6a4a3a'); k.box(.6, .8, .08, -1.1, .02, .28, '#f0e2cc'); k.win(-1.1, 1.45, .28, .3, .3); k.tube(.42, 1.9, .15, 0, -1.2, STONE, .42, 9); k.cone(.48, .6, .15, 1.9, -1.2, RED, 9);
+    const crop = S.snow ? '#e8ecfa' : look.season === 'toamna' ? '#e0b04a' : look.season === 'vara' ? '#d9c04a' : '#8fc05a'; for (let i = 0; i < 6; i++) k.box(2.1, .2, .24, 1.25, .05, -1.1 + i * .48, crop); for (const [q, w] of [[-1.5, 2.4], [1.75, 2.4]]) k.box(w, .07, .07, 1.25, .38, q, WOOD); for (const [q, e] of [[.05, -1.5], [2.45, -1.5], [.05, 1.75], [2.45, 1.75]]) k.box(.1, .5, .1, q, 0, e, WOOD2); for (const [q, e] of [[-.3, 1.1], [-1.2, 1.4], [-.8, .8]]) { k.box(.4, .24, .24, q, .12, e, '#f4efe6', q * 3); k.box(.14, .16, .16, q + .22, .2, e, '#3a3038', q * 3); }
+  }
+  let beam = null;
+  if (has('farul')) {
+    const [x, z] = LIGHT, y = ground(x, z), k = kit(x, y - .1, z, .3, grow, null); k.tube(1.05, .5, 0, 0, 0, STONE2, .95, 10); for (let i = 0; i < 5; i++) k.tube(.74 - i * .07, .92, 0, .5 + i * .92, 0, i % 2 ? '#c8433c' : '#f0e8e0', .67 - i * .07, 10); k.tube(.62, .14, 0, 5.1, 0, STONE2, .62, 10); k.cone(.52, .7, 0, 5.95, 0, RED, 10);
+    const lamp = new T.Mesh(new T.CylinderGeometry(.32, .32, .7, 8), new T.MeshBasicMaterial({ color: 0xffe9a8 })); lamp.position.set(x, y + 5.5, z); scene.add(lamp);
+    beam = new T.Group(); for (const a of [0, Math.PI]) { const c = new T.Mesh(new T.ConeGeometry(2.1, 17, 20, 1, true).translate(0, -8.5, 0).rotateZ(Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { o: { value: 1 } }, vertexShader: 'varying float d;void main(){d=length(position)/17.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float o;varying float d;void main(){gl_FragColor=vec4(1.,.86,.55,pow(max(0.,1.-d),1.6)*.3*o);}' })); c.rotation.y = a; c.rotation.z = -.05; beam.add(c); } beam.position.copy(lamp.position); scene.add(beam); turning.push([beam, 'y', .45]);
+  }
+  if (has('cristalele')) {
+    const [x, z] = GEMS, y = ground(x, z), b = bag(); for (const [dx, dz, h, r, t, c] of [[0, 0, 3.1, .5, .05, '#7af0ff'], [.7, .25, 2.1, .36, -.28, '#5ac8ff'], [-.65, .3, 2.3, .38, .3, '#a88aff'], [.2, .8, 1.4, .27, -.12, '#8affea'], [-.35, -.7, 1.7, .3, .2, '#5aa8ff'], [.95, -.55, 1.3, .25, -.4, '#c89aff']]) add(b, new T.CylinderGeometry(r * .72, r, h * .72, 6).translate(0, h * .36, 0), c, new T.Matrix4().makeRotationZ(t).setPosition(x + dx, y - .1, z + dz)), add(b, new T.ConeGeometry(r * .72, h * .28, 6).translate(0, h * .86, 0), c, new T.Matrix4().makeRotationZ(t).setPosition(x + dx, y - .1, z + dz));
+    const m = mesh(b, new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a7ab8, emissiveIntensity: .9 })); m.castShadow = true; scene.add(m); for (const [w, o] of [[8, .34], [4, .3]]) { const h = new T.Sprite(new T.SpriteMaterial(glowMat(0x5ad0ff, o))); h.position.set(x, y + 1.3, z); h.scale.setScalar(w); scene.add(h); }
+  }
+  const fleet = has('flota') ? ['#4a7ac0', '#e0a83c'].map(sailing) : [];
+  let swirl = null;
+  if (has('portalul')) {
+    const [x, z] = GATE, y = ground(x, z), k = kit(x, y - .15, z, .5, grow, null); k.box(4.4, .4, 1.6, 0, 0, 0, STONE2); k.box(3.4, .3, 1.2, 0, .4, 0, STONE);
+    const b = bag(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832; add(b, new T.BoxGeometry(.78, .46, .62), i % 4 ? '#8a7ea8' : GOLD, new T.Matrix4().makeRotationZ(a + Math.PI / 2).setPosition(Math.cos(a) * 1.85, Math.sin(a) * 1.85, 0)); } const m = mesh(b, plain); m.castShadow = true;
+    swirl = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float t;varying vec2 u;void main(){float r=length(u),a=atan(u.y,u.x);float s=sin(a*3.+r*9.-t*3.)*.5+.5,q=sin(a*5.-r*14.+t*2.)*.5+.5;vec3 c=mix(vec3(.24,.05,.5),vec3(.7,.3,1.),s);c=mix(c,vec3(1.,.8,1.),pow(q*s,3.));c+=vec3(.7,.5,1.)*pow(max(0.,1.-r),2.5);gl_FragColor=vec4(c,1.);}' });
+    const g = new T.Group(); g.add(m, new T.Mesh(new T.CircleGeometry(1.7, 32), swirl)); g.position.set(x, y + 2.6, z); g.rotation.y = .5; scene.add(g); const h = new T.Sprite(new T.SpriteMaterial(glowMat(0xb070ff, .4))); h.position.copy(g.position); h.scale.setScalar(8.5); scene.add(h);
+  }
+  if (has('cetatea')) {
+    const [cx, cy, cz] = [-13.6, -1.6, 22.6], N = 26, v = (i, r, y) => [cx + Math.cos(i / N * 6.2832) * r, y, cz + Math.sin(i / N * 6.2832) * r], P = [], C = [], tri3 = (a, b, c, h, j = .1) => { P.push(...a, ...b, ...c); const q = col(h).multiplyScalar(1 + rnd(-j, j)); for (let t = 0; t < 3; t++) C.push(q.r, q.g, q.b); };
+    const rings = [[4.4, 0, 0], [4.1, -1, 1], [2.9, -2.8, 1], [1.2, -5, 1]].map(([r, y]) => Array.from({ length: N }, (_, i) => v(i, r * (1 + Math.sin(i * 1.9 + r) * .06 + rnd(-.04, .04)), cy + y)));
+    for (let i = 0; i < N; i++) { const j = (i + 1) % N; tri3([cx, cy + .25, cz], rings[0][j], rings[0][i], S.grass[0], .035); for (let q = 0; q < 3; q++) { const c = ['#4a3a4c', '#3a2c40', '#2a1f33'][q]; tri3(rings[q][i], rings[q][j], rings[q + 1][i], c); tri3(rings[q][j], rings[q + 1][j], rings[q + 1][i], c); } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); m.receiveShadow = true; scene.add(m);
+    const k = kit(cx, cy + .1, cz, .5, grow, growWin), W1 = '#c9bcd6', W2 = '#a99cbc';
+    for (const [x, z, h] of [[-1.7, 1.2, 2.6], [1.7, 1.2, 2.6], [0, -1.8, 3.4]]) { k.tube(.58, h, x, 0, z, W1, .5, 8); k.crown(.5, x, h, z, W1, 7); k.cone(.62, 1.35, x, h + .1, z, '#4a74a8', 8); k.win(x, h - .7, z + .54, .2, .36); }
+    k.box(3.1, 1.3, .36, 0, 0, 1.2, W2); k.box(.8, 1.05, .5, 0, 0, 1.24, '#1f1722'); k.box(1.9, 2.3, 1.7, 0, 0, -.5, W1); k.roof(2.1, 1.1, 1.9, 0, 2.3, -.5, '#4a74a8'); k.tube(.42, 4.4, .75, 0, -.9, W1, .38, 8); k.cone(.56, 1.6, .75, 4.4, -.9, GOLD, 8); k.flag(.75, 5.9, -.9, '#7fb2ff'); for (const x of [-.5, .3]) k.win(x, 1.5, .37, .26, .5);
+    /* Podul de frânghie */
+    const A = new T.Vector3(-9.6, ground(-9.4, 15.4) + .05, 15.9), B = new T.Vector3(cx + 1.7, cy + .3, cz - 3.4), n = 20; for (let i = 0; i <= n; i++) { const t = i / n, q = A.clone().lerp(B, t); q.y -= Math.sin(t * Math.PI) * .7; const b = kit(q.x, q.y, q.z, Math.atan2(B.x - A.x, B.z - A.z), grow, null); b.box(.95, .07, .26, 0, 0, 0, i % 2 ? WOOD : '#8f6650'); if (i % 4 === 0) for (const s of [-.46, .46]) b.box(.06, .55, .06, s, 0, 0, WOOD2); }
+  }
+  if (grow.p.length) { const m = mesh(grow, plain); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  const growGlass = new T.MeshBasicMaterial({ color: 0xffb765 }); if (growWin.p.length) { const m = mesh(growWin, growGlass); m.geometry.deleteAttribute('color'); scene.add(m); }
   for (const b of [still, town]) { const m = mesh(b, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = true; scene.add(m); }
 
   /* Lumina vulcanului, ceața de sub insulă, stelele */
@@ -263,7 +357,22 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   for (let i = 0; i < 7; i++) { const l = new T.PointLight(0xff5320, 9, 5.5, 1.8), p = RIVER.getPointAt(.16 + i * .115); l.position.set(p.x, ground(p.x, p.z) + 1, p.z); if (i % 2) scene.add(l); const s = new T.Sprite(new T.SpriteMaterial(glowMat(0xff4a1c, .2))); s.position.copy(l.position); s.scale.setScalar(4.6); scene.add(s); }
   const mist = Array.from({ length: 16 }, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({ map: blob, color: i % 3 ? 0x8a6a94 : 0xb0707c, opacity: .34, transparent: true, depthWrite: false })); const a = i / 16 * 6.283; s.userData = { a, r: rnd(15, 27), y: rnd(-13, -6.5) }; s.scale.set(rnd(20, 32), rnd(6, 10), 1); scene.add(s); return s; });
   const cloud = (n, size, color, opacity) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); const m = new T.Points(g, new T.PointsMaterial({ size, map: blob, color, opacity, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); m.frustumCulled = false; scene.add(m); return m; };
-  { const s = cloud(420, .9, 0xe8dcff, .85), a = s.geometry.attributes.position; for (let i = 0; i < 420; i++) { const t = rnd(0, 6.283), r = rnd(70, 110); a.setXYZ(i, Math.cos(t) * r, rnd(-34, 50), Math.sin(t) * r); } }
+  let stars; { const s = stars = cloud(420, .9, 0xe8dcff, .85), a = s.geometry.attributes.position; for (let i = 0; i < 420; i++) { const t = rnd(0, 6.283), r = rnd(70, 110); a.setXYZ(i, Math.cos(t) * r, rnd(-34, 50), Math.sin(t) * r); } }
+
+  /* Beculețele de Crăciun, în două rânduri care clipesc pe rând */
+  const strings = [0, 1].map((half) => {
+    const mine = bulbs.filter((_, i) => i % 2 === half); if (!mine.length) return null;
+    const m = cloud(mine.length, 1.15, 0xffffff, 1), a = m.geometry.attributes.position, tones = ['#ff5a4a', '#ffd35a', '#5ac8ff', '#6aff8a', '#ff8ad0'].map(col), c = new Float32Array(mine.length * 3);
+    mine.forEach(([x, y, z], i) => { a.setXYZ(i, x, y, z); const t = tones[(i * 3 + half) % 5]; c.set([t.r, t.g, t.b], i * 3); }); m.geometry.setAttribute('color', new T.BufferAttribute(c, 3)); m.material.vertexColors = true;
+    const dots = new T.InstancedMesh(new T.IcosahedronGeometry(.085, 0), new T.MeshBasicMaterial({ toneMapped: false }), mine.length), q = new T.Matrix4(); mine.forEach(([x, y, z], i) => { dots.setMatrixAt(i, q.makeTranslation(x, y, z)); dots.setColorAt(i, tones[(i * 3 + half) % 5]); }); dots.frustumCulled = false; scene.add(dots); m.userData.dots = dots; return m;
+  }).filter(Boolean);
+  /* Ninsoare, petale sau frunze */
+  const FALL = 620, flakes = S.fall ? cloud(FALL, S.fall[1], S.fall[0], .95) : null, drift = Array.from({ length: S.fall ? FALL : 0 }, () => [rnd(-23, 23), rnd(-9, 21), rnd(-23, 23), rnd(.7, 1.3), rnd(0, 6)]);
+  if (flakes) flakes.material.blending = T.NormalBlending;
+  /* Licurici în nopțile de vară, lilieci de Halloween */
+  const flies = look.season === 'vara' ? cloud(90, .5, 0xd8ff7a, 0) : null, home = Array.from({ length: flies ? 90 : 0 }, () => { const a = rnd(0, 6.28), r = rnd(3, 17), x = Math.cos(a) * r, z = Math.sin(a) * r; return [x, ground(x, z) + rnd(.5, 1.7), z, rnd(0, 6)]; });
+  const bats = spooky ? new T.InstancedMesh((() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, .22, -.62, .1, .05, -.18, 0, -.2, 0, 0, .22, .18, 0, -.2, .62, .1, .05, 0, 0, .3, -.1, 0, -.22, .1, 0, -.22], 3)); return g; })(), new T.MeshBasicMaterial({ color: 0x120a18, side: T.DoubleSide }), 18) : null;
+  if (bats) { bats.frustumCulled = false; scene.add(bats); }
 
   /* Scântei peste lavă și peste locurile pline */
   const EM = 260, embers = cloud(EM, .34, 0xffa860, .95), em = Array.from({ length: EM }, () => ({ life: Math.random(), speed: rnd(.1, .3), x: 0, y: -500, z: 0, s: rnd(0, 6) }));
@@ -299,102 +408,29 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   }
 
   /* Camera: tragi, apropii, zbori la un loc */
-  const HOME = { a: .62, p: .62, d: 80, x: 0, y: .9, z: 0 }, goal = { ...HOME }, eye = { ...HOME, a: calm ? .62 : .95, d: calm ? 80 : 112 };
+  const HOME = { a: .62, p: .62, d: has('cetatea') ? 92 : 80, x: has('cetatea') ? -3.7 : 0, y: has('cetatea') ? .1 : .9, z: has('cetatea') ? 2.7 : 0 }, goal = { ...HOME }, eye = { ...HOME, a: calm ? .62 : .95, d: calm ? HOME.d : 112 };
   let W = 1, H = 1, fit = 1, shift = 0, idle = 0;
   const fly = (p) => { idle = 0; if (follow) { follow = false; onFollow(false); } if (p) Object.assign(goal, { x: p.x, y: p.y + p.top * .3, z: p.z, d: p.top > 8 ? 34 : 25, p: .5 }); else Object.assign(goal, HOME, { a: goal.a }); wake(); };
-  /* Dragonul: coloana merge pe traseu, iar corpul, aripile și coada o urmează */
-  const SKY = new T.CatmullRomCurve3([[16, 9.6, 1], [11, 10.6, 11], [0, 9, 14.5], [-11, 9.4, 10.5], [-17, 11, -1], [-17, 12.6, -11], [-9, 13.6, -18], [2, 15.6, -19], [12, 13.6, -13]].map((p) => new T.Vector3(...p)), true, 'centripetal');
-  const SKYLEN = SKY.getLength(), BONES = 34, GAP = .3;
-  const dragon = { u: .05, t: 0, fire: 0, next: 5, speed: 4, party: 0, pos: new T.Vector3(), mouth: new T.Vector3(), tail: new T.Vector3(), dir: new T.Vector3() };
-  {
-    const MAXT = 1100, P = new Float32Array(MAXT * 9), N = new Float32Array(MAXT * 9), C = new Float32Array(MAXT * 9), g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('color', new T.BufferAttribute(C, 3));
-    const skin = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0x3a0f12, emissiveIntensity: .8 });
-    const body = new T.Mesh(g, skin); body.frustumCulled = false; scene.add(body);
-    const RED1 = col('#b5383a'), RED2 = col('#8a2532'), BELLY = col('#eab271'), SKIN = col('#d9552f'), SKIN2 = col('#a8352c'), BONE = col('#f0dcc0'), CLAW = col('#3a2228');
-    let n = 0; const e1 = new T.Vector3(), e2 = new T.Vector3();
-    const tri = (a, b, c, k) => {
-      if (n >= MAXT * 9) return; e1.subVectors(b, a); e2.subVectors(c, a); e1.cross(e2).normalize();
-      for (const p of [a, b, c]) { P[n] = p.x; P[n + 1] = p.y; P[n + 2] = p.z; N[n] = e1.x; N[n + 1] = e1.y; N[n + 2] = e1.z; C[n] = k.r; C[n + 1] = k.g; C[n + 2] = k.b; n += 3; }
-    };
-    const v3 = () => new T.Vector3(), spine = Array.from({ length: BONES }, () => ({ p: v3(), f: v3(), s: v3(), u: v3(), ring: Array.from({ length: 8 }, v3) }));
-    const PROFILE = [[0, .24], [3, .22], [7, .3], [10, .56], [13, .66], [16, .54], [20, .32], [26, .17], [31, .08], [33, .03]];
-    const girth = (i) => { let k = 0; while (k < PROFILE.length - 2 && PROFILE[k + 1][0] < i) k++; const [a, x] = PROFILE[k], [b, y] = PROFILE[k + 1]; return x + (y - x) * smooth(a, b, i); };
-    const out = (b, side, x, y, z, to = v3()) => to.copy(b.p).addScaledVector(b.s, x * side).addScaledVector(b.u, y).addScaledVector(b.f, z);
-    const limb = (a, b, r1, r2, k) => {
-      const d = v3().subVectors(b, a).normalize(), q = v3().crossVectors(d, Math.abs(d.y) > .9 ? v3().set(1, 0, 0) : v3().set(0, 1, 0)).normalize(), w = v3().crossVectors(d, q), A = [], B = [];
-      for (let i = 0; i < 4; i++) { const c = Math.cos(i * 1.5708), t = Math.sin(i * 1.5708); A.push(a.clone().addScaledVector(q, c * r1).addScaledVector(w, t * r1)); B.push(b.clone().addScaledVector(q, c * r2).addScaledVector(w, t * r2)); }
-      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(A[i], B[i], A[j], k); tri(A[j], B[i], B[j], k); }
-    };
-    /* Capul și falca, separate, ca să poată deschide gura */
-    const headBag = bag(), jawBag = bag(), eyeBag = bag(), mx = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz));
-    add(headBag, new T.IcosahedronGeometry(.36, 1), '#b5383a', mx(0, .06, .1, 0, 0, 0, .95, .8, 1.25));
-    add(headBag, new T.CylinderGeometry(.17, .3, .82, 6), '#c4443c', mx(0, .02, .72, Math.PI / 2, 0, 0, 1, 1, .62));
-    add(headBag, new T.IcosahedronGeometry(.17, 0), '#a8303a', mx(0, .07, 1.12, 0, 0, 0, 1.05, .75, .9));
-    for (const x of [-1, 1]) {
-      add(headBag, new T.ConeGeometry(.1, .95, 5), '#f0dcc0', mx(x * .23, .36, -.4, -1.95, 0, x * -.22)); add(headBag, new T.ConeGeometry(.065, .5, 5), '#f0dcc0', mx(x * .33, .1, -.3, -1.9, 0, x * -.6));
-      add(headBag, new T.ConeGeometry(.07, .3, 4), '#8a2532', mx(x * .2, .32, .32, -.9, 0, x * -.3)); add(headBag, new T.ConeGeometry(.035, .16, 4), '#fff3dc', mx(x * .12, -.13, .98, Math.PI)); add(headBag, new T.ConeGeometry(.03, .12, 4), '#fff3dc', mx(x * .17, -.12, .74, Math.PI));
-      add(eyeBag, new T.IcosahedronGeometry(.075, 0), '#fff', mx(x * .27, .16, .36, 0, 0, 0, .6, .8, 1.5));
-    }
-    add(jawBag, new T.CylinderGeometry(.1, .22, .86, 6), '#eab271', mx(0, -.06, .5, Math.PI / 2, 0, 0, 1, 1, .4)); add(jawBag, new T.ConeGeometry(.05, .3, 4), '#f0dcc0', mx(0, -.2, .82, 2.5));
-    const head = new T.Group(), flat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a0f12, emissiveIntensity: .8 }), jaw = mesh(jawBag, flat), eyes = mesh(eyeBag, new T.MeshBasicMaterial({ color: 0xffd45e })); eyes.geometry.deleteAttribute('color');
-    jaw.position.set(0, -.1, .12); head.add(mesh(headBag, flat), jaw, eyes); head.scale.setScalar(1.12); scene.add(head);
-    const shade = new T.Mesh(new T.PlaneGeometry(9, 9), new T.MeshBasicMaterial({ map: blob, color: 0x0a0510, transparent: true, opacity: .5, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.renderOrder = 1; scene.add(shade);
-    const basis = new T.Matrix4(), UP = v3().set(0, 1, 0), ahead = v3(), wing = [[1.75, .55], [3.2, 1.05], [6.1, .1], [5.4, -1.75], [3.9, -2.7], [2.1, -2.9]];
-
-    dragon.step = (dt) => {
-      dragon.u = (dragon.u + dt * dragon.speed / SKYLEN) % 1; dragon.t += dt;
-      const t = dragon.t, power = .62 + .38 * Math.sin(t * .55), beat = t * 4.6;
-      SKY.getPointAt((dragon.u + .035) % 1, ahead);
-      for (let i = 0; i < BONES; i++) {
-        const b = spine[i], w = (dragon.u - i * GAP / SKYLEN + 1) % 1; SKY.getPointAt(w, b.p); SKY.getTangentAt(w, b.f);
-        b.s.crossVectors(b.f, UP).normalize();
-        const tail = smooth(14, BONES, i), neck = 1 - smooth(0, 9, i);
-        b.p.y += Math.sin(beat) * -.2 * (1 - tail) + neck * .75 + Math.sin(t * 1.7 - i * .34) * .5 * tail; b.p.addScaledVector(b.s, Math.sin(t * 1.35 - i * .3) * (.55 * tail + .16 * neck));
-      }
-      /* Se înclină în viraje */
-      const bank = clamp(v3().subVectors(ahead, spine[0].p).normalize().dot(spine[6].s) * 1.5, -.75, .75);
-      n = 0;
-      for (let i = 0; i < BONES; i++) {
-        const b = spine[i]; b.f.subVectors(spine[Math.max(0, i - 1)].p, spine[Math.min(BONES - 1, i + 1)].p).normalize();
-        b.s.crossVectors(b.f, UP).normalize().applyAxisAngle(b.f, bank * (1 - smooth(16, 30, i) * .7) * smooth(0, 6, i)); b.u.crossVectors(b.s, b.f);
-        const r = girth(i); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.2832 + .3927; out(b, 1, Math.cos(a) * r, Math.sin(a) * r * 1.08, 0, b.ring[k]); }
-      }
-      for (let i = 0; i < BONES - 1; i++) for (let k = 0; k < 8; k++) {
-        const a = spine[i].ring, b = spine[i + 1].ring, j = (k + 1) % 8, c = k > 3 && k < 7 ? BELLY : (i + k) % 2 ? RED1 : RED2; tri(a[k], b[k], a[j], c); tri(a[j], b[k], b[j], c);
-      }
-      for (let i = 2; i < BONES - 2; i++) { const b = spine[i], r = girth(i), h = .2 + r * .55, x = out(b, 1, 0, r * 1.02 + h, -.3), f = out(b, 1, 0, r * .95, .17), q = out(b, 1, .07, r * .95, -.15), z = out(b, -1, .07, r * .95, -.15); tri(f, q, x, BONE); tri(z, f, x, BONE); tri(q, z, x, BONE); }
-      { const b = spine[BONES - 1], tip = out(b, 1, 0, 0, -1.15), l = out(b, 1, .46, 0, -.25), q = out(b, -1, .46, 0, -.25), o = out(b, 1, 0, .1, .05), m = out(b, 1, 0, .12, -.45); tri(o, l, m, SKIN); tri(o, m, q, SKIN); tri(m, l, tip, SKIN2); tri(m, tip, q, SKIN2); }
-      for (const side of [-1, 1]) {
-        const b = spine[11], rear = out(spine[17], side, .3, .3, 0), root = out(b, side, .36, .42, 0);
-        const pose = ([o, z], lag) => { const a = .22 + Math.sin(beat - lag - o * .24) * .62 * power - o * .016, fold = 1 - .1 * (1 + Math.cos(beat - o * .2)) * power; return out(b, side, .36 + Math.cos(a) * o * fold, .42 + Math.sin(a) * o, z - Math.max(0, Math.cos(beat)) * o * .05 * power); };
-        const [elbow, wrist, f1, f2, f3, f4] = wing.map((w, i) => pose(w, i > 1 ? .28 : 0));
-        const web = (a, q, k) => { const m = v3().addVectors(a, q).multiplyScalar(.5).lerp(wrist, .2); tri(wrist, a, m, k); tri(wrist, m, q, k); };
-        web(f1, f2, SKIN); web(f2, f3, SKIN2); web(f3, f4, SKIN); { const m = v3().addVectors(f4, rear).multiplyScalar(.5).lerp(elbow, .25); tri(elbow, wrist, f4, SKIN2); tri(elbow, f4, m, SKIN); tri(elbow, m, rear, SKIN); } tri(root, elbow, rear, SKIN2);
-        limb(root, elbow, .2, .14, RED1); limb(elbow, wrist, .14, .1, RED1); for (const f of [f1, f2, f3, f4]) limb(wrist, f, .07, .02, RED2); limb(wrist, v3().copy(wrist).addScaledVector(b.f, .5).addScaledVector(b.u, .12), .07, .005, BONE);
-        for (const [i, w] of [[12, .85], [17, 1.05]]) { const q = spine[i], hip = out(q, side, .42, -.25, 0), knee = out(q, side, .68, -.62 * w, i === 12 ? -.35 : .1), foot = out(q, side, .55, -.72 * w, -1 * w); limb(hip, knee, .2 * w, .12, RED2); limb(knee, foot, .11, .07, RED2); for (const c of [-.12, 0, .12]) limb(foot, v3().copy(foot).addScaledVector(q.f, -.3).addScaledVector(q.s, c * 1.6).addScaledVector(q.u, -.1), .045, .004, CLAW); }
-      }
-      g.setDrawRange(0, n / 3); for (const a of ['position', 'normal', 'color']) g.attributes[a].needsUpdate = true;
-      const h = spine[0], look = v3().copy(h.f).addScaledVector(UP, -.22 - dragon.fire * .2).normalize(), sx = v3().crossVectors(UP, look).normalize(), uy = v3().crossVectors(look, sx);
-      basis.makeBasis(sx, uy, look); head.quaternion.setFromRotationMatrix(basis); head.position.copy(h.p).addScaledVector(look, .16).addScaledVector(uy, .05);
-      jaw.rotation.x = .1 + .52 * Math.min(1, dragon.fire * 3) + (Math.sin(t * .9) > .93 ? .15 : 0);
-      dragon.pos.copy(spine[12].p); dragon.tail.copy(spine[25].p); dragon.dir.copy(look); dragon.mouth.copy(head.position).addScaledVector(look, 1.35).addScaledVector(uy, -.12);
-      const x = dragon.pos.x, z = dragon.pos.z, over = Math.hypot(x, z) < edge(Math.atan2(z, x) + (z < 0 ? Math.PI * 2 : 0)) - 1.5; shade.visible = over; if (over) shade.position.set(x + 2, Math.max(ground(x + 2, z), .4) + .5, z);
-    };
+  /* Dragonul și umbra lui pe pământ */
+  const shade = new T.Mesh(new T.PlaneGeometry(9, 9), new T.MeshBasicMaterial({ map: blob, color: 0x0a0510, transparent: true, opacity: .5, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.renderOrder = 1; scene.add(shade);
+  const dragon = createDragon({
+    scene, armor: look.armor, bag, add, mesh, col, clamp, smooth, cloud,
+    path: [[16, 9.6, 1], [11, 10.6, 11], [0, 9, 14.5], [-11, 9.4, 10.5], [-17, 11, -1], [-17, 12.6, -11], [-9, 13.6, -18], [2, 15.6, -19], [12, 13.6, -13]],
+    moved: ({ x, z }) => { const over = Math.hypot(x, z) < edge(Math.atan2(z, x) + (z < 0 ? Math.PI * 2 : 0)) - 1.5; shade.visible = over; if (over) shade.position.set(x + 2, Math.max(ground(x + 2, z), .4) + .5, z); },
+  });
+  /* Statuia: dragonul de acum, încremenit în aur */
+  if (has('statuia')) {
+    dragon.u = .2; dragon.t = 1.1; dragon.step(0);
+    const [x, z] = STATUE, y = ground(x, z), g = new T.Group(), gold = new T.MeshLambertMaterial({ color: 0xffc247, emissive: 0x6a3a08, emissiveIntensity: .7, side: T.DoubleSide }), at = dragon.pos.clone();
+    for (const o of dragon.parts) { const c = o.clone(); if (o === dragon.parts[0]) { const n = o.geometry.drawRange.count, f = new T.BufferGeometry(); for (const a of ['position', 'normal']) f.setAttribute(a, new T.BufferAttribute(o.geometry.attributes[a].array.slice(0, n * 3), 3)); c.geometry = f; } c.traverse((q) => { if (q.isMesh) q.material = gold; }); c.position.sub(at); g.add(c); }
+    g.scale.setScalar(.42); g.position.set(x, y + 2.75, z); scene.add(g);
+    const b = bag(), k = kit(x, y - .1, z, .5, b, null); k.tube(1.35, .4, 0, 0, 0, STONE2, 1.25, 8); k.tube(.95, 1.5, 0, .4, 0, STONE, .75, 8); k.tube(1, .22, 0, 1.9, 0, '#e0a93c', .95, 8); const m = mesh(b, plain); m.castShadow = true; scene.add(m); dragon.u = .05;
   }
-  /* Focul lui */
-  const breath = new T.PointLight(0xff7a2a, 0, 16, 1.5); scene.add(breath);
-  const jets = [[150, 2.7, 0xff3d10, .42], [190, 1.6, 0xff8a22, .6], [120, .8, 0xffe39a, .95]].map(([k, size, c, o]) => ({ m: cloud(k, size, c, o), f: Array.from({ length: k }, () => ({ life: 9, p: new T.Vector3(0, -500, 0), v: new T.Vector3() })), i: 0 }));
-  function blaze(dt) {
-    dragon.next -= dt; if (dragon.next < 0 && !dragon.fire) dragon.fire = 1;
-    if (dragon.fire) { dragon.fire = Math.max(0, dragon.fire - dt * .55); if (!dragon.fire) dragon.next = dragon.party-- > 0 ? .35 : 9 + Math.random() * 7; }
-    const on = dragon.fire > .12;
-    breath.position.copy(dragon.mouth).addScaledVector(dragon.dir, 1.8); breath.intensity += ((on ? 120 + Math.random() * 50 : 0) - breath.intensity) * Math.min(1, dt * 9);
-    for (const j of jets) {
-      const a = j.m.geometry.attributes.position;
-      if (on) for (let k = 0; k < Math.ceil(j.f.length * dt * 1.5); k++) { const f = j.f[j.i++ % j.f.length]; f.life = 0; f.p.copy(dragon.mouth).addScaledVector(dragon.dir, Math.random() * .5); f.v.copy(dragon.dir).multiplyScalar(17 + Math.random() * 6).add(V.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(3.4)); }
-      j.f.forEach((f, i) => { f.life += dt * 1.25; if (f.life > 1) { a.setXYZ(i, 0, -500, 0); return; } f.v.multiplyScalar(1 - dt * 1.7); f.v.y += dt * 1.6; f.p.addScaledVector(f.v, dt); a.setXYZ(i, f.p.x, f.p.y, f.p.z); }); a.needsUpdate = true;
-    }
+  /* Dragonul de gheață zboară mereu de partea cealaltă */
+  let twin = null;
+  if (has('gheata')) {
+    const ice = new T.MeshLambertMaterial({ color: 0x8fd4ff, emissive: 0x1a4a8a, emissiveIntensity: .75, side: T.DoubleSide }), [skin, skull] = dragon.parts, g = new T.Group(), body = new T.Mesh(skin.geometry, ice), head = skull.clone(); body.frustumCulled = false; head.traverse((q) => { if (q.isMesh) q.material = ice; });
+    g.add(body, head); g.rotation.y = Math.PI; g.position.y = 2.2; scene.add(g); twin = head;
   }
   let follow = false;
   const track = (go) => { follow = go; onFollow(go); if (go) { if (chosen) { onChoose(null); follow = true; onFollow(true); } dragon.next = Math.min(dragon.next, 1.2); Object.assign(goal, { d: W / H < .8 ? 44 : 31, p: .3 }); wake(); } else Object.assign(goal, HOME, { a: goal.a }); };
@@ -419,12 +455,12 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   };
   on(cv, 'pointerup', lift); on(cv, 'pointercancel', lift);
   on(cv, 'wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0016)); }, { passive: false });
-  const sizer = new ResizeObserver(() => { W = host.clientWidth || 1; H = host.clientHeight || 1; gl.setSize(W, H, false); fit = Math.max(1, (W / H < .8 ? 1.16 : 1.42) / (W / H)); const tall = W / H < .8; if (goal.p === HOME.p) goal.p = tall ? .95 : .62; HOME.p = tall ? .95 : .62; shift = W > 820 ? 130 : 0; wake(); }); sizer.observe(host);
+  const sizer = new ResizeObserver(() => { W = host.clientWidth || 1; H = host.clientHeight || 1; gl.setSize(W, H, false); fit = Math.max(1, (W / H < .8 ? 1.16 : 1.42) / (W / H)); const tall = W / H < .8; if (goal.p === HOME.p) goal.p = tall ? .95 : .62; HOME.p = tall ? .95 : .62; shift = W > 820 && !look.hello ? 130 : 0; wake(); }); sizer.observe(host);
 
   function place() {
     const d = eye.d * (1 + (fit - 1) * smooth(20, 80, eye.d)), q = Math.cos(eye.p) * d;
     cam.position.set(eye.x + Math.sin(eye.a) * q, eye.y + Math.sin(eye.p) * d, eye.z + Math.cos(eye.a) * q); cam.lookAt(eye.x, eye.y, eye.z);
-    cam.aspect = W / H; cam.far = d + 140; cam.setViewOffset(W, H, shift, W > 820 ? -14 : 18, W, H); cam.updateMatrixWorld();
+    cam.aspect = W / H; cam.far = d + 140; cam.setViewOffset(W, H, shift, look.hello ? H * (W > 820 ? .21 : .17) : W > 820 ? -14 : 18, W, H); cam.updateMatrixWorld();
   }
   const sizes = pins.map(() => [0, 0]);
   function label() {
@@ -440,12 +476,24 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
   }
   if (document.fonts) document.fonts.ready.then(() => { sizes.forEach((s) => { s[0] = 0; }); wake(); });
 
+  /* Ora: cerul, soarele sau luna, stelele și cât de tare se văd luminile */
+  const SKY3 = { night: ['#6b3a45', '#3f2946', '#211730', '#17111f'], day: ['#f0d2b0', '#a9c6d2', '#5c90b6', '#356592'], dusk: ['#ff9f5e', '#c65f5c', '#643a66', '#2c1f42'] };
+  let day = 0;
+  function setHour(h) {
+    const [rise, set] = SUN[look.season], bump = (c, w) => Math.exp(-(((h - c) / w) ** 2)); day = smooth(rise - .7, rise + 1.3, h) * (1 - smooth(set - 1.4, set + .7, h));
+    const dusk = clamp(bump(rise + .2, .95) + bump(set - .15, 1), 0, 1), mixed = (n, d, k) => col(n).lerp(col(d), day).lerp(col(k), dusk * .82);
+    SKY3.night.forEach((n, i) => host.style.setProperty(`--sky${i}`, '#' + mixed(n, SKY3.day[i], SKY3.dusk[i]).getHexString()));
+    moon.color.copy(mixed('#c3c4ff', '#fff1d6', '#ff9d62')); moon.intensity = 2.3 + day * .75 - (S.snow ? .45 : 0) * day; hemi.color.copy(mixed('#a99be0', '#cfe6ff', '#c98a9c')); hemi.groundColor.copy(mixed('#4a2a30', '#8a7a62', '#5a3038')); hemi.intensity = 1.15 + day * (S.snow ? .35 : .7);
+    gl.toneMappingExposure = 1.25 - day * .22 - (S.snow ? .14 : 0); stars.material.opacity = .85 * (1 - day) * (1 - dusk * .6); for (const [i, m] of mist.entries()) { m.material.color.copy(mixed(i % 3 ? '#8a6a94' : '#b0707c', '#ffffff', '#ffb08a')); m.material.opacity = .34 + day * .2; }
+    if (flakes) flakes.material.opacity = .95; host.dataset.day = day > .5 ? 1 : 0; wake();
+  }
+
   let last = 0, raf = 0, clock = 0, slow = 0; const tint = new T.Color();
   const wake = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
   function frame(now) {
     raf = 0; if (dead) return; if (last && now - last < 400) { slow += now - last > 38 ? 1 : -1; slow = Math.max(0, slow); if (slow > 45 && gl.getPixelRatio() > 1) { gl.setPixelRatio(1); gl.setSize(W, H, false); slow = 0; } } const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; clock += dt; idle += dt;
     const ease = calm ? 1 : 1 - Math.exp(-dt * 3.2);
-    dragon.step(calm ? 0 : dt); blaze(calm ? 0 : dt);
+    dragon.step(calm ? 0 : dt); dragon.blaze(calm ? 0 : dt);
     if (follow) Object.assign(goal, { x: dragon.pos.x, y: dragon.pos.y, z: dragon.pos.z });
     if (!calm && !chosen && idle > 3) goal.a += dt * (follow ? .12 : .022);
     for (const k in eye) eye[k] += (goal[k] - eye[k]) * ease;
@@ -455,12 +503,19 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
       const h = p.heat += (heatOf(p) - p.heat) * (calm ? 1 : 1 - Math.exp(-dt * 1.8)); p.pulse = Math.max(0, p.pulse - dt * 1.1); all += h;
       const flick = calm ? 1 : 1 + Math.sin(clock * 7 + p.x * 3) * .03 + Math.sin(clock * 13 + p.z) * .02, b = clamp(h + p.pulse * .16, 0, 1.1);
       tint.copy(COLD).lerp(WARM, smooth(0, .35, b)).lerp(HOT, smooth(.3, 1, b)); p.glass.color.copy(tint).multiplyScalar(flick);
-      p.light.intensity = (b ** 1.5) * 34 * flick;
-      p.pool.material.opacity = b * .3; p.pool.scale.setScalar(p.r * (2.6 + b * 2.4));
+      p.light.intensity = (b ** 1.5) * 34 * flick * (1 - day * .5) * (S.snow ? .72 : 1);
+      p.pool.material.opacity = b * .3 * (1 - day * .45); p.pool.scale.setScalar(p.r * (2.6 + b * 2.4));
       p.halo.material.opacity = b ** 1.5 * .26; p.halo.scale.setScalar(p.r * (2 + b * 2.2));
       p.ring.material.opacity = calm ? 0 : p.pulse * .32; p.ring.scale.setScalar(p.r * (.7 + (1 - p.pulse) * .9));
     }
-    all /= PLACES.length; dragon.speed = 3.6 + all * 2.6; homeGlass.color.copy(COLD).lerp(WARM, clamp(.15 + all * 1.5, 0, 1));
+    all /= PLACES.length; dragon.speed = 3.6 + all * 2.6; homeGlass.color.copy(COLD).lerp(WARM, clamp(.15 + all * 1.5, 0, 1) * (1 - day * .6)); growGlass.color.copy(WARM).lerp(COLD, day * .5); lamps.material.opacity = .9 * (1 - day * .85); plume.material.opacity = .55 * (1 - day * .5);
+    const T0 = calm ? 1 : clock; if (twin) { const h = dragon.parts[1]; twin.position.copy(h.position); twin.quaternion.copy(h.quaternion); } if (swirl) swirl.uniforms.t.value = T0; if (beam) for (const c of beam.children) c.material.uniforms.o.value = 1 - day;
+    fleet.forEach((g, i) => { const a = T0 * (i ? .05 : .065) + i * 2.6 + 1, w = 23.5 + i * 2.5; g.position.set(Math.cos(a) * w, 6 + i * 3.5 + Math.sin(T0 * .6 + i) * .5, Math.sin(a) * w); g.rotation.y = -a; });
+    for (const [m, axis, v] of turning) m.rotation[axis] = T0 * v; for (const [g, y, a, ph] of floating) { g.position.y = y + Math.sin(T0 * .9 + ph) * a; g.rotation.z = Math.sin(T0 * .7) * .025; }
+    strings.forEach((m, i) => { const on = .55 + .45 * Math.sin(T0 * 2.4 + i * Math.PI); m.material.opacity = on * (1 - day * .5); m.userData.dots.material.color.setScalar(.45 + on * .65); });
+    if (flakes) { const a = flakes.geometry.attributes.position, [, , v, sway] = S.fall; drift.forEach(([x, y, z, k, ph], i) => a.setXYZ(i, x + Math.sin(T0 * .8 + ph) * sway, 21 - ((21 - y + T0 * v * k) % 30), z + Math.cos(T0 * .6 + ph) * sway * .7)); a.needsUpdate = true; }
+    if (flies) { flies.material.opacity = 1 - day; const a = flies.geometry.attributes.position; home.forEach(([x, y, z, ph], i) => { const on = Math.sin(T0 * 1.6 + ph * 3) > -.1; a.setXYZ(i, x + Math.sin(T0 * .5 + ph) * .7, on ? y + Math.sin(T0 * .9 + ph) * .25 : -900, z + Math.cos(T0 * .4 + ph) * .7); }); a.needsUpdate = true; }
+    if (bats) { for (let i = 0; i < 18; i++) { const w = T0 * (.5 + i % 5 * .06) + i * 1.7, r = 3.4 + i % 4 * 1.1, c = i % 2 ? [1, 10.5, -12] : [-12.6, 9, 3]; M.compose(V.set(c[0] + Math.cos(w) * r, c[1] + Math.sin(w * 2.3) * .9, c[2] + Math.sin(w) * r), new T.Quaternion().setFromEuler(new T.Euler(0, -w, Math.sin(T0 * 13 + i) * .25)), new T.Vector3(1, .35 + Math.sin(T0 * 14 + i) * 1.6, 1).multiplyScalar(1.15)); bats.setMatrixAt(i, M); } bats.instanceMatrix.needsUpdate = true; }
     volcano.intensity = 90 + Math.sin(clock * 2.1) * 12; lava.uniforms.t.value = calm ? 1 : clock;
     for (const s of mist) { const u = s.userData, a = u.a + (calm ? 0 : clock * .012); s.position.set(Math.cos(a) * u.r, u.y, Math.sin(a) * u.r); }
     const q = embers.geometry.attributes.position;
@@ -468,7 +523,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
     walk(calm ? 0 : dt); gl.render(scene, cam); label();
     if (!calm) wake();
   }
-  gl.shadowMap.needsUpdate = true; wake();
+  gl.shadowMap.needsUpdate = true; setHour(look.hour); wake();
   on(document, 'visibilitychange', () => { last = performance.now(); });
 
   return {
@@ -486,6 +541,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow }) {
     choose(id) { chosen = PLACES.find((p) => p.id === id) ?? null; if (chosen || !follow) fly(chosen); },
     follow: track,
     zoom(step) { if (step) zoom(step > 0 ? .8 : 1.25); else { if (follow) track(false); Object.assign(goal, HOME); idle = 0; wake(); } },
+    setHour,
     /** Trei jeturi de foc, când cineva dă boost. */
     celebrate() { dragon.party = 2; dragon.fire = 1; wake(); },
     destroy() {
