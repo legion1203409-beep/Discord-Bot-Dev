@@ -124,13 +124,24 @@ export async function buildingsOf(guildId: string, userIds: string[]): Promise<M
 
 /** Câte cărămizi a strâns omul din toate mesajele lui și câte a pus deja. */
 export async function bricksOf(guildId: string, userId: string): Promise<{ earned: number; left: number; built: string[] }> {
-  await ensureDailyStatsTables();
-  const [{ rows }, built] = await Promise.all([
+  await Promise.all([ensureDailyStatsTables(), ensureBotStateTable()]);
+  const [{ rows }, given, built] = await Promise.all([
     pool.query<{ earned: number }>("SELECT COALESCE(SUM(LEAST(message_count, $3)), 0)::int AS earned FROM discord_daily_users WHERE guild_id = $1 AND user_id = $2", [guildId, userId, BRICKS_A_DAY]),
+    pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [giftKey(guildId, userId)]),
     buildingsOf(guildId, [userId]).then((all) => all.get(userId) ?? []),
   ]);
-  const earned = rows[0]?.earned ?? 0, spent = BUILDINGS.reduce((sum, item) => sum + (built.includes(item.id) ? item.cost : 0), 0);
+  const earned = (rows[0]?.earned ?? 0) + (Number(given.rows[0]?.value) || 0), spent = BUILDINGS.reduce((sum, item) => sum + (built.includes(item.id) ? item.cost : 0), 0);
   return { earned, left: Math.max(0, earned - spent), built };
+}
+
+/** Cărămizi primite în dar (comoara), pe lângă cele din mesaje. */
+const giftKey = (guildId: string, userId: string) => `home_bricks:${guildId}:${userId}`;
+export async function giveBricks(guildId: string, userId: string, amount: number): Promise<void> {
+  await ensureBotStateTable();
+  await pool.query(
+    "INSERT INTO bot_state (key, value, updated_at) VALUES ($1, $2::int::text, now()) ON CONFLICT (key) DO UPDATE SET value = (bot_state.value::int + $2::int)::text, updated_at = now()",
+    [giftKey(guildId, userId), amount],
+  );
 }
 
 export async function buildAtHome(guildId: string, userId: string, id: unknown): Promise<void> {

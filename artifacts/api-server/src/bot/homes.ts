@@ -5,7 +5,7 @@
  * casa din butonul „Casa mea” de sub mesajul cu harta.
  */
 import { createHmac } from "node:crypto";
-import { ActionRowBuilder, ButtonBuilder, EmbedBuilder, PermissionFlagsBits, ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type Guild, type GuildMember } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, EmbedBuilder, PermissionFlagsBits, ButtonStyle, MessageFlags, escapeMarkdown, type ButtonInteraction, type Guild, type GuildMember, type GuildTextBasedChannel } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
@@ -142,17 +142,24 @@ export async function visitHome(guild: Guild, visitorId: string, id: unknown, gi
 /* Anunțul „ai primit casă”                                             */
 /* ------------------------------------------------------------------ */
 
+/** Canalul unde scrie botul despre hartă: cel ales în panou, altfel chatul general (canalul Tavernei), altfel `spare`. */
+export function chatChannel(guild: Guild, kingdomMap: ModerationConfig["kingdomMap"], staffRoleIds: readonly string[], spare: string | null = null): GuildTextBasedChannel | null {
+  const chat = placesFor(guild, kingdomMap, staffRoleIds).find((place) => place.id === "taverna")?.channel?.id, me = guild.members.me;
+  for (const id of [kingdomMap.homesChannelId, chat, spare]) {
+    const channel = id ? guild.channels.cache.get(id) : undefined;
+    if (channel?.isTextBased() && me && channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) return channel;
+  }
+  return null;
+}
+
 /** Îi spune membrului, în chat, că și-a deblocat casa. O singură dată pentru fiecare om, chiar dacă pierde și recapătă nivelul. */
 export async function announceHome(member: GuildMember, level: number, levelsChannelId: string | null): Promise<boolean> {
   const { guild } = member;
   const { kingdomMap, permissions } = await getConfigCached(guild.id);
   if (!kingdomMap.enabled || !kingdomMap.homes || member.user.bot) return false;
   if ((await homeOwner(guild, member.id))?.hidden !== false) return false;
-  const chat = placesFor(guild, kingdomMap, permissions.staffRoleIds).find((place) => place.id === "taverna")?.channel?.id;
-  const me = guild.members.me;
-  const channel = [kingdomMap.homesChannelId, chat, levelsChannelId].map((id) => (id ? guild.channels.cache.get(id) : undefined))
-    .find((item) => item?.isTextBased() && me && item.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]));
-  if (!channel?.isTextBased()) { logger.warn({ guildId: guild.id, userId: member.id }, "New home not announced: no channel the bot can write in"); return false; }
+  const channel = chatChannel(guild, kingdomMap, permissions.staffRoleIds, levelsChannelId);
+  if (!channel) { logger.warn({ guildId: guild.id, userId: member.id }, "New home not announced: no channel the bot can write in"); return false; }
   const key = `home_told:${guild.id}:${member.id}`;
   const first = await pool.query("INSERT INTO bot_state (key, value, updated_at) VALUES ($1, '1', now()) ON CONFLICT (key) DO NOTHING", [key]);
   if (!first.rowCount) return false;

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useHomes, type PublicHome } from "../../../hooks/public/use-homes";
 import { HOME_LOGIN_URL, useMyHome, type Gift, type HomePart, type HomeStyle } from "../../../hooks/public/use-my-home";
+import { TREASURE_LOGIN_URL, useTreasure } from "../../../hooks/public/use-treasure";
 import { useMap } from "../../../hooks/public/use-map";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { armorFor, builtFor, dateLook } from "./growth";
@@ -15,6 +16,7 @@ import { HomeCard } from "./HomeCard";
 import { findHomes, homeText, mapHome, mapHomes, residentsOf } from "./homes";
 import { agoText, fullness, growthText, nowText } from "./map-text";
 import { KINGDOM, PLACE_NAMES } from "./places";
+import { TREASURE_AT } from "./treasure";
 import { ISLAND_NAMES } from "./village";
 import { createWorld, type KingdomWorld } from "./world";
 
@@ -44,6 +46,9 @@ export function MapPage() {
   const shown = useMemo(() => homes.map((home) => (fresh[home.id] ? { ...home, ...fresh[home.id] } : home)), [homes, fresh]);
   const residents = useMemo(() => (closed ? [] : residentsOf(shown)), [shown, closed]);
   const me = useMyHome();
+  const hunt = useTreasure(map?.treasure?.id ?? null);
+  const chestAt = (hunt.spot && TREASURE_AT[hunt.spot]) || null;
+  const takeChest = async () => { if (hunt.spot && await hunt.open(hunt.spot)) world.current?.treasure(null, true); };
   const [note, setNote] = useState<string | null>(null);
   const isles = (residents.at(-1)?.isle ?? -1) + 1;
   // `spot`: pe ce insulă ești și ce casă e deschisă; null = ești în regat.
@@ -53,8 +58,8 @@ export function MapPage() {
   const known = (map !== null || failed) && ready;
   const built = builtFor(map?.members ?? 0), armor = armorFor(map?.boosts ?? 0);
   const growth = map?.enabled ? growthText(map.members, map.boosts) : null;
-  const latest = useRef({ places, chosen, hour, spot, shown });
-  latest.current = { places, chosen, hour, spot, shown };
+  const latest = useRef({ places, chosen, hour, spot, shown, chestAt, takeChest });
+  latest.current = { places, chosen, hour, spot, shown, chestAt, takeChest };
   const here = chosen ? live.get(chosen) : undefined;
 
   useEffect(() => {
@@ -67,9 +72,11 @@ export function MapPage() {
     try {
       world.current = createWorld(host.current!, pins.current!, {
         onChoose: (id) => { setChosen(id); if (id) setSpot(null); }, onFollow: (on) => { setFollow(on); if (on) setSpot(null); },
+        onTreasure: () => void latest.current.takeChest(),
         onHome: (home, isle) => { setQuery(""); setChosen(null); setSpot((old) => ({ isle, home: old?.home === home ? null : home })); },
       }, { season, holiday, hour: latest.current.hour, built, armor, homes: mapHomes(closed ? [] : latest.current.shown) });
       world.current.update(latest.current.places);
+      world.current.treasure(latest.current.chestAt);
       if (latest.current.chosen) world.current.choose(latest.current.chosen);
       if (latest.current.spot) world.current.visit(true, latest.current.spot.home, latest.current.spot.isle);
     } catch { setFlat(true); }
@@ -77,6 +84,7 @@ export function MapPage() {
   }, [known, season, holiday, built, armor, homes, closed]);
   useEffect(() => { world.current?.setHour(hour); }, [hour]);
   useEffect(() => { world.current?.update(places); }, [places]);
+  useEffect(() => { world.current?.treasure(chestAt); }, [chestAt]);
   useEffect(() => { if (chosen || !latest.current.spot) world.current?.choose(chosen); }, [chosen]);
   useEffect(() => { if (spot) world.current?.visit(true, spot.home, spot.isle); }, [spot]);
   // Linkul „Vezi casa mea” de pe Discord deschide direct casa.
@@ -168,6 +176,13 @@ export function MapPage() {
         <h1>Harta Regatului</h1>
         <p role="status">{closed ? "Harta e închisă pentru moment." : note ?? (spot ? (home ? `${home.name}, nivelul ${home.level}. ${homeText(home)}.` : "Fiecare casă e a unui membru și crește cu nivelul lui. Apasă pe una.") : party ? "Cineva tocmai a dat boost! Dragonul sărbătorește." : nowText(map, failed, PLACE_NAMES))}</p>
         {growth ? <p className="kmap-level">{growth.title}</p> : null}
+        {!spot && !closed && (map?.treasure || hunt.said) ? (
+          <div className="kmap-hunt" data-testid="map-treasure">
+            <strong>{hunt.said ? "Comoara" : "O comoară e ascunsă pe insulă"}</strong>
+            <span role="status">{hunt.said ?? map?.treasure?.hint}</span>
+            {hunt.login === "out" && map?.treasure ? <a href={TREASURE_LOGIN_URL}>Conectează-te ca s-o poți vedea</a> : null}
+          </div>
+        ) : null}
         {flat ? <p>Browserul tău nu poate desena harta 3D, dar locurile din listă te duc pe canale.</p> : null}
       </header>
       {spot ? (

@@ -19,7 +19,7 @@ const SEASONS = {
 const SUN = { iarna: [7.7, 17.2], primavara: [6.6, 19.8], vara: [5.7, 21.2], toamna: [7, 18.6] };
 
 /** Pornește harta în `host`; aruncă o eroare dacă browserul nu are WebGL. */
-export function createWorld(host, pinHost, { onChoose, onFollow, onHome }, look) {
+export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreasure }, look) {
   const S = SEASONS[look.season], xmas = look.holiday === 'craciun', spooky = look.holiday === 'halloween', has = (id) => BUILDINGS.findIndex((item) => item.id === id) < look.built;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const gl = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -424,6 +424,21 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome }, look)
     bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = a.needsUpdate = true;
   }
 
+  /* Comoara ascunsă: un cufăr mic, care sclipește din când în când */
+  let chest = null; const glint = new T.Sprite(new T.SpriteMaterial(glowMat(0xffd76a, 0)));
+  const hideChest = () => { if (!chest) return; scene.remove(chest); chest.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); chest = null; };
+  const putChest = (at) => {
+    hideChest(); if (!at) return wake(); const [x, z] = at, b = bag(), k = kit(0, 0, 0, 0, b, null);
+    k.box(.74, .34, .46, 0, 0, 0, '#8a5230'); add(b, new T.CylinderGeometry(.23, .23, .74, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), '#a4633a', new T.Matrix4().makeTranslation(0, .34, 0));
+    for (const s of [-.27, .27]) k.box(.08, .37, .49, s, 0, 0, '#f0b53a'); k.box(.78, .06, .5, 0, .31, 0, '#f0b53a'); k.box(.14, .17, .06, 0, .24, .25, '#ffe08a');
+    chest = new T.Group(); chest.add(mesh(b, plain), glint); glint.position.set(0, .5, 0); chest.position.set(x, ground(x, z) + .02, z); chest.rotation.y = .5; chest.scale.setScalar(1.15); scene.add(chest); wake();
+  };
+  /** Îl vezi de unde ești? Prin ziduri nu se poate lua. */
+  const chestInSight = () => {
+    const to = chest.position.clone().setY(chest.position.y + .35), far = to.distanceTo(cam.position), solid = [];
+    scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.parent !== chest && [o.material].flat().every((m) => !m.transparent)) solid.push(o); });
+    const hit = new T.Raycaster(cam.position.clone(), to.sub(cam.position).normalize(), 0, far - .7).intersectObjects(solid, false); return !hit.length;
+  };
   /* Camera: tragi, apropii, zbori la un loc */
   const wideView = villagers.length ? { d: Math.min(150, (has('cetatea') ? 116 : 110) + (isles.length - 1) * 9), x: has('cetatea') ? 2.4 : 6.4, y: -.6, z: has('cetatea') ? 1.6 : -.6 } : {}, HOME = { a: .62, p: .62, d: has('cetatea') ? 92 : 80, x: has('cetatea') ? -3.7 : 0, y: has('cetatea') ? .1 : .9, z: has('cetatea') ? 2.7 : 0, ...wideView }, goal = { ...HOME }, eye = { ...HOME, a: calm ? .62 : .95, d: calm ? HOME.d : 112 };
   let W = 1, H = 1, fit = 1, shift = 0, idle = 0;
@@ -476,6 +491,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome }, look)
   const lift = (e) => {
     if (!touch.delete(e.pointerId) || e.type !== 'pointerup' || moved > 8) return;
     const r = cv.getBoundingClientRect(); let best = null, d = 64;
+    if (chest && !quarter) { V.copy(chest.position).setY(chest.position.y + .35).project(cam); if (Math.hypot((V.x * .5 + .5) * r.width - e.clientX + r.left, (-V.y * .5 + .5) * r.height - e.clientY + r.top) < Math.max(20, 900 / eye.d) && chestInSight()) return onTreasure?.(); }
     for (const p of quarter ? [] : PLACES) { if (!p.open) continue; V.set(p.x, p.y + p.top * .3, p.z).project(cam); const q = Math.hypot((V.x * .5 + .5) * r.width - e.clientX + r.left, (-V.y * .5 + .5) * r.height - e.clientY + r.top); if (q < d) { d = q; best = p; } }
     if (isles.length && (quarter || !best)) {
       const gap = (x, y, z) => { V.set(x, y, z).project(cam); return Math.hypot((V.x * .5 + .5) * r.width - e.clientX + r.left, (-V.y * .5 + .5) * r.height - e.clientY + r.top); };
@@ -548,6 +564,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome }, look)
       p.halo.material.opacity = b ** 1.5 * .26; p.halo.scale.setScalar(p.r * (2 + b * 2.2));
       p.ring.material.opacity = calm ? 0 : p.pulse * .32; p.ring.scale.setScalar(p.r * (.7 + (1 - p.pulse) * .9));
     }
+    if (chest) { const t = calm ? .5 : (clock * .4) % 1; glint.material.opacity = .25 + .75 * Math.max(0, 1 - Math.abs(t - .5) * 7); glint.scale.setScalar(1 + glint.material.opacity * 1.5); }
     all /= PLACES.length; dragon.speed = 3.6 + all * 2.6; homeGlass.color.copy(COLD).lerp(WARM, clamp(.15 + all * 1.5, 0, 1) * (1 - day * .6)); growGlass.color.copy(WARM).lerp(COLD, day * .5); isleGlass.color.setScalar(1 - day * .35); lamps.material.opacity = .9 * (1 - day * .85); plume.material.opacity = .55 * (1 - day * .5);
     const T0 = calm ? 1 : clock; if (twin) { const h = dragon.parts[1]; twin.position.copy(h.position); twin.quaternion.copy(h.quaternion); } if (swirl) swirl.uniforms.t.value = T0; if (beam) for (const c of beam.children) c.material.uniforms.o.value = 1 - day;
     fleet.forEach((g, i) => { const a = T0 * (i ? .05 : .065) + i * 2.6 + 1, w = 23.5 + i * 2.5; g.position.set(Math.cos(a) * w, 6 + i * 3.5 + Math.sin(T0 * .6 + i) * .5, Math.sin(a) * w); g.rotation.y = -a; });
@@ -584,6 +601,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome }, look)
     isles: isles.length,
     /** Mergi acolo. */
     visit,
+    treasure(at, won) { if (won) { dragon.party = 2; dragon.fire = 1; } putChest(at); },
     /** Schimbă decorul sau darurile unei case, fără să refacă toată harta. */
     restyle(index, patch) {
       const at = settled.findIndex((q) => q.index === index), i = Math.floor(at / HOMES_MAX); if (at < 0) return; Object.assign(settled[at], patch);

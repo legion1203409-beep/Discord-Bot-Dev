@@ -191,7 +191,7 @@ export function beginAppealOAuth(res: Response, guildId: string): string {
 }
 
 /** Pagina „Profilul meu”: doar cine ești (identify). */
-export function beginProfileOAuth(res: Response, returnTo?: "/harta?casa=mea"): string {
+export function beginProfileOAuth(res: Response, returnTo?: "/harta?casa=mea" | "/harta"): string {
   return beginOAuth(res, { purpose: "profile", ...(returnTo ? { returnTo } : {}) });
 }
 

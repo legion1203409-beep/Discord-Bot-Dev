@@ -208,6 +208,7 @@ import { loadActiveTopSettings, saveActiveTopSettings } from "../bot/db";
 import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
 import { buildHome, decorateHome, siteHome, visitHome } from "../bot/homes";
 import { HomeError } from "../bot/home-style";
+import { claimTreasure, treasureFor } from "../bot/treasure";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
 import { buildMemberProfile, buildOtherMemberProfile, isGuildMember, searchProfiles, topProfiles } from "./member-profile";
 import { appealIdentityFromRequest, clearAppealCookie, setAppealCookie } from "./appeal-auth";
@@ -2158,8 +2159,8 @@ async function finishCronicaOAuth(req: Request, res: Response, returnTo: string 
 }
 
 /** Întoarcere pe „Profilul meu”: cookie-ul de profil, apoi înapoi pe /profil. */
-async function finishProfileOAuth(req: Request, res: Response, toMap: boolean): Promise<void> {
-  const back = (error?: string) => res.redirect(toMap ? (error ? "/harta?casa=eroare" : "/harta?casa=mea") : error ? `/profil?profile_error=${error}` : "/profil");
+async function finishProfileOAuth(req: Request, res: Response, toMap: string | undefined): Promise<void> {
+  const back = (error?: string) => res.redirect(toMap ? (error ? "/harta?casa=eroare" : toMap) : error ? `/profil?profile_error=${error}` : "/profil");
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined;
   if (oauthError === "access_denied") { back("cancelled"); return; }
   const code = typeof req.query.code === "string" ? req.query.code : undefined;
@@ -2219,12 +2220,11 @@ async function homeVisitor(req: Request, res: Response): Promise<{ guild: HomeGu
   if (!(await isGuildMember(getModerationClient(), GUILD_ID, identity.userId))) { res.status(403).json({ error: "Doar membrii regatului au case. Intră întâi pe server." }); return null; }
   return { guild, userId: identity.userId };
 }
-const homeRoute = (work: (who: { guild: HomeGuild; userId: string }, req: Request) => Promise<unknown>) => asyncRoute(async (req, res) => {
+const homeRoute = (work: (who: { guild: HomeGuild; userId: string }, req: Request) => Promise<unknown>, answer: (who: { guild: HomeGuild; userId: string }, done: unknown) => unknown = (who) => siteHome(who.guild, who.userId)) => asyncRoute(async (req, res) => {
   const who = await homeVisitor(req, res);
   if (!who) return;
   try {
-    await work(who, req);
-    res.json(await siteHome(who.guild, who.userId));
+    res.json(await answer(who, await work(who, req)));
   } catch (error) {
     if (!(error instanceof HomeError)) throw error;
     res.status(error.status).json({ error: error.message });
@@ -2232,6 +2232,8 @@ const homeRoute = (work: (who: { guild: HomeGuild; userId: string }, req: Reques
 });
 router.get("/profile/home", homeRoute(async () => undefined));
 router.put("/profile/home", homeRoute(({ guild, userId }, req) => decorateHome(guild, userId, req.body)));
+router.get("/profile/treasure", homeRoute(({ guild }) => treasureFor(guild), (_who, found) => found));
+router.post("/profile/treasure", homeRoute(({ guild, userId }, req) => claimTreasure(guild, userId, req.body?.spot), (_who, prize) => prize));
 router.post("/profile/home/build", homeRoute(({ guild, userId }, req) => buildHome(guild, userId, req.body?.id)));
 router.post("/profile/home/visit", homeRoute(({ guild, userId }, req) => visitHome(guild, userId, req.body?.id, req.body?.gift)));
 
@@ -2348,7 +2350,7 @@ router.get("/oauth/discord", (req, res) =>
       return;
     }
     if (req.query.profile === "1") {
-      res.redirect(beginProfileOAuth(res, req.query.to === "harta" ? "/harta?casa=mea" : undefined));
+      res.redirect(beginProfileOAuth(res, req.query.to === "harta" ? "/harta?casa=mea" : req.query.to === "comoara" ? "/harta" : undefined));
       return;
     }
     if (req.query.appeal === "1") {
@@ -2465,7 +2467,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
     return;
   }
   if (pendingState.purpose === "profile") {
-    await finishProfileOAuth(req, res, pendingState.returnTo === "/harta?casa=mea");
+    await finishProfileOAuth(req, res, pendingState.returnTo);
     return;
   }
   const oauthError = typeof req.query.error === "string" ? req.query.error : undefined

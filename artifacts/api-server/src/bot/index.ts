@@ -178,6 +178,7 @@ import {
 } from "./activity-ranks-core";
 import { canAttach } from "./cards";
 import { announceHome, handleHomeButton } from "./homes";
+import { setTreasureXp, startTreasure, stopTreasure } from "./treasure";
 import { HOME_LEVEL } from "./home-style";
 import { MAIN_GUILD_ID } from "./license-core";
 import { handleRankThemeSelect, leaderboardMessage, levelUpImage, rankMessage } from "./rank-themes";
@@ -986,6 +987,7 @@ async function awardBonusXp(guildId: string, userId: string, amount: number, mem
 }
 setFazanXp(awardBonusXp);
 setThanksXp(awardBonusXp);
+setTreasureXp(awardBonusXp);
 
 async function countDailyXpMessage(message: Message): Promise<void> {
   const guildId = message.guildId;
@@ -5296,6 +5298,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     startDailyProphecyScheduler(client);
     startActiveTopScheduler(client);
     startDailyQuestionScheduler(client);
+    startTreasure(client);
     if (onReady) onReady();
 
     await maybeAlertOracleRecovery(getOracleReplyMode, consumeOracleFellBackMarker, sendAlert);
@@ -5924,6 +5927,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     stopActiveTopScheduler();
     stopDailyProphecyScheduler();
     stopDailyQuestionScheduler();
+    stopTreasure();
     for (const [guildId] of client.guilds.cache) {
       stopDailyStatsScheduler(guildId);
       stopOracleCouncilScheduler(guildId);
@@ -6080,6 +6084,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     startDailyProphecyScheduler(client);
     startActiveTopScheduler(client);
     startDailyQuestionScheduler(client);
+    startTreasure(client);
     if (onReady) onReady();
 
     await maybeAlertOracleRecovery(getOracleReplyMode, consumeOracleFellBackMarker, sendAlert);
