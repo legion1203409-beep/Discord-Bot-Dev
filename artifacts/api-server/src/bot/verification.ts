@@ -1,3 +1,4 @@
+import { CRIMSON } from "./brand";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   ActionRowBuilder,
@@ -119,7 +120,7 @@ export function verificationPanel(config: VerificationConfig, verificationUrl: s
   const embed = new EmbedBuilder()
     .setTitle(config.title.slice(0, 256))
     .setDescription(config.message.slice(0, 4_000))
-    .setColor(0x8f5bff);
+    .setColor(CRIMSON);
   const imageUrl = publicMessageImageUrl(config.imageUrl);
   const thumbnailUrl = publicMessageImageUrl(config.thumbnailUrl);
   if (imageUrl) embed.setImage(imageUrl);

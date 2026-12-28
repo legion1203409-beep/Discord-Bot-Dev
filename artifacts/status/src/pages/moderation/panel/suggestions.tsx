@@ -146,7 +146,7 @@ export function SuggestionsPage() {
   const on = Boolean(config.suggestions?.enabled);
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn sg" data-testid="suggestions-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn sg" data-testid="suggestions-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="message" />} guildName={draft.guildName} title="Sugestii"
           lede={on ? "Membrii propun idei, ceilalți votează, iar staff-ul hotărăște." : "Oprite. Creează canalul, pornește-le și salvează."}

@@ -102,7 +102,7 @@ describe("activity chat qualification and config normalization", () => {
       roleRewards: null,
       bannerImageUrl: "",
       barStyle: "discord",
-      color: "#a34b2b",
+      color: "#b3261e",
       layout: null,
     });
   });

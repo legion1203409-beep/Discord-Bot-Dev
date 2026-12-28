@@ -251,7 +251,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
     if (wait > 0) await deps.sleep(wait);
   }
 
-  const bannerKeyOf = (config: StaffBoardConfig) => JSON.stringify([config.title, config.subtitle, config.categories.filter((c) => !c.hidden).map((c) => c.color)]);
+  const bannerKeyOf = (config: StaffBoardConfig) => JSON.stringify(["rosu", config.title, config.subtitle, config.categories.filter((c) => !c.hidden).map((c) => c.color)]);
 
   async function bannerFile(config: StaffBoardConfig): Promise<AttachmentBuilder | null> {
     const buffer = await deps.renderBanner({

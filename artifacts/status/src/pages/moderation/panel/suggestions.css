@@ -1,7 +1,7 @@
 /* Sugestii: previzualizarea ca pe Discord */
 .pn .sg-pv { margin: 16px 0 0; padding: 14px; border-radius: 14px; background: #313338; color: #dbdee1; font: 14px/1.4 "gg sans", "DM Sans", system-ui, sans-serif; }
 .pn .sg-pv p { margin: 0; }
-.pn .sg-pv-embed { display: grid; gap: 8px; max-width: 520px; padding: 12px 14px; border-radius: 4px; background: #2b2d31; border-left: 4px solid #b6afd7; }
+.pn .sg-pv-embed { display: grid; gap: 8px; max-width: 520px; padding: 12px 14px; border-radius: 4px; background: #2b2d31; border-left: 4px solid #d7c5a9; }
 .pn .sg-pv-author { color: #f2f3f5; font-size: 13px; font-weight: 600; }
 .pn .sg-pv-body { color: #dbdee1; }
 .pn .sg-pv-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

@@ -12,6 +12,9 @@ from PIL import Image, ImageDraw, ImageFilter
 
 SCROLL = {"paper": "#dec292", "ink": "#422210", "roll": "#e6b480", "seal": "#9e1e1a", "glow": "#a83c14", "sparks": "#ffb060", "motion": "embers"}
 
+# Tema obișnuită a regatului (aceeași cu DEFAULT_THEME din card-theme.ts); SCROLL sunt culorile în care e scris desenul.
+REALM = {"paper": "#e2caa2", "ink": "#3b1210", "roll": "#e6bb80", "seal": "#a01612", "glow": "#8f1511", "sparks": "#ff7d4d", "motion": "embers"}
+
 
 # Tema pusă în procesul ăsta, pentru desenele care își fac singure cadrele.
 ACTIVE = {"look": None, "table": {}}
@@ -55,7 +58,7 @@ def bright(color, wanted):
 
 
 def is_default(theme):
-    return not theme or all(str(theme.get(key, SCROLL[key])).lower() == SCROLL[key] for key in SCROLL)
+    return all(str(theme.get(key, SCROLL[key])).lower() == SCROLL[key] for key in SCROLL)
 
 
 def ground(width, height, look):
@@ -132,6 +135,7 @@ def recolor(theme):
 
 def apply(module, theme):
     """Pune tema peste modulul `render` și peste tot ce se desenează cu PIL în procesul ăsta."""
+    theme = theme or REALM
     if is_default(theme):
         return
     look, table = recolor(theme)

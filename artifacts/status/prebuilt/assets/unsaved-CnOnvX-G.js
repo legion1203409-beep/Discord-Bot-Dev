@@ -1,0 +1,3 @@
+import{r}from"./index-Du85hEKB.js";let u={pending:[],saving:!1,savedAt:null};const c=new Set,f=new Map;function a(e=u.savedAt){const s=[...f.values()];u={pending:[...new Set(s.flatMap(t=>t.labels))],saving:s.some(t=>t.saving),savedAt:e},c.forEach(t=>t())}const n={get:()=>u,subscribe:e=>(c.add(e),()=>{c.delete(e)}),report(e,s,t){f.set(e,{labels:s,saving:t}),a()},saved(e=Date.now()){a(e)},forget(e){f.delete(e)&&a()}},p=()=>r.useSyncExternalStore(n.subscribe,n.get,n.get);function v(e,s){const t=r.useRef(Symbol("unsaved")),l=r.useRef(!1),o=e.join(`
+`);r.useEffect(()=>{n.report(t.current,o?o.split(`
+`):[],s),l.current&&!s&&!o&&n.saved(),l.current=s},[o,s]),r.useEffect(()=>{const d=t.current;return()=>n.forget(d)},[])}export{v as a,p as u};

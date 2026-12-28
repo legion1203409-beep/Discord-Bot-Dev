@@ -70,7 +70,7 @@ export function SettingsGroupPage() {
 
   return (
     <GuildNameContext.Provider value={moderation.guildName}>
-      <div className="pn" data-testid="settings-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn" data-testid="settings-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="bot" />} guildName={moderation.guildName} title="Setări bot"
           lede="Cine are acces la panou, cum arată notificările de moderare și ce primesc membrii: un mesaj în privat la o sancțiune și unul în canal când intră sau pleacă."

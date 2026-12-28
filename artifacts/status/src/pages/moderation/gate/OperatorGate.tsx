@@ -277,9 +277,9 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                         </div>
                         <span
                           className="kick"
-                          style={{ position: "static", display: "block", color: "#926bff", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" }}
+                          style={{ position: "static", display: "block", color: "#ff9a6b", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" }}
                         >
-                          <span style={freeLabel("rgba(216, 212, 234, 0.7)")}>🌑 Dark Fantasy</span>
+                          <span style={freeLabel("rgba(243, 208, 142, 0.7)")}>🌑 Dark Fantasy</span>
                         </span>
                       </div>
                       <h2 id="d-srv" className="dTitle">
@@ -290,13 +290,13 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                       </p>
                       <ul className="tags">
                         <li>
-                          <span style={freeLabel("#926bff")}>🎮 Gaming</span>
+                          <span style={freeLabel("#ff9a6b")}>🎮 Gaming</span>
                         </li>
                         <li>
-                          <span style={freeLabel("#926bff")}>💬 Comunitate</span>
+                          <span style={freeLabel("#ff9a6b")}>💬 Comunitate</span>
                         </li>
                         <li>
-                          <span style={freeLabel("#926bff")}>🏰 Comunitate RO</span>
+                          <span style={freeLabel("#ff9a6b")}>🏰 Comunitate RO</span>
                         </li>
                       </ul>
                       <div className="acts">
@@ -374,17 +374,17 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                     <svg className="prFlag" viewBox="0 0 120 150" aria-hidden="true">
                       <defs>
                         <linearGradient id="prCloth" x1="0" x2="1" y1="0" y2="1">
-                          <stop offset="0" stopColor="#987aeb" />
-                          <stop offset=".55" stopColor="#492a9d" />
-                          <stop offset="1" stopColor="#292647" />
+                          <stop offset="0" stopColor="#e2543a" />
+                          <stop offset=".55" stopColor="#a8301f" />
+                          <stop offset="1" stopColor="#5e160f" />
                         </linearGradient>
                       </defs>
-                      <rect x="14" y="6" width="5" height="140" rx="2.5" fill="#a39bce" />
-                      <circle cx="16.5" cy="6" r="6" fill="#d8d4ea" />
+                      <rect x="14" y="6" width="5" height="140" rx="2.5" fill="#c9a062" />
+                      <circle cx="16.5" cy="6" r="6" fill="#f3d08e" />
                       <g className="prCloth">
                         <path d="M19 16 C50 8 70 26 108 16 L108 86 C72 96 50 78 19 86 Z" fill="url(#prCloth)" />
-                        <path d="M52 36 l9 14 l9 -14 l-3 22 h-12 z" fill="#d8d4ea" opacity=".9" />
-                        <path d="M19 86 C50 78 72 96 108 86" stroke="#d8d4ea" strokeWidth="2" fill="none" opacity=".6" />
+                        <path d="M52 36 l9 14 l9 -14 l-3 22 h-12 z" fill="#f3d08e" opacity=".9" />
+                        <path d="M19 86 C50 78 72 96 108 86" stroke="#f3d08e" strokeWidth="2" fill="none" opacity=".6" />
                       </g>
                     </svg>
                     <div className="cIn">
@@ -394,7 +394,7 @@ export function OperatorGate({ botName, botAvatar, auth, authError, botInviteUrl
                             <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
                           </svg>
                         </span>
-                        <span className="kick" style={{ color: "#926bff" }}>Aliați · Servere</span>
+                        <span className="kick" style={{ color: "#ff9a6b" }}>Aliați · Servere</span>
                       </div>
                       <h2 id="d-promo" className="dTitle">
                         Tărâmuri <span className="emberText">aliate</span>

@@ -3,6 +3,7 @@
  * Oracolul postează o profeție pentru tot serverul în canalul ales. Ziua
  * ultimei profeții se ține în baza de date, ca o repornire să nu o dubleze.
  */
+import { CRIMSON } from "./brand";
 import { EmbedBuilder, type Client } from "discord.js";
 import { logger } from "../lib/logger";
 import { loadDailyProphecyDate, saveDailyProphecyDate } from "./db";
@@ -44,7 +45,7 @@ async function postDailyProphecy(client: Client, guildId: string, channelId: str
     return null;
   }) ?? PROPHECY_FLAVOR[Math.floor(Math.random() * PROPHECY_FLAVOR.length)]!;
   await channel.send({
-    embeds: [new EmbedBuilder().setColor(0x8f5bff).setTitle("🔮 Profeția zilei").setDescription(text.slice(0, 4_000))],
+    embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("🔮 Profeția zilei").setDescription(text.slice(0, 4_000))],
     allowedMentions: { parse: [] },
   });
   postedDay.set(guildId, day);

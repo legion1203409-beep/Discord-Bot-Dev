@@ -144,7 +144,7 @@ export function HomePage() {
       style={{
         position: "relative",
         background: "#09090B",
-        color: "#eeedf3",
+        color: "#F6F1EA",
         fontFamily: "'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif",
         fontSize: "17px",
         lineHeight: "1.65",

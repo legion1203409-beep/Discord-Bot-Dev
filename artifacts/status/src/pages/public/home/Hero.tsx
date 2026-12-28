@@ -5,7 +5,7 @@ import { HeroVideo } from "./HeroVideo";
 import { Ashes, ArrowOut, Eyebrow, LiveDot, MONO, Odometer, SERIF, Sparks } from "./parts";
 import type { Ambience } from "./sparks";
 
-const strong: CSSProperties = { color: "#eeedf3", fontWeight: "700" };
+const strong: CSSProperties = { color: "#F6F1EA", fontWeight: "700" };
 
 const monoLabel: CSSProperties = {
   fontFamily: MONO,
@@ -43,7 +43,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
           inset: "0",
           zIndex: "0",
           background:
-            "radial-gradient(circle at 14% 22%, rgba(224, 221, 238,.55) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 78% 12%, rgba(224, 221, 238,.45) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 63% 38%, rgba(224, 221, 238,.35) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 32% 61%, rgba(224, 221, 238,.4) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 88% 70%, rgba(224, 221, 238,.35) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 46% 8%, rgba(224, 221, 238,.3) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(60% 45% at 0% 0%, rgba(143, 102, 255,.16) 0%, rgba(143, 102, 255,0) 70%), radial-gradient(50% 50% at 100% 25%, rgba(71, 41, 153,.24) 0%, rgba(71, 41, 153,0) 70%)",
+            "radial-gradient(circle at 14% 22%, rgba(255,214,170,.55) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 78% 12%, rgba(255,214,170,.45) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 63% 38%, rgba(255,214,170,.35) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 32% 61%, rgba(255,214,170,.4) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 88% 70%, rgba(255,214,170,.35) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(circle at 46% 8%, rgba(255,214,170,.3) 0 1px, rgba(0,0,0,0) 1.6px), radial-gradient(60% 45% at 0% 0%, rgba(255,107,61,.16) 0%, rgba(255,107,61,0) 70%), radial-gradient(50% 50% at 100% 25%, rgba(170,32,24,.24) 0%, rgba(170,32,24,0) 70%)",
         }}
       />
       <div aria-hidden="true" className="par2" style={{ position: "absolute", inset: "0", zIndex: "0", pointerEvents: "none" }}>
@@ -60,7 +60,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
           className="fire"
           style={{
             height: "100%",
-            background: "radial-gradient(60% 60% at 50% 100%, rgba(143, 102, 255,.4) 0%, rgba(81, 47, 175,.2) 38%, rgba(9,9,11,0) 72%)",
+            background: "radial-gradient(60% 60% at 50% 100%, rgba(255,96,40,.4) 0%, rgba(200,44,22,.2) 38%, rgba(9,9,11,0) 72%)",
           }}
         />
       </div>
@@ -100,7 +100,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
               fontSize: "clamp(46px,12vw,92px)",
               lineHeight: ".98",
               letterSpacing: "-.012em",
-              color: "#eeedf3",
+              color: "#F6F1EA",
             }}
           >
             <span className="mask">
@@ -116,7 +116,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
           </h1>
           <p
             className="rs rs1"
-            style={{ margin: "18px 0 0", maxWidth: "34em", fontSize: "clamp(17px,1.5vw,19px)", lineHeight: "1.7", color: "#afadb7" }}
+            style={{ margin: "18px 0 0", maxWidth: "34em", fontSize: "clamp(17px,1.5vw,19px)", lineHeight: "1.7", color: "#B7B3AD" }}
           >
             Oracolul Cenușii este o comunitate românească pe Discord, construită în jurul conversațiilor, întâlnirilor și oamenilor care
             revin. Intră, fă cunoștință și găsește-ți locul în ritmul tău.
@@ -160,10 +160,10 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
                 background: "rgba(255,255,255,.03)",
                 fontSize: "14px",
                 lineHeight: "1.2",
-                color: "#afadb7",
+                color: "#B7B3AD",
               }}
             >
-              <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" style={{ color: "#b6afd7" }}>
+              <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" style={{ color: "#E2B467" }}>
                 <path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 11a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM20 19v-1.5a3.5 3.5 0 0 0-2.6-3.4M15.5 4.7a3.2 3.2 0 0 1 0 6.2" />
               </svg>
               <span>
@@ -196,8 +196,8 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
                   padding: "0 28px",
                   boxSizing: "border-box",
                   borderRadius: "12px",
-                  background: "linear-gradient(135deg,#5833bf 0%,#4b2ba3 55%,#3c2282 100%)",
-                  boxShadow: "0 14px 36px -10px rgba(143, 102, 255,.75), inset 0 1px 0 rgba(255,255,255,.22)",
+                  background: "linear-gradient(135deg,#D24320 0%,#B3301B 55%,#8E2116 100%)",
+                  boxShadow: "0 14px 36px -10px rgba(255,90,40,.75), inset 0 1px 0 rgba(255,255,255,.22)",
                   color: "#FFFFFF",
                   fontWeight: "700",
                   fontSize: "16px",
@@ -212,7 +212,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
             <a
               className="lnk"
               href="#acum"
-              style={{ display: "inline-flex", alignItems: "center", gap: "8px", minHeight: "44px", color: "#b6afd7", fontWeight: "500", fontSize: "16px" }}
+              style={{ display: "inline-flex", alignItems: "center", gap: "8px", minHeight: "44px", color: "#E2B467", fontWeight: "500", fontSize: "16px" }}
             >
               Vezi comunitatea live
               <svg className="ico bob" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
@@ -234,7 +234,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
               bottom: "-6%",
               zIndex: "0",
               borderRadius: "40px",
-              background: "radial-gradient(closest-side, rgba(143, 102, 255,.45), rgba(66, 38, 142,.2) 60%, rgba(9,9,11,0))",
+              background: "radial-gradient(closest-side, rgba(255,90,40,.45), rgba(160,30,20,.2) 60%, rgba(9,9,11,0))",
               filter: "blur(28px)",
             }}
           />
@@ -243,7 +243,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
             style={{ position: "relative", zIndex: "1", borderRadius: "18px", padding: "1px", boxShadow: "0 40px 80px -30px rgba(0,0,0,.9)" }}
           >
             <div style={{ borderRadius: "17px", overflow: "hidden", background: "linear-gradient(180deg,#17191E 0%,#111317 100%)" }}>
-              <div style={{ position: "relative", height: "112px", overflow: "hidden", background: "#151421" }}>
+              <div style={{ position: "relative", height: "112px", overflow: "hidden", background: "#2A0F0B" }}>
                 <span className="bnrImg" aria-hidden="true" />
                 <span className="rays" aria-hidden="true" />
                 <span
@@ -263,7 +263,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
                     fontWeight: "500",
                     letterSpacing: ".16em",
                     lineHeight: "1",
-                    color: "#eeedf3",
+                    color: "#F6F1EA",
                   }}
                 >
                   <LiveDot live={live} />
@@ -287,14 +287,14 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
                       width: "88px",
                       height: "88px",
                       borderRadius: "50%",
-                      boxShadow: "0 0 0 4px #17191E, 0 0 0 5px rgba(182, 175, 215,.75), 0 0 30px 6px rgba(143, 102, 255,.35)",
+                      boxShadow: "0 0 0 4px #17191E, 0 0 0 5px rgba(226,180,103,.75), 0 0 30px 6px rgba(255,107,61,.35)",
                     }}
                   />
                 </div>
                 <p style={{ margin: "18px 0 0", ...monoLabel }}>Server Discord</p>
                 <p
                   data-testid="text-server-name"
-                  style={{ margin: "4px 0 0", fontFamily: SERIF, fontWeight: "600", fontSize: "34px", lineHeight: "1.1", color: "#eeedf3" }}
+                  style={{ margin: "4px 0 0", fontFamily: SERIF, fontWeight: "600", fontSize: "34px", lineHeight: "1.1", color: "#F6F1EA" }}
                 >
                   {serverName}
                 </p>
@@ -307,7 +307,7 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
                     gap: "6px 18px",
                     fontSize: "14px",
                     lineHeight: "1.3",
-                    color: "#afadb7",
+                    color: "#B7B3AD",
                   }}
                 >
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
@@ -349,12 +349,12 @@ export function Hero({ ambience, online, members, live, invite, inviteLabel, ser
                     padding: "0 16px",
                     boxSizing: "border-box",
                     borderRadius: "12px",
-                    border: "1px solid rgba(182, 175, 215,.32)",
-                    background: "rgba(182, 175, 215,.06)",
+                    border: "1px solid rgba(226,180,103,.32)",
+                    background: "rgba(226,180,103,.06)",
                     fontFamily: MONO,
                     fontSize: "14px",
                     lineHeight: "1.3",
-                    color: "#d8d4ea",
+                    color: "#F3D08E",
                     textDecoration: "none",
                   }}
                 >

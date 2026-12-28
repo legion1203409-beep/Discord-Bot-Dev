@@ -77,7 +77,7 @@ export function BotHealthPage() {
   const dayErrors = data ? data.counts.lastDay.error + data.counts.lastDay.fatal : 0;
 
   return (
-    <div className="pn bh" style={{ "--tc": "#E2B467" } as React.CSSProperties} data-testid="bot-health-page">
+    <div className="pn bh" style={{ "--tc": "#C8372D" } as React.CSSProperties} data-testid="bot-health-page">
       <PageHead
         icon={<Ico name="alert" />} guildName="Doar pentru tine" title="Starea botului"
         lede="Dacă botul merge, de când rulează și ce erori a avut. Pagina se actualizează singură la 30 de secunde."

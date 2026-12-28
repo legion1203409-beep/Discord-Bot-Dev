@@ -30,14 +30,14 @@ const eyebrowStyle: CSSProperties = {
   letterSpacing: ".2em",
   lineHeight: "1.4",
   textTransform: "uppercase",
-  color: "#b6afd7",
+  color: "#E2B467",
 };
 
 const eyebrowLine: CSSProperties = {
   flex: "none",
   width: "32px",
   height: "1px",
-  background: "linear-gradient(90deg,#b6afd7,rgba(182, 175, 215,.15))",
+  background: "linear-gradient(90deg,#E2B467,rgba(226,180,103,.15))",
 };
 
 /** Eticheta mică de deasupra titlului, cu linia aurie care se trage la intrare. */
@@ -65,7 +65,7 @@ const titleStyle: CSSProperties = {
   fontSize: "clamp(40px,9.6vw,68px)",
   lineHeight: "1.02",
   letterSpacing: "-.01em",
-  color: "#eeedf3",
+  color: "#F6F1EA",
 };
 
 /**
@@ -112,7 +112,7 @@ export function Lede({ children, style }: { children: ReactNode; style?: CSSProp
         maxWidth: "34em",
         fontSize: "clamp(17px,1.5vw,19px)",
         lineHeight: "1.7",
-        color: "#afadb7",
+        color: "#B7B3AD",
         ...style,
       }}
     >
@@ -139,7 +139,7 @@ export function Divider() {
     >
       <span
         className="dvL"
-        style={{ flex: "1 1 0", height: "1px", background: "linear-gradient(90deg, rgba(182, 175, 215,0), rgba(182, 175, 215,.4))" }}
+        style={{ flex: "1 1 0", height: "1px", background: "linear-gradient(90deg, rgba(226,180,103,0), rgba(226,180,103,.4))" }}
       />
       <span
         className="dvD"
@@ -148,13 +148,13 @@ export function Divider() {
           width: "7px",
           height: "7px",
           transform: "rotate(45deg)",
-          border: "1px solid rgba(182, 175, 215,.8)",
-          boxShadow: "0 0 12px rgba(182, 175, 215,.45)",
+          border: "1px solid rgba(226,180,103,.8)",
+          boxShadow: "0 0 12px rgba(226,180,103,.45)",
         }}
       />
       <span
         className="dvR"
-        style={{ flex: "1 1 0", height: "1px", background: "linear-gradient(90deg, rgba(182, 175, 215,.4), rgba(182, 175, 215,0))" }}
+        style={{ flex: "1 1 0", height: "1px", background: "linear-gradient(90deg, rgba(226,180,103,.4), rgba(226,180,103,0))" }}
       />
     </div>
   );

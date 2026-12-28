@@ -627,7 +627,7 @@ function SupportCategoryCard({ category, index, count, categories, onChange, onM
 function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
   const apart = all.categories.filter((category) => category.panelChannelId && category.panelChannelId !== all.panelChannelId);
   const tickets = { ...all, categories: all.categories.filter((category) => !apart.includes(category)) };
-  const color = /^#[0-9a-f]{6}$/i.test(tickets.color) ? tickets.color : "#d8a964";
+  const color = /^#[0-9a-f]{6}$/i.test(tickets.color) ? tickets.color : "#b3261e";
   return (
     <div className="pn-dc" data-testid="tickets-bot-preview">
       <p className="pn-dc-k">Panoul, în Discord</p>

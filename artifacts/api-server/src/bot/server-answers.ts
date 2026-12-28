@@ -4,6 +4,7 @@
  * din tichete, din canale și din ce a scris staff-ul. Nu inventează: ce nu știe
  * rămâne fără răspuns și apare în panou, ca staff-ul să completeze.
  */
+import { CRIMSON, GOLD } from "./brand";
 import { randomUUID } from "node:crypto";
 import { ChannelType, EmbedBuilder, PermissionFlagsBits, type Guild, type GuildBasedChannel, type Message } from "discord.js";
 import { pool } from "@workspace/db";
@@ -219,7 +220,7 @@ export async function handleServerAnswer(message: Message, deps: { ask?: typeof 
     text = `Pe asta nu o știu sigur și nu vreau să te încurc. Întreabă staff-ul pe <#${settings.helpChannelId}>.`;
   }
   await message.reply({
-    embeds: [new EmbedBuilder().setColor(verdict.answer ? 0xe2a857 : 0x8a7a6a).setAuthor({ name: "Oracolul răspunde", iconURL: message.client.user.displayAvatarURL({ size: 64 }) })
+    embeds: [new EmbedBuilder().setColor(verdict.answer ? CRIMSON : GOLD).setAuthor({ name: "Oracolul răspunde", iconURL: message.client.user.displayAvatarURL({ size: 64 }) })
       .setDescription(text).setFooter({ text: verdict.answer ? "Răspuns automat, cu AI. Ultimul cuvânt îl are staff-ul." : "Răspuns automat" })],
     allowedMentions: { parse: [], repliedUser: true },
   });

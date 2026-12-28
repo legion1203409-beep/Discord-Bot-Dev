@@ -65,7 +65,7 @@ export function LogsGroupPage() {
         status={draft.status === "ready" ? "loading" : draft.status} error={draft.error}
         onRetry={() => void draft.refetch()} loadingText="Se încarcă setările cazurilor și jurnalelor…"
       >
-        <div style={{ marginTop: 16, "--tc": "#E2B467" } as React.CSSProperties}>
+        <div style={{ marginTop: 16, "--tc": "#C8372D" } as React.CSSProperties}>
           <p className="pn-fh" style={{ marginBottom: 10 }}>Setările le schimbă proprietarul serverului și administratorii. Cazurile le poate deschide și staff-ul:</p>
           <QuickLinks />
         </div>
@@ -76,7 +76,7 @@ export function LogsGroupPage() {
   const View = LOGS_VIEWS[active.id];
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn" data-testid="logs-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn" data-testid="logs-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <NotificationChannelIssues config={current} channels={api.channels} />
         <PageHead
           icon={<Ico name="folder" />} guildName={draft.guildName} title="Cazuri și jurnale"

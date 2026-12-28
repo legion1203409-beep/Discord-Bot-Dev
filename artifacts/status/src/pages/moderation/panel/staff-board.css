@@ -47,7 +47,7 @@
 .pn .dp-author b { color: #f2f3f5; }
 .pn .dp-app { padding: 1px 5px; border-radius: 4px; background: #5865f2; color: #fff; font-size: 10px; font-weight: 700; }
 .pn .dp-author small { color: #949ba4; font-size: 12px; }
-.pn .dp-box { --ac: #e2b467; position: relative; display: grid; gap: 6px; padding: 14px 16px; border-radius: 8px; background: #2b2d31; border: 1px solid #26272c; border-left: 4px solid var(--ac); }
+.pn .dp-box { --ac: #e2b467; position: relative; display: grid; gap: 6px; padding: 14px 16px; border-radius: 8px; background: #2b2d31; border: 1px solid #2b2827; border-left: 4px solid var(--ac); }
 .pn .dp-none { color: #949ba4; }
 .pn .dp-h2 { font-size: 20px; font-weight: 700; color: #f2f3f5; line-height: 1.25; }
 .pn .dp-h3 { font-size: 16px; font-weight: 700; color: #f2f3f5; letter-spacing: .02em; }

@@ -10,6 +10,7 @@
  * în canalele create de alt bot; ambele pot merge în același timp. Butoanele de aici
  * încep cu „tichet_”, ca să nu se amestece cu „ticket_”.
  */
+import { BRAND_HEX, brandColor, CRIMSON } from "./brand";
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, ModalBuilder, OverwriteType,
   PermissionFlagsBits, StringSelectMenuBuilder, UserSelectMenuBuilder, TextInputBuilder, TextInputStyle,
@@ -103,7 +104,7 @@ export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   extraPanels: [],
   panelTitle: "🎫 Deschide un tichet",
   panelDescription: "Alege mai jos ce te aduce aici și apasă butonul.",
-  color: "#d8a964",
+  color: BRAND_HEX,
   staffRoleIds: [],
   logChannelId: "",
   maxOpenPerUser: 1,
@@ -160,7 +161,7 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
     panelTitle: text(raw.panelTitle, defaults.panelTitle, 256),
     // Textul implicit de dinainte, salvat odată cu alte setări, se schimbă singur.
     panelDescription: text(raw.panelDescription === OLD_PANEL_DESCRIPTION ? "" : raw.panelDescription, defaults.panelDescription, 2_000),
-    color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : defaults.color,
+    color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? brandColor(raw.color) : defaults.color,
     staffRoleIds: roleList(raw.staffRoleIds),
     logChannelId: isSnowflake(raw.logChannelId) ? raw.logChannelId : "",
     maxOpenPerUser: Number.isInteger(maxOpen) && maxOpen >= 1 && maxOpen <= 5 ? maxOpen : defaults.maxOpenPerUser,
@@ -787,7 +788,7 @@ export function buildStaffReputationEmbed(input: { guildName: string; periodLabe
   const lines = input.rows.slice(0, 10).map((row, index) =>
     `${medal(index)} <@${row.staffId}> · **${row.average.toFixed(1).replace(".", ",")}** ⭐ din ${row.ratings} ${row.ratings === 1 ? "evaluare" : "evaluări"} · ${row.handled} ${row.handled === 1 ? "tichet" : "tichete"}`);
   const embed = new EmbedBuilder()
-    .setColor(input.color ?? 0xd8a964)
+    .setColor(input.color ?? CRIMSON)
     .setAuthor({ name: `Staff · ${input.guildName.slice(0, 100)}` })
     .setTitle("🏆 Reputația staff-ului")
     .setDescription(lines.length ? lines.join("\n") : "Încă nicio evaluare în perioada asta. După fiecare tichet închis, membrul poate da 1–5 stele.")

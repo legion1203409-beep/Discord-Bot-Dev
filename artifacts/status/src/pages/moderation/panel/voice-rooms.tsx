@@ -141,7 +141,7 @@ export function VoiceRoomsPage() {
   }
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn" data-testid="voice-rooms-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn" data-testid="voice-rooms-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="users" />} guildName={draft.guildName} title="Camera ta"
           lede={config.voiceRooms?.enabled ? "Pornit: fiecare membru își poate face camera lui vocală." : "Oprit. Creează canalul, pornește camerele și salvează."}

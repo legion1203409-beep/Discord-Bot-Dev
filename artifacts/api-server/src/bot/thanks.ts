@@ -3,6 +3,7 @@
  * Fiecare are câteva pe zi și nu-i poate mulțumi aceluiași om la nesfârșit,
  * ca punctele să însemne ceva. Topul pe 30 de zile apare pe pagina serverului.
  */
+import { CRIMSON } from "./brand";
 import { EmbedBuilder, MessageFlags, type ChatInputCommandInteraction, type Guild, type GuildMember } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -114,7 +115,7 @@ export async function handleThanksCommand(interaction: ChatInputCommandInteracti
   }
   await stop(result.left > 0 ? `Trimis! Mai ai ${result.left} ${result.left === 1 ? "mulțumire" : "mulțumiri"} pe azi.` : "Trimis! Asta a fost ultima pe azi.");
   const embed = new EmbedBuilder()
-    .setColor(0xe2b467)
+    .setColor(CRIMSON)
     .setAuthor({ name: "💌 O mulțumire în regat" })
     .setThumbnail(member.displayAvatarURL({ size: 128 }))
     .setDescription(`<@${interaction.user.id}> îi mulțumește lui <@${user.id}>${reason ? `\n> ${reason}` : ""}`)

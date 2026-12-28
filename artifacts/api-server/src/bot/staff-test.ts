@@ -4,6 +4,7 @@
  * rezumat făcut de AI doar la buton, în privat (candidatul e și el în tichet).
  * AI-ul nu dă note și nu hotărăște nimic.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle,
   type ButtonInteraction, type ModalSubmitInteraction,
@@ -16,7 +17,7 @@ import { ensureBotStateTable } from "./db";
 import type { StaffTestConfig } from "./staff-test-config";
 
 const ANSWER_MAX = 900;
-const GOLD = 0xe2b467;
+const GOLD = CRIMSON;
 
 export type StaffTestSummary = { overall: string; strengths: string[]; concerns: string[]; ask: string[] };
 export type StaffTestState = {

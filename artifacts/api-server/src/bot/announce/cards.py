@@ -501,7 +501,7 @@ def ticket_card(data, tag, halo, color):
     mask = mask.resize((W, base.H), Image.Resampling.LANCZOS)
     rim = Image.composite(Image.new("L", mask.size, 0), mask, mask.filter(ImageFilter.MinFilter(5)))
     layer = blank()
-    layer.paste(Image.new("RGBA", mask.size, (20, 14, 12, 236)), (0, 0), mask)
+    layer.paste(Image.new("RGBA", mask.size, skin.paint((20, 14, 12)) + (236,)), (0, 0), mask)
     stub = blank()
     ImageDraw.Draw(stub).rectangle((cut, top, right, bottom), fill=halo + (150,))
     layer = Image.alpha_composite(layer, Image.composite(stub, blank(), mask))
@@ -649,7 +649,7 @@ def ticket_panel(data):
 
 def theme(data):
     """Culorile pergamentului. Cerneala care nu s-ar citi pe hârtia aleasă e schimbată."""
-    given = {**skin.SCROLL, **(data.get("theme") or {})}
+    given = {**skin.SCROLL, **(data.get("theme") or skin.REALM)}
     look = {key: skin.rgb(given[key]) for key in skin.SCROLL if key != "motion"}
     look["motion"] = given["motion"]
     if skin.contrast(look["ink"], look["paper"]) < 5:

@@ -11,7 +11,7 @@ export interface AnnounceDraft {
   design: boolean;
 }
 
-export const EMPTY_ANNOUNCE: AnnounceDraft = { channelId: "", title: "", body: "", color: "#e2b467", imageUrl: "", mention: "", design: true };
+export const EMPTY_ANNOUNCE: AnnounceDraft = { channelId: "", title: "", body: "", color: "#b3261e", imageUrl: "", mention: "", design: true };
 
 /** La fel ca în bot: paragrafele care încep cu un rând **îngroșat** devin secțiuni. */
 export function splitSections(body: string): { intro: string; sections: Array<{ name: string; value: string }> } | null {

@@ -96,7 +96,7 @@ export function StaffBoardPage() {
   const state = info.config.lastError ? "error" : !info.config.enabled ? "off" : published ? "live" : "draft";
 
   return (
-    <div className="pn sb" style={{ "--tc": "#E2B467" } as React.CSSProperties} data-testid="staff-board-page">
+    <div className="pn sb" style={{ "--tc": "#C8372D" } as React.CSSProperties} data-testid="staff-board-page">
       <PageHead icon={<Ico name="users" />} guildName="Comunitate" title="Staff Hall"
         lede="Un singur mesaj în canalul ales, cu tot staff-ul și statusul lui live: cine e online, cine e ocupat și de cât timp lipsește cineva."
         summary={totals ? <div className="pn-sum sb-sum" data-testid="staff-board-totals"><b>{totals.present}</b><span>online<br />acum</span><b className="is-off">{totals.offline}</b><span>offline</span></div> : null} />
@@ -196,7 +196,7 @@ function DiscordPreview({ preview, titleFallback }: { preview: StaffBoardPreview
         <span className="dp-bot" aria-hidden="true">O</span>
         <div className="dp-body">
           <div className="dp-author"><b>Oracolul Cenușii</b><span className="dp-app">APP</span><small>azi</small></div>
-          <div className="dp-box" style={{ "--ac": "#E2B467" } as React.CSSProperties}>
+          <div className="dp-box" style={{ "--ac": "#C8372D" } as React.CSSProperties}>
             <div className="dp-banner" aria-hidden="true"><span className="dp-torch dp-torch--l" /><span className="dp-torch dp-torch--r" /><b>{(view.title || titleFallback).toUpperCase()}</b>{view.subtitle ? <small>{view.subtitle}</small> : null}<span className="dp-shields">{view.categories.map((c) => <i key={c.id} style={{ "--cc": c.color } as React.CSSProperties} />)}</span></div>
             <div className="dp-section"><div><p className="dp-h2">🏰 {view.title || titleFallback}</p><p className="dp-sub">{view.subtitle ? `${view.subtitle} · ` : ""}<b>{preview.guildName}</b></p><p>🟢 <b>{t.present} online</b>&nbsp;&nbsp; ⚫ <b>{t.offline} offline</b>{t.unknown ? <>&nbsp;&nbsp; ❔ <b>{t.unknown}</b> necunoscut</> : null}</p>{t.idle || t.dnd ? <p className="dp-sub">🟢 {t.online} activi · 🌙 {t.idle} idle · ⛔ {t.dnd} DND</p> : null}<p><em>{t.online ? "🟢" : t.present ? "🌙" : "⚫"} {view.availability}</em></p></div>{preview.iconUrl ? <img className="dp-thumb" src={preview.iconUrl} alt="" /> : null}</div>
           </div>

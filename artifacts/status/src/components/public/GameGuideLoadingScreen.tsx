@@ -116,9 +116,9 @@ export function GameGuideLoadingScreen({
                 />
               </pattern>
               <radialGradient id="game-guide-loading-glow" cx="50%" cy="85%" r="80%">
-                <stop offset="0" stopColor="#a98aff" />
-                <stop offset=".4" stopColor="#9a7de8" />
-                <stop offset="1" stopColor="#131220" />
+                <stop offset="0" stopColor="#ffc08a" />
+                <stop offset=".4" stopColor="#D94A2B" />
+                <stop offset="1" stopColor="#2a0e08" />
               </radialGradient>
               <clipPath id="game-guide-loading-opening">
                 <path d="M70 340V160A80 80 0 0 1 230 160V340Z" />

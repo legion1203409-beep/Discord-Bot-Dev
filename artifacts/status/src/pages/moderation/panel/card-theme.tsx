@@ -96,7 +96,7 @@ export function CardThemePage() {
   if (!guildId) return <div className="pn"><p className="pn-fh">Alege un server ca să schimbi tema pozelor.</p></div>;
   const dirty = saved !== null && !deepEqual(saved, theme);
   return (
-    <div className="pn rb" data-testid="card-theme-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+    <div className="pn rb" data-testid="card-theme-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
       <PageHead icon={<Ico name="star" />} guildName={metadata?.guild.name ?? "Serverul meu"} title="Tema pozelor" lede="O singură temă pentru toate pozele botului: bun venit, topuri, tichete, camere, anunțuri și regulament." />
       {!saved ? busy === "load" ? <p className="pn-fh"><Spinner /> Se încarcă tema…</p> : <button type="button" className="pn-btn pn-btn-sm" onClick={() => void load()}>Încearcă din nou</button> : (
         <div className="rb-grid">

@@ -4,6 +4,7 @@
  * doar celui care a apăsat (nivel, XP, streak, confetti), deci canalul nu se
  * umple de mesaje.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -366,7 +367,7 @@ export async function handleDailyXpTopButton(interaction: ButtonInteraction): Pr
   const medals = ["🥇", "🥈", "🥉"];
   const lines = rows.map((row, i) => `${medals[i] ?? `**${i + 1}.**`} <@${row.discordId}> · 🔥 ${streakDaysLabel(row.streak)}${row.bestStreak > row.streak ? ` · record ${row.bestStreak}` : ""}`);
   const embed = new EmbedBuilder()
-    .setColor(0xff6b3d)
+    .setColor(CRIMSON)
     .setTitle("🏆 Cele mai lungi streak-uri")
     .setDescription(lines.join("\n") || "Încă nimeni nu are un streak activ. Fii primul care apasă **Claim Reward**!");
   await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });

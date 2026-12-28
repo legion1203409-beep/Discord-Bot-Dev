@@ -8,6 +8,7 @@
  * regulă ca XP-ul: nu în AFK și nu singur pe canal). Se numără de la
  * instalarea acestei versiuni; zilele de dinainte nu au cifre pe membru.
  */
+import { BRAND_HEX, brandColor } from "./brand";
 import { EmbedBuilder, MessageFlags, TextChannel, type ChatInputCommandInteraction, type Client, type Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -31,7 +32,7 @@ export type ActiveTopConfig = {
 };
 
 export const DEFAULT_ACTIVE_TOP_CONFIG: ActiveTopConfig = {
-  enabled: false, channelId: "", intervalDays: 7, limit: 10, includeVoice: true, mention: false, color: "#d8a964",
+  enabled: false, channelId: "", intervalDays: 7, limit: 10, includeVoice: true, mention: false, color: BRAND_HEX,
 };
 
 export function normalizeActiveTopConfig(value: unknown): ActiveTopConfig {
@@ -45,7 +46,7 @@ export function normalizeActiveTopConfig(value: unknown): ActiveTopConfig {
     limit: integer(raw.limit, DEFAULT_ACTIVE_TOP_CONFIG.limit, 3, 15),
     includeVoice: raw.includeVoice !== false,
     mention: raw.mention === true,
-    color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : DEFAULT_ACTIVE_TOP_CONFIG.color,
+    color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? brandColor(raw.color) : DEFAULT_ACTIVE_TOP_CONFIG.color,
   };
 }
 

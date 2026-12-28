@@ -208,7 +208,7 @@ export function AchievementsPage() {
   }
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn ach" data-testid="achievements-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn ach" data-testid="achievements-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="star" />} guildName={draft.guildName} title="Realizări"
           lede={<>{achievementsSummary(config.achievements)} {customImages(config.achievements?.images) ? `${customImages(config.achievements?.images)} cu poza ta, restul cu insigna desenată.` : "Toate au insigna desenată; apasă pe una ca s-o schimbi."}</>}

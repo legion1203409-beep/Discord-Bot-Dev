@@ -63,17 +63,17 @@ function Backdrop() {
     <svg className="pf-scape" aria-hidden="true" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice" focusable="false">
         <defs>
           <radialGradient id="pf-glow" cx=".5" cy="1" r=".75">
-            <stop offset="0" stopColor="#8f66ff" stopOpacity=".5" />
-            <stop offset=".55" stopColor="#522fb2" stopOpacity=".22" />
-            <stop offset="1" stopColor="#522fb2" stopOpacity="0" />
+            <stop offset="0" stopColor="#ff8c3c" stopOpacity=".5" />
+            <stop offset=".55" stopColor="#c2451f" stopOpacity=".22" />
+            <stop offset="1" stopColor="#c2451f" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="pf-ridge-far" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#232131" />
-            <stop offset="1" stopColor="#100f14" />
+            <stop offset="0" stopColor="#3a2318" />
+            <stop offset="1" stopColor="#17100c" />
           </linearGradient>
           <linearGradient id="pf-ridge-near" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#131219" />
-            <stop offset="1" stopColor="#08070a" />
+            <stop offset="0" stopColor="#1d130e" />
+            <stop offset="1" stopColor="#0b0706" />
           </linearGradient>
         </defs>
         <rect className="pf-glow" x="-120" y="40" width="1680" height="280" fill="url(#pf-glow)" />
@@ -114,9 +114,9 @@ function LevelRing({ profile }: { profile: MemberProfile }) {
       <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id={gradient} x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stopColor="#9472f3" />
-            <stop offset=".6" stopColor="#c2bcde" />
-            <stop offset="1" stopColor="#e0ddee" />
+            <stop offset="0" stopColor="#ee6a3a" />
+            <stop offset=".6" stopColor="#ffb45e" />
+            <stop offset="1" stopColor="#ffe2a8" />
           </linearGradient>
         </defs>
         <circle className="pf-ring-track" cx="100" cy="100" r={RING_R} />
@@ -377,7 +377,7 @@ function Profile({ profile, viewerId, onLogout }: { profile: MemberProfile; view
           {member.roles.length ? (
             <ul className="pf-roles" aria-label="Roluri">
               {member.roles.map((role, index) => (
-                <li key={role.id} style={{ "--pf-role": role.color ?? "#8a869b", "--pf-i": index } as React.CSSProperties}>{role.name}</li>
+                <li key={role.id} style={{ "--pf-role": role.color ?? "#9b8f86", "--pf-i": index } as React.CSSProperties}>{role.name}</li>
               ))}
             </ul>
           ) : null}

@@ -117,7 +117,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                   right: "16px",
                   top: "0",
                   height: "1px",
-                  background: "linear-gradient(90deg, rgba(182, 175, 215,0), rgba(182, 175, 215,.6), rgba(182, 175, 215,0))",
+                  background: "linear-gradient(90deg, rgba(226,180,103,0), rgba(226,180,103,.6), rgba(226,180,103,0))",
                 }}
               />
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px" }}>
@@ -130,7 +130,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                     fontSize: "14px",
                     fontWeight: "500",
                     lineHeight: "1.3",
-                    color: "#afadb7",
+                    color: "#B7B3AD",
                   }}
                 >
                   {t.label}
@@ -153,9 +153,9 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                     width: "34px",
                     height: "34px",
                     borderRadius: "10px",
-                    border: "1px solid rgba(182, 175, 215,.24)",
-                    background: "rgba(182, 175, 215,.09)",
-                    color: "#b6afd7",
+                    border: "1px solid rgba(226,180,103,.24)",
+                    background: "rgba(226,180,103,.09)",
+                    color: "#E2B467",
                   }}
                 >
                   <svg className="ico" viewBox="0 0 24 24" width="18" height="18">
@@ -171,7 +171,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                     fontWeight: "600",
                     fontSize: "clamp(44px,11vw,56px)",
                     lineHeight: "1",
-                    color: "#eeedf3",
+                    color: "#F6F1EA",
                   }}
                 >
                   <Odometer value={metrics[t.key]} kind="s" />
@@ -219,13 +219,13 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                 width: "46px",
                 height: "46px",
                 borderRadius: "13px",
-                border: "1px solid rgba(182, 175, 215,.3)",
-                background: "rgba(182, 175, 215,.09)",
+                border: "1px solid rgba(226,180,103,.3)",
+                background: "rgba(226,180,103,.09)",
                 fontFamily: SERIF,
                 fontWeight: "700",
                 fontSize: "28px",
                 lineHeight: "1",
-                color: "#b6afd7",
+                color: "#E2B467",
               }}
             >
               #
@@ -238,7 +238,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                   fontWeight: "600",
                   fontSize: "clamp(25px,3.4vw,30px)",
                   lineHeight: "1.1",
-                  color: "#eeedf3",
+                  color: "#F6F1EA",
                 }}
               >
                 Canale active în ziua raportată
@@ -264,7 +264,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                         fontSize: "13px",
                         fontWeight: "500",
                         lineHeight: "1.3",
-                        color: "#8f66ff",
+                        color: "#FF8A5B",
                       }}
                     >
                       {String(i + 1).padStart(2, "0")}
@@ -277,7 +277,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                         fontSize: "16px",
                         fontWeight: "500",
                         lineHeight: "1.3",
-                        color: "#eeedf3",
+                        color: "#F6F1EA",
                       }}
                     >
                       <span style={{ color: "#8F8B86" }}>#</span>
@@ -290,7 +290,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                         fontFamily: MONO,
                         fontSize: "12.5px",
                         lineHeight: "1.3",
-                        color: "#afadb7",
+                        color: "#B7B3AD",
                       }}
                     >
                       <CountUp value={channel.messages} delay={i * 110} />
@@ -308,8 +308,8 @@ export function ReportSection({ daily }: { daily: DailyState }) {
                         minWidth: "6px",
                         height: "100%",
                         borderRadius: "999px",
-                        background: "linear-gradient(90deg,#8f66ff,#c2bcde)",
-                        boxShadow: "0 0 10px rgba(143, 102, 255,.7)",
+                        background: "linear-gradient(90deg,#FF6B3D,#FFB45E)",
+                        boxShadow: "0 0 10px rgba(255,107,61,.7)",
                       }}
                     />
                   </div>
@@ -317,7 +317,7 @@ export function ReportSection({ daily }: { daily: DailyState }) {
               ))}
             </ol>
           ) : (
-            <p style={{ margin: "22px 0 0", padding: "16px 0", borderTop: "1px solid rgba(255,255,255,.07)", fontSize: "16px", lineHeight: "1.5", color: "#afadb7" }}>
+            <p style={{ margin: "22px 0 0", padding: "16px 0", borderTop: "1px solid rgba(255,255,255,.07)", fontSize: "16px", lineHeight: "1.5", color: "#B7B3AD" }}>
               Nu există canale cu mesaje înregistrate pentru ziua raportată.
             </p>
           )}
@@ -366,16 +366,16 @@ export function ReportSection({ daily }: { daily: DailyState }) {
               gap: "12px",
               padding: "12px 18px",
               borderRadius: "12px",
-              border: "1px solid rgba(182, 175, 215,.3)",
-              background: "rgba(182, 175, 215,.06)",
+              border: "1px solid rgba(226,180,103,.3)",
+              background: "rgba(226,180,103,.06)",
               fontFamily: MONO,
               fontSize: "14px",
               fontWeight: "500",
               lineHeight: "1.2",
-              color: "#d8d4ea",
+              color: "#F3D08E",
             }}
           >
-            <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" style={{ flex: "none", color: "#b6afd7" }}>
+            <svg className="ico" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" style={{ flex: "none", color: "#E2B467" }}>
               <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
               <path d="M3.5 10h17M8 3v4M16 3v4" />
             </svg>

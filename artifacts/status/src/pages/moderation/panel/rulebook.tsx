@@ -191,7 +191,7 @@ export function RulebookPage() {
   });
 
   return (
-    <div className="pn rb" data-testid="rulebook-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+    <div className="pn rb" data-testid="rulebook-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
       <PageHead icon={<Ico name="scroll" />} guildName={guildName} title="Regulament" lede="Regulile serverului pe capitole, frumos aranjate, și ce primești dacă le încalci. Le poți schimba oricând." />
       {busy === "load" ? <p className="pn-fh"><Spinner /> Se încarcă regulamentul…</p> : !saved ? (
         <button type="button" className="pn-btn pn-btn-sm" onClick={() => void load()}>Încearcă din nou</button>

@@ -10,6 +10,7 @@
  * /moderare/coduri. Nu există nicio comandă pentru asta. Un cod merge pe un singur server;
  * dacă proprietarul șterge codul, serverul se blochează din nou.
  */
+import { CRIMSON } from "./brand";
 import { pool } from "@workspace/db";
 import {
   ChannelType, EmbedBuilder, Guild, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
@@ -36,7 +37,7 @@ export type LicenseCode = {
   usedAt: string | null;
 };
 
-const LOCK_COLOR = 0xe2b467;
+const LOCK_COLOR = CRIMSON;
 
 /* ------------------------------------------------------------------ */
 /* Baza de date și lista serverelor active                             */

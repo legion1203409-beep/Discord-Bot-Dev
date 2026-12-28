@@ -36,9 +36,10 @@ type OperationPreview = {
   importedConfig: ConfigRecord;
   changedKeys: string[];
 };
-const PREF_KEY = "oracol.panel.preferences.v2";
-const defaultPrefs: Preferences = { accent: "violet", motion: true };
+const PREF_KEY = "oracol.panel.preferences.v3";
+const defaultPrefs: Preferences = { accent: "red", motion: true };
 const accents = [
+  { id: "red", label: "Rubin", color: "#c8372d" },
   { id: "violet", label: "Ametist", color: "#9b7bff" },
   { id: "silver", label: "Argint", color: "#c3c6d6" },
   { id: "blue", label: "Gheață", color: "#5aa9ff" },
@@ -114,7 +115,7 @@ function readPreferences(): Preferences {
   try {
     const saved = localStorage.getItem(PREF_KEY);
     // Din setările vechi rămâne doar alegerea despre animații; restul ținea de bara de jos.
-    const parsed = JSON.parse(saved || localStorage.getItem("oracol.panel.preferences.v1") || "null") as Partial<Preferences> | null;
+    const parsed = JSON.parse(saved || localStorage.getItem("oracol.panel.preferences.v2") || localStorage.getItem("oracol.panel.preferences.v1") || "null") as Partial<Preferences> | null;
     return { accent: saved && accents.some((accent) => accent.id === parsed?.accent) ? parsed!.accent! : defaultPrefs.accent, motion: parsed?.motion !== false };
   } catch { return defaultPrefs; }
 }
@@ -145,8 +146,8 @@ function EmberField({ motionEnabled }: { motionEnabled: boolean }) {
       context.clearRect(0, 0, width, height);
       particles.forEach((particle) => {
         context.beginPath();
-        context.fillStyle = `rgba(${Math.floor(150 + particle.alpha * 90)}, ${Math.floor(130 + particle.alpha * 110)}, 255, ${particle.alpha * .8})`;
-        context.shadowColor = "rgba(155, 123, 255, .5)";
+        context.fillStyle = `rgba(255, ${Math.floor(80 + particle.alpha * 130)}, ${Math.floor(40 + particle.alpha * 70)}, ${particle.alpha * .8})`;
+        context.shadowColor = "rgba(214, 60, 40, .55)";
         context.shadowBlur = 10;
         context.arc(particle.x, particle.y, particle.r, 0, Math.PI * 2);
         context.fill();

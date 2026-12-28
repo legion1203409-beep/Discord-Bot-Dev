@@ -1,3 +1,4 @@
+import { BRAND_HEX, brandColor } from "./brand";
 /**
  * Daily XP: reguli pure (fără Discord, fără bază de date), ca să poată fi
  * testate direct. XP-ul propriu-zis se dă prin `awardActivityXp`, deci intră
@@ -56,7 +57,7 @@ export const DEFAULT_DAILY_XP_CONFIG: DailyXpConfig = {
   streakMaxDays: 0,
   title: "Daily XP Reward",
   description: "Revendică-ți recompensa zilnică. Revino în fiecare zi ca să-ți crească streak-ul 🔥 și bonusul.",
-  color: "#e2b467",
+  color: BRAND_HEX,
   messagesRequired: 50,
   announceStreaks: true,
   announceChannelId: "",
@@ -87,7 +88,7 @@ export function normalizeDailyXpConfig(value: unknown, guildId?: string): DailyX
     streakMaxDays: int(input.streakMaxDays, d.streakMaxDays, DAILY_XP_LIMITS.streakMaxDays),
     title: text(input.title, d.title, DAILY_XP_LIMITS.title),
     description: text(input.description, d.description, DAILY_XP_LIMITS.description),
-    color: typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : d.color,
+    color: typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color) ? brandColor(input.color) : d.color,
     messagesRequired: int(input.messagesRequired, d.messagesRequired, DAILY_XP_LIMITS.messagesRequired),
     announceStreaks: typeof input.announceStreaks === "boolean" ? input.announceStreaks : d.announceStreaks,
     announceChannelId: snowflake(input.announceChannelId),

@@ -376,7 +376,7 @@ export function SeasonThemesPage() {
 
   if (!info) return <PanelState status={error ? "error" : "loading"} error={error ? new Error(error) : null} onRetry={() => void load()} loadingText="Se încarcă temele…" />;
   return (
-    <div className="pn ss" data-testid="season-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+    <div className="pn ss" data-testid="season-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
       <PageHead icon={<Ico name="star" />} guildName={info.guildName} title="Teme de sezon" lede={lede} />
       {info.job && dismissed !== info.job.startedAt ? (
         <JobCard job={info.job} onDismiss={() => setDismissed(info.job!.startedAt)} />

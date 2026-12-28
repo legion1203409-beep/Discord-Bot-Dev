@@ -15,7 +15,7 @@ export const themeSchema = z.object({
   motion: z.enum(["embers", "snow", "stars", "none"]),
 }).strict();
 export type ScrollTheme = z.infer<typeof themeSchema>;
-export const DEFAULT_THEME: ScrollTheme = { name: "Pergament", paper: "#dec292", ink: "#422210", roll: "#e6b480", seal: "#9e1e1a", glow: "#a83c14", sparks: "#ffb060", motion: "embers" };
+export const DEFAULT_THEME: ScrollTheme = { name: "Regat", paper: "#e2caa2", ink: "#3b1210", roll: "#e6bb80", seal: "#a01612", glow: "#8f1511", sparks: "#ff7d4d", motion: "embers" };
 
 const keyOf = (guildId: string) => `card_theme:${guildId}`;
 const cache = new Map<string, { theme: ScrollTheme; until: number }>();

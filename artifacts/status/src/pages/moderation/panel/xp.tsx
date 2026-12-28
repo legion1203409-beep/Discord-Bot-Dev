@@ -402,7 +402,7 @@ export function XpPage() {
 
 
   return (
-    <div className="pn xp" data-testid="xp-page" style={css({ "--tc": "#e2b467" })}>
+    <div className="pn xp" data-testid="xp-page" style={css({ "--tc": "#C8372D" })}>
       <PageHead
         icon={<Ico name="stairs" />} guildName={guildName} title="Niveluri și XP"
         lede="Membrii strâng XP când scriu și când stau pe voce, urcă în nivel și primesc roluri. Aici vezi temele cardului /rank și alegi unde apare anunțul și ce roluri se dau."

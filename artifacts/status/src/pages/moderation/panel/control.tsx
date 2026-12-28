@@ -982,7 +982,7 @@ function ServerModule() {
 }
 
 function ActiveTopPreview({ top }: { top: ActiveTop }) {
-  const color = /^#[0-9a-f]{6}$/i.test(top.color) ? top.color : "#d8a964";
+  const color = /^#[0-9a-f]{6}$/i.test(top.color) ? top.color : "#b3261e";
   const medal = (index: number) => ["🥇", "🥈", "🥉"][index] ?? `${index + 1}.`;
   const period = top.intervalDays === 1 ? "29 octombrie 2026" : top.intervalDays === 7 ? "23 – 29 octombrie 2026" : `${30 - top.intervalDays} – 29 octombrie 2026`;
   const count = Math.min(top.limit, ACTIVE_TOP_PREVIEW_CHAT.length);
@@ -1077,7 +1077,7 @@ function ActiveTopModule() {
               <Fld label="Culoarea" htmlFor={`${id}-c`} hint="Banda din stânga mesajului.">
                 <div className="pn-set-colors">
                   <label className="pn-set-picker" aria-label="Alege culoarea">
-                    <input type="color" value={/^#[0-9a-f]{6}$/i.test(top.color) ? top.color.toLowerCase() : "#d8a964"} onChange={(event) => setTop("color", event.target.value)} />
+                    <input type="color" value={/^#[0-9a-f]{6}$/i.test(top.color) ? top.color.toLowerCase() : "#b3261e"} onChange={(event) => setTop("color", event.target.value)} />
                   </label>
                   <input id={`${id}-c`} className="pn-inp pn-inp-mono pn-set-hex" maxLength={7} value={top.color} data-testid="control-top-color" onChange={(event) => setTop("color", event.target.value.trim())} />
                 </div>

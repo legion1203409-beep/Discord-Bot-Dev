@@ -1,3 +1,4 @@
+import { CRIMSON } from "./brand";
 import {
   Client,
   EmbedBuilder,
@@ -841,7 +842,7 @@ export function buildInviteStatsEmbed(
     : ["Nu au fost înregistrate intrări atribuite în această perioadă."];
 
   return new EmbedBuilder()
-    .setColor(0x7c3aed)
+    .setColor(CRIMSON)
     .setAuthor({ name: "ORACOLUL CENUȘII · INVITE INSIGHTS" })
     .setTitle(`🔗 Invitații · ${safeEmbedText(guildName, 150)}`)
     .setDescription(lines.join("\n").slice(0, 3_800))

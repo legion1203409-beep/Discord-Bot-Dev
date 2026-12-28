@@ -238,7 +238,7 @@ export const DAILY_PREVIEW_INVITERS = [["Adina", 7], ["Mihai", 4], ["Ion", 2]] a
 export type ActiveTop = { enabled: boolean; channelId: string; intervalDays: number; limit: number; includeVoice: boolean; mention: boolean; color: string };
 
 /** The bot's defaults (DEFAULT_ACTIVE_TOP_CONFIG): off, every 7 days, top 10, with voice, no pings. */
-export const DEFAULT_ACTIVE_TOP: ActiveTop = { enabled: false, channelId: "", intervalDays: 7, limit: 10, includeVoice: true, mention: false, color: "#d8a964" };
+export const DEFAULT_ACTIVE_TOP: ActiveTop = { enabled: false, channelId: "", intervalDays: 7, limit: 10, includeVoice: true, mention: false, color: "#b3261e" };
 export const ACTIVE_TOP_LIMITS = [3, 5, 10, 15] as const;
 
 /** The top's settings with the defaults for what is missing (the whole section is sent when it is saved). */

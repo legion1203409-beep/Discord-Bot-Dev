@@ -85,7 +85,7 @@ export function MessagesGroupPage() {
   const on = catalog.filter((entry) => entry.on === true).length;
   const known = catalog.filter((entry) => entry.on !== null).length;
   return (
-    <div className="pn" data-testid="messages-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+    <div className="pn" data-testid="messages-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
       <PageHead
         icon={<Ico name="message" />} guildName={moderation.guildName} title="Personalizare mesaje"
         lede="Tot ce scrie botul pe server, într-un singur loc: de unde îl schimbi și, pentru jurnale și anunțul alianței, editorul lor."

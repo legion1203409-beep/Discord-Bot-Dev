@@ -54,7 +54,7 @@ export function ThanksPage() {
   }
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn" data-testid="thanks-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn" data-testid="thanks-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="star" />} guildName={draft.guildName} title="Mulțumiri"
           lede={config.thanks?.enabled !== false ? "Cine ajută primește respect, cu /multumesc." : "Oprite. Pornește-le și salvează."}

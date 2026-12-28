@@ -5,6 +5,7 @@
  * pentru limitele Discord (40 de componente, 4000 de caractere), avatarele dispar
  * și membrii apar ca listă; la nevoie, lista se scurtează cu „și încă N”.
  */
+import { CRIMSON } from "./brand";
 import { MessageFlags } from "discord.js";
 import type { BoardCategory, BoardMember, BoardView } from "./staff-board-core";
 
@@ -68,7 +69,7 @@ function header(view: BoardView, options: BoardMessageOptions): Component {
   const inner: Component[] = [];
   if (options.banner) inner.push({ type: 12, items: [{ media: { url: `attachment://${STAFF_BOARD_BANNER}` } }] });
   inner.push(options.iconUrl ? { type: 9, components: [text(body)], accessory: { type: 11, media: { url: options.iconUrl } } } : text(body));
-  return { type: 17, accent_color: 0xe2b467, components: inner };
+  return { type: 17, accent_color: CRIMSON, components: inner };
 }
 
 const footer = (updatedAt: Date) =>
@@ -123,7 +124,7 @@ export function buildBoardComponents(view: BoardView, options: BoardMessageOptio
 /** Panoul oprit: același mesaj, ca la repornire să fie editat, nu dublat. */
 export function buildDisabledComponents(title: string, updatedAt: Date): Component[] {
   return [
-    { type: 17, accent_color: 0x5c5650, components: [text(`## 🏰 ${title}\n🔒 Panoul staff-ului e oprit momentan.`)] },
+    { type: 17, accent_color: 0x4b4660, components: [text(`## 🏰 ${title}\n🔒 Panoul staff-ului e oprit momentan.`)] },
     footer(updatedAt),
   ];
 }

@@ -4,6 +4,7 @@
  * (nume, limită, lacăt, prieteni) se țin minte pentru data viitoare.
  * Botul șterge doar canale făcute de el, trecute în `voice_rooms`.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags, ModalBuilder, OverwriteType,
   PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
@@ -27,7 +28,7 @@ const LIST_MAX = 25;
 const LFG_MS = 2 * 3_600_000;
 const LFG_COOLDOWN_MS = 5 * 60_000;
 const RENAME_WINDOW_MS = 10 * 60_000;
-const GOLD = 0xe2b467;
+const GOLD = CRIMSON;
 
 const rooms = new Map<string, VoiceRoom>();
 /** Și camerele șterse, ca jurnalul să nu se umple cu ele. */

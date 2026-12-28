@@ -333,8 +333,8 @@ function SimpleView({ verification }: { verification: Verification }) {
         if (particle.kind === "smoke") {
           const radius = particle.size * (1 + (1 - particle.life / particle.maxLife) * 2.2);
           const gradient = context.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, radius);
-          gradient.addColorStop(0, `rgba(168, 157, 200,${(opacity * .28).toFixed(3)})`);
-          gradient.addColorStop(1, "rgba(168, 157, 200,0)");
+          gradient.addColorStop(0, `rgba(194,166,145,${(opacity * .28).toFixed(3)})`);
+          gradient.addColorStop(1, "rgba(194,166,145,0)");
           context.globalCompositeOperation = "source-over";
           context.fillStyle = gradient;
           context.beginPath();
@@ -344,14 +344,14 @@ function SimpleView({ verification }: { verification: Verification }) {
         }
         if (particle.kind === "ash") {
           context.globalCompositeOperation = "source-over";
-          context.fillStyle = `rgba(190, 179, 220,${(opacity * .36).toFixed(3)})`;
+          context.fillStyle = `rgba(220,198,179,${(opacity * .36).toFixed(3)})`;
           context.fillRect(particle.x, particle.y, particle.size, particle.size * .7);
           continue;
         }
-        const color = particle.kind === "gold" ? "214,204,255" : "155,123,255";
+        const color = particle.kind === "gold" ? "255,211,132" : "255,154,78";
         const radius = particle.size * (.55 + opacity * .6);
         const gradient = context.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, radius * 3);
-        gradient.addColorStop(0, `rgba(227, 225, 236,${opacity.toFixed(3)})`);
+        gradient.addColorStop(0, `rgba(255,243,206,${opacity.toFixed(3)})`);
         gradient.addColorStop(.28, `rgba(${color},${(opacity * .86).toFixed(3)})`);
         gradient.addColorStop(1, `rgba(${color},0)`);
         context.globalCompositeOperation = "lighter";

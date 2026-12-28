@@ -3,6 +3,7 @@
  * buton „Generează invitația mea”. Butonul face exact ce face /invita: o
  * invitație personală, arătată doar celui care a apăsat.
  */
+import { BRAND_HEX, brandColor } from "./brand";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -31,7 +32,7 @@ export const DEFAULT_RECRUITMENT_PANEL: RecruitmentPanelConfig = {
   title: "🔗 Adu-ți prietenii în regat",
   description: "Apasă butonul de mai jos și botul îți face o **invitație personală**. Doar tu o vezi.\nTrimite-o prietenilor: pentru fiecare care intră și se verifică primești puncte de recrutare și, la praguri, roluri.",
   buttonLabel: "Generează invitația mea",
-  color: "#e2b467",
+  color: BRAND_HEX,
   imageUrl: "",
   messageId: "",
 };
@@ -50,7 +51,7 @@ export function normalizeRecruitmentPanel(value: unknown): RecruitmentPanelConfi
     title: text(input.title, DEFAULT_RECRUITMENT_PANEL.title, RECRUITMENT_PANEL_LIMITS.title),
     description: text(input.description, DEFAULT_RECRUITMENT_PANEL.description, RECRUITMENT_PANEL_LIMITS.description),
     buttonLabel: text(input.buttonLabel, DEFAULT_RECRUITMENT_PANEL.buttonLabel, RECRUITMENT_PANEL_LIMITS.buttonLabel),
-    color: typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color) ? input.color : DEFAULT_RECRUITMENT_PANEL.color,
+    color: typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color) ? brandColor(input.color) : DEFAULT_RECRUITMENT_PANEL.color,
     imageUrl: image,
     messageId: id(input.messageId),
   };

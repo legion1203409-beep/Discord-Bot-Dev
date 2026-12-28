@@ -2,6 +2,7 @@
  * /card: cardul animat al unui membru, în același stil cu Daily XP: nivelul
  * de activitate, locul lunii, streak-ul și focul care crește cu zilele la rând.
  */
+import { CRIMSON } from "./brand";
 import { AttachmentBuilder, EmbedBuilder, type ChatInputCommandInteraction } from "discord.js";
 import { getActivityMonthlyPlace, getActivityRank } from "./activity-ranks";
 import { ACTIVITY_MAX_LEVEL, getActivityLevelProgress, getUtcActivityPeriods } from "./activity-ranks-core";
@@ -45,7 +46,7 @@ export async function handleProfile(interaction: ChatInputCommandInteraction): P
     `**${fmt(month.monthlyXp)} XP** luna asta`,
     streak?.bestStreak ? `record streak **${streak.bestStreak}**` : null,
   ].filter(Boolean).join(" · ");
-  const embed = new EmbedBuilder().setColor(0xe2b467).setDescription(card ? facts : `**${name}** · Nivel ${p.level}\n${facts}\n🔥 ${streakDaysLabel(days)}`);
+  const embed = new EmbedBuilder().setColor(CRIMSON).setDescription(card ? facts : `**${name}** · Nivel ${p.level}\n${facts}\n🔥 ${streakDaysLabel(days)}`);
   if (card) embed.setImage("attachment://profil.gif");
   else embed.setThumbnail(target.displayAvatarURL({ size: 128 }));
   await interaction.editReply({ embeds: [embed], files: card ? [new AttachmentBuilder(card, { name: "profil.gif" })] : [], allowedMentions: { parse: [] } });

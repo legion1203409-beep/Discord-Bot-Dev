@@ -106,7 +106,7 @@ export function KingdomMapPage() {
   }
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn" data-testid="map-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn" data-testid="map-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead icon={<Ico name="star" />} guildName={draft.guildName} title="Harta Regatului" lede={config.kingdomMap?.enabled === false ? "Închisă. Pornește-o și salvează." : "Deschisă pentru oricine, la codelinked.app/harta."} />
         <Module key={guildId} guildId={guildId} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="map" />

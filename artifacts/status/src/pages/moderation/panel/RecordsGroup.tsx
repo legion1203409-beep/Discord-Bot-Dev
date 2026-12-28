@@ -46,7 +46,7 @@ export function RecordsGroupPage() {
 
   return (
     <RecordsContext.Provider value={api}>
-      <div className="pn" data-testid="records-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn" data-testid="records-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="gavel" />} guildName={guildName} title="Cazuri și audit"
           lede="Sancțiunile date pe server, cu motivul, dovezile, notele și contestațiile lor, și jurnalul a tot ce s-a schimbat."

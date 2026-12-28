@@ -28,7 +28,7 @@ export function HomeFx() {
     window.addEventListener("resize", fit);
 
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-    const mk = (init: boolean) => ({ x: rnd(0, W), y: init ? rnd(0, H) : H + 10, px: 0, py: 0, r: rnd(1, 3), vy: rnd(.5, 1.6), ph: rnd(0, 6.28), a: rnd(.5, .95), h: Math.random() < .3 ? 232 : rnd(252, 270) });
+    const mk = (init: boolean) => ({ x: rnd(0, W), y: init ? rnd(0, H) : H + 10, px: 0, py: 0, r: rnd(1, 3), vy: rnd(.5, 1.6), ph: rnd(0, 6.28), a: rnd(.5, .95), h: Math.random() < .3 ? 44 : rnd(18, 30) });
     const N = W < 760 ? 22 : 48;
     const ps = Array.from({ length: N }, () => mk(true));
     const bursts: Array<{ x: number; y: number; vx: number; vy: number; life: number; r: number; h: number }> = [];
@@ -44,7 +44,7 @@ export function HomeFx() {
       for (let i = 0; i < 24; i++) {
         const an = rnd(0, 6.283);
         const sp = rnd(1.5, 6);
-        bursts.push({ x: e.clientX, y: e.clientY, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 1.2, life: 1, r: rnd(1, 2.4), h: rnd(240, 282) });
+        bursts.push({ x: e.clientX, y: e.clientY, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 1.2, life: 1, r: rnd(1, 2.4), h: rnd(18, 46) });
       }
     };
     window.addEventListener("pointerdown", onDown);

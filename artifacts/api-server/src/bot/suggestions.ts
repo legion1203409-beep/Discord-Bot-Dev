@@ -10,6 +10,7 @@
  * Canalul îl poate crea botul din panou, cu toate setările: membrii nu scriu
  * direct în el (doar prin buton), dar pot discuta în fire.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -163,7 +164,7 @@ async function lastSuggestionAt(guildId: string, userId: string): Promise<Date |
 
 // ---------- cum arată ----------
 
-const COLORS: Record<SuggestionStatus, number> = { open: 0xe2b467, accepted: 0x3ba55d, rejected: 0xed4245 };
+const COLORS: Record<SuggestionStatus, number> = { open: CRIMSON, accepted: 0x3ba55d, rejected: 0xed4245 };
 const STATUS_TEXT: Record<SuggestionStatus, string> = {
   open: "🗳️ În vot",
   accepted: "✅ Acceptată",

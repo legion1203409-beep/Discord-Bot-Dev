@@ -38,7 +38,7 @@ const DEFAULT_CONFIG: ActivityRankConfig = {
   rankUpMessage: "✨ {user} a ajuns la rangul de activitate **{level}** pe serverul **{guild}**!",
   bannerImageUrl: "",
   barStyle: "discord",
-  color: "#a34b2b",
+  color: "#b3261e",
   roleRewards: null,
   layout: null,
 };

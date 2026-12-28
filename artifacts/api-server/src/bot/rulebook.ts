@@ -3,6 +3,7 @@
  * aranjat (sau cu un pergament desenat), postate în ordine. Poate citi regulile vechi din canal: AI-ul doar
  * grupează rândurile pe capitole, textul rămâne exact cel de pe server.
  */
+import { CRIMSON, DARK_CRIMSON, GOLD } from "./brand";
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, type ButtonInteraction, type Client, type Guild, type Message, type Role, type TextChannel } from "discord.js";
 import { pool } from "@workspace/db";
 import { z } from "zod";
@@ -313,7 +314,7 @@ const CHAPTER_LOOK: ReadonlyArray<readonly [RegExp, string]> = [
   [/respect|comport|civiliz|limbaj|politet/, "🤝"], [/voce|vocal|voice|microfon/, "🎙️"], [/reclam|promov|link|publicit/, "📢"], [/sigur|protec|date|confiden|varst/, "🛡️"],
   [/staff|echip|moder|admin/, "👑"], [/tichet|ajutor|suport/, "🎫"], [/partener|alian/, "🤝"], [/profil|nume|poz|identit|avatar/, "🪪"], [/bot|comenz/, "🤖"], [/joc|event|eveniment/, "🎲"], [/chat|mesaj|scris|canal|text|spam/, "💬"],
 ];
-const COLORS = [0xe2a857, 0x5b9bd5, 0x57b894, 0xb07cd8, 0xe07a5f, 0x4fb3bf, 0xd4697e, 0x8fae5d];
+const COLORS = [CRIMSON, GOLD, DARK_CRIMSON, 0xd66a4d, 0xc98a4b, 0x8f3b33, 0xe08a5e, 0xa8804a];
 
 /** Titlul cu emoji: al omului dacă a pus unul, altfel unul potrivit. */
 export function decoratedTitle(title: string): string {
@@ -325,7 +326,7 @@ export function decoratedTitle(title: string): string {
 const STEP_EMOJI = { warn: "⚠️", mute: "🔇", kick: "🚪", ban: "⛔" } as const;
 
 /** Scrisul: coperta cu cuprins, câte un card colorat de capitol, treptele la final. `titled` e false când titlul e deja pe pergament. */
-export function textPages(guildName: string, chapters: RuleChapter[], penalties: RulePenalties | null, titled = true, accent = 0xc9a063): EmbedBuilder[] {
+export function textPages(guildName: string, chapters: RuleChapter[], penalties: RulePenalties | null, titled = true, accent = CRIMSON): EmbedBuilder[] {
   const heading = (text: string) => titled ? [text] : [];
   return [
     new EmbedBuilder().setColor(accent).setDescription([

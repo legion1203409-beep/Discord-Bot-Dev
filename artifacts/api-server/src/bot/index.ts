@@ -1,3 +1,4 @@
+import { CRIMSON } from "./brand";
 import { watchConnection } from "./connection-watchdog";
 import { stopActiveTopScheduler } from "./active-top";
 import { stopDailyProphecyScheduler } from "./oracle-daily";
@@ -2682,7 +2683,7 @@ const TRADER_STYLE_BY_RARITY: Record<string, ButtonStyle> = {
 
 function traderMainEmbed(): EmbedBuilder {
   return new EmbedBuilder()
-    .setColor(0xc9a227)
+    .setColor(CRIMSON)
     .setAuthor({ name: "Taraba din Umbră • Regatul Cenușii" })
     .setTitle("🏪 Negustorul Misterios al Cenușii")
     .setDescription(
@@ -2757,7 +2758,7 @@ function traderKeyInventory(keys: Record<KeyType, number> | null): string {
 
 function traderInventoryEmbed(keys: Record<KeyType, number> | null): EmbedBuilder {
   return new EmbedBuilder()
-    .setColor(0xc9a227)
+    .setColor(CRIMSON)
     .setTitle("🔑 Inventarul tău de chei")
     .setDescription(
       "Acesta este inventarul tău personal. Îl poți lăsa deschis — se verifică automat la fiecare **10 secunde**.",

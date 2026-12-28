@@ -22,15 +22,15 @@ const card: CSSProperties = {
   minWidth: 0,
 };
 
-const ink2 = "#afadb7";
+const ink2 = "#B7B3AD";
 const ink3 = "#8F8B86";
-const EMBER = "linear-gradient(180deg,#c2bcde,#8f66ff)";
+const EMBER = "linear-gradient(180deg,#FFB45E,#FF6B3D)";
 const ASH = "#4A4743";
 
 function CardHead({ title, readout }: { title: string; readout: ReactNode }) {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "6px 16px" }}>
-      <h3 style={{ margin: 0, fontFamily: SERIF, fontWeight: 600, fontSize: "clamp(23px,3vw,27px)", lineHeight: 1.15, color: "#eeedf3" }}>{title}</h3>
+      <h3 style={{ margin: 0, fontFamily: SERIF, fontWeight: 600, fontSize: "clamp(23px,3vw,27px)", lineHeight: 1.15, color: "#F6F1EA" }}>{title}</h3>
       <p aria-live="polite" style={{ margin: 0, fontFamily: MONO, fontSize: "12.5px", lineHeight: 1.4, color: ink2, minHeight: "1.4em" }}>{readout}</p>
     </div>
   );
@@ -83,8 +83,8 @@ function Columns({
                   maxWidth: "22px",
                   height: `${value > 0 ? Math.max(3, (value / max) * 100) : 0}%`,
                   borderRadius: "4px 4px 1px 1px",
-                  background: series === 0 ? (column.highlight ? "linear-gradient(180deg,#e0ddee,#b6afd7)" : colors[0]) : colors[series],
-                  boxShadow: series === 0 && column.highlight ? "0 0 16px rgba(182, 175, 215,.55)" : undefined,
+                  background: series === 0 ? (column.highlight ? "linear-gradient(180deg,#FFE0A3,#E2B467)" : colors[0]) : colors[series],
+                  boxShadow: series === 0 && column.highlight ? "0 0 16px rgba(226,180,103,.55)" : undefined,
                 }}
               />
             ))}
@@ -119,7 +119,7 @@ function Stat({ label, value, note }: { label: string; value: number; note?: str
   return (
     <div className="tile rv" style={{ ...card, padding: "clamp(14px,2.4vw,18px) clamp(14px,2.4vw,20px)" }}>
       <p style={{ margin: 0, fontSize: "clamp(12.5px,2.4vw,14px)", fontWeight: 500, color: ink2 }}>{label}</p>
-      <p style={{ margin: "10px 0 0", fontFamily: SERIF, fontWeight: 600, fontSize: "clamp(28px,7.5vw,50px)", lineHeight: 1, color: "#eeedf3" }}>
+      <p style={{ margin: "10px 0 0", fontFamily: SERIF, fontWeight: 600, fontSize: "clamp(28px,7.5vw,50px)", lineHeight: 1, color: "#F6F1EA" }}>
         <CountUp value={value} />
       </p>
       {note ? <p style={{ margin: "8px 0 0", fontFamily: MONO, fontSize: "12px", color: ink3 }}>{note}</p> : null}
@@ -202,7 +202,7 @@ function MonthsCard({ data }: { data: ServerTrends }) {
         onActive={setActive}
         gap={14}
       />
-      <Legend items={[{ label: "Au intrat", color: "#8f66ff" }, { label: "Au plecat", color: ASH }]} />
+      <Legend items={[{ label: "Au intrat", color: "#FF8A4C" }, { label: "Au plecat", color: ASH }]} />
     </div>
   );
 }
@@ -217,13 +217,13 @@ function ChannelsCard({ data }: { data: ServerTrends }) {
           {data.topChannels.map((channel, index) => (
             <li key={channel.channelId} style={{ padding: "12px 0", borderTop: index ? "1px solid rgba(255,255,255,.07)" : undefined }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: "12px" }}>
-                <span style={{ flex: "1 1 auto", minWidth: 0, overflowWrap: "anywhere", fontSize: "15.5px", fontWeight: 500, color: "#eeedf3" }}>
+                <span style={{ flex: "1 1 auto", minWidth: 0, overflowWrap: "anywhere", fontSize: "15.5px", fontWeight: 500, color: "#F6F1EA" }}>
                   <span style={{ color: ink3 }}>#</span>{channel.channelName}
                 </span>
                 <span style={{ flex: "none", fontFamily: MONO, fontSize: "12.5px", color: ink2 }}>{plural(channel.messages, "mesaj", "mesaje")}</span>
               </div>
               <div aria-hidden="true" style={{ marginTop: "8px", height: "5px", borderRadius: "999px", background: "rgba(255,255,255,.06)", overflow: "hidden" }}>
-                <div className="bar" style={{ width: `${Math.max(2, (channel.messages / max) * 100).toFixed(1)}%`, height: "100%", borderRadius: "999px", background: "linear-gradient(90deg,#8f66ff,#c2bcde)" }} />
+                <div className="bar" style={{ width: `${Math.max(2, (channel.messages / max) * 100).toFixed(1)}%`, height: "100%", borderRadius: "999px", background: "linear-gradient(90deg,#FF6B3D,#FFB45E)" }} />
               </div>
             </li>
           ))}
@@ -247,7 +247,7 @@ function PartnersCard() {
           {data.top.map((row, index) => (
             <li key={row.name} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 14px", padding: "11px 0", borderTop: index ? "1px solid rgba(255,255,255,.08)" : "none" }}>
               <span aria-hidden="true" style={{ width: "30px", textAlign: "center", fontSize: index < 3 ? "21px" : "15px", color: ink2 }}>{["🥇", "🥈", "🥉"][index] ?? index + 1}</span>
-              <span style={{ flex: "1 1 150px", minWidth: 0, overflowWrap: "anywhere", fontSize: "16px", fontWeight: 500, color: index === 0 ? "#b6afd7" : "#eeedf3" }}>{row.name}</span>
+              <span style={{ flex: "1 1 150px", minWidth: 0, overflowWrap: "anywhere", fontSize: "16px", fontWeight: 500, color: index === 0 ? "#E2B467" : "#F6F1EA" }}>{row.name}</span>
               <span style={{ fontFamily: MONO, fontSize: "12.5px", color: ink2 }}>{plural(row.joined, "membru nou", "membri noi")}{row.wrote ? (row.wrote === 1 ? ", unul scrie" : `, ${row.wrote} scriu`) : ""}</span>
             </li>
           ))}
@@ -271,9 +271,9 @@ function ThanksCard() {
         <ol style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gap: "12px 20px", gridTemplateColumns: "repeat(auto-fit,minmax(min(170px,100%),1fr))" }}>
           {data.top.map((person, index) => (
             <li key={`${index}-${person.name}`} style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
-              <img src={person.avatarUrl} alt="" width={44} height={44} loading="lazy" style={{ flex: "none", borderRadius: "50%", border: `2px solid ${index === 0 ? "#b6afd7" : "rgba(255,255,255,.14)"}` }} />
+              <img src={person.avatarUrl} alt="" width={44} height={44} loading="lazy" style={{ flex: "none", borderRadius: "50%", border: `2px solid ${index === 0 ? "#E2B467" : "rgba(255,255,255,.14)"}` }} />
               <span style={{ minWidth: 0 }}>
-                <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "15.5px", fontWeight: 500, color: "#eeedf3" }}>{person.name}</span>
+                <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "15.5px", fontWeight: 500, color: "#F6F1EA" }}>{person.name}</span>
                 <span style={{ fontFamily: MONO, fontSize: "12.5px", color: ink2 }}>{plural(person.count, "mulțumire", "mulțumiri")}</span>
               </span>
             </li>

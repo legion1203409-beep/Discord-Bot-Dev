@@ -1,3 +1,4 @@
+import { BRAND_HEX, brandColor } from "./brand";
 import { normalizeMessageImageUrl } from "./message-media";
 import { isSupportedActivityBannerSource } from "./activity-rank-banner-source";
 
@@ -39,7 +40,7 @@ export const DEFAULT_ACTIVITY_RANK_CONFIG: ActivityRankConfig = {
   rankUpMessage: "✨ {user} a ajuns la rangul de activitate **{level}** pe serverul **{guild}**!",
   bannerImageUrl: "",
   barStyle: "discord",
-  color: "#a34b2b",
+  color: BRAND_HEX,
   roleRewards: null,
   layout: null,
 };
@@ -83,7 +84,7 @@ export function normalizeActivityRankConfig(value: unknown): ActivityRankConfig 
     ? input.rankUpMessage.trim().slice(0, 1_800)
     : "";
   const color = typeof input.color === "string" && /^#[0-9a-f]{6}$/i.test(input.color.trim())
-    ? input.color.trim()
+    ? brandColor(input.color.trim())
     : DEFAULT_ACTIVITY_RANK_CONFIG.color;
   const bannerImageUrl = (() => {
     const url = normalizeMessageImageUrl(input.bannerImageUrl);

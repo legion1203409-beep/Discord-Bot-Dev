@@ -2,6 +2,7 @@
  * AI Voice Assistant — consent-based sessions for Discord voice channels.
  * Audio stays in memory; only opted-in members are transcribed.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits,
   type ButtonInteraction, type Client, type Guild, type GuildMember, type GuildTextBasedChannel, type Message,
@@ -72,7 +73,7 @@ export function createVoiceAi(partial: Partial<VoiceAiDeps> = {}) {
   }
   function infoPayload(live: Live, settings: VoiceAiSettings) {
     const listening = live.state === "listening";
-    const embed = new EmbedBuilder().setColor(listening ? 0xe5484d : live.state === "paused" ? 0xf0b232 : 0xe2b467)
+    const embed = new EmbedBuilder().setColor(listening ? 0xe5484d : live.state === "paused" ? 0xf0b232 : CRIMSON)
       .setTitle(listening ? "🔴 Oracolul ascultă și transcrie" : live.state === "paused" ? "⏸️ Transcrierea e pe pauză" : "🎙️ Oracolul a intrat în canalul vocal")
       .setDescription([
         `Sesiunea **#${live.id}** în <#${live.voiceChannelId}>.`,
@@ -317,7 +318,7 @@ export function createVoiceAi(partial: Partial<VoiceAiDeps> = {}) {
     if (!settings.keepTranscripts) await deps.store.deleteTranscript(live.id).catch(() => undefined);
     const notes = await deps.store.loadNotes(live.id).catch(() => []), incidents = await deps.store.loadIncidents(live.id).catch(() => []);
     const list = (items: string[]) => items.length ? items.map((item) => `• ${item}`).join("\n").slice(0, 1000) : "—";
-    const embed = new EmbedBuilder().setColor(summary.conflictLevel === "ridicat" ? 0xe5484d : summary.conflictLevel === "mediu" ? 0xf0b232 : 0xe2b467)
+    const embed = new EmbedBuilder().setColor(summary.conflictLevel === "ridicat" ? 0xe5484d : summary.conflictLevel === "mediu" ? 0xf0b232 : CRIMSON)
       .setTitle(`🎙️ Rezumat Voice Session #${live.id}`)
       .setDescription([summary.overview, `\n**Durată:** ${durationLabel(durationMs)} · **Participanți:** ${participants.length} · <#${live.voiceChannelId}>`, `*${reason}*`].filter(Boolean).join("\n").slice(0, 3800))
       .addFields(

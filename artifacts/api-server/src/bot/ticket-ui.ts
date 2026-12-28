@@ -1,3 +1,4 @@
+import { CRIMSON, DARK_CRIMSON, GOLD } from "./brand";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -40,10 +41,10 @@ import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
 import { botTicketOpener, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
 
 const TICKET_COLORS: Record<OracleTicketKind, number> = {
-  staff: 0x9b4655,
-  partnership: 0x7c8fbd,
-  help_report: 0x9d6578,
-  appeal: 0x8d557b,
+  staff: CRIMSON,
+  partnership: GOLD,
+  help_report: 0xd66a4d,
+  appeal: DARK_CRIMSON,
 };
 
 const TICKET_LABELS: Record<OracleTicketKind, string> = {
@@ -353,7 +354,7 @@ function privateQuestionSummaryEmbeds(
         : `${question.label.slice(0, 225)} (continuare ${part})`;
       const value = answer.slice(start, start + 1024);
       if (fields >= 25 || length + name.length + value.length > 4800) {
-        current = new EmbedBuilder().setColor(0x7c8fbd).setTitle("📜 Rezumat · continuare");
+        current = new EmbedBuilder().setColor(CRIMSON).setTitle("📜 Rezumat · continuare");
         embeds.push(current);
         length = 100;
         fields = 0;
@@ -1326,7 +1327,7 @@ export function allianceAnnouncementMessage(text: string, ticketConfig: ReturnTy
   const chunks = chunkText(text.slice(0, 5_800), 4_000);
   const embeds = chunks.map((chunk, index) => index === 0
     ? allianceAnnouncementEmbed(chunk, ticketConfig.allianceAnnouncementImageUrl, ticketConfig.allianceAnnouncementImageMode, ticketConfig.allianceAnnouncementThumbnailUrl)
-    : new EmbedBuilder().setColor(0x7c8fbd).setDescription(chunk));
+    : new EmbedBuilder().setColor(CRIMSON).setDescription(chunk));
   return { embeds };
 }
 
@@ -1360,7 +1361,7 @@ export function staffOracleReviewPayload(username: string, staffRoleId = STAFF_R
 } {
   const safeUsername = safeAnswer(username, "călătorul");
   const embed = new EmbedBuilder()
-    .setColor(0xc29a52)
+    .setColor(GOLD)
     .setTitle("🕯️ Oracolul · Rezumat pentru evaluare")
     .setDescription(
       `Am primit și am așezat sub lumina Cenușii cele opt răspunsuri ale lui **${safeUsername}**. ` +
@@ -1404,7 +1405,7 @@ export function partnershipSummaryEmbed(
   includeLegacyFields = true,
 ): EmbedBuilder {
   const embed = new EmbedBuilder()
-    .setColor(0x7c8fbd)
+    .setColor(CRIMSON)
     .setTitle("🤝 Contract de Parteneriat · Cerere completată")
     .setAuthor({
       name: `${safeAnswer(username, "Reprezentant", 256)} · Solicitant`,
@@ -1540,7 +1541,7 @@ export function partnershipDraftEmbed(
   statusText?: string,
 ): EmbedBuilder {
   const embed = partnershipSummaryEmbed(username, answers, statusText)
-    .setColor(0xc29a52)
+    .setColor(GOLD)
     .setTitle("🤝 Contract de Parteneriat · Draft de publicare")
     .setDescription(
       "Draftul este vizibil doar în ticket. Revizuiește informațiile, apoi editează sau publică pactul.",
@@ -1735,7 +1736,7 @@ export function allianceAnnouncementEmbed(
   thumbnailUrl?: string,
 ): EmbedBuilder {
   const embed = new EmbedBuilder()
-    .setColor(0x7c8fbd)
+    .setColor(CRIMSON)
     .setDescription(text)
     .setFooter({ text: "Parteneriat publicat · Regatul Cenușii" })
     .setTimestamp();
@@ -1769,7 +1770,7 @@ export function allianceAnnouncementImageEmbed(
     !publicTicketImageUrl(thumbnailUrl) &&
     (!publicTicketImageUrl(imageUrl) || imageMode === "none")
   ) return null;
-  const embed = new EmbedBuilder().setColor(0x7c8fbd);
+  const embed = new EmbedBuilder().setColor(CRIMSON);
   applyAllianceAnnouncementImage(embed, imageUrl, imageMode, thumbnailUrl);
   return embed;
 }
@@ -1780,7 +1781,7 @@ export function allianceRecruitmentEmbed(
 ): EmbedBuilder {
   const serverName = safeAnswer(answers.server_name, "Comunitatea parteneră");
   const embed = new EmbedBuilder()
-    .setColor(0x7c8fbd)
+    .setColor(CRIMSON)
     .setTitle(`🤝 ${serverName} · Partener al Regatului Cenușii`.slice(0, 256))
     .setDescription(
       `✨ Descoperă comunitatea **${serverName}** și legătura ei cu Regatul Cenușii.\n\n` +
@@ -3917,7 +3918,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
     const rejectedForTag = isStaffTagRefusal(tagAnswer);
     const firstAnswers = progressState.answers ?? {};
     const finalEmbed = new EmbedBuilder()
-      .setColor(rejectedForTag ? 0x8f2d3d : 0xc29a52)
+      .setColor(rejectedForTag ? 0x8f2d3d : GOLD)
       .setTitle(
         rejectedForTag
           ? "⛔ Contract Staff · Respins automat"

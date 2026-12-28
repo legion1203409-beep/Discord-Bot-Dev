@@ -26,7 +26,7 @@ describe("setările topului activ", () => {
   });
   it("curăță valorile proaste", () => {
     expect(normalizeActiveTopConfig({ enabled: true, channelId: "x", intervalDays: 0, limit: 99, color: "rosu" }))
-      .toMatchObject({ enabled: true, channelId: "", intervalDays: 7, limit: 10, color: "#d8a964" });
+      .toMatchObject({ enabled: true, channelId: "", intervalDays: 7, limit: 10, color: "#b3261e" });
     expect(normalizeActiveTopConfig({ intervalDays: 3, limit: 5, includeVoice: false, mention: true })).toMatchObject({ intervalDays: 3, limit: 5, includeVoice: false, mention: true });
   });
 });

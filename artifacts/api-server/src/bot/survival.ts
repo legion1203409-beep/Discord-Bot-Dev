@@ -1,3 +1,4 @@
+import { CRIMSON } from "./brand";
 import {
   EmbedBuilder,
   ActionRowBuilder,
@@ -88,7 +89,7 @@ export function manaBar(cur: number, max: number): string {
 // share this ash tone, the same footer, and the same section-divider rhythm so
 // the whole interface reads as one product. Combat/chest/boss/death/levelup/
 // retreat keep their semantic colors on purpose.
-export const THEME_COLOR = 0x8a4a2f;
+export const THEME_COLOR = CRIMSON;
 export const BRAND_FOOTER = "Regatul Cenușii — Cronica Umbrelor";
 export function sectionTitle(label: string): string {
   return `**━━ ${label} ━━**`;
@@ -3335,7 +3336,7 @@ export function buildExpiredCronica(
     .join("\n");
 
   return new EmbedBuilder()
-    .setColor(0x8a4a2f)
+    .setColor(THEME_COLOR)
     .setTitle("🏆📜  CRONICA SUPRAVIEȚUITORILOR  📜🏆")
     .setDescription(
       "Evenimentul s-a încheiat.\nUmbrele se retrag, iar cenușa cade încet peste Regat.\n\n" +
@@ -3396,7 +3397,7 @@ export function buildEventLeaderboard(
   const fledCount = participants.filter((p) => !p.isAlive && p.fled).length;
 
   return new EmbedBuilder()
-    .setColor(0x8a4a2f)
+    .setColor(THEME_COLOR)
     .setTitle("🏆 CLASAMENT EVENIMENT — Ora Umbrelor")
     .setDescription(
       `👤 **${participants.length}** participanți | ` +

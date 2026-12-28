@@ -31,7 +31,7 @@ describe("setările tichetelor", () => {
     const config = normalizeSupportTicketsConfig({ maxOpenPerUser: 9, color: "rosu", categories: Array.from({ length: 30 }, (_, index) => ({ label: `Categoria ${index}` })) });
     expect(config.categories).toHaveLength(25);
     expect(config.maxOpenPerUser).toBe(1);
-    expect(config.color).toBe("#d8a964");
+    expect(config.color).toBe("#b3261e");
   });
   it("nume de canal citibile", () => {
     expect(categorySlug("Întrebări despre server")).toBe("intrebari-despre-server");

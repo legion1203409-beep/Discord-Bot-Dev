@@ -108,7 +108,7 @@ export function FazanPage() {
   }
   return (
     <PanelContext.Provider value={api}>
-      <div className="pn fz" data-testid="fazan-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+      <div className="pn fz" data-testid="fazan-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
           icon={<Ico name="message" />} guildName={draft.guildName} title="Fazan"
           lede={config.fazan?.enabled ? "Jocul de cuvinte pe chat, cu arbitru botul." : "Oprit. Alege canalul, pornește-l și salvează."}

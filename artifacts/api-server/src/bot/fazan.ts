@@ -9,6 +9,7 @@
  *
  * Jocul ține doar în memorie: la o repornire a botului, jocul în curs se pierde.
  */
+import { CRIMSON } from "./brand";
 import { EmbedBuilder, MessageFlags, type ChatInputCommandInteraction, type GuildMember, type Message, type TextBasedChannel } from "discord.js";
 import { logger } from "../lib/logger";
 import { resilientOpenAI } from "../lib/openai-resilient";
@@ -87,7 +88,7 @@ export async function isRomanianWord(word: string): Promise<boolean> {
 
 function startEmbed(word: string, settings: Settings, starter: string | null) {
   return new EmbedBuilder()
-    .setColor(0xe2b467)
+    .setColor(CRIMSON)
     .setTitle("🐦 Hai să jucăm fazan!")
     .setDescription([
       starter ? `${starter} a pornit jocul.` : "Încep eu.",
@@ -140,7 +141,7 @@ async function finish(game: Game, channel: TextBasedChannel) {
   }
   if (game.settings.xpWinner) await xp(game.guildId, winnerId, game.settings.xpWinner, game.lastMember).catch(() => undefined);
   const embed = new EmbedBuilder()
-    .setColor(0xff6b3d)
+    .setColor(CRIMSON)
     .setTitle("🏁 FAZAN!")
     .setDescription(`<@${winnerId}> a închis cu **${game.state.current.toUpperCase()}** și câștigă runda!${game.settings.xpWinner ? ` (+${game.settings.xpWinner} XP)` : ""}`)
     .addFields({

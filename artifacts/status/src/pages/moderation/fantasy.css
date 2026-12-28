@@ -4,10 +4,10 @@
  * și are prioritate prin prefixul .oracle-main, deci nu schimbă nimic în afara panoului.
  */
 .oracle-main {
-  --fx-gold: #b6afd7;
-  --fx-gold-2: #d8d4ea;
-  --fx-stone: linear-gradient(165deg, #141319 0%, #0d0c11 55%, #08080b 100%);
-  --fx-corner: color-mix(in oklab, var(--tc, #b6afd7) 55%, #d8d4ea);
+  --fx-gold: #d7c5a9;
+  --fx-gold-2: #e9dece;
+  --fx-stone: linear-gradient(165deg, #181514 0%, #100e0d 55%, #0a0909 100%);
+  --fx-corner: color-mix(in oklab, var(--tc, #d7c5a9) 55%, #e9dece);
 }
 .oracle-main .pn .pn-card,
 .oracle-main .pn .pn-mod-h,
@@ -18,54 +18,54 @@
     linear-gradient(var(--c), var(--c)) 9px 9px / 1.5px 14px no-repeat,
     linear-gradient(var(--c), var(--c)) calc(100% - 9px) calc(100% - 9px) / 14px 1.5px no-repeat,
     linear-gradient(var(--c), var(--c)) calc(100% - 9px) calc(100% - 9px) / 1.5px 14px no-repeat,
-    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--tc, #b6afd7) 11%, transparent), transparent 60%),
+    radial-gradient(110% 70% at 0% 0%, color-mix(in oklab, var(--tc, #d7c5a9) 11%, transparent), transparent 60%),
     var(--fx-stone);
-  border-color: color-mix(in oklab, var(--tc, #b6afd7) 22%, rgba(238, 237, 243, .07));
-  box-shadow: inset 0 1px 0 rgba(224, 221, 238, .05), 0 18px 40px -32px #000;
+  border-color: color-mix(in oklab, var(--tc, #d7c5a9) 22%, rgba(240, 237, 232, .07));
+  box-shadow: inset 0 1px 0 rgba(237, 228, 215, .05), 0 18px 40px -32px #000;
 }
 .oracle-main .pn .pn-card { border-radius: 16px; }
 .oracle-main .pn .pn-mod-h { border-radius: 18px; }
-.oracle-main .pn .pn-mod.is-on .pn-mod-h { border-color: color-mix(in oklab, var(--tc) 50%, transparent); box-shadow: inset 0 1px 0 rgba(224, 221, 238, .07), 0 0 40px -18px color-mix(in oklab, var(--tc) 70%, transparent); }
+.oracle-main .pn .pn-mod.is-on .pn-mod-h { border-color: color-mix(in oklab, var(--tc) 50%, transparent); box-shadow: inset 0 1px 0 rgba(237, 228, 215, .07), 0 0 40px -18px color-mix(in oklab, var(--tc) 70%, transparent); }
 .oracle-main .pn .pn-h1 {
   font-family: "Cinzel", var(--pn-display); font-weight: 700; font-size: clamp(32px, 4.4vw, 52px); line-height: 1.08; letter-spacing: .01em;
-  background: linear-gradient(180deg, #e5e4ed 0%, var(--fx-gold-2) 40%, var(--fx-gold) 70%, #6456ac 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 16px rgba(182, 175, 215, .2));
+  background: linear-gradient(180deg, #ebe6df 0%, var(--fx-gold-2) 40%, var(--fx-gold) 70%, #a05f55 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 16px rgba(215, 197, 169, .2));
 }
 .oracle-main .pn .pn-kick > span, .oracle-main .pn .pn-mod-ic, .oracle-main .pn .pn-nav-ic {
   border: 0; border-radius: 0; clip-path: polygon(50% 0, 100% 14%, 100% 58%, 50% 100%, 0 58%, 0 14%);
-  background: radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--tc) 45%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in oklab, var(--tc) 30%, #191820), #0d0c11);
+  background: radial-gradient(circle at 50% 30%, color-mix(in oklab, var(--tc) 45%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in oklab, var(--tc) 30%, #1e1b1a), #100e0d);
 }
 .oracle-main .pn .pn-kick > span { width: 28px; height: 32px; }
 .oracle-main .pn .pn-mod-ic { width: 56px; height: 62px; }
 .oracle-main .pn .pn-nav-ic { width: 34px; height: 38px; }
 .oracle-main .pn .pn-mod.is-on .pn-mod-ic { filter: drop-shadow(0 0 12px color-mix(in oklab, var(--tc) 70%, transparent)); box-shadow: none; }
-.oracle-main .pn .pn-mod-t h2 { font-family: "Cinzel", var(--pn-display); font-size: clamp(24px, 2.6vw, 32px); letter-spacing: .01em; color: color-mix(in oklab, var(--tc) 30%, #edecf3); }
-.oracle-main .pn .pn-card-t { justify-content: flex-start; color: color-mix(in oklab, var(--tc, #b6afd7) 28%, #e9e7f0); }
+.oracle-main .pn .pn-mod-t h2 { font-family: "Cinzel", var(--pn-display); font-size: clamp(24px, 2.6vw, 32px); letter-spacing: .01em; color: color-mix(in oklab, var(--tc) 30%, #f1ede7); }
+.oracle-main .pn .pn-card-t { justify-content: flex-start; color: color-mix(in oklab, var(--tc, #d7c5a9) 28%, #eee9e2); }
 .oracle-main .pn .pn-card-t > small, .oracle-main .pn .pn-card-t > a:last-child, .oracle-main .pn .pn-card-t > button:last-child { margin-left: auto; }
-.oracle-main .pn .pn-card-t::before { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 -2px 0 4px; transform: rotate(45deg); background: var(--tc, #b6afd7); box-shadow: 0 0 8px var(--tc, #b6afd7); }
+.oracle-main .pn .pn-card-t::before { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 -2px 0 4px; transform: rotate(45deg); background: var(--tc, #d7c5a9); box-shadow: 0 0 8px var(--tc, #d7c5a9); }
 .oracle-main .pn .pn-ov-group .pn-card-t::before { display: none; }
 .oracle-main .pn .pn-nav-i { border-radius: 14px; }
-.oracle-main .pn .pn-nav-i[aria-current="page"] { border-color: color-mix(in oklab, var(--fx-gold) 45%, transparent); background: linear-gradient(90deg, rgba(182, 175, 215, .12), rgba(182, 175, 215, .02)); box-shadow: inset 2px 0 0 var(--fx-gold); }
-.oracle-main .pn .pn-btn-ghost { border-color: rgba(182, 175, 215, .3); }
-.oracle-main .pn .pn-btn-ghost:hover { border-color: var(--fx-gold); background: rgba(182, 175, 215, .08); }
-.oracle-main .pn .pn-sum { border-color: rgba(182, 175, 215, .22); background: var(--fx-stone); }
+.oracle-main .pn .pn-nav-i[aria-current="page"] { border-color: color-mix(in oklab, var(--fx-gold) 45%, transparent); background: linear-gradient(90deg, rgba(215, 197, 169, .12), rgba(215, 197, 169, .02)); box-shadow: inset 2px 0 0 var(--fx-gold); }
+.oracle-main .pn .pn-btn-ghost { border-color: rgba(215, 197, 169, .3); }
+.oracle-main .pn .pn-btn-ghost:hover { border-color: var(--fx-gold); background: rgba(215, 197, 169, .08); }
+.oracle-main .pn .pn-sum { border-color: rgba(215, 197, 169, .22); background: var(--fx-stone); }
 .oracle-main .pn .pn-sum b { color: var(--fx-gold-2); }
 .oracle-main .mod-card { border-radius: 16px; }
 .oracle-main .mod-card:hover { border-color: color-mix(in oklab, var(--fx-gold) 40%, transparent); }
 .oracle-main .mod-page h1.font-display, .oracle-main .mod-page .mod-title {
   font-family: "Cinzel", var(--pn-display, serif); letter-spacing: .01em;
-  background: linear-gradient(180deg, #e5e4ed, var(--fx-gold-2) 45%, var(--fx-gold) 75%, #6456ac);
+  background: linear-gradient(180deg, #ebe6df, var(--fx-gold-2) 45%, var(--fx-gold) 75%, #a05f55);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 @media (max-width: 560px) { .oracle-main .pn .pn-mod-ic { width: 46px; height: 52px; } }
 @keyframes fx-shine { 0% { background-position: 0 0, 160% 0; } 100% { background-position: 0 0, -60% 0; } }
 @keyframes fx-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes fx-breathe { 0%, 100% { filter: drop-shadow(0 0 4px color-mix(in oklab, var(--tc, #b6afd7) 35%, transparent)); } 50% { filter: drop-shadow(0 0 14px color-mix(in oklab, var(--tc, #b6afd7) 75%, transparent)); } }
+@keyframes fx-breathe { 0%, 100% { filter: drop-shadow(0 0 4px color-mix(in oklab, var(--tc, #d7c5a9) 35%, transparent)); } 50% { filter: drop-shadow(0 0 14px color-mix(in oklab, var(--tc, #d7c5a9) 75%, transparent)); } }
 @keyframes fx-flare { 0% { transform: scale(1); } 35% { transform: scale(1.14) rotate(-4deg); } 100% { transform: scale(1); } }
 @keyframes fx-rune-spin { to { transform: rotate(405deg); } }
 @keyframes fx-ember { 0% { opacity: 0; transform: translateY(0) scale(1); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-46px) scale(.4); } }
 .oracle-main .pn .pn-h1, .oracle-main .pn .hb-title {
-  background-image: linear-gradient(180deg, #e5e4ed 0%, var(--fx-gold-2) 40%, var(--fx-gold) 70%, #6456ac 100%), linear-gradient(100deg, transparent 40%, rgba(244, 243, 247, .95) 50%, transparent 60%);
+  background-image: linear-gradient(180deg, #ebe6df 0%, var(--fx-gold-2) 40%, var(--fx-gold) 70%, #a05f55 100%), linear-gradient(100deg, transparent 40%, rgba(244, 242, 238, .95) 50%, transparent 60%);
   background-size: 100% 100%, 250% 100%; background-repeat: no-repeat; background-blend-mode: screen; animation: fx-shine 1.6s .35s cubic-bezier(.3, .7, .2, 1) both;
 }
 .oracle-main .pn .pn-kick > span, .oracle-main .pn .hb-sigil, .oracle-main .pn .pn-mod.is-on .pn-mod-ic { animation: fx-breathe 3.6s ease-in-out infinite; }
@@ -79,14 +79,14 @@
 .oracle-main .pn .pn-card, .oracle-main .pn .pn-mod-h, .oracle-main .mod-card { transition: background-size .45s cubic-bezier(.2, .8, .2, 1), border-color .3s, box-shadow .3s; }
 .oracle-main .pn .pn-card:hover, .oracle-main .pn .pn-mod-h:hover, .oracle-main .mod-card:hover {
   background-size: 30px 1.5px, 1.5px 30px, 30px 1.5px, 1.5px 30px, auto, auto;
-  border-color: color-mix(in oklab, var(--tc, #b6afd7) 40%, transparent);
+  border-color: color-mix(in oklab, var(--tc, #d7c5a9) 40%, transparent);
 }
 .oracle-main .pn .hb-rune { animation: fx-rune-spin 18s linear infinite; }
 .oracle-main .pn .hb-hall:nth-child(odd) .hb-rune { animation-duration: 24s; animation-direction: reverse; }
 .oracle-main .pn .hb-card::after {
   content: ""; position: absolute; z-index: -1; left: 30px; bottom: 14px; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; opacity: 0;
-  background: color-mix(in oklab, var(--ht) 60%, #e0ddee);
-  box-shadow: 22px 6px 0 -1px color-mix(in oklab, var(--ht) 60%, #e0ddee), 48px -2px 0 0 color-mix(in oklab, var(--ht) 70%, #fff), 90px 8px 0 -1px color-mix(in oklab, var(--ht) 60%, #e0ddee), 150px 2px 0 0 color-mix(in oklab, var(--ht) 50%, #e0ddee), 210px 10px 0 -1px color-mix(in oklab, var(--ht) 60%, #fff);
+  background: color-mix(in oklab, var(--ht) 60%, #ede4d7);
+  box-shadow: 22px 6px 0 -1px color-mix(in oklab, var(--ht) 60%, #ede4d7), 48px -2px 0 0 color-mix(in oklab, var(--ht) 70%, #fff), 90px 8px 0 -1px color-mix(in oklab, var(--ht) 60%, #ede4d7), 150px 2px 0 0 color-mix(in oklab, var(--ht) 50%, #ede4d7), 210px 10px 0 -1px color-mix(in oklab, var(--ht) 60%, #fff);
   filter: blur(.3px);
 }
 .oracle-main .pn .hb-card:hover::after { animation: fx-ember 1.4s ease-out infinite; }
@@ -94,7 +94,7 @@
 :root[data-motion="reduced"] .oracle-main .pn *, :root[data-motion="reduced"] .oracle-main .mod-card { animation: none !important; }
 .oracle-main .oracle-page-view.mod-page { background: transparent; box-shadow: none; border: 0; }
 .mod-shell.oracle-console {
-  background: radial-gradient(70% 45% at 50% 108%, rgba(143, 112, 255, .2), transparent 70%), radial-gradient(55% 40% at 88% -8%, rgba(182, 175, 215, .13), transparent 70%), radial-gradient(45% 35% at 4% 6%, rgba(178, 140, 255, .06), transparent 70%), linear-gradient(180deg, #0c0a0a 0%, #0c0c10 55%, #0f0e13 100%);
+  background: radial-gradient(70% 45% at 50% 108%, rgba(220, 58, 43, .2), transparent 70%), radial-gradient(55% 40% at 88% -8%, rgba(215, 197, 169, .13), transparent 70%), radial-gradient(45% 35% at 4% 6%, rgba(237, 180, 143, .06), transparent 70%), linear-gradient(180deg, #0c0a0a 0%, #0f0d0d 55%, #12100f 100%);
   background-attachment: fixed;
 }
 .oracle-ambient::before {

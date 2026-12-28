@@ -4,6 +4,7 @@
  * trimite oricând, pe ultimele 30 de zile. Ordinea: câți au scris, câți mai
  * sunt aici, câți au intrat.
  */
+import { CRIMSON } from "./brand";
 import { randomUUID } from "node:crypto";
 import { EmbedBuilder, type Client, type Guild } from "discord.js";
 import { pool } from "@workspace/db";
@@ -112,7 +113,7 @@ export function partnerTopEmbed(rows: readonly PartnerRow[], period: string): Em
   const lines = rows.map((row, index) =>
     `${MEDALS[index] ?? `**${index + 1}.**`} **${clean(row.name)}**\n${people(row.joined, "un membru nou", "membri noi")} · ${people(row.here, "unul e încă aici", "sunt încă aici")} · ${people(row.wrote, "unul a scris", "au scris")}`);
   return new EmbedBuilder()
-    .setColor(0xe2b467)
+    .setColor(CRIMSON)
     .setTitle("🏆 Topul partenerilor")
     .setDescription(`${intro}\n\n${lines.join("\n\n")}`)
     .setFooter({ text: `${period} · Contează întâi câți scriu, apoi câți rămân` });

@@ -9,7 +9,7 @@ const monoLabel: CSSProperties = {
   letterSpacing: ".18em",
   lineHeight: "1.4",
   textTransform: "uppercase",
-  color: "#b6afd7",
+  color: "#E2B467",
 };
 
 const footLabel: CSSProperties = {
@@ -72,9 +72,9 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
           className="card rv vt"
           style={{
             ...cardBox,
-            border: "1px solid rgba(143, 102, 255,.32)",
+            border: "1px solid rgba(255,107,61,.32)",
             background:
-              "radial-gradient(110% 90% at 0% 0%, rgba(143, 102, 255,.2) 0%, rgba(143, 102, 255,0) 58%), linear-gradient(180deg,#16181C 0%,#111316 100%)",
+              "radial-gradient(110% 90% at 0% 0%, rgba(255,107,61,.2) 0%, rgba(255,107,61,0) 58%), linear-gradient(180deg,#16181C 0%,#111316 100%)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
@@ -88,10 +88,10 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
                 width: "46px",
                 height: "46px",
                 borderRadius: "13px",
-                border: "1px solid rgba(143, 102, 255,.38)",
-                background: "linear-gradient(135deg, rgba(143, 102, 255,.3), rgba(143, 102, 255,.08))",
-                color: "#8f66ff",
-                boxShadow: "0 0 26px -6px rgba(143, 102, 255,.65)",
+                border: "1px solid rgba(255,107,61,.38)",
+                background: "linear-gradient(135deg, rgba(255,107,61,.3), rgba(255,107,61,.08))",
+                color: "#FF8A5B",
+                boxShadow: "0 0 26px -6px rgba(255,107,61,.65)",
               }}
             >
               <svg className="ico" viewBox="0 0 24 24" width="22" height="22">
@@ -121,15 +121,15 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
             </span>
           </div>
           <p style={{ margin: "24px 0 0", ...monoLabel }}>Online acum · Prezență Discord</p>
-          <p style={{ ...bigNumber, color: "#f5f5f8", "--oc-glow": "rgba(143, 102, 255,.55)" } as CSSProperties}>
+          <p style={{ ...bigNumber, color: "#FFF6EE", "--oc-glow": "rgba(255,107,61,.55)" } as CSSProperties}>
             <Odometer value={online} kind="s g" />
             <LiveDelta value={online} />
           </p>
-          <p style={{ margin: "6px 0 0", fontSize: "15px", lineHeight: "1.5", color: "#afadb7" }}>Membri prezenți în acest moment</p>
+          <p style={{ margin: "6px 0 0", fontSize: "15px", lineHeight: "1.5", color: "#B7B3AD" }}>Membri prezenți în acest moment</p>
           <div style={{ marginTop: "auto", paddingTop: "26px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", ...footLabel }}>
               <span>Din toți membrii</span>
-              <span style={{ color: "#d8d4ea" }}>{pct}</span>
+              <span style={{ color: "#F3D08E" }}>{pct}</span>
             </div>
             <div style={{ marginTop: "10px", height: "6px", borderRadius: "999px", background: "rgba(255,255,255,.07)", overflow: "hidden" }}>
               {bar ? (
@@ -139,8 +139,8 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
                     width: bar,
                     height: "100%",
                     borderRadius: "999px",
-                    background: "linear-gradient(90deg,#8f66ff,#c2bcde)",
-                    boxShadow: "0 0 12px rgba(143, 102, 255,.8)",
+                    background: "linear-gradient(90deg,#FF6B3D,#FFB45E)",
+                    boxShadow: "0 0 12px rgba(255,107,61,.8)",
                   }}
                 />
               ) : null}
@@ -154,7 +154,7 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
             ...cardBox,
             border: "1px solid rgba(255,255,255,.09)",
             background:
-              "radial-gradient(110% 90% at 100% 0%, rgba(182, 175, 215,.13) 0%, rgba(182, 175, 215,0) 55%), linear-gradient(180deg,#16181C 0%,#111316 100%)",
+              "radial-gradient(110% 90% at 100% 0%, rgba(226,180,103,.13) 0%, rgba(226,180,103,0) 55%), linear-gradient(180deg,#16181C 0%,#111316 100%)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
@@ -168,10 +168,10 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
                 width: "46px",
                 height: "46px",
                 borderRadius: "13px",
-                border: "1px solid rgba(182, 175, 215,.34)",
-                background: "linear-gradient(135deg, rgba(182, 175, 215,.22), rgba(182, 175, 215,.05))",
-                color: "#d8d4ea",
-                boxShadow: "0 0 26px -8px rgba(182, 175, 215,.55)",
+                border: "1px solid rgba(226,180,103,.34)",
+                background: "linear-gradient(135deg, rgba(226,180,103,.22), rgba(226,180,103,.05))",
+                color: "#F3D08E",
+                boxShadow: "0 0 26px -8px rgba(226,180,103,.55)",
               }}
             >
               <svg className="ico" viewBox="0 0 24 24" width="22" height="22">
@@ -180,10 +180,10 @@ export function CommunitySection({ online, members, live }: CommunityProps) {
             </span>
           </div>
           <p style={{ margin: "24px 0 0", ...monoLabel }}>Membri în server</p>
-          <p style={{ ...bigNumber, color: "#eeedf3", "--oc-glow": "rgba(182, 175, 215,.3)" } as CSSProperties}>
+          <p style={{ ...bigNumber, color: "#F6F1EA", "--oc-glow": "rgba(226,180,103,.3)" } as CSSProperties}>
             <Odometer value={members} kind="s g" />
           </p>
-          <p style={{ margin: "6px 0 0", fontSize: "15px", lineHeight: "1.5", color: "#afadb7" }}>Total raportat de Discord</p>
+          <p style={{ margin: "6px 0 0", fontSize: "15px", lineHeight: "1.5", color: "#B7B3AD" }}>Total raportat de Discord</p>
           <div
             style={{
               marginTop: "auto",

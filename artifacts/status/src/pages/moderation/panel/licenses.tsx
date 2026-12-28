@@ -65,7 +65,7 @@ export function LicensesPage() {
   const locked = data?.guilds?.filter((guild) => !guild.active).length ?? 0;
 
   return (
-    <div className="pn lc" style={{ "--tc": "#E2B467" } as React.CSSProperties} data-testid="licenses-page">
+    <div className="pn lc" style={{ "--tc": "#C8372D" } as React.CSSProperties} data-testid="licenses-page">
       <PageHead icon={<Ico name="key" />} guildName="Doar pentru tine" title="Coduri de activare"
         lede="Botul merge doar pe serverul principal și pe serverele activate cu un cod. Pe celelalte rămâne, dar e blocat până primește codul cu /activare." />
       {error ? <Note tone="bad" role="alert">{error}</Note> : null}

@@ -1,6 +1,7 @@
 /**
  * /voiceai — commands for the consent-based voice assistant.
  */
+import { CRIMSON } from "./brand";
 import {
   ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction, type GuildMember,
@@ -74,7 +75,7 @@ export async function handleVoiceAiCommand(interaction: ChatInputCommandInteract
       const summary = await voiceAi.interim(guild.id);
       if (!summary) { await interaction.editReply("Nu e nicio sesiune pornită."); return; }
       const list = (items: string[]) => items.length ? items.map((i) => `• ${i}`).join("\n") : "—";
-      await interaction.editReply({ embeds: [new EmbedBuilder().setColor(0xe2b467).setTitle("🎙️ Rezumatul de până acum").setDescription(summary.overview || "—")
+      await interaction.editReply({ embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("🎙️ Rezumatul de până acum").setDescription(summary.overview || "—")
         .addFields({ name: "Subiecte", value: list(summary.topics).slice(0, 1000) }, { name: "Decizii", value: list(summary.decisions).slice(0, 1000) })] }); return;
     }
     case "settings": {

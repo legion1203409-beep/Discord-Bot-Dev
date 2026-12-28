@@ -1,13 +1,13 @@
 /*
- * Consola: negru cărbune, mov și argintiu. Aici sunt culorile de bază, meniul
+ * Consola: negru cărbune, roșu închis și auriu. Aici sunt culorile de bază, meniul
  * lateral și bara de sus; restul paginilor își iau culorile din variabile.
  */
 :root .oracle-console, :root:has(.oracle-console) {
-  --oracle-ground: #0c0c10; --oracle-panel: #15151b; --oracle-ink: #efedf6; --oracle-ink-2: #bbb8c8; --oracle-ink-3: #918ea0; --oracle-ink-4: #77748a;
-  --oracle-line: rgba(200, 200, 224, .1); --oracle-line-2: rgba(200, 200, 224, .17);
-  --oracle-accent: #9b7bff; --oracle-accent-2: #c9bbff; --oracle-gold: #c3c6d6; --oracle-green: #3ddc97;
+  --oracle-ground: #0f0d0d; --oracle-panel: #1a1716; --oracle-ink: #f4efe8; --oracle-ink-2: #c6bfb4; --oracle-ink-3: #9f978b; --oracle-ink-4: #82726f;
+  --oracle-line: rgba(223, 212, 195, .1); --oracle-line-2: rgba(223, 212, 195, .17);
+  --oracle-accent: #dd3e2f; --oracle-accent-2: #f3ceb5; --oracle-gold: #d5ccbe; --oracle-green: #3ddc97;
 }
-:root[data-acc="silver"] .oracle-console, :root[data-acc="silver"]:has(.oracle-console) { --oracle-accent: #b4b7c9; --oracle-accent-2: #e2e3ee; }
+:root[data-acc="silver"] .oracle-console, :root[data-acc="silver"]:has(.oracle-console) { --oracle-accent: #c8beb0; --oracle-accent-2: #ece6dd; }
 :root[data-acc="blue"] .oracle-console, :root[data-acc="blue"]:has(.oracle-console) { --oracle-accent: #5aa9ff; --oracle-accent-2: #b9dcff; }
 :root[data-acc="green"] .oracle-console, :root[data-acc="green"]:has(.oracle-console) { --oracle-accent: #2fcb8c; --oracle-accent-2: #9df0c8; }
 :root[data-acc="ember"] .oracle-console, :root[data-acc="ember"]:has(.oracle-console) { --oracle-accent: #ff6b3d; --oracle-accent-2: #ffb79a; }
@@ -15,30 +15,30 @@
   --background: 240 14% 6%; --foreground: 252 30% 95%; --card: 240 12% 10%; --card-foreground: 252 30% 95%; --popover: 240 12% 11%; --popover-foreground: 252 30% 95%;
   --primary: 254 100% 74%; --primary-foreground: 250 40% 8%; --ring: 254 100% 74%;
   --cx-w: 276px;
-  background: radial-gradient(60% 42% at 82% -6%, rgba(155, 123, 255, .13), transparent 70%), radial-gradient(50% 36% at 20% 106%, rgba(120, 90, 230, .12), transparent 70%), #0c0c10;
+  background: radial-gradient(60% 42% at 82% -6%, rgba(221, 62, 47, .13), transparent 70%), radial-gradient(50% 36% at 20% 106%, rgba(185, 68, 57, .12), transparent 70%), #0f0d0d;
 }
 /* Un singur accent în tot panoul, oricare ar fi culoarea veche a modulului. */
 .oracle-main .pn, .oracle-main .pn [style*="--tc"] { --tc: var(--oracle-accent) !important; }
-.oracle-main .pn { --pn-on-acc: #0f0a20; }
+.oracle-main .pn { --pn-on-acc: #1d0d0b; }
 .oracle-aurora { opacity: .3; }
 
 /* ---------- meniul lateral ---------- */
-.cx-menu { position: fixed; z-index: 60; inset: 0 auto 0 0; display: flex; flex-direction: column; width: var(--cx-w); padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-right: 1px solid var(--oracle-line); background: #101015; font: 400 15px/1.35 "DM Sans", sans-serif; color: var(--oracle-ink-2); }
+.cx-menu { position: fixed; z-index: 60; inset: 0 auto 0 0; display: flex; flex-direction: column; width: var(--cx-w); padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-right: 1px solid var(--oracle-line); background: #141211; font: 400 15px/1.35 "DM Sans", sans-serif; color: var(--oracle-ink-2); }
 .cx-menu a, .cx-menu button { color: inherit; text-decoration: none; }
 .cx-menu :focus-visible { outline: 2px solid var(--oracle-accent-2); outline-offset: -2px; }
 .cx-brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 18px; }
-.cx-brand b { display: block; color: #f1eefa; font: 700 17px/1.15 "Cinzel", Georgia, serif; }
+.cx-brand b { display: block; color: #f9f2e8; font: 700 17px/1.15 "Cinzel", Georgia, serif; }
 .cx-brand small { color: var(--oracle-ink-3); font-size: 13px; }
-.cx-nav { flex: 1; min-height: 0; overflow: hidden auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; scrollbar-color: #33323f transparent; overscroll-behavior: contain; }
+.cx-nav { flex: 1; min-height: 0; overflow: hidden auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; scrollbar-color: #3b3230 transparent; overscroll-behavior: contain; }
 .cx-hall, .cx-foot button { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: none; font: 500 15px/1.25 "DM Sans", sans-serif; text-align: left; cursor: pointer; transition: background .2s, color .2s; }
-.cx-hall:hover, .cx-foot button:hover, .cx-more:hover { background: rgba(200, 195, 235, .07); color: var(--oracle-ink); }
+.cx-hall:hover, .cx-foot button:hover, .cx-more:hover { background: rgba(236, 217, 188, .07); color: var(--oracle-ink); }
 .cx-ic { display: grid; flex: none; place-items: center; width: 24px; font-size: 19px; color: var(--oracle-ink-3); transition: color .2s; }
 .cx-menu .pn-ico { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .cx-hall .cx-t { min-width: 0; flex: 1; }
 .cx-hall em { flex: none !important; color: var(--oracle-ink-3); font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
 .cx-row { display: flex; align-items: center; border-radius: 12px; }
 .cx-group.is-active > .cx-row, .cx-hall[aria-current="page"] { color: #fff; }
-.cx-group.is-active > .cx-row { background: rgba(200, 195, 235, .06); }
+.cx-group.is-active > .cx-row { background: rgba(236, 217, 188, .06); }
 .cx-group.is-active .cx-row .cx-ic, .cx-hall[aria-current="page"] .cx-ic { color: var(--oracle-accent-2); }
 .cx-nav > .cx-hall[aria-current="page"], .cx-row:has([aria-current="page"]) { background: color-mix(in oklab, var(--oracle-accent) 22%, transparent) !important; }
 .cx-more { display: grid; flex: none; place-items: center; width: 36px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--oracle-ink-3) !important; cursor: pointer; font-size: 16px; }
@@ -49,19 +49,19 @@
 .cx-sub ul { overflow: hidden; margin: 0 0 0 21px; padding: 0 0 0 12px; border-left: 1px solid var(--oracle-line); list-style: none; }
 .cx-sub li:first-child { padding-top: 4px; } .cx-sub li:last-child { padding-bottom: 8px; }
 .cx-sub a { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 5px 10px; border-radius: 10px; font-size: 14px; transition: background .2s, color .2s; }
-.cx-sub a:hover { background: rgba(200, 195, 235, .07); color: var(--oracle-ink); }
+.cx-sub a:hover { background: rgba(236, 217, 188, .07); color: var(--oracle-ink); }
 .cx-sub a[aria-current="page"] { background: color-mix(in oklab, var(--oracle-accent) 24%, transparent); color: #fff; }
-.cx-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #5d5a6e; }
+.cx-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #685956; }
 .cx-dot.is-on { border-color: transparent; background: var(--oracle-green); }
 .cx-dot.is-paused { border-color: transparent; background: #f5c451; }
-.cx-dot.is-none { border-color: transparent; background: #3a3847; }
+.cx-dot.is-none { border-color: transparent; background: #433836; }
 .cx-pending { margin-left: auto; color: #f5c451; font-weight: 500; font-size: 13px; }
 .cx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .cx-foot { display: grid; padding-top: 10px; border-top: 1px solid var(--oracle-line); }
-.cx-scrim { position: fixed; z-index: 55; inset: 0; background: rgba(5, 5, 9, .66); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.cx-scrim { position: fixed; z-index: 55; inset: 0; background: rgba(8, 6, 6, .66); opacity: 0; pointer-events: none; transition: opacity .25s; }
 
 /* ---------- bara de sus și pagina ---------- */
-.oracle-top { left: var(--cx-w); border-color: var(--oracle-line); background: rgba(12, 12, 16, .86); }
+.oracle-top { left: var(--cx-w); border-color: var(--oracle-line); background: rgba(15, 13, 13, .86); }
 .oracle-top-inner { width: auto; max-width: 1240px; padding: 0 32px; }
 .oracle-main { width: auto; max-width: 1240px; margin: 0 auto; padding: calc(88px + env(safe-area-inset-top, 0px)) 32px 60px; }
 .oracle-console { padding-left: var(--cx-w); }
@@ -78,10 +78,10 @@
 .oracle-save-state.is-pending { border-color: rgba(245, 196, 81, .5); background: rgba(245, 196, 81, .09); color: #f8d98a; }
 .oracle-save-state.is-pending i { background: #f5c451; box-shadow: 0 0 9px #f5c451; }
 .oracle-footer { font: 400 13px/1.3 "DM Sans", sans-serif; letter-spacing: 0; color: var(--oracle-ink-3); }
-.oracle-sheet { inset: 0 0 0 auto; width: min(440px, 100vw); max-height: none; height: 100dvh; margin: 0; border-width: 0 0 0 1px; border-radius: 0; background: #121217; }
+.oracle-sheet { inset: 0 0 0 auto; width: min(440px, 100vw); max-height: none; height: 100dvh; margin: 0; border-width: 0 0 0 1px; border-radius: 0; background: #161413; }
 .oracle-sheet-body { max-height: calc(100dvh - 96px); }
 .oracle-setting-label { color: var(--oracle-ink-2); font-size: 14px; letter-spacing: 0; text-transform: none; }
-.oracle-result-icon { border-color: var(--oracle-line-2); background: #23212f; color: #dcd6f2; }
+.oracle-result-icon { border-color: var(--oracle-line-2); background: #2c2624; color: #f2e4cf; }
 .oracle-result-icon .pn-ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pn .pn-save { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); animation: cx-save-in .4s cubic-bezier(.2, .9, .25, 1); }
 @keyframes cx-save-in { from { opacity: 0; transform: translateY(28px); } }

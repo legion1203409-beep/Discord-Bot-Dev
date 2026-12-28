@@ -1,3 +1,4 @@
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -68,7 +69,7 @@ export function buildServerInfoEmbed({
 }: ServerInfoEmbedOptions): EmbedBuilder {
   const safeInviteUrl = normalizeDiscordInviteUrl(inviteUrl);
   const embed = new EmbedBuilder()
-    .setColor(0x7c3aed)
+    .setColor(CRIMSON)
     .setTitle(`🏰 ${serverName}`)
     .setDescription(
       safeInviteUrl

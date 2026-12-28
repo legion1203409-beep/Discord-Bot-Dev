@@ -108,7 +108,7 @@ export function OracleChat({ chat }: { chat: OracleChatState }) {
         borderRadius: "24px",
         border: "1px solid rgba(255,255,255,.09)",
         background:
-          "radial-gradient(90% 60% at 100% 0%, rgba(143, 102, 255,.1) 0%, rgba(143, 102, 255,0) 60%), linear-gradient(180deg,#16181C 0%,#101215 100%)",
+          "radial-gradient(90% 60% at 100% 0%, rgba(255,107,61,.1) 0%, rgba(255,107,61,0) 60%), linear-gradient(180deg,#16181C 0%,#101215 100%)",
         overflow: "hidden",
       }}
     >
@@ -126,7 +126,7 @@ export function OracleChat({ chat }: { chat: OracleChatState }) {
         <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: "0" }}>
           <Avatar size={38} />
           <div style={{ minWidth: "0" }}>
-            <h3 style={{ margin: "0", fontFamily: SERIF, fontWeight: "600", fontSize: "26px", lineHeight: "1.05", color: "#eeedf3" }}>
+            <h3 style={{ margin: "0", fontFamily: SERIF, fontWeight: "600", fontSize: "26px", lineHeight: "1.05", color: "#F6F1EA" }}>
               Oracolul Cenușii
             </h3>
             <p

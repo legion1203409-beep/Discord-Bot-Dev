@@ -79,7 +79,7 @@ function Overview({ guildId, guildName, guildIcon }: { guildId: string; guildNam
   const iconUrl = guildIcon ? (/^https?:\/\//i.test(guildIcon) ? guildIcon : `https://cdn.discordapp.com/icons/${guildId}/${guildIcon}.png?size=128`) : null;
 
   return (
-    <div className="pn" data-testid="overview-page" style={{ "--tc": "#E2B467" } as React.CSSProperties}>
+    <div className="pn" data-testid="overview-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
       <section className="hm-hero pn-rv" aria-labelledby="hm-title">
         <div>
           <span className={cx("hm-live", capabilities?.online === false ? "is-off" : capabilities ? "is-on" : null)} data-testid="overview-bot" role="status">

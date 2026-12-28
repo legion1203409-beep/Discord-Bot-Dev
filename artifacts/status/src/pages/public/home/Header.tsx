@@ -13,7 +13,7 @@ const NAV = [
   { href: "/profil", label: "Profilul meu", mobile: "Profilul meu" },
 ] as const;
 
-const desktopLink: CSSProperties = { color: "#afadb7", textDecoration: "none", fontSize: "15px", fontWeight: "500" };
+const desktopLink: CSSProperties = { color: "#B7B3AD", textDecoration: "none", fontSize: "15px", fontWeight: "500" };
 
 const mobileItem: CSSProperties = {
   display: "flex",
@@ -21,7 +21,7 @@ const mobileItem: CSSProperties = {
   minHeight: "50px",
   padding: "0 14px",
   borderRadius: "10px",
-  color: "#eeedf3",
+  color: "#F6F1EA",
   textDecoration: "none",
   fontSize: "17px",
   fontWeight: "500",
@@ -82,12 +82,12 @@ export function Header({ invite }: { invite: string }) {
               width: "40px",
               height: "40px",
               borderRadius: "50%",
-              boxShadow: "0 0 0 1px rgba(182, 175, 215,.7), 0 0 18px rgba(143, 102, 255,.35)",
+              boxShadow: "0 0 0 1px rgba(226,180,103,.7), 0 0 18px rgba(255,107,61,.35)",
             }}
           />
           <span style={{ display: "flex", flexDirection: "column", gap: "4px", lineHeight: "1" }}>
-            <span style={{ fontWeight: "700", fontSize: "16px", letterSpacing: ".24em", color: "#eeedf3" }}>REGATUL</span>
-            <span style={{ fontWeight: "500", fontSize: "10.5px", letterSpacing: ".42em", color: "#b6afd7" }}>CENUȘII</span>
+            <span style={{ fontWeight: "700", fontSize: "16px", letterSpacing: ".24em", color: "#F6F1EA" }}>REGATUL</span>
+            <span style={{ fontWeight: "500", fontSize: "10.5px", letterSpacing: ".42em", color: "#E2B467" }}>CENUȘII</span>
           </span>
         </a>
 
@@ -112,8 +112,8 @@ export function Header({ invite }: { invite: string }) {
               padding: "0 20px",
               boxSizing: "border-box",
               borderRadius: "10px",
-              background: "linear-gradient(135deg,#5833bf 0%,#4b2ba3 55%,#3c2282 100%)",
-              boxShadow: "0 10px 28px -10px rgba(143, 102, 255,.7), inset 0 1px 0 rgba(255,255,255,.22)",
+              background: "linear-gradient(135deg,#D24320 0%,#B3301B 55%,#8E2116 100%)",
+              boxShadow: "0 10px 28px -10px rgba(255,90,40,.7), inset 0 1px 0 rgba(255,255,255,.22)",
               color: "#FFFFFF",
               fontWeight: "700",
               fontSize: "15px",
@@ -139,7 +139,7 @@ export function Header({ invite }: { invite: string }) {
               border: "1px solid rgba(255,255,255,.12)",
               borderRadius: "12px",
               background: "rgba(255,255,255,.03)",
-              color: "#eeedf3",
+              color: "#F6F1EA",
             }}
           >
             <svg className="ico icoMenu" aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
@@ -188,7 +188,7 @@ export function Header({ invite }: { invite: string }) {
                 minHeight: "50px",
                 marginTop: "6px",
                 borderRadius: "10px",
-                background: "linear-gradient(135deg,#5833bf 0%,#4b2ba3 55%,#3c2282 100%)",
+                background: "linear-gradient(135deg,#D24320 0%,#B3301B 55%,#8E2116 100%)",
                 color: "#FFFFFF",
                 fontWeight: "700",
                 fontSize: "16px",

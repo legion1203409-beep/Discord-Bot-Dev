@@ -2,6 +2,7 @@
  * Anunțuri din site: textul scris în panou, postat de bot ca embed în canalul
  * ales. Verifică întâi canalul și permisiunile; nu trimite niciodată în alt canal.
  */
+import { CRIMSON } from "./brand";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { AttachmentBuilder, ChannelType, EmbedBuilder, PermissionFlagsBits, type Client, type Guild } from "discord.js";
@@ -251,7 +252,7 @@ async function recoverAnnouncement(client: Client | null, guildId: string, chann
   return {
     title: embed.title ?? "",
     body,
-    color: `#${(embed.color ?? 0xe2b467).toString(16).padStart(6, "0")}`,
+    color: `#${(embed.color ?? CRIMSON).toString(16).padStart(6, "0")}`,
     imageUrl,
     mention: (message.content ?? "").includes("@everyone") ? "everyone" : role ?? "",
     design: Boolean(embed.author),

@@ -4,6 +4,7 @@
  * rolurile (salvate, se dau înapoi cu un buton), iar owner-ul primește alertă.
  * Owner-ul și oamenii de încredere aleși de el nu sunt atinși niciodată.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder, AuditLogEvent, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags, PermissionFlagsBits,
   type ButtonInteraction, type Client, type Guild, type GuildAuditLogsEntry, type GuildMember,
@@ -181,7 +182,7 @@ export async function guardEvent(guild: Guild, actorId: string, event: GuardEven
     // Un bot nou sau putere de admin dată: o singură dată nu oprim pe nimeni, dar owner-ul află.
     if (event.kind === "botAdd" || event.kind === "adminGrant") {
       await alertOwner(guild, settings, {
-        embeds: [new EmbedBuilder().setColor(0xe2b467).setTitle("👀 De verificat")
+        embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("👀 De verificat")
           .setDescription(`<@${actorId}>: **${KIND_LABEL[event.kind]}** (${plain(event.name)}).\nPoate e normal. Dacă nu știi de asta, verifică acum.`)
           .setFooter({ text: guild.name }).setTimestamp(event.at)],
       });
@@ -298,7 +299,7 @@ export async function askSecondPerson(guild: Guild, input: ModerationActionInput
   const id = String(rows[0]!.id);
   try {
     await channel.send({
-      embeds: [new EmbedBuilder().setColor(0xe2b467).setTitle(`⚖️ Cerere de ${input.type}`)
+      embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle(`⚖️ Cerere de ${input.type}`)
         .setDescription(`<@${input.actorId}> cere **${input.type}** pentru <@${input.targetId}>.\n\n**Motiv:** ${plain(input.reason ?? "fără motiv")}`)
         .setFooter({ text: "Hotărăște altcineva din staff, care are voie să folosească comanda. Expiră în 24 de ore." }).setTimestamp()],
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(

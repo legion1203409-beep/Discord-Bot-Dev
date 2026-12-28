@@ -3,6 +3,7 @@
  * canalul ales o întrebare pentru toată comunitatea, din lista lui sau din
  * cea scrisă de server. Ziua ultimei întrebări se ține în baza de date.
  */
+import { CRIMSON } from "./brand";
 import { EmbedBuilder, type Client } from "discord.js";
 import { logger } from "../lib/logger";
 import { loadDailyQuestionDate, saveDailyQuestionDate } from "./db";
@@ -59,7 +60,7 @@ async function postDailyQuestion(client: Client, guildId: string, settings: Orac
     return;
   }
   await channel.send({
-    embeds: [new EmbedBuilder().setColor(0xd8a964).setTitle("❓ Întrebarea zilei").setDescription(questionForDay(settings, day))
+    embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("❓ Întrebarea zilei").setDescription(questionForDay(settings, day))
       .setFooter({ text: "Răspunde în fir sau în canal." })],
     allowedMentions: { parse: [] },
   });

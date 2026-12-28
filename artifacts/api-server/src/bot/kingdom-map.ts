@@ -4,6 +4,7 @@
  * oră. Se țin doar ora și cine a scris, în memorie; textul nu se păstrează, iar
  * pe site ajung numai cifre și nume de canale pe care le văd membrii.
  */
+import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, PermissionFlagsBits,
   type Client, type Guild, type GuildBasedChannel, type Message, type VoiceBasedChannel,
@@ -169,7 +170,7 @@ export async function postMap(client: Client | null, guildId: string, channelId:
   const channel = await client?.channels.fetch(channelId).catch(() => null);
   if (!channel?.isTextBased() || !("guildId" in channel) || channel.guildId !== guildId || !("send" in channel)) throw new MapPostError(404, "Nu găsesc canalul ales pe server.");
   const payload = {
-    embeds: [new EmbedBuilder().setColor(0xff9a4d).setTitle("🗺️ Harta Regatului")
+    embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle("🗺️ Harta Regatului")
       .setDescription("Fiecare canal e un loc din regat. Unde se vorbește, se aprind luminile.\n\nApasă pe un loc și ajungi direct pe canalul lui. Ai grijă la dragon, scuipă foc!\n\nȘi tu ai o casă acolo, care crește cu nivelul tău. Apasă pe **Casa mea** ca să afli unde e sau ca s-o ascunzi.")
       .setImage("https://codelinked.app/map/harta.gif").setFooter({ text: "Se deschide în browser, pe telefon și pe calculator." })],
     components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(MAP_URL).setLabel("Deschide harta").setEmoji("🐉"),
