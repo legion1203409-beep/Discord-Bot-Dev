@@ -14,6 +14,14 @@ export interface KingdomWorld {
   ride(on: boolean): void;
   /** Omulețul merge singur până la un loc. */
   goTo(id: string): void;
+  /** Merge pe jos până la o casă; `false` = nu se poate ajunge. */
+  goHome(home: number): boolean;
+  /** Ceilalți oameni de pe hartă. */
+  crowd(list: readonly { id: string; name: string; x: number; z: number; wave: boolean }[]): void;
+  /** Unde ești cât te plimbi; `null` = nu te plimbi. */
+  where(): readonly [number, number] | null;
+  /** Faci cu mâna. */
+  wave(): void;
   /** Avântul dragonului, cât ții apăsat. */
   boost(on: boolean): void;
   fire(): void;
@@ -42,6 +50,8 @@ export interface WorldHooks {
   onMode?: (mode: MapMode) => void;
   /** Lângă ce loc a ajuns omulețul. */
   onNear?: (id: string | null) => void;
+  /** La ușa cui a ajuns omulețul. */
+  onDoor?: (home: number | null) => void;
   onSpark?: (index: number) => void;
   onRide?: (news: RideNews) => void;
 }

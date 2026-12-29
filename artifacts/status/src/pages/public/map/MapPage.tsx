@@ -10,12 +10,13 @@ import { useHomes, type PublicHome } from "../../../hooks/public/use-homes";
 import { HOME_LOGIN_URL, useMyHome, type Gift, type HomePart, type HomeStyle } from "../../../hooks/public/use-my-home";
 import { TREASURE_LOGIN_URL, useTreasure } from "../../../hooks/public/use-treasure";
 import { useMap } from "../../../hooks/public/use-map";
+import { useWalkers } from "../../../hooks/public/use-walkers";
 import { QUEST_LOGIN_URL, useQuests } from "../../../hooks/public/use-quests";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { DragonCard } from "./DragonCard";
 import { armorFor, builtFor, dateLook, dragonState } from "./growth";
 import { HomeCard } from "./HomeCard";
-import { findHomes, homeText, mapHome, mapHomes, residentsOf } from "./homes";
+import { findHomes, giftText, homeText, mapHome, mapHomes, residentsOf } from "./homes";
 import { agoText, boostText, fullness, growthText, nowText } from "./map-text";
 import { HINTS, PlayPanel, ResultCard, TOUCH, TodoList, type Result } from "./Play";
 import { KINGDOM, PLACE_NAMES } from "./places";
@@ -67,6 +68,8 @@ export function MapPage() {
   const quests = useQuests(Boolean(map?.quests), minute * 60_000);
   const [mode, setMode] = useState<MapMode>("map");
   const [near, setNear] = useState<string | null>(null);
+  const [door, setDoor] = useState<number | null>(null);
+  const walkers = useWalkers({ count: closed ? null : map?.walkers ?? null, walking: mode === "walk", where: () => world.current?.where() ?? null, onPeople: (list) => world.current?.crowd(list) });
   const [tab, setTab] = useState<"todo" | "places">("todo");
   const [result, setResult] = useState<Result | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -104,7 +107,7 @@ export function MapPage() {
       world.current = createWorld(host.current!, pins.current!, {
         onChoose: (id) => { setChosen(id); if (id) setSpot(null); }, onFollow: (on) => { setFollow(on); if (on) setSpot(null); },
         onTreasure: () => void latest.current.takeChest(),
-        onMode: (next) => { setMode(next); setNear(null); if (next !== "ride") setResult(null); }, onNear: setNear, onSpark, onRide,
+        onMode: (next) => { setMode(next); setNear(null); if (next !== "ride") setResult(null); }, onNear: setNear, onDoor: setDoor, onSpark, onRide,
         onHome: (home, isle) => { setQuery(""); setChosen(null); setSpot((old) => ({ isle, home: old?.home === home ? null : home })); },
       }, { season: scene.season, holiday: scene.holiday, hour: latest.current.hour, built: scene.built, armor: scene.armor, homes: mapHomes(scene.closed ? [] : latest.current.shown) });
       world.current.update(latest.current.places);
@@ -123,6 +126,10 @@ export function MapPage() {
     return () => window.clearTimeout(timer);
   }, [known, scene, day, progress.got]);
   const start = (what: "walk" | "ride") => { setChosen(null); setSpot(null); setQuery(""); setNote(null); setResult(null); quests.seen(); world.current?.[what](true); };
+  // Cine e conectat are „Du-mă acasă” și poate lăsa flori la vecini fără să se oprească din mers.
+  useEffect(() => { if (mode === "walk" && me.login === "unknown" && !me.busy && !me.error) void me.load(); }, [mode, me.login, me.busy, me.error]);
+  const myHome = me.home ? residents.find((item) => item.id === me.home!.id) : undefined;
+  const doorHome = mode === "walk" && door !== null ? residents.find((item) => item.index === door) : undefined;
   const stop = () => { setResult(null); world.current?.walk(false); world.current?.ride(false); };
   // Cum te miști: la început o dată, apoi la fiecare plimbare și zbor.
   useEffect(() => {
@@ -298,12 +305,26 @@ export function MapPage() {
         </nav>
       ) : null}
       {mode !== "map" ? (
-        <PlayPanel mode={mode} got={progress.got.length} clock={clock} power={power} onStop={stop}>
+        <PlayPanel mode={mode} got={progress.got.length} clock={clock} power={power} onStop={stop} live={(
+          <div className="kmap-live">
+            {map?.walkers != null ? <span role="status">{walkers.others ? `Mai ${walkers.others === 1 ? "e un om" : `sunt ${walkers.others} oameni`} pe hartă.` : "Acum ești singur pe hartă."}{walkers.name ? ` Ei te văd ca ${walkers.name}.` : ""}</span> : null}
+            {map?.walkers != null ? <button type="button" onClick={() => { walkers.wave(); world.current?.wave(); }} data-testid="map-wave">👋 Salută</button> : null}
+            {myHome ? <button type="button" onClick={() => { if (!world.current?.goHome(myHome.index)) setSpot({ isle: myHome.isle, home: myHome.index }); }} data-testid="map-go-home">Du-mă acasă</button> : null}
+          </div>
+        )}>
           {hunt.said ?? (map?.treasure ? <>Comoara zilei: „{map.treasure.hint}”{hunt.login === "out" ? <> <a href={TREASURE_LOGIN_URL}>Conectează-te ca să vezi cufărul</a></> : null}</> : null)}
         </PlayPanel>
       ) : null}
       {mode === "walk" && near && live.has(near) && !result ? (
         <div className="kmap-near" data-testid="map-near"><b>{PLACE_NAMES[near]}</b><span>{live.get(near)!.channel}</span><a href={live.get(near)!.url} target="_blank" rel="noopener noreferrer">Deschide canalul</a></div>
+      ) : null}
+      {doorHome && !result ? (
+        <div className="kmap-near" data-testid="map-door">
+          <b>{doorHome.id === me.home?.id ? "Casa ta" : `Casa: ${doorHome.name}`}</b><span>{me.error ?? `Nivelul ${doorHome.level}. ${giftText(doorHome.gifts)}`}</span>
+          {doorHome.id === me.home?.id ? <button type="button" onClick={() => setSpot({ isle: doorHome.isle, home: doorHome.index })}>Intră</button>
+            : me.login === "out" ? <a href={HOME_LOGIN_URL}>Conectează-te</a>
+              : <button type="button" disabled={me.busy || me.visited.includes(doorHome.id)} onClick={() => void leaveGift(doorHome, "floare")} data-testid="map-door-gift">{me.visited.includes(doorHome.id) ? "I-ai lăsat un dar" : "Lasă o floare"}</button>}
+        </div>
       ) : null}
       {mode === "ride" && TOUCH && !result ? (
         <div className="kmap-pads">

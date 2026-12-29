@@ -10,6 +10,8 @@ const app: Express = express();
 app.use(
   pinoHttp({
     logger,
+    // Vin în fiecare secundă de la fiecare om de pe hartă; ar umple jurnalul.
+    autoLogging: { ignore: (req) => req.url?.split("?")[0] === "/api/moderation/map/walkers" },
     serializers: {
       req(req) {
         return {

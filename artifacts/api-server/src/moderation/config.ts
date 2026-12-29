@@ -353,6 +353,8 @@ export const ModerationConfigSchema = z.object({
     treasure: z.boolean().default(true),
     /** Premii pentru scânteile zilei și zborul pe dragon; oprit, jocurile rămân, dar fără premii. */
     quests: z.boolean().default(true),
+    /** Cei care se plimbă pe hartă se văd între ei, live. */
+    walkers: z.boolean().default(true),
     /** Unde scrie botul despre case și comoară; null = chatul general (canalul Tavernei). */
     homesChannelId: snowflake.nullable().default(null),
     /** Locul → canalul lui; „auto” îl potrivește după nume, „none” lasă locul stins. */

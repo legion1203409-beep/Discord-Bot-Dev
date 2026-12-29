@@ -211,6 +211,7 @@ import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
 import { buildHome, decorateHome, siteHome, visitHome } from "../bot/homes";
 import { HomeError } from "../bot/home-style";
 import { finishQuest } from "../bot/map-quests";
+import { stepWalker, watchWalkers } from "../bot/map-walkers";
 import { PostedError, listPosted, updatePosted } from "../bot/posted-messages";
 import { claimTreasure, treasureFor } from "../bot/treasure";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
@@ -2239,6 +2240,18 @@ router.put("/profile/home", homeRoute(({ guild, userId }, req) => decorateHome(g
 router.get("/profile/treasure", homeRoute(({ guild }) => treasureFor(guild), (_who, found) => found));
 router.post("/profile/treasure", homeRoute(({ guild, userId }, req) => claimTreasure(guild, userId, req.body?.spot), (_who, prize) => prize));
 router.post("/profile/quests", homeRoute(({ guild, userId }, req) => finishQuest(guild, userId, req.body), (_who, prize) => prize));
+/** Oamenii care se plimbă acum pe hartă. Merge și fără cont: atunci te cheamă „Vizitator”. */
+router.get("/map/walkers", asyncRoute(async (_req, res) => {
+  const guild = getModerationClient()?.guilds.cache.get(GUILD_ID);
+  res.set("Cache-Control", "no-store").json({ people: guild ? await watchWalkers(guild) : [] });
+}));
+router.post("/map/walkers", asyncRoute(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const guild = getModerationClient()?.guilds.cache.get(GUILD_ID);
+  if (!guild) { res.status(503).json({ error: "Botul nu e conectat acum." }); return; }
+  try { res.json(await stepWalker(guild, profileIdentityFromRequest(req)?.userId ?? null, req.body)); }
+  catch (error) { if (!(error instanceof HomeError)) throw error; res.status(error.status).json({ error: error.message }); }
+}));
 router.post("/profile/home/build", homeRoute(({ guild, userId }, req) => buildHome(guild, userId, req.body?.id)));
 router.post("/profile/home/visit", homeRoute(({ guild, userId }, req) => visitHome(guild, userId, req.body?.id, req.body?.gift)));
 

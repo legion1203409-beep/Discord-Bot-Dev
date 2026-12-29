@@ -8,6 +8,7 @@ import { getConfigCached } from "../bot/config-cache";
 import { cachedPublicPartners } from "../bot/partner-top";
 import { publicMap, type PublicMap } from "../bot/kingdom-map";
 import { publicQuests } from "../bot/map-quests";
+import { walkerCount } from "../bot/map-walkers";
 import { publicTreasure } from "../bot/treasure";
 import { cachedHomes } from "../bot/homes";
 import { publicRooms } from "../bot/voice-rooms";
@@ -118,7 +119,7 @@ router.get("/discord/homes", async (req, res) => {
 });
 
 /** Harta Regatului: doar cifre și nume de canale; oricâți vizitatori ar fi, se socotește o dată la 4 secunde. */
-let mapCache: { at: number; value: Promise<PublicMap & { treasure: Awaited<ReturnType<typeof publicTreasure>>; quests: Awaited<ReturnType<typeof publicQuests>> }> } | null = null;
+let mapCache: { at: number; value: Promise<PublicMap & { treasure: Awaited<ReturnType<typeof publicTreasure>>; quests: Awaited<ReturnType<typeof publicQuests>>; walkers: number | null }> } | null = null;
 router.get("/discord/map", async (req, res) => {
   const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
   if (!guild) {
@@ -128,7 +129,7 @@ router.get("/discord/map", async (req, res) => {
   try {
     if (!mapCache || Date.now() - mapCache.at > 4_000) mapCache = { at: Date.now(), value: getConfigCached(GUILD_ID).then(async (config) => {
       const [map, treasure, quests] = await Promise.all([publicMap(guild, config), publicTreasure(GUILD_ID).catch(() => null), publicQuests(GUILD_ID).catch(() => null)]);
-      return { ...map, treasure: map.enabled && config.kingdomMap.treasure ? treasure : null, quests: map.enabled && config.kingdomMap.quests ? quests : null };
+      return { ...map, treasure: map.enabled && config.kingdomMap.treasure ? treasure : null, quests: map.enabled && config.kingdomMap.quests ? quests : null, walkers: map.enabled && config.kingdomMap.walkers ? walkerCount() : null };
     }) };
     res.set("Cache-Control", "public, max-age=4").status(200).json(await mapCache.value);
   } catch (err) {

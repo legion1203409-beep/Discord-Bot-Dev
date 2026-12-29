@@ -15,7 +15,7 @@ import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Spinner, SwitchField
 import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "kingdomMap", label: "Harta Regatului" }] as const;
-type Settings = { enabled?: boolean; homes?: boolean; homesChannelId?: string | null; treasure?: boolean; quests?: boolean; places?: Record<string, string> };
+type Settings = { enabled?: boolean; homes?: boolean; homesChannelId?: string | null; treasure?: boolean; quests?: boolean; walkers?: boolean; places?: Record<string, string> };
 type Found = { id: string; why: "auto" | "chosen" | "none" | "hidden"; channel: string | null };
 const TEXT = [0, 5, 15, "GuildText", "GuildAnnouncement", "GuildForum"] as Array<number | string>;
 const VOICE = [2, 4, 13, "GuildVoice", "GuildCategory", "GuildStageVoice"] as Array<number | string>;
@@ -73,6 +73,10 @@ function Module({ guildId }: { guildId: string }) {
           <SwitchField
             label="Premii la jocuri" testId="map-quests-switch" hint="Cine găsește cele 10 scântei ale zilei sau termină zborul pe dragon ia 40 XP și 30 de cărămizi, o dată pe zi pentru fiecare joc. Dacă oprești asta, jocurile rămân pe hartă, dar fără premii."
             checked={settings.quests !== false} onChange={(next) => set(["kingdomMap", "quests"], next)}
+          />
+          <SwitchField
+            label="Oamenii se văd live" testId="map-walkers-switch" hint="Cine se plimbă pe hartă îi vede pe ceilalți mergând, cu numele de pe server. Cine nu e conectat apare ca „Vizitator”, iar cine și-a ascuns casa, ca „Un membru”."
+            checked={settings.walkers !== false} onChange={(next) => set(["kingdomMap", "walkers"], next)}
           />
           {settings.enabled !== false && (settings.homes !== false || settings.treasure !== false) ? <ChannelField label="Unde scrie botul despre hartă" hint="Aici anunță comoara și îi spune fiecărui membru când și-a deblocat casa. Fără canal ales, scrie în chatul general." value={settings.homesChannelId ?? null} channels={channels} onChange={(next) => set(["kingdomMap", "homesChannelId"], next || null)} /> : null}
         </Fields>

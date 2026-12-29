@@ -38,12 +38,13 @@ export function TodoList({ map, progress, isles, onWalk, onRide, onHome, onHomes
 }
 
 /** Panoul din colț; `children` = ce se spune despre comoară. La zbor, `clock` și `power` sunt scrise direct de hartă, de vreo zece ori pe secundă. */
-export function PlayPanel({ mode, got, clock, power, onStop, children }: { mode: "walk" | "ride"; got: number; clock: RefObject<HTMLParagraphElement | null>; power: RefObject<HTMLElement | null>; onStop: () => void; children?: ReactNode }) {
+export function PlayPanel({ mode, got, clock, power, onStop, live, children }: { mode: "walk" | "ride"; got: number; clock: RefObject<HTMLParagraphElement | null>; power: RefObject<HTMLElement | null>; onStop: () => void; live?: ReactNode; children?: ReactNode }) {
   return (
     <section className="kmap-play" aria-label={mode === "walk" ? "Plimbarea" : "Zborul"} data-testid="map-play">
       <h2>{mode === "walk" ? "Te plimbi prin regat" : "Zbori pe dragon"}</h2>
       {mode === "walk" ? <p>{got >= SPARKS ? "Ai găsit toate scânteile de azi." : <>Scântei găsite: <b>{got} din {SPARKS}</b></>}</p> : <p ref={clock}>Treci prin inelul aprins.</p>}
       {mode === "walk" ? <i style={{ "--w": `${got * 100 / SPARKS}%` } as React.CSSProperties} /> : <i ref={power} className="is-power" style={{ "--w": "100%" } as React.CSSProperties} />}
+      {mode === "walk" ? live : null}
       {mode === "walk" && children ? <small role="status">{children}</small> : null}
       <button type="button" onClick={onStop} data-testid="map-play-stop">Gata</button>
     </section>

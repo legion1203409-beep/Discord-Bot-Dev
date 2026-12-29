@@ -9,6 +9,7 @@ import { BUILDINGS } from './growth';
 import { KINGDOM } from './places';
 import { createSky } from './sky';
 import { createCourse } from './course';
+import { createCrowd } from './crowd';
 import { createHero, createSparks } from './hero';
 import { cutBox, cutCircle, keepReachable, makeGrid, nearest, sparkSpots } from './paths';
 import { RING_COUNT, SPARKS } from './quests';
@@ -43,7 +44,7 @@ const START = [12.8, 9.2];
 let leftAt = null;
 
 /** Pornește harta în `host`; aruncă o eroare dacă browserul nu are WebGL. */
-export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreasure, onMode, onNear, onSpark, onRide }, look) {
+export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreasure, onMode, onNear, onSpark, onRide, onDoor }, look) {
   const S = SEASONS[look.season], xmas = look.holiday === 'craciun', spooky = look.holiday === 'halloween', has = (id) => BUILDINGS.findIndex((item) => item.id === id) < look.built;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const gl = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -294,6 +295,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const bulbs = [], grove = []; let trees = 0;
   for (let i = 0; i < 4000 && trees < 330; i++) {
     const a = rnd(0, Math.PI * 2), r = 19 * Math.sqrt(rnd(.02, 1)), x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (look.homes?.length && x > 12 && Math.abs(z + .3) < 1.6) continue; // drumul spre podul membrilor
     if (!free(x, z, .5) || roadGap(x, z) < .95 || homes.some(([h, q]) => Math.hypot(h - x, q - z) < 1.1) || noise(x * 1.2, z * 1.2) < -.12) continue;
     trees++; const s = rnd(.65, 1.25); grove.push([x, z, .36 * s + .1]); const y = ground(x, z), c = S.pines[i % S.pines.length], k = kit(x, y - .1, z, rnd(0, 6), town, null);
     if (S.leafy && rnd() < S.share) { const f = S.leafy[Math.floor(rnd(0, 4))]; k.tube(.09 * s, .8 * s, 0, 0, 0, WOOD2, .07 * s, 5); for (const [q, h, dx, dz] of [[.5, 1.1, 0, 0], [.36, .9, .3, .12], [.34, 1, -.27, -.14]]) add(town, new T.IcosahedronGeometry(q * s, 0), f, new T.Matrix4().makeRotationY(i).setPosition(x + dx * s, y + h * s, z + dz * s), .1); continue; }
@@ -377,9 +379,13 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   /* Cartierele: casele cu nivel mare stau pe insulele de lângă regat. De departe casele sunt simple; insula pe care ești se construiește întreagă. */
   const settled = (look.homes ?? []).map((q, index) => ({ ...q, index })).sort((p, q) => q.level - p.level).slice(0, HOMES_MAX * ISLANDS_MAX), isles = settled.length ? islandSpots(Math.ceil(settled.length / HOMES_MAX)) : [];
   const isleGlass = new T.MeshBasicMaterial({ vertexColors: true });
+  /* Podul fiecărei insule: de unde pleacă și unde ajunge */
+  const spans = isles.map((spot) => {
+    const from = spot.from < 0 ? null : isles[spot.from], d = from && Math.hypot(spot.x - from.x, spot.z - from.z), a = from ? [from.x + (spot.x - from.x) / d * (from.r - .5), from.y + .05, from.z + (spot.z - from.z) / d * (from.r - .5)] : [18.6, ground(18, -.2) + .05, -.3];
+    const w = Math.atan2(a[2] - spot.z, a[0] - spot.x); return [a, [spot.x + Math.cos(w) * (spot.r - .5), spot.y + .05, spot.z + Math.sin(w) * (spot.r - .5)]];
+  });
   const settle = (i, lite) => {
-    const spot = isles[i], group = new T.Group(), out = bag(), win = bag(), from = spot.from < 0 ? null : isles[spot.from]; let start = [18.6, ground(18, -.2) + .05, -.3]; seed = 31 + i * 97;
-    if (from) { const d = Math.hypot(spot.x - from.x, spot.z - from.z); start = [from.x + (spot.x - from.x) / d * (from.r - .5), from.y + .05, from.z + (spot.z - from.z) / d * (from.r - .5)]; }
+    const spot = isles[i], group = new T.Group(), out = bag(), win = bag(), [start] = spans[i]; seed = 31 + i * 97;
     const built = buildIsland({ T, scene: group, kit, out, win, S, rnd, col, bridgeFrom: start, colors: { WOOD, WOOD2, STONE, STONE2, GOLD }, spot, people: settled.slice(i * HOMES_MAX, (i + 1) * HOMES_MAX), lite });
     const m = mesh(out, plain); m.castShadow = m.receiveShadow = true; group.add(m, mesh(win, isleGlass)); scene.add(group);
     for (const q of built.homes) if (q.star) { const s = new T.Sprite(new T.SpriteMaterial(glowMat(0xffc24a, .5))); s.position.set(q.x, q.y + q.top * .5, q.z); s.scale.setScalar(4.4 + q.step * .5); group.add(s); }
@@ -431,20 +437,44 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   scene.add(bodies, heads); const lamps = cloud(MAXW, 1.15, 0xffb765, .9);
   const deckY = (x, z) => { const [a, b] = BRIDGE; return x < a[0] + .3 && x > b[0] - .3 && Math.abs(z - (a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]))) < 1 ? Math.max(1, ground(x, z)) : ground(x, z); };
   const onDeck = (x, z, wide) => { const [a, b] = BRIDGE, dx = b[0] - a[0], dz = b[1] - a[1], far = Math.hypot(dx, dz), k = ((x - a[0]) * dx + (z - a[1]) * dz) / far; return k > -.3 && k < far + .3 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / far < wide; };
-  const footing = (x, z) => (onDeck(x, z, .62) ? Math.max(.98, ground(x, z)) : ground(x, z));
+  /** Înălțimea podului spre insule în punctul dat; `null` = nu e pod acolo. */
+  const spanY = (x, z, wide) => {
+    for (const [a, b] of spans) { const dx = b[0] - a[0], dz = b[2] - a[2], far = Math.hypot(dx, dz), t = ((x - a[0]) * dx + (z - a[2]) * dz) / far / far; if (t < -1.4 / far || t > 1 + 1.4 / far || Math.abs((x - a[0]) * dz - (z - a[2]) * dx) / far > wide) continue; const k = clamp(t, 0, 1); return a[1] + (b[1] - a[1]) * k - Math.sin(k * Math.PI) * .35 + .09; }
+    return null;
+  };
+  const isleAt = (x, z, extra = 0) => isles.findIndex((q) => Math.hypot(q.x - x, q.z - z) < q.r + extra);
+  const footing = (x, z) => {
+    const span = spanY(x, z, .75), home = Math.hypot(x, z) < edge(Math.atan2(z, x)); if (!home) { const i = isleAt(x, z); return i < 0 ? span ?? -9 : Math.max(isles[i].y, span ?? -99); }
+    const y = onDeck(x, z, .62) ? Math.max(.98, ground(x, z)) : ground(x, z); return span === null ? y : Math.max(y, span);
+  };
   /** Un punct de lângă un loc, dat față de clădirea lui. */
   const beside = (p, x, z) => { const c = Math.cos(TURNS[p.id]), s = Math.sin(TURNS[p.id]); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
   /** Pe unde poate merge omulețul: nu prin lavă, ziduri și copaci, nu pe pante prea mari. Se socotește o dată, când e nevoie. */
-  let paths = null;
-  const walkable = () => paths ??= (() => {
-    const g = makeGrid(.36, 112, (x, z) => {
-      if (Math.hypot(x, z) > edge(Math.atan2(z, x)) - .7) return false; if (onDeck(x, z, .47)) return true; if (near(riverPts, x, z) < 1.2) return false;
+  const GATEWAY = beside(PLACES.find((p) => p.id === 'poarta'), 0, -1.7), REACH_ISLES = isles.filter((q) => Math.hypot(q.x, q.z) < 72);
+  /** Ce e în fața casei unui membru. */
+  const doorOf = (q, x = 0, z = 2.35) => { const c = Math.cos(q.turn), s = Math.sin(q.turn); return [q.x + (x * c + z * s) * q.q, q.z + (z * c - x * s) * q.q]; };
+  const plot = (size) => {
+    const g = makeGrid(.36, size, (x, z) => {
+      if (Math.hypot(x, z) > edge(Math.atan2(z, x)) - .7) return size > 112 && (REACH_ISLES.some((q) => Math.hypot(q.x - x, q.z - z) < 12.6) || spanY(x, z, .46) !== null); if (size > 112 && spanY(x, z, .46) !== null) return true; if (onDeck(x, z, .47)) return true; if (near(riverPts, x, z) < 1.2) return false;
       const y = ground(x, z); return Math.hypot(ground(x + .4, z) - y, ground(x, z + .4) - y) < .5;
     });
     for (const p of PLACES) { for (const [x, z, w, d] of WALLS[p.id] ?? []) cutBox(g, ...beside(p, x, z), TURNS[p.id], w, d); for (const [x, z, q] of POSTS[p.id] ?? []) cutCircle(g, ...beside(p, x, z), q); }
     for (const [x, z] of homes) cutCircle(g, x, z, .82); for (const [x, z, q] of grove) cutCircle(g, x, z, q); for (const [x, z, q] of TAKEN) cutCircle(g, x, z, x === TREE[0] ? 1.35 : q * .9);
-    return keepReachable(g, ...beside(PLACES.find((p) => p.id === 'poarta'), 0, -1.7));
-  })();
+    if (size > 112) for (const [i, spot] of isles.entries()) if (REACH_ISLES.includes(spot)) {
+      cutCircle(g, spot.x, spot.z, 1.05);
+      for (const q of far[i].homes) {
+        cutBox(g, q.x, q.z, q.turn, 1.05 * q.q, .85 * q.q); const has = (id) => q.built?.includes(id);
+        // Gardurile sunt joase și casele dese: peste ele se trece, altfel n-ai ajunge pe nicio stradă.
+        for (const [id, x, z, r] of [['fantana', 1.42, 1.18, .5], ['turn', -1.42, -1.1, .5], ['statuie', -1.42, 1.18, .45]]) if (has(id)) cutCircle(g, ...doorOf(q, x, z), r * q.q);
+      }
+    }
+    return keepReachable(g, ...GATEWAY);
+  };
+  /** Doar regatul: de aici vin locurile scânteilor, aceleași la toată lumea. */
+  let paths = null, homeland = null;
+  const mainland = () => homeland ??= plot(112);
+  /** Regatul, podurile și insulele membrilor. */
+  const walkable = () => paths ??= REACH_ISLES.length ? plot(Math.ceil((Math.max(...REACH_ISLES.map((q) => Math.hypot(q.x, q.z))) + 15) * 2 / .36 / 2) * 2) : mainland();
   const nextRoad = (node, not) => {
     const open = ROADS.filter((r) => r !== not && (r.a === node || r.b === node)); if (!open.length) return not;
     const pull = open.map((r) => { const p = PLACES.find((q) => q.id === (r.a === node ? r.b : r.a)); return .25 + (p ? p.heat : .5); });
@@ -484,7 +514,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   let quarter = false, visited = null;
   /* Etichetele caselor: 36 de butoane, refolosite pe fiecare insulă */
   let resident = [];
-  const tags = villagers.slice(0, HOMES_MAX).map((_, i) => { const el = document.createElement('button'), name = document.createElement('b'), level = document.createElement('span'); el.type = 'button'; el.className = 'kmap-pin kmap-home'; el.tabIndex = -1; el.dataset.off = '1'; el.append(name, level); on(el, 'click', () => resident[i] && onHome?.(resident[i].index, close?.i ?? 0)); pinHost.append(el); return el; }), tagSize = tags.map(() => [0, 0]);
+  const tags = villagers.slice(0, HOMES_MAX).map((_, i) => { const el = document.createElement('button'), name = document.createElement('b'), level = document.createElement('span'); el.type = 'button'; el.className = 'kmap-pin kmap-home'; el.tabIndex = -1; el.dataset.off = '1'; el.append(name, level); on(el, 'click', () => resident[i] && (walking ? goHome(resident[i].index) : onHome?.(resident[i].index, close?.i ?? 0))); pinHost.append(el); return el; }), tagSize = tags.map(() => [0, 0]);
   const enter = (i) => { approach(i); resident = i === null ? [] : close.homes; tags.forEach((el, k) => { const q = resident[k]; el.dataset.off = 1; tagSize[k][0] = 0; if (q) { el.firstChild.textContent = q.star ? `★ ${q.name}` : q.name; el.lastChild.textContent = `nivel ${q.level}`; el.dataset.mine = q.mine ? 1 : 0; } }); };
   const near2 = (a) => a + Math.round((goal.a - a) / 6.28319) * 6.28319; // drumul scurt al camerei
   const visit = (go, i = null, isle = 0) => {
@@ -581,7 +611,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   /** Locul de pe pământ de sub deget. */
   const groundAt = (px, py) => {
     const from = cam.position, dir = new T.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(from).normalize(), q = new T.Vector3();
-    for (let s = 2; s < 170; s += .25) { q.copy(from).addScaledVector(dir, s); if (q.y < -4) return null; if (Math.hypot(q.x, q.z) < 19.6 && q.y < footing(q.x, q.z)) return [q.x, q.z]; } return null;
+    for (let s = 2; s < 170; s += .25) { q.copy(from).addScaledVector(dir, s); if (q.y < -6) return null; if (q.y < 9 && q.y < footing(q.x, q.z)) return [q.x, q.z]; } return null;
   };
   const lift = (e) => {
     const was = touch.get(e.pointerId); if (!touch.delete(e.pointerId)) return; pinch = null; if (e.pointerId === stick.id) freeStick();
@@ -627,16 +657,21 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
 
   /* Plimbarea */
   const hero = look.hello ? null : createHero({ scene, bag, add, mesh, blob, glowMat, light: heroLight, footing, snow: S.snow }), tagged = (name, text) => { const el = document.createElement('div'); el.className = name; el.dataset.off = '1'; if (text) el.textContent = text; pinHost.append(el); return el; };
-  const me = tagged('kmap-me', 'Tu'), arrow = tagged('kmap-arrow'); let walking = false, nearby = null, sparks = null, today = null, tried = false, dig = null;
+  const crowd = look.hello ? null : createCrowd({ scene, blob, footing, pins: pinHost }); let waved = 0;
+  const me = tagged('kmap-me', 'Tu'), arrow = tagged('kmap-arrow'); let walking = false, nearby = null, sparks = null, today = null, tried = false, dig = null, street = -1, door = null;
   /* Clădirile înalte, ca niște cilindri: mijloc, rază, vârf. Dacă îl ascund pe omuleț, camera se ridică singură. */
   const TALL = { castel: [3.9, 5.4], taverna: [2.2, 3.4], piata: [1.9, 1.5], galeria: [1.8, 3], arena: [2.8, 1.8], hanul: [2.1, 3.7], poarta: [2.3, 3.6], turnul: [1.4, 8.6], sfatul: [2, 3.3], solia: [1.6, 3] };
   const bulk = [...PLACES.map((p) => [p.x, p.z, TALL[p.id][0], p.y + TALL[p.id][1]]), ...(has('moara') ? [[...MILL, 1.4, 4.6]] : []), ...(has('farul') ? [[...LIGHT, 1, 7]] : []), ...(has('ferma') ? [[...FARM, 1.9, 3]] : [])]; let tilt = .6, tiltAge = 0, byHand = false;
   const covered = (p) => bulk.some(([x, z, r, top]) => { const dx = x - hero.pos.x, dz = z - hero.pos.z, n = Math.sin(goal.a), c = Math.cos(goal.a), on = dx * n + dz * c, off = Math.abs(dx * c - dz * n); return on > 0 && off < r && Math.hypot(dx, dz) > r && hero.pos.y + .6 + (on - Math.sqrt(r * r - off * off)) * Math.tan(p) < top; });
   const lookOver = (dt) => { if (byHand) return; const want = [.6, .72, .84, .96, 1.08].find((p) => !covered(p)) ?? 1.08; tiltAge = want < tilt ? tiltAge + dt : 0; if (want > tilt || tiltAge > .7) { tilt = want; tiltAge = 0; } goal.p = tilt; };
   const goTo = (id) => { const p = PLACES.find((q) => q.id === id); if (p && walking) { hero.goTo(...beside(p, ...DOORS[id])); wake(); } };
+  /** Merge pe jos până la casa unui membru. */
+  const goHome = (index) => { const q = far.flatMap((isle) => isle.homes).find((h) => h.index === index); if (!q || !walking) return false; const ok = hero.goTo(...doorOf(q)); wake(); return ok; };
+  /* Insula pe care mergi se desenează cu tot ce au casele; la întoarcere, umbrele revin în regat. */
+  const street1 = (i) => { if (i === street) return; street = i; if (i >= 0) enter(i); else shadeAt(null); };
   const stopPlay = () => {
     freeStick(); held.clear(); boost = false; arrow.dataset.off = me.dataset.off = 1;
-    if (walking) { walking = false; leftAt = [hero.pos.x, hero.pos.z]; hero.leave(); sparks?.rays(false); if (nearby) { nearby = null; onNear?.(null); } }
+    if (walking) { walking = false; leftAt = [hero.pos.x, hero.pos.z]; hero.leave(); sparks?.rays(false); if (nearby) { nearby = null; onNear?.(null); } street1(-1); if (door !== null) { door = null; onDoor?.(null); } }
     if (riding) { riding = null; dragon.dismount(); course.show(false); }
   };
   const begin = () => { if (follow) { follow = false; onFollow(false); } leave(); chosen = null; spin = false; entry = 0; idle = 0; document.activeElement?.blur?.(); };
@@ -650,14 +685,16 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     hero.step(dt, clock); const { x, y, z } = hero.pos; Object.assign(goal, { x, y: y + .8, z }); lookOver(dt);
     const got = sparks?.at(x, z) ?? -1; if (got >= 0) { const q = sparks.list[got]; burst(q.x, q.y + .6, q.z, 60, 3.4); onSpark?.(got); if (!sparks.left()) { dragon.party = 2; dragon.fire = 1; sky.erupt(); } }
     let best = null, gap = 1.3; for (const p of PLACES) { const d = Math.hypot(p.x - x, p.z - z) - p.r; if (p.open && d < gap) { gap = d; best = p; } } if (best !== nearby) { nearby = best; onNear?.(best?.id ?? null); }
+    const isle = isleAt(x, z, 1.5); if (isle >= 0 || Math.hypot(x, z) < 19) street1(isle);
+    let house = null, close1 = 1.7; if (isle >= 0) for (const q of far[isle].homes) { const [a, b] = doorOf(q, 0, 1.7), d = Math.hypot(a - x, b - z); if (d < close1) { close1 = d; house = q.index; } } if (house !== door) { door = house; onDoor?.(house); }
     // O singură încercare de fiecare dată când ajungi la cufăr.
     if (chest) dig ??= nearest(walkable(), chest.position.x, chest.position.z) ?? [chest.position.x, chest.position.z]; // cel mai aproape de cufăr se poate ajunge aici
-    const far = chest ? Math.hypot(dig[0] - x, dig[1] - z) : 9; if (far > 2.5) tried = false; else if (far < 1.25 && !tried) { tried = true; onTreasure?.(); }
+    const left = chest ? Math.hypot(dig[0] - x, dig[1] - z) : 9; if (left > 2.5) tried = false; else if (left < 1.25 && !tried) { tried = true; onTreasure?.(); }
   };
   /** Scânteile zilei; `got` = cele adunate deja, `null` = fără joc. */
   const quest = (day, got) => {
     if (!hero) return; if (!got) { sparks?.show(false); sparks?.rays(false); return; }
-    if (!sparks || today !== day) { if (sparks) sparks.mark(sparks.list.map((_, i) => i)); today = day; sparks = createSparks({ scene, blob, footing, spots: sparkSpots(walkable(), day, SPARKS) }); }
+    if (!sparks || today !== day) { if (sparks) sparks.mark(sparks.list.map((_, i) => i)); today = day; sparks = createSparks({ scene, blob, footing, spots: sparkSpots(mainland(), day, SPARKS) }); }
     sparks.mark(got); sparks.show(true); sparks.rays(walking); wake();
   };
 
@@ -710,9 +747,10 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     { if (!wyrmSize[0]) wyrmSize = [wyrm.offsetWidth, wyrm.offsetHeight]; const [w, h] = wyrmSize; V.copy(dragon.pos).setY(dragon.pos.y + 2.6 * dragon.size).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
       const off = !wyrmText.textContent || quarter || follow || playing() || look.hello || chosen || x < 4 || y < 4 || x + w > W - side || y + h > H - 130 || (y < 190 && x < Math.min(W, 470)); wyrm.dataset.off = off ? 1 : 0; if (!off) wyrm.style.transform = `translate(${x}px,${y}px)`; }
     if (walking) { const [x, y] = onScreen(hero.pos.x, hero.pos.y + 1.55, hero.pos.z); me.dataset.off = 0; me.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`; const q = sparks?.nearestTo(hero.pos.x, hero.pos.z); if (q) point(q.x, q.y + 1, q.z, 40); else arrow.dataset.off = 1; }
+    if (walking) me.textContent = waved > 0 ? 'Tu 👋' : 'Tu'; crowd?.label((x, y, z) => { V.set(x, y, z).project(cam); return V.z > 1 ? null : [(V.x * .5 + .5) * W, (-V.y * .5 + .5) * H]; }, W, H, riding || quarter ? 0 : walking ? 26 : eye.d < 62 ? 99 : 0, walking ? hero.pos : null);
     if (riding) { const c = course.place(riding.next); if (riding.over) arrow.dataset.off = 1; else point(c.x, c.y, c.z, -30); }
     for (const i of tags.map((_, k) => k).sort((a, b) => (resident[b] === visited) - (resident[a] === visited))) {
-      const el = tags[i], q = resident[i]; if (!q) { el.dataset.off = 1; continue; } if (!quarter || eye.d > 76) { el.dataset.off = 1; continue; } if (!tagSize[i][0]) tagSize[i] = [el.offsetWidth, el.offsetHeight];
+      const el = tags[i], q = resident[i]; if (!q) { el.dataset.off = 1; continue; } if (!(quarter || (walking && street >= 0 && Math.hypot(q.x - hero.pos.x, q.z - hero.pos.z) < 9)) || eye.d > 76) { el.dataset.off = 1; continue; } if (!tagSize[i][0]) tagSize[i] = [el.offsetWidth, el.offsetHeight];
       const [w, h] = tagSize[i]; V.set(q.x, q.y + q.top + .15, q.z).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
       const hit = boxes.some(([a, b, c, e]) => x < a + c + 3 && x + w + 3 > a && y < b + e + 2 && y + h + 2 > b) || x < 4 || y < 4 || x + w > W - side || y + h > H - 80 || (visited && q !== visited);
       el.dataset.off = hit ? 1 : 0; if (!hit) { boxes.push([x, y, w, h]); el.style.transform = `translate(${x}px,${y}px)`; }
@@ -746,7 +784,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     // Intrarea: camera vine lin din zare; orice atingere o scurtează.
     if (chosen || quarter || follow) entry = 0; entry = Math.max(0, entry - dt); const ease = calm ? 1 : 1 - Math.exp(-dt * (entry ? .95 : 3.2));
     const [ix, iy] = axis(); if (walking) stroll(dt, ix, iy); else if (riding) steer(dt, ix, iy); else if (ix || iy) pan(-ix * 620 * dt, iy * 620 * dt, true); if (held.has('turnLeft') || held.has('turnRight')) goal.a += (held.has('turnRight') - held.has('turnLeft')) * dt * 1.5;
-    dragon.step(calm && !riding ? 0 : dt); dragon.blaze(calm && !riding ? 0 : dt); if (riding) race(dt); if (sparks) sparks.step(calm ? 1 : clock); splash(dt);
+    dragon.step(calm && !riding ? 0 : dt); dragon.blaze(calm && !riding ? 0 : dt); if (riding) race(dt); if (sparks) sparks.step(calm ? 1 : clock); crowd?.step(dt, clock); waved -= dt; splash(dt);
     if (follow) Object.assign(goal, { x: dragon.pos.x, y: dragon.pos.y, z: dragon.pos.z });
     if (!calm && !chosen && idle > 3 && (follow || (spin && !playing()))) goal.a += dt * (follow ? .12 : .022);
     for (const k in eye) eye[k] += (goal[k] - eye[k]) * ease; { const [x, y] = aside(), k = lens.set ? ease : 1; lens.x += (x - lens.x) * k; lens.y += (y - lens.y) * k; lens.set = true; }
@@ -792,7 +830,9 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       wake();
     },
     /** Plimbă-te pe jos, zboară pe dragon; la schimbare vine `onMode`. */
-    walk: goWalking, ride: goRiding, goTo, quest, boost(go) { boost = go; wake(); }, fire() { dragon.fire ||= 1; },
+    walk: goWalking, ride: goRiding, goTo, goHome, crowd(list) { crowd?.set(list); wake(); },
+    /** Unde e omulețul. */
+    where: () => (walking ? [hero.pos.x, hero.pos.z] : null), wave() { waved = 4; wake(); }, quest, boost(go) { boost = go; wake(); }, fire() { dragon.fire ||= 1; },
     turn(step) { goal.a += step * .55; idle = 0; spin = false; wake(); },
     choose(id) { if (playing()) { if (!id) return; stopPlay(); onMode?.('map'); } chosen = PLACES.find((p) => p.id === id) ?? null; if (chosen || !follow) fly(chosen); },
     follow: track,
@@ -805,7 +845,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     /** Schimbă decorul sau darurile unei case, fără să refacă toată harta. */
     restyle(index, patch) {
       const at = settled.findIndex((q) => q.index === index), i = Math.floor(at / HOMES_MAX); if (at < 0) return; Object.assign(settled[at], patch);
-      drop(far[i].group); far[i] = { ...settle(i, true) };
+      paths = null; drop(far[i].group); far[i] = { ...settle(i, true) };
       if (close?.i === i) { drop(close.group); close = null; const was = visited?.index; enter(i); visited = resident.find((q) => q.index === was) ?? null; } gl.shadowMap.needsUpdate = true; wake();
     },
     zoom(step) { if (step) zoom(step > 0 ? .75 : 1.33); else { leave(); if (follow) track(false); back(); spin = true; idle = 0; wake(); } },

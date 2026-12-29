@@ -78,14 +78,14 @@ export function buildIsland({ T, scene, kit, out, win, S, rnd, col, bridgeFrom, 
   function build(home, i) {
     const from = win.c.length;
     const [a, r, size] = spots[i], step = homeStep(home.level), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, roof = home.color, wall = ['#d8c4ae', '#c9b3a2', '#cdbfca', '#d9cdb8'][home.index % 4];
-    const raw = kit(x, cy, z, Math.atan2(-Math.cos(a), -Math.sin(a)) + Math.PI, out, win), q = size, k = { // aceeași trusă, micșorată cât încape în rând
+    const turn = Math.atan2(-Math.cos(a), -Math.sin(a)) + Math.PI, raw = kit(x, cy, z, turn, out, win), q = size, k = { // aceeași trusă, micșorată cât încape în rând
       box: (w, h, d, X, y, Z, c, t) => raw.box(w * q, h * q, d * q, X * q, y * q, Z * q, c, t), tube: (R1, h, X, y, Z, c, r2 = R1, n) => raw.tube(R1 * q, h * q, X * q, y * q, Z * q, c, r2 * q, n), cone: (R1, h, X, y, Z, c, n) => raw.cone(R1 * q, h * q, X * q, y * q, Z * q, c, n),
       roof: (w, h, d, X, y, Z, c, t) => raw.roof(w * q, h * q, d * q, X * q, y * q, Z * q, c, t), win: (X, y, Z, w = .24, h = .3, t) => raw.win(X * q, y * q, Z * q, w * q, h * q, t), crown: (R1, X, y, Z, c, n) => raw.crown(R1 * q, X * q, y * q, Z * q, c, n), flag: (X, y, Z, c) => raw.flag(X * q, y * q, Z * q, c) };
     if (lite) {
       const [w, h, d] = [[0, 0, 0], [1.15, .75, 1], [1.4, .95, 1.15], [1.85, 1.75, 1.3], [1.8, 2, 1.3]][step];
       if (step) { k.box(w, h, d, 0, 0, 0, step === 1 ? WOOD : step === 4 ? STONE : wall); k.win(-.35, h * .6, d / 2 + .02, .24, .32); if (step > 1) k.win(.35, h * .6, d / 2 + .02, .24, .32); }
       if (step < 4) k.roof((w || .95) + .35, h ? .95 : 1.05, (d || .95) + .35, 0, h, 0, roof); else for (const [X, Z, H] of [[-.9, .5, 2.4], [.9, .5, 2.4], [0, -.6, 3.1]]) { k.box(.6, H, .6, X, 0, Z, STONE2); k.cone(.46, .95, X, H, Z, roof, 6); }
-      return { from, raw, q, home: { ...home, step, x, y: cy, z, top: TOP[step] * q } };
+      return { from, raw, q, home: { ...home, step, x, y: cy, z, q, turn, top: TOP[step] * q } };
     }
     const door = (y0 = 0, Z = .6) => k.box(.34, .58, .08, 0, y0, Z, WOOD2);
     if (step === 0) { k.roof(1.25, 1.05, 1.3, 0, 0, 0, roof); k.box(.4, .62, .06, 0, 0, .65, '#2a1c24'); k.box(.06, 1.25, .06, 0, 0, .68, WOOD2); k.tube(.2, .08, .75, 0, .8, STONE2, .2, 6); k.win(.75, .16, .8, .16, .16); }
@@ -95,7 +95,7 @@ export function buildIsland({ T, scene, kit, out, win, S, rnd, col, bridgeFrom, 
     if (step === 4) { k.box(1.7, 1.7, 1.2, 0, 0, 0, STONE); k.crown(.7, 0, 1.7, 0, STONE, 8); for (const [X, Z, h] of [[-.95, .5, 2.2], [.95, .5, 2.2], [-.8, -.6, 2.8], [.7, -.6, 3.1]]) { k.tube(.38, h, X, 0, Z, STONE2, .34, 8); k.crown(.32, X, h, Z, STONE, 6); k.cone(.42, .95, X, h + .05, Z, roof, 8); k.win(X, h - .5, Z + .37, .16, .3); } k.box(.5, .85, .1, 0, 0, .6, '#1f1722'); for (const s of [-.42, 0, .42]) k.win(s, 1.25, .62, .18, .36); }
     if (home.flag) k.flag(step === 4 ? .7 : 0, [1.05, 1.45, 1.85, 2.7, 4][step], step === 4 ? -.6 : 0, home.flag);
     if (home.boost) { for (const s of [-.75, .75]) { k.box(.07, .5, .07, s, 0, .95, GOLD); k.win(s, .6, .95, .18, .18); } }
-    return { from, raw, q, k, home: { ...home, step, x, y: cy, z, top: TOP[step] * q + (home.flag ? .5 : 0) } };
+    return { from, raw, q, k, home: { ...home, step, x, y: cy, z, q, turn, top: TOP[step] * q + (home.flag ? .5 : 0) } };
   }
   /* Brazi pe margine */
   for (let i = 0; i < (lite ? 16 : 34); i++) { const a = rnd(0, 6.2832), r = rnd(12.95, 13.25), k = kit(cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r, 0, out, null), h = rnd(.6, .95); if (Math.abs(Math.cos(a) + 1) < .06) continue; k.tube(.09, .3, 0, 0, 0, WOOD2, .08, 5); k.cone(.42 * h, 1 * h, 0, .25, 0, S.snow ? '#3f5a58' : '#3f6a48', 6); k.cone(.3 * h, .8 * h, 0, .25 + .55 * h, 0, S.snow ? '#4a6864' : '#4a7a50', 6); }
