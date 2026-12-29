@@ -1,13 +1,14 @@
-import { EmbedBuilder, type Client } from "discord.js";
-import { allianceCardWithoutInvite } from "./alliance-post";
+import type { Client } from "discord.js";
+import { createInviteResolver } from "../promo/discord";
 import { extractInviteCodes } from "../promo/parse";
+import { checkInviteTwice } from "../promo/service";
 import { logger } from "../lib/logger";
+import { postedAlliances } from "./posted-alliances";
 import { getTicketConfig } from "./ticket-config";
 import {
   listTicketAllianceMaintenanceRecords,
   markTicketAllianceInviteRemoved,
   saveTicketAllianceInviteExpiry,
-  type TicketAllianceMaintenanceRecord,
 } from "./db";
 
 const CHECK_INTERVAL_MS = 5 * 60_000;
@@ -16,95 +17,52 @@ let firstCheck: ReturnType<typeof setTimeout> | null = null;
 let recurringCheck: ReturnType<typeof setInterval> | null = null;
 let running = false;
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function isConfirmedMissingInvite(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const details = error as { code?: unknown; status?: unknown; httpStatus?: unknown };
   return details.code === 10006 || details.status === 404 || details.httpStatus === 404;
 }
 
-export function removeInviteFromText(text: string, rawInvite: string, inviteCode: string): string {
-  let next = text;
-  if (inviteCode) {
-    const code = escapeRegExp(inviteCode);
-    const url = `(?:https?:\\/\\/)?(?:www\\.)?(?:discord\\.gg|discord(?:app)?\\.com\\/invite)\\/${code}(?:[A-Za-z0-9/?#=&%._-]*)`;
-    next = next.replace(new RegExp(`\\[([^\\]]+)\\]\\(\\s*<?${url}>?\\s*\\)`, "gi"), "$1 (invitație expirată)");
-    next = next.replace(new RegExp(url, "gi"), "invitație expirată");
+/**
+ * Invitația nu mai merge: ca la postările membrilor, anunțul dispare din canal și de pe site.
+ * Doar după două răspunsuri „nu există” de la Discord; dacă nu răspunde, anunțul rămâne.
+ */
+export async function removeDeadAlliance(
+  client: Client,
+  post: { sourceChannelId: string; applicantId: string; invite: string; channelId: string | null; messageId: string | null },
+  confirmMs?: number,
+): Promise<"removed" | "kept" | "unknown"> {
+  const typed = post.invite.trim(), code = extractInviteCodes(typed)[0] ?? (/^[\w-]+$/.test(typed) ? typed : null);
+  if (!code) return "kept";
+  const { result, invalidTwice } = await checkInviteTwice({ invites: createInviteResolver(client) }, code, confirmMs);
+  if (!invalidTwice) return result.status === "unknown" ? "unknown" : "kept";
+  if (post.channelId && post.messageId) {
+    const channel = await client.channels.fetch(post.channelId);
+    if (channel?.isTextBased() && "messages" in channel) {
+      await channel.messages.delete(post.messageId).catch((error: unknown) => { if ((error as { code?: unknown }).code !== 10008) throw error; });
+    }
   }
-  if (rawInvite.trim()) {
-    next = next.replace(new RegExp(escapeRegExp(rawInvite.trim()), "gi"), "invitație expirată");
-  }
-  return next;
+  await markTicketAllianceInviteRemoved(post.sourceChannelId, post.applicantId);
+  logger.info({ ...post, code }, "Partnership post removed because its invite no longer works");
+  return "removed";
 }
 
-async function markAnnouncementInviteExpired(
-  client: Client,
-  record: TicketAllianceMaintenanceRecord,
-  inviteExpiresAt: Date,
-  fallbackChannelId: string | null,
-): Promise<void> {
-  const progress = record.progress;
-  const channelId = progress.alliancePublicChannelId ?? fallbackChannelId;
-  const messageId = progress.alliancePublicMessageId;
-  if (!channelId) {
-    logger.warn({ messageId }, "Expired partnership invite has no known announcement channel");
-    return;
-  }
-  if (!messageId) {
-    await markTicketAllianceInviteRemoved(record.sourceChannelId, record.applicantId);
-    return;
-  }
+/** Când a fost verificată ultima dată fiecare alianță; la repornire se iau de la capăt, câteva pe rând. */
+const checkedAt = new Map<string, number>();
+const RECHECK_MS = 6 * 60 * 60_000, PER_ROUND = 20;
 
-  const channel = await client.channels.fetch(channelId).catch(() => null);
-  if (!channel?.isTextBased() || !("messages" in channel)) {
-    logger.warn({ channelId, messageId }, "Expired partnership invite announcement channel is unavailable");
-    return;
-  }
-  const message = await channel.messages.fetch(messageId).catch(() => null);
-  if (!message) {
-    await markTicketAllianceInviteRemoved(record.sourceChannelId, record.applicantId);
-    return;
-  }
-
-  const rawInvite = progress.answers?.invite ?? "";
-  const inviteCode = extractInviteCodes(rawInvite)[0] ?? "";
-  const card = allianceCardWithoutInvite(message, (text) => removeInviteFromText(text, rawInvite, inviteCode), inviteCode);
-  if (card) {
-    await message.edit({ components: card, allowedMentions: { parse: [] } });
-    await markTicketAllianceInviteRemoved(record.sourceChannelId, record.applicantId);
-    logger.info({ sourceChannelId: record.sourceChannelId, channelId, messageId }, "Expired partnership invite removed from its public card");
-    return;
-  }
-  const content = removeInviteFromText(message.content, rawInvite, inviteCode);
-  const embeds = message.embeds.map((source) => {
-    const embed = EmbedBuilder.from(source);
-    if (source.description) {
-      embed.setDescription(removeInviteFromText(source.description, rawInvite, inviteCode));
+/** O invitație permanentă poate fi ștearsă oricând, deci toate alianțele publicate se verifică din când în când. */
+async function recheckPostedAlliances(client: Client): Promise<void> {
+  const due = (await Promise.all([...client.guilds.cache.values()].map((guild) => postedAlliances(guild)))).flat()
+    .filter(({ key }) => Date.now() - (checkedAt.get(key) ?? 0) >= RECHECK_MS).slice(0, PER_ROUND);
+  for (const { key, applicantId, state } of due) {
+    try {
+      const outcome = await removeDeadAlliance(client, { sourceChannelId: key.split(":")[1]!, applicantId, invite: state.answers.invite ?? "", channelId: state.alliancePublicChannelId, messageId: state.alliancePublicMessageId });
+      if (outcome !== "unknown") checkedAt.set(key, Date.now());
+    } catch (error) {
+      logger.warn({ error, key }, "Posted alliance invite could not be checked");
     }
-    if (source.fields.length) {
-      embed.setFields(source.fields.map((field) => ({
-        name: field.name,
-        value: removeInviteFromText(field.value, rawInvite, inviteCode),
-        inline: field.inline,
-      })));
-    }
-    return embed;
-  });
-
-  if (content !== message.content || embeds.some((embed, index) => {
-    const before = message.embeds[index]!;
-    return JSON.stringify(embed.toJSON()) !== JSON.stringify(before.toJSON());
-  })) {
-    await message.edit({ content, embeds, allowedMentions: { parse: [] } });
   }
-  await markTicketAllianceInviteRemoved(record.sourceChannelId, record.applicantId);
-  logger.info(
-    { sourceChannelId: record.sourceChannelId, channelId, messageId, expiresAt: inviteExpiresAt.toISOString() },
-    "Expired partnership invite removed from its public announcement",
-  );
 }
 
 export async function maintainAllianceInviteExpiries(client: Client): Promise<void> {
@@ -146,9 +104,15 @@ export async function maintainAllianceInviteExpiries(client: Client): Promise<vo
         expiresAt = fetchedExpiry;
       }
       if (expiresAt && Number.isFinite(expiresAt.getTime()) && expiresAt.getTime() <= Date.now()) {
-        await markAnnouncementInviteExpired(client, record, expiresAt, fallbackChannelId);
+        const outcome = await removeDeadAlliance(client, {
+          sourceChannelId: record.sourceChannelId, applicantId: record.applicantId, invite: record.progress.answers?.invite ?? "",
+          channelId: record.progress.alliancePublicChannelId ?? fallbackChannelId, messageId: record.progress.alliancePublicMessageId ?? null,
+        });
+        // Linkul merge totuși (serverul l-a făcut permanent): data veche nu mai contează.
+        if (outcome === "kept") await saveTicketAllianceInviteExpiry(record.sourceChannelId, record.applicantId, null, record.progress.alliancePublicChannelId ?? fallbackChannelId);
       }
     }
+    await recheckPostedAlliances(client);
   } catch (error) {
     logger.warn({ error }, "Partnership invite expiry maintenance failed");
   } finally {

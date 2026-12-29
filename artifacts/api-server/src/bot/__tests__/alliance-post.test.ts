@@ -1,7 +1,6 @@
 import { MessageFlags } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { removeInviteFromText } from "../alliance-invite-expiry";
-import { allianceCardWithoutInvite, alliancePost, allianceTagOf, editAlliancePost, pingByDefault, type AlliancePostInput } from "../alliance-post";
+import { alliancePost, allianceTagOf, editAlliancePost, pingByDefault, type AlliancePostInput } from "../alliance-post";
 import { componentIds, panelNodes } from "../panel-view";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, setTicketConfig } from "../ticket-config";
 import { handleAllianceTagChoice, handleTicketButton } from "../ticket-ui";
@@ -61,14 +60,6 @@ describe("cardul alianței", () => {
     expect(await editAlliancePost(message, { send } as any, input({ config: { ...DEFAULT_TICKET_CONFIG } }))).toBe("nou");
     expect(message.delete).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0]).toMatchObject({ content: expect.stringContaining("@here"), allowedMentions: { parse: [] } });
-  });
-
-  it("când invitația expiră, dispare doar butonul de intrare", async () => {
-    const message = posted((await alliancePost(input({ answers: { ...input().answers, description: "Hai: https://discord.gg/umbra" } }), {}, null)).payload);
-    const next = JSON.stringify(allianceCardWithoutInvite(message, (text) => removeInviteFromText(text, "https://discord.gg/umbra", "umbra"), "umbra"));
-    expect(next).not.toContain("discord.gg/umbra");
-    expect(next).toContain("codelinked.app/promovare");
-    expect(next).toContain("attachment://hall.gif");
   });
 
   it("sub 200 de membri nu dă tag singur", () => {

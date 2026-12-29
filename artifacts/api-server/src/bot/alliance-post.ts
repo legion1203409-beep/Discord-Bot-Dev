@@ -9,7 +9,7 @@ import { extractInviteCodes } from "../promo/parse";
 import { inviteCode } from "./alliance-rules";
 import { ensureAttach, renderCard, steadyCard, type CardFile } from "./cards";
 import { MAIN_GUILD_ID } from "./license-core";
-import { HALL_FILE, asEdit, panelView } from "./panel-view";
+import { asEdit, panelView } from "./panel-view";
 import { DEFAULT_TICKET_CONFIG, type TicketConfig } from "./ticket-config";
 import { ALLIANCES_SITE_URL, allianceAnnouncementMessage, allianceAnnouncementText, type AllianceInviteStats } from "./ticket-ui";
 
@@ -113,21 +113,4 @@ export async function editAlliancePost(message: Message, channel: Extract<TextBa
     await message.delete().catch(() => undefined);
     return sent.id;
   }
-}
-
-/** Invitația a expirat: dispare butonul de intrare și linkul din text, restul cardului rămâne. */
-export function allianceCardWithoutInvite(message: Pick<Message, "components" | "flags">, clean: (text: string) => string, code: string) {
-  if (!isCard(message)) return null;
-  const invite = (url: string | undefined) => Boolean(code && url && extractInviteCodes(url).includes(code));
-  const walk = (part: Piece): Piece[] => {
-    if (part.type === 2 && invite(part.url)) return [];
-    const next: Piece = { ...part };
-    if (typeof part.content === "string") next.content = clean(part.content);
-    // Poza e deja în mesaj; linkul ei de pe Discord expiră, numele fișierului nu.
-    if (part.media?.url?.split("?")[0]?.endsWith(`/${HALL_FILE}`)) next.media = { url: `attachment://${HALL_FILE}` };
-    if (part.items) next.items = part.items.flatMap(walk);
-    if (part.components) next.components = part.components.flatMap(walk);
-    return part.type === 1 && !next.components?.length ? [{ type: 10, content: "-# Invitația a expirat" }] : [next];
-  };
-  return rawPieces(message).flatMap(walk) as unknown as APIMessageTopLevelComponent[];
 }

@@ -457,7 +457,7 @@ class PromoOperationTimeoutError extends Error {
   }
 }
 
-function withPurgeTimeout<T>(deps: PromoDeps, operation: string, task: Promise<T>): Promise<T> {
+function withPurgeTimeout<T>(deps: Pick<PromoDeps, "purgeTimeoutMs">, operation: string, task: Promise<T>): Promise<T> {
   const timeoutMs = deps.purgeTimeoutMs ?? DEFAULT_PURGE_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
@@ -481,8 +481,8 @@ const purgeFailureMessage = (error: unknown): string =>
         ? "Unul dintre canalele selectate nu mai există sau botul nu îl poate vedea."
         : "Unele invitații sau mesaje nu au putut fi verificate; acestea au fost păstrate.";
 
-async function checkInviteTwice(
-  deps: PromoDeps,
+export async function checkInviteTwice(
+  deps: Pick<PromoDeps, "invites" | "confirmMs" | "purgeTimeoutMs">,
   code: string,
   confirmMs?: number,
 ): Promise<{ result: ResolvedInvite; invalidTwice: boolean }> {
