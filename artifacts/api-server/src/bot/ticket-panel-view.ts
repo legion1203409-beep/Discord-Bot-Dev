@@ -22,13 +22,13 @@ export const PRIVATE_NOTE = "-# 🔒 Tichetul îl vedeți doar tu și staff-ul."
 
 export type TicketScene = "general" | "staff" | "partnership" | "help_report" | "appeal";
 
-/** Culoarea sălii, titlul și rândul de pe imagine, apoi pașii de sub text. */
-export const TICKET_SCENES: Record<TicketScene, { color: number; title: string; note: string; steps: readonly [string, string, string] }> = {
-  general: { color: 0xe0563a, title: "Deschide un tichet", note: "Poarta e deschisă. Spune-ne ce te aduce", steps: ["📨 Apeși butonul și se deschide tichetul tău", "💬 Ne scrii ce ai nevoie", "✅ Vorbim acolo până se rezolvă"] },
-  staff: { color: 0xffb43c, title: "Intră în staff", note: "Scutul e greu, dar nu-l ții singur", steps: ["📨 Apeși butonul și se deschide tichetul tău", "✍️ Răspunzi pe rând la întrebări", "👑 Staff-ul hotărăște și primești răspunsul"] },
-  partnership: { color: 0x3f8cff, title: "Parteneriate", note: "Un regat e puternic. Două sunt de neoprit", steps: ["📨 Apeși butonul și se deschide tichetul tău", "🏰 Ne spui despre serverul tău", "📣 Verificăm totul, apoi apare anunțul"] },
-  help_report: { color: 0x25c98a, title: "Ajutor și raportări", note: "Cât arde felinarul, nu ești singur", steps: ["📨 Apeși butonul și se deschide tichetul tău", "📸 Ne spui ce s-a întâmplat, cu poze dacă ai", "🤝 Cineva din staff te ajută acolo"] },
-  appeal: { color: 0x9a5cff, title: "Contestații", note: "Balanța ascultă ambele părți", steps: ["📨 Apeși butonul și se deschide tichetul tău", "📜 Scrii ID-ul cazului și varianta ta", "⚖️ Staff-ul recitește cazul și îți răspunde"] },
+/** Culoarea sălii, titlul de pe imagine, apoi pașii de sub text. */
+export const TICKET_SCENES: Record<TicketScene, { color: number; title: string; steps: readonly [string, string, string] }> = {
+  general: { color: 0xe0563a, title: "Deschide un tichet", steps: ["📨 Apeși butonul și se deschide tichetul tău", "💬 Ne scrii ce ai nevoie", "✅ Vorbim acolo până se rezolvă"] },
+  staff: { color: 0xffb43c, title: "Intră în staff", steps: ["📨 Apeși butonul și se deschide tichetul tău", "✍️ Răspunzi pe rând la întrebări", "👑 Staff-ul hotărăște și primești răspunsul"] },
+  partnership: { color: 0x3f8cff, title: "Parteneriate", steps: ["📨 Apeși butonul și se deschide tichetul tău", "🏰 Ne spui despre serverul tău", "📣 Verificăm totul, apoi apare anunțul"] },
+  help_report: { color: 0x25c98a, title: "Ajutor și raportări", steps: ["📨 Apeși butonul și se deschide tichetul tău", "📸 Ne spui ce s-a întâmplat, cu poze dacă ai", "🤝 Cineva din staff te ajută acolo"] },
+  appeal: { color: 0x9a5cff, title: "Contestații", steps: ["📨 Apeși butonul și se deschide tichetul tău", "📜 Scrii ID-ul cazului și varianta ta", "⚖️ Staff-ul recitește cazul și îți răspunde"] },
 };
 /** Pașii, ca un citat cu bara lui în stânga. */
 export const stepsBlock = (scene: TicketScene) => `### 📜 Cum merge\n${TICKET_SCENES[scene].steps.map((step) => `> ${step}`).join("\n")}`;

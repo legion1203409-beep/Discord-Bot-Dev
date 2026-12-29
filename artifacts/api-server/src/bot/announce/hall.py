@@ -1,8 +1,8 @@
 """Bannerul panourilor de tichete: sala regatului, cu altă scenă pentru fiecare fel de tichet.
 
 Filmul (48 de cadre) e desenat dinainte, în 3D; aici se pun
-titlul cu literele de aur peste care trece lumina și rândul de sub el, pe
-partea întunecată din stânga.
+titlul cu literele de aur peste care trece lumina, pe partea întunecată din
+stânga.
 """
 from colorsys import hsv_to_rgb, rgb_to_hsv
 from pathlib import Path
@@ -12,7 +12,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from theme import REALM, blend, rgb
 
 W, H, FILM, PACE = 1040, 360, 48, 70
-TITLE, SERIF, SANS = "tichete-font.ttf", "announce-font-serif.ttf", "announce-font-sans.ttf"
+TITLE, SERIF = "tichete-font.ttf", "announce-font-serif.ttf"
 LEFT, ROOM = 52, 446
 SHINE = (28, 46)
 TONES = {"staff": (255, 196, 92), "partnership": (128, 188, 255), "help_report": (116, 232, 170), "appeal": (198, 160, 255), "general": (255, 160, 100)}
@@ -49,26 +49,22 @@ def lines_of(draw, text, name, sizes, most):
     return [base.fitted(draw, row, name, size, size, ROOM)[0] for row in rows], fnt, size
 
 
-def words(title, note, tone):
+def words(title, tone):
     """Stratul cu text, plus forma literelor din titlu, peste care trece lumina."""
     layer, glyphs = Image.new("RGBA", (W, H)), Image.new("L", (W, H), 0)
     d, g = ImageDraw.Draw(layer), ImageDraw.Draw(glyphs)
     face = TITLE if set(title) <= KNOWN else SERIF
-    head, big, tall = lines_of(d, title, face, (68, 62, 56, 50, 44, 38, 32), 2)
-    under, small, low = lines_of(d, note, SANS, (25, 23, 21, 19), 3) if note else ([], None, 0)
-    step, drop = int(tall * 1.14), int(low * 1.42)
-    top = y = (H - step * len(head) - (36 if under else 0) - drop * len(under)) / 2
+    head, big, tall = lines_of(d, title, face, (84, 76, 68, 62, 56, 50, 44, 38, 32), 2)
+    step = int(tall * 1.14)
+    top = y = (H - step * len(head) - 30) / 2
     for row in head:
         g.text((LEFT, y + step / 2), row, font=big, fill=255, anchor="lm")
         y += step
-    bottom, rule = y, y + 16
+    bottom, rule = y, y + 24
     # Umbră sub tot textul, apoi o strălucire în culoarea scenei: se citește și peste cărămizi.
     dark = Image.new("L", (W, H), 0)
     dd = ImageDraw.Draw(dark)
     dd.bitmap((0, 0), glyphs, fill=255)
-    y += 36
-    for i, row in enumerate(under):
-        dd.text((LEFT, y + drop * (i + 0.5)), row, font=small, fill=255, anchor="lm", stroke_width=3)
     layer.paste((0, 0, 0, 255), (0, 0), dark.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(9)))
     halo = glyphs.filter(ImageFilter.GaussianBlur(11)).point(lambda p: int(p * 0.5))
     layer.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (W, H), c) for c in tone], halo)))
@@ -82,12 +78,9 @@ def words(title, note, tone):
     layer.paste(ramp.resize((W, H)), (0, 0), glyphs)
     layer.putalpha(ImageChops.lighter(layer.getchannel("A"), glyphs))
     d = ImageDraw.Draw(layer)
-    if under:
-        d.line((LEFT, rule, LEFT + 150, rule), fill=tone + (255,), width=3)
-        d.polygon([(LEFT + 167, rule - 7), (LEFT + 175, rule), (LEFT + 167, rule + 7), (LEFT + 159, rule)], fill=tone + (255,))
-        d.line((LEFT + 184, rule, LEFT + 250, rule), fill=tone + (110,), width=2)
-    for i, row in enumerate(under):
-        d.text((LEFT, y + drop * (i + 0.5)), row, font=small, fill=(240, 226, 208, 255), anchor="lm")
+    d.line((LEFT, rule, LEFT + 150, rule), fill=tone + (255,), width=3)
+    d.polygon([(LEFT + 167, rule - 7), (LEFT + 175, rule), (LEFT + 167, rule + 7), (LEFT + 159, rule)], fill=tone + (255,))
+    d.line((LEFT + 184, rule, LEFT + 250, rule), fill=tone + (110,), width=2)
     return layer, glyphs, (int(top), int(bottom))
 
 
@@ -124,7 +117,7 @@ def ticket_panel(data):
         def shot_at(k):
             h, s, v = raw(k).convert("HSV").split()
             return Image.merge("HSV", (h.point(hues), s.point(depths), v)).convert("RGB")
-    text, glyphs, (top, bottom) = words(label(data.get("title"), "Tichete"), label(data.get("note")), tone)
+    text, glyphs, (top, bottom) = words(label(data.get("title"), "Tichete"), tone)
     spot = (LEFT - 8, max(0, top - 10), LEFT + ROOM + 8, min(H, bottom + 14))
     letters = glyphs.crop(spot)
     dots = grain()

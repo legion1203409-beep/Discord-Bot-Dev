@@ -296,7 +296,6 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   const scene = single ? formKindOf(guildId, single.parentId) ?? sceneFor(single.label) : "general";
   const card = await ensureAttach(channel) ? await steadyCard(() => renderCard({
     kind: "ticket-panel", type: scene, title: single?.label ?? config.panelTitle,
-    note: single && !FORM_DESCRIPTIONS.has(single.description) ? single.description : TICKET_SCENES[scene].note,
   }, guildId), [1_000]) : null;
   const image = card ? `attachment://${card.name}` : null;
   const view = { ...config, categories: group.categories, color: config.color.toLowerCase() === BRAND_HEX ? await hallColor(guildId, scene) ?? config.color : config.color };

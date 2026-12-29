@@ -27,10 +27,10 @@ export function DiscordMarkdown({ children, emojis }: { children: string; emojis
   );
 }
 
-/** Mărimea titlului, ca cel mai lung cuvânt să încapă întreg pe un rând. */
-const size = (title: string) => Math.min(title.length <= 13 ? 6.4 : title.length <= 24 ? 5.8 : title.length <= 36 ? 4.6 : 3.4, 60 / Math.max(...title.split(" ").map((word) => word.length), 1));
+/** Mărimea titlului: cel mai lung cuvânt încape întreg, iar tot titlul pe două rânduri. */
+const size = (title: string) => Math.min(8, 62 / Math.max(...title.split(" ").map((word) => word.length), 1), 132 / Math.max(title.length, 1));
 /** Sala animată, cu titlul pe ea. Cine a cerut mai puțină mișcare vede doar o poză. */
-export function TicketHall({ scene, title, note }: { scene: TicketScene; title: string; note: string }) {
+export function TicketHall({ scene, title }: { scene: TicketScene; title: string }) {
   const clean = title.replace(/<a?:\w+:\d+>/g, "").replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu, "").replace(/\s+/g, " ").trim();
   return (
     <div className="tkp-hall" style={{ "--tkp-c": TICKET_SCENES[scene].color, "--tkp-s": `${size(clean)}cqw` } as React.CSSProperties} data-scene={scene}>
@@ -38,7 +38,7 @@ export function TicketHall({ scene, title, note }: { scene: TicketScene; title: 
         <source srcSet={`/tichete/${scene}.jpg`} media="(prefers-reduced-motion: reduce)" />
         <img src={`/tichete/${scene}.webp`} alt="" width={780} height={270} loading="lazy" />
       </picture>
-      <div><b>{clean || "Tichete"}</b><i aria-hidden="true" /><span>{note}</span></div>
+      <div><b>{clean || "Tichete"}</b><i aria-hidden="true" /></div>
     </div>
   );
 }
@@ -52,13 +52,13 @@ function Press({ button }: { button: PreviewButton }) {
 }
 
 export function TicketPanelPreview({ scene, color, hall, image, thumbnail, title, body, rows = [], blocks = [], menu, actions = [], emojis, children }: {
-  scene: TicketScene; color?: string; hall: { title: string; note: string }; image?: string; thumbnail?: string; title?: string; body: string;
+  scene: TicketScene; color?: string; hall: string; image?: string; thumbnail?: string; title?: string; body: string;
   rows?: Array<{ id: string; title: string; text: string; button: PreviewButton }>; blocks?: string[]; menu?: string; actions?: PreviewButton[]; emojis?: Emojis; children?: React.ReactNode;
 }) {
   const md = (value: string) => <DiscordMarkdown emojis={emojis}>{value}</DiscordMarkdown>;
   return (
     <div className="tkp" style={{ borderLeftColor: color ?? TICKET_SCENES[scene].color }}>
-      {image ? <img className="tkp-image" src={image} alt="" loading="lazy" /> : <TicketHall scene={scene} {...hall} />}
+      {image ? <img className="tkp-image" src={image} alt="" loading="lazy" /> : <TicketHall scene={scene} title={hall} />}
       <div className="tkp-intro">{md([title ? `## ${title}` : "", body].filter((part) => part.trim()).join("\n"))}{thumbnail ? <img src={thumbnail} alt="" /> : null}</div>
       {rows.length ? <hr /> : null}
       {rows.map((row) => <div key={row.id} className="tkp-row">{md([`### ${row.title}`, row.text].filter((part) => part.trim()).join("\n"))}<Press button={row.button} /></div>)}

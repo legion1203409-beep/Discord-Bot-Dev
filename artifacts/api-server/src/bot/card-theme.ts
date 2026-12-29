@@ -90,7 +90,7 @@ export const THEME_SAMPLES = {
   welcome: { kind: "welcome", name: "Ana", number: 240, server: "Serverul tău", inviter: "Invitată de Andrei", avatar: null },
   podium: { kind: "podium", title: "Cei mai activi membri", period: "Săptămâna asta", rows: [{ name: "Maria", value: "1.240 mesaje" }, { name: "Andrei", value: "980 mesaje" }, { name: "Vlad", value: "655 mesaje" }] },
   ticket: { kind: "ticket", id: 128, type: "staff", label: "Aplicație de staff", name: "Ana", avatar: null },
-  panel: { kind: "ticket-panel", type: "", title: "Deschide un tichet", note: "Poarta e deschisă. Spune-ne ce te aduce" },
+  panel: { kind: "ticket-panel", type: "", title: "Deschide un tichet" },
   room: { kind: "room", name: "Camera Anei", owner: "Ana", state: "open", limit: 5, avatar: null },
   rulebook: { kind: "rulebook", number: "I", title: "Respectul", note: "" },
 } as const;

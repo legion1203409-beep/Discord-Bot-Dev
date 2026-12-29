@@ -483,7 +483,7 @@ function TryFlow({ kind }: { kind: FlowKind }) {
     <SectionCard title="Încearcă formularul" small="nu se trimite nimic în Discord" testId={`tickets-${kind}-try`}>
       <div className="pn-dc pn-dc-try">
         <TicketPanelPreview
-          scene={kind} hall={TICKET_SCENES[kind]} image={flow.panelImageUrl || undefined} thumbnail={flow.panelThumbnailUrl || undefined} emojis={emojis}
+          scene={kind} hall={TICKET_SCENES[kind].title} image={flow.panelImageUrl || undefined} thumbnail={flow.panelThumbnailUrl || undefined} emojis={emojis}
           title={flow.title || "Titlul panoului"} body={flow.panelDescription ?? ""} blocks={[`${stepsBlock(kind)}\n\n${flow.requirementsText ?? ""}`.trim()]}
           actions={step === null ? [{ label: flow.startButtonLabel.replace(/<a?:\w+:\d+>/g, "").trim() || "Începe", tone: START_TONES[kind], onClick: () => setStep(0), testId: `tickets-${kind}-try-start` }, { label: "📋 Ce îmi trebuie?", tone: "plain" }] : []}
         />
@@ -763,7 +763,7 @@ function ManyTickets({ tickets, categories, color }: { tickets: SupportTickets; 
   const many = categories.length > 10;
   return (
     <TicketPanelPreview
-      scene="general" color={color} hall={{ title: tickets.panelTitle, note: TICKET_SCENES.general.note }} body={tickets.panelDescription}
+      scene="general" color={color} hall={tickets.panelTitle} body={tickets.panelDescription}
       rows={many ? [] : categories.map((category, index) => ({ id: category.id, title: `${category.emoji} ${category.label || "…"}`, text: category.description, button: { label: openLabel(category.label), tone: ROW_TONES[index % 4]! } }))}
       blocks={[many ? categories.map((category) => `${category.emoji} **${category.label}**${category.description ? ` · ${category.description}` : ""}`).join("\n") : HOW_IT_WORKS]}
       menu={many ? "Alege categoria tichetului" : undefined}

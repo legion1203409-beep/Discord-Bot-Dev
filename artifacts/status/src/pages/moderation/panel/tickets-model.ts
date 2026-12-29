@@ -395,7 +395,7 @@ export function singlePanel(config: any, category: SupportCategory) {
   const own = !["", ...FORM_DESCRIPTIONS].includes(category.description.trim());
   const flow = form && !own ? flowOf(config, form) : undefined, open = openLabel(category.label);
   return {
-    scene, hall: { title: category.label, note: own ? category.description : TICKET_SCENES[scene].note },
+    scene, hall: category.label,
     title: flow?.title ?? `${category.emoji} ${category.label || "…"}`, body: flow?.panelDescription ?? (category.description || "Apasă butonul și spune-ne despre ce e vorba."),
     blocks: [[stepsBlock(form ? scene : "general"), flow?.requirementsText?.trim()].filter(Boolean).join("\n\n")],
     button: `${category.emoji} ${flow?.startButtonLabel.replace(/<a?:\w+:\d+>/g, "").trim() || (open === "Deschide" ? "Deschide tichetul" : open)}`,

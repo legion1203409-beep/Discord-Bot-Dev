@@ -26,7 +26,7 @@ type CardInput =
   | { kind: "ticket-verdict"; id: number | null; type: string; label: string; name: string; verdict: TicketVerdict; avatar: Buffer | null }
   | { kind: "penalties"; steps: Array<{ when: string; action: "warn" | "mute" | "kick" | "ban"; name: string; detail: string }>; theme?: object }
   | { kind: "rulebook"; number: string; title: string; note: string; theme?: object }
-  | { kind: "ticket-panel"; type: string; title: string; note: string }
+  | { kind: "ticket-panel"; type: string; title: string }
   | { kind: "treasure"; hint: string; clear: boolean; xp: number; bricks: number }
   | { kind: "treasure-found"; name: string; xp: number; bricks: number; avatar: Buffer | null }
   | { kind: "home"; name: string; level: number; step: string; avatar: Buffer | null }
