@@ -694,6 +694,10 @@ function appealClarificationCleanupRow(caseId: string, clarificationId: string):
   );
 }
 
+/** Un tichet mai vechi de atât, fără formularul botului, a fost dus altfel: nu-l mai deranjăm. */
+const SETTLED_TICKET_AGE_MS = 24 * 60 * 60 * 1000;
+const NO_DEADLINE_TEXT = "Completează formularul când ești gata. Tichetul acesta nu se șterge singur.";
+
 export function ticketPanelPayload(
   kind: OracleTicketKind,
   deadline = ticketDeadlineForChannel(undefined),
@@ -715,9 +719,9 @@ export function ticketPanelPayload(
         { name: "📖 Bine de știut", value: flow.requirementsText.slice(0, 1_024), inline: false },
         {
           name: "⏳ Termen și stare",
-          value:
-            `Completează ticketul până la <t:${Math.floor(deadline / 1000)}:F> ` +
-            `(<t:${Math.floor(deadline / 1000)}:R>).`,
+          value: deadline <= Date.now() ? NO_DEADLINE_TEXT
+            : `Completează ticketul până la <t:${Math.floor(deadline / 1000)}:F> ` +
+              `(<t:${Math.floor(deadline / 1000)}:R>).`,
           inline: false,
         },
       )
@@ -778,7 +782,7 @@ export function ticketPanelPayload(
     )
     .addFields({
       name: "⏳ Termen și stare",
-      value:
+      value: deadline <= Date.now() ? NO_DEADLINE_TEXT :
         `Completează ticketul până la <t:${Math.floor(deadline / 1000)}:F> ` +
         `(<t:${Math.floor(deadline / 1000)}:R>).\n` +
         `Avertismentele vin după ${getTicketConfig(guildId).firstWarningMinutes} și ` +
@@ -926,6 +930,9 @@ export async function postTicketPanelIfMissing(
       return false;
     }
 
+    const createdAt = (channel as { createdTimestamp?: number | null }).createdTimestamp;
+    if (!isTicketLobby(channel) && typeof createdAt === "number" && Date.now() - createdAt > SETTLED_TICKET_AGE_MS) return false;
+
     let interactiveSent = false;
     try {
       // Biletul stă liber deasupra panoului, ca editările de mai târziu ale panoului să nu-l piardă.
@@ -1049,7 +1056,10 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
   // Un tichet e privat și al cuiva. Panoul public, un canal de staff sau unul mutat din greșeală
   // în categorie nu e tichet: nu primește avertismente și nu se șterge niciodată singur.
   const isTicket = () => !seenByEveryone(channel) && ticketMemberOverwrites(candidate).length > 0;
-  if (!isTicket()) {
+  // Termenul a trecut înainte să-l urmărim (categorie legată abia acum, bot oprit): membrul nu a fost
+  // avertizat, deci tichetul rămâne și îl închide staff-ul.
+  const deadline = ticketDeadlineForChannel(candidate);
+  if (!isTicket() || deadline <= Date.now()) {
     for (const timer of ticketWarningTimers.get(candidate.id) ?? []) clearTimeout(timer);
     ticketWarningTimers.delete(candidate.id);
     ticketDeletionTimers.delete(candidate.id);
@@ -1062,7 +1072,6 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
   const deleteChannel = candidate.delete;
   if (!deleteChannel) return;
 
-  const deadline = ticketDeadlineForChannel(candidate);
   const ticketConfig = getTicketConfig(candidate.guildId);
   const sendWarning = async (warningNumber: 1 | 2): Promise<void> => {
     const channelId = candidate.id!;

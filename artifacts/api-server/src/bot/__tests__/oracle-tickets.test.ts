@@ -491,14 +491,16 @@ describe("Oracle ticket categories", () => {
       const staffOnly = place("staff-chat", [{ id: "role-1", type: 0, allow: { has: () => true } }]);
       const madePublic = Object.assign(place("made-public", [applicant]), { createdTimestamp: Date.now() });
       const old = place("old-ticket", [applicant]);
-      for (const channel of [open, staffOnly, madePublic, old]) scheduleIncompleteTicketDeletion(channel);
+      const late = Object.assign(place("late-ticket", [applicant]), { createdTimestamp: Date.now() - 2 * INCOMPLETE_TICKET_TIMEOUT_MS });
+      const recent = Object.assign(place("recent-ticket", [applicant]), { createdTimestamp: Date.now() });
+      for (const channel of [open, staffOnly, madePublic, old, late, recent]) scheduleIncompleteTicketDeletion(channel);
       madePublic.sees = true;
       await vi.advanceTimersByTimeAsync(2 * INCOMPLETE_TICKET_TIMEOUT_MS);
-      for (const channel of [open, staffOnly, madePublic]) {
+      for (const channel of [open, staffOnly, madePublic, old, late]) {
         expect(channel.delete).not.toHaveBeenCalled();
         expect(channel.send).not.toHaveBeenCalled();
       }
-      expect(old.delete).toHaveBeenCalledTimes(1);
+      expect(recent.delete).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
@@ -600,6 +602,18 @@ describe("Oracle ticket categories", () => {
     expect(send).not.toHaveBeenCalled();
     expect(await postTicketPanelIfMissing(channel, "help_report", "bot-1")).toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("un tichet vechi, fără formular, rămâne neatins; unul de azi îl primește, fără termen trecut", async () => {
+    const make = (id: string, hours: number) => ({
+      id, createdTimestamp: Date.now() - hours * 3_600_000, isTextBased: () => true,
+      messages: { fetch: vi.fn().mockResolvedValue([]) }, send: vi.fn().mockResolvedValue({ id: "p" }),
+    });
+    const settled = make("settled-partnership", 24 * 30), today = make("today-partnership", 3);
+    expect(await postTicketPanelIfMissing(settled as never, "partnership", "bot-1")).toBe(false);
+    expect(settled.send).not.toHaveBeenCalled();
+    expect(await postTicketPanelIfMissing(today as never, "partnership", "bot-1")).toBe(true);
+    expect(JSON.stringify(today.send.mock.calls[0]![0])).toContain("nu se șterge singur");
   });
 
   it("does not mistake ordinary ticket actions for a panel", () => {
