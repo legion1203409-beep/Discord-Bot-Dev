@@ -7,7 +7,8 @@ export class SetupDraftRevisionConflictError extends Error {
   }
 }
 
-async function ensureDraftTable(): Promise<void> {
+/** Se face și la pornire: altfel lipsește din baza de lucru, iar Publish vrea să-l șteargă din cea adevărată. */
+export async function ensureDraftTable(): Promise<void> {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS discord_server_setup_drafts (
       guild_id text NOT NULL,

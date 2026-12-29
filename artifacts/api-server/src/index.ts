@@ -202,5 +202,6 @@ app.listen(port, (err) => {
     import("./bot/thanks").then(({ ensureThanksTable }) => ensureThanksTable()),
     import("./bot/suggestions").then(({ ensureSuggestionsTables }) => ensureSuggestionsTables()),
     import("./moderation/config-assistant").then(({ ensureAssistantTable }) => ensureAssistantTable()),
+    import("./moderation/server-setup-drafts").then(({ ensureDraftTable }) => ensureDraftTable()),
   ]).catch((error) => logger.warn({ err: error }, "Could not prepare staff rank / assistant tables"));
 });
