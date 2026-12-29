@@ -1,4 +1,5 @@
 import { EmbedBuilder, type Client } from "discord.js";
+import { allianceCardWithoutInvite } from "./alliance-post";
 import { extractInviteCodes } from "../promo/parse";
 import { logger } from "../lib/logger";
 import { getTicketConfig } from "./ticket-config";
@@ -70,6 +71,13 @@ async function markAnnouncementInviteExpired(
 
   const rawInvite = progress.answers?.invite ?? "";
   const inviteCode = extractInviteCodes(rawInvite)[0] ?? "";
+  const card = allianceCardWithoutInvite(message, (text) => removeInviteFromText(text, rawInvite, inviteCode), inviteCode);
+  if (card) {
+    await message.edit({ components: card, allowedMentions: { parse: [] } });
+    await markTicketAllianceInviteRemoved(record.sourceChannelId, record.applicantId);
+    logger.info({ sourceChannelId: record.sourceChannelId, channelId, messageId }, "Expired partnership invite removed from its public card");
+    return;
+  }
   const content = removeInviteFromText(message.content, rawInvite, inviteCode);
   const embeds = message.embeds.map((source) => {
     const embed = EmbedBuilder.from(source);

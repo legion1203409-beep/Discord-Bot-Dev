@@ -93,6 +93,7 @@ import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import {
+  handleAllianceTagChoice,
   handleTicketButton,
   handleTicketModal,
   handleTicketQuestionModal,
@@ -5718,6 +5719,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       dispatch(handleRoomInteraction(interaction));
       return;
     }
+    if (interaction.isRoleSelectMenu() && interaction.customId.startsWith("ticket_alliance_")) {
+      dispatch(handleAllianceTagChoice(interaction));
+      return;
+    }
     if (interaction.isUserSelectMenu() && interaction.customId.startsWith("tichet_")) {
       dispatch(handleSupportTicketInteraction(interaction));
       return;
@@ -6418,6 +6423,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
 
     if (isRoomInteraction(interaction)) {
       dispatch(handleRoomInteraction(interaction));
+      return;
+    }
+    if (interaction.isRoleSelectMenu() && interaction.customId.startsWith("ticket_alliance_")) {
+      dispatch(handleAllianceTagChoice(interaction));
       return;
     }
     if (interaction.isUserSelectMenu() && interaction.customId.startsWith("tichet_")) {

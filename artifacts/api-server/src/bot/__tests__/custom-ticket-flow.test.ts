@@ -934,6 +934,27 @@ describe("custom ticket flows in Discord", () => {
     expect((last.sentPayloads.at(-1) as { components: unknown[] }).components).toHaveLength(0);
   });
 
+  it("„Verifică regulile” îi arată staffului rezultatul, nu doar schimbă mesajul de mai sus", async () => {
+    configureFlows({ partnership: customFlow("partnership", "notify_staff") });
+    persistence.records.set(`rules-channel:${USER_ID}`, {
+      currentStep: 8, panelMessageId: "panel-1", responseMessageId: "review", status: "completed",
+      answers: { server_name: "Umbre", invite: "https://discord.gg/umbre", description: "Joc" },
+    });
+    const press = async (edit: () => Promise<unknown>) => {
+      const followUp = vi.fn(async (_payload: unknown) => undefined);
+      await handleTicketButton({
+        customId: `ticket_alliance_rules_${USER_ID}`, channelId: "rules-channel", guildId: GUILD_ID,
+        user: { id: USER_ID, username: "Staff" }, member: { roles: [STAFF_ROLE_ID] },
+        client: { fetchInvite: async () => ({ memberCount: 1070, presenceCount: 109, expiresAt: null, guild: { name: "Umbre", nsfwLevel: 0, features: [] } }) },
+        message: { id: "review", components: [], edit }, deferUpdate: vi.fn(async () => undefined), followUp, reply: vi.fn(),
+      } as unknown as ButtonInteraction);
+      expect(followUp).toHaveBeenCalledTimes(1);
+      return JSON.stringify(followUp.mock.calls[0]![0]);
+    };
+    expect(await press(async () => undefined)).toMatch(/Regulile alianței.*1\D?070 membri/);
+    expect(await press(async () => { throw new Error("Unknown Message"); })).toContain("Regulile alianței");
+  });
+
   it("does not warn or delete a completed keep-open ticket after scheduling from persisted progress", async () => {
     vi.useFakeTimers();
     try {

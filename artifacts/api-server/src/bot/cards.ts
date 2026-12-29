@@ -25,7 +25,7 @@ type CardInput =
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
   | { kind: "ticket-verdict"; id: number | null; type: string; label: string; name: string; verdict: TicketVerdict; avatar: Buffer | null }
   /** Sala 3D de sus din tichete, verificare și regulament; `number` = sigiliul capitolului. */
-  | { kind: "hall"; scene: string; title: string; number?: string; theme?: object }
+  | { kind: "hall"; scene: string; title: string; number?: string; theme?: object; /** Iconița serverului partener, lângă titlu. */ avatar?: Buffer | null }
   | { kind: "treasure"; hint: string; clear: boolean; xp: number; bricks: number }
   | { kind: "treasure-found"; name: string; xp: number; bricks: number; avatar: Buffer | null }
   | { kind: "home"; name: string; level: number; step: string; avatar: Buffer | null }

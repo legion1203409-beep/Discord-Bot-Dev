@@ -406,11 +406,12 @@ function AlliancesCard() {
         />
         {on && !tickets.alliancePublicChannelId ? <NoteRow tone="warn">Alege canalul alianțelor; fără el, publicarea automată nu poate funcționa.</NoteRow> : null}
         <Seg
-          label="Forma anunțului" value={tickets.allianceAnnouncementMode === "embed" ? "embed" : "text"} testId="tickets-alliances-mode"
-          options={[["text", "Text simplu"], ["embed", "Embed"]]} onChange={(next) => set(["tickets", "allianceAnnouncementMode"], next)}
+          label="Forma anunțului" value={tickets.allianceAnnouncementMode === "embed" || tickets.allianceAnnouncementMode === "card" ? tickets.allianceAnnouncementMode : "text"} testId="tickets-alliances-mode"
+          hint="Cardul 3D pune sala cu numele și iconița serverului partener, membrii și butonul „Intră pe server”."
+          options={[["card", "Card 3D"], ["embed", "Embed"], ["text", "Text simplu"]]} onChange={(next) => set(["tickets", "allianceAnnouncementMode"], next)}
         />
         <ImageUrlField
-          label="Imaginea mare a anunțului" hint="Sub anunț." value={tickets.allianceAnnouncementImageUrl ?? ""}
+          label="Imaginea mare a anunțului" hint="Sub anunț. La Card 3D ia locul sălii." value={tickets.allianceAnnouncementImageUrl ?? ""}
           onChange={(next) => { set(["tickets", "allianceAnnouncementImageUrl"], next); set(["tickets", "allianceAnnouncementImageMode"], next ? "large" : "none"); }}
         />
         <ImageUrlField

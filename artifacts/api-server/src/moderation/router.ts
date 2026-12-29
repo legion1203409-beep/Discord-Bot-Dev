@@ -973,7 +973,7 @@ export const botControlSchema = z.object(
     // The server on which approved alliances are published; empty switches publishing off.
     allianceOwnerGuildId: snowflake.or(z.literal("")),
     allianceAnnouncementTemplate: z.string().trim().max(2_000).optional(),
-    allianceAnnouncementMode: z.enum(["text", "embed"]).optional(),
+    allianceAnnouncementMode: z.enum(["text", "embed", "card"]).optional(),
     allianceAnnouncementImageUrl: z.string().trim().max(2_000).refine((value) => isMessageImageUrl(value), "Imaginea trebuie să fie HTTPS sau încărcată în storage.").optional(),
     allianceAnnouncementThumbnailUrl: z.string().trim().max(2_000).refine((value) => isMessageImageUrl(value), "Thumbnail-ul trebuie să fie HTTPS sau încărcat în storage.").optional(),
     allianceAnnouncementImageMode: z.enum(["none", "large", "thumbnail"]).optional(),

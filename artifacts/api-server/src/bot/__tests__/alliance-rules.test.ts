@@ -1,3 +1,4 @@
+import { Invite } from "discord.js";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ALLIANCE_RULES, allianceRulesEmbed, evaluateAllianceRules, inviteCode, inviteFacts } from "../alliance-rules";
 import { allianceMentionPayload, partnershipToolsRow } from "../ticket-ui";
@@ -20,6 +21,13 @@ describe("alliance rules", () => {
     expect(allianceRulesEmbed(bad).toJSON().description).toContain("Nu trece 5 reguli");
   });
 
+  it("numără membrii dintr-o invitație adevărată discord.js", async () => {
+    const client = { options: {}, guilds: { cache: new Map(), resolve: () => null }, channels: { resolve: () => null }, users: { resolve: () => null } };
+    const invite = Reflect.construct(Invite as never, [client, { code: "abc", type: 0, approximate_member_count: 1070, approximate_presence_count: 109, expires_at: null }]);
+    const result = await inviteFacts({ fetchInvite: async () => invite }, "discord.gg/abc");
+    expect(result).toMatchObject({ valid: true, members: 1070, online: 109, expiresAt: null });
+  });
+
   it("says when the invite cannot be checked", async () => {
     const result = await inviteFacts({ fetchInvite: async () => { throw new Error("Unknown Invite"); } }, "discord.gg/gone");
     expect(result.valid).toBe(false);
@@ -31,8 +39,12 @@ describe("alliance rules", () => {
     expect(allianceMentionPayload("123456789012345678", true)).toMatchObject({ content: "<@&123456789012345678>", allowedMentions: { roles: ["123456789012345678"] } });
     expect(allianceMentionPayload("everyone", false)).toBeNull();
     const ids = partnershipToolsRow("1", true, "everyone").components.map((button) => (button.toJSON() as { custom_id?: string; label?: string }));
-    expect(ids.map((item) => item.custom_id)).toEqual(["ticket_alliance_rules_1", "ticket_alliance_ping_1"]);
+    expect(ids.map((item) => item.custom_id)).toEqual(["ticket_alliance_rules_1", "ticket_alliance_ping_1", "ticket_alliance_tag_1"]);
     expect(ids[1]!.label).toContain("@everyone");
+    // Fără tag ales, butonul nu mai e blocat: de acolo se alege.
+    const none = partnershipToolsRow("1", false, "").components.map((button) => button.toJSON() as { custom_id?: string; label?: string; disabled?: boolean });
+    expect(none.at(-1)).toMatchObject({ custom_id: "ticket_alliance_tag_1", label: "🔔 Alege tag-ul" });
+    expect(none.some((item) => item.disabled)).toBe(false);
     expect(normalizeTicketConfig({ allianceMention: "nope" }).allianceMention).toBe("");
   });
 });

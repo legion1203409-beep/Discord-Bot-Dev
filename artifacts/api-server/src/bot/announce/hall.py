@@ -160,7 +160,17 @@ def colors_of(sheet):
     return palette
 
 
-def draw(scene, title, number, theme):
+def crest(layer, cx, cy, radius, icon, tone):
+    """Iconița serverului partener, în inel de aur, cu lumina sălii în jur."""
+    halo = Image.new("RGBA", layer.size)
+    ImageDraw.Draw(halo).ellipse((cx - radius - 12, cy - radius - 12, cx + radius + 12, cy + radius + 12), fill=tone + (190,))
+    layer.alpha_composite(halo.filter(ImageFilter.GaussianBlur(16)))
+    for grow, color in ((9, (92, 54, 22)), (7, (246, 206, 118)), (3, (38, 20, 14))):
+        base.disc(layer, cx, cy, radius + grow, color + (255,))
+    layer.alpha_composite(icon, (cx - radius, cy - radius))
+
+
+def draw(scene, title, number, theme, icon=None):
     reel, tone = film(scene), TONES[scene]
     height, count = reel.height, reel.n_frames
 
@@ -177,9 +187,11 @@ def draw(scene, title, number, theme):
         def shot_at(k):
             h, s, v = raw(k).convert("HSV").split()
             return Image.merge("HSV", (h.point(hues), s.point(depths), v)).convert("RGB")
-    text, glyphs, spot = words(title, tone, height, number)
+    text, glyphs, spot = words(title, tone, height, number or icon)
     if number:
         wax_seal(text, LEFT + 50, height // 2, 48, number, rgb(theme["seal"]))
+    elif icon:
+        crest(text, LEFT + 52, height // 2, icon.width // 2, icon, tone)
     letters, dots = glyphs.crop(spot), grain(height)
     # Dunga de lumină, înclinată, care trece o dată peste titlu.
     band = Image.new("L", (190, height), 0)
@@ -221,7 +233,9 @@ def draw(scene, title, number, theme):
 
 
 def panel(data):
-    """Un banner cu titlu: {scene, title, number, theme}."""
+    """Un banner cu titlu: {scene, title, number, theme, avatar}."""
     from cards import label
     scene = data.get("scene") if data.get("scene") in TONES else "general"
-    return draw(scene, label(data.get("title"), "Regat"), label(data.get("number")), data.get("theme") or REALM)
+    # Din numele cu litere pe care fontul nu le are rămân uneori doar despărțitorii.
+    title = label(data.get("title")).strip(" |·•~") or ("Alianță nouă" if scene == "partnership" else "Regat")
+    return draw(scene, title, label(data.get("number")), data.get("theme") or REALM, base.picture(data.get("avatar"), 104))

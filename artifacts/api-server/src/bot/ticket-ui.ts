@@ -12,6 +12,8 @@ import {
   ModalBuilder,
   ModalSubmitInteraction,
   PermissionFlagsBits,
+  RoleSelectMenuBuilder,
+  type RoleSelectMenuInteraction,
   StringSelectMenuInteraction,
   TextInputBuilder,
   TextInputStyle,
@@ -21,8 +23,9 @@ import {
 import { randomUUID } from "node:crypto";
 import { handleWebAppealButton, handleWebAppealModal } from "../moderation/appeals-ui";
 import { logger } from "../lib/logger";
+import { alliancePost, allianceCardText, allianceHall, pingByDefault, usesAllianceCard, type AlliancePostInput } from "./alliance-post";
 import { checkAllianceRules } from "./alliance-rules";
-import { loadAllianceRecruitmentText } from "./db";
+import { loadAllianceRecruitmentText, saveTicketConfig } from "./db";
 import { moderationStore } from "../moderation/store";
 import { IMG } from "./assets";
 import {
@@ -39,7 +42,7 @@ import {
 import type { CardFile, TicketVerdict } from "./cards";
 import type { OracleTicketKind } from "./oracle-chat";
 import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./staff-test";
-import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
+import { DEFAULT_TICKET_CONFIG, getTicketConfig, setTicketConfig, type TicketFlowConfig } from "./ticket-config";
 import { giveAcceptRoles } from "./accept-roles";
 import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
 import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, botTicketOpener, isTicketLobby, ownedTicketTopic, privateTicketName, privateTicketOverwrites, seenByEveryone, ticketOwnerFromTopic } from "./ticket-lobby";
@@ -1651,11 +1654,11 @@ export function partnershipToolsRow(userId: string, ping: boolean, mention: stri
   const label = mention === "everyone" ? "@everyone" : mention === "here" ? "@here" : mention ? "rolul ales" : "";
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`ticket_alliance_rules_${userId}`).setLabel("🔍 Verifică regulile").setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
+    ...(label ? [new ButtonBuilder()
       .setCustomId(`ticket_alliance_ping_${userId}`)
-      .setLabel(ping && label ? `🔔 Tag la publicare: ${label}` : label ? "🔕 Fără tag la publicare" : "🔕 Tag: alege-l în panou")
-      .setStyle(ping && label ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setDisabled(!label),
+      .setLabel(ping ? `🔔 Tag la publicare: ${label}` : "🔕 Fără tag la publicare")
+      .setStyle(ping ? ButtonStyle.Primary : ButtonStyle.Secondary)] : []),
+    new ButtonBuilder().setCustomId(`ticket_alliance_tag_${userId}`).setLabel(label ? "✏️ Alt tag" : "🔔 Alege tag-ul").setStyle(ButtonStyle.Secondary),
   );
 }
 
@@ -1666,7 +1669,7 @@ export function allianceMentionPayload(mention: string, ping: boolean): { conten
   return { content: `<@&${mention}>`, allowedMentions: { parse: [], roles: [mention] } };
 }
 
-/** Rezumatul, regulile și previzualizarea, la verificarea alianței. */
+/** Rezumatul, regulile și previzualizarea. `keepHall` = sala e deja în mesaj și nu s-a schimbat, deci nu se mai desenează. */
 async function allianceReviewPayload(
   client: ModalSubmitInteraction["client"],
   guildId: string | null,
@@ -1674,20 +1677,76 @@ async function allianceReviewPayload(
   applicantId: string,
   state: TicketProgressRecord,
   fallbackName: string,
+  keepHall = false,
 ) {
   const ticketConfig = getTicketConfig(guildId);
-  const answers = state.answers!;
-  const [preview, rules] = await Promise.all([
-    allianceAnnouncementPreview(client, guildId, answers, state.applicantUsername ?? fallbackName, applicantId),
+  const answers = state.answers!, name = state.applicantUsername ?? fallbackName;
+  const [input, rules] = await Promise.all([
+    alliancePostInput(client, guildId, answers, name, applicantId),
     checkAllianceRules(client as never, ticketConfig.allianceRules, answers, `ticket_progress:${channelId}:${applicantId}`)
       .catch(() => null),
   ]);
-  const ping = state.alliancePing ?? Boolean(ticketConfig.allianceMention);
-  const draft = partnershipDraftEmbed(state.applicantUsername ?? fallbackName, answers);
+  const preview = await allianceAnnouncementPreview(input, keepHall);
+  const ping = state.alliancePing ?? pingByDefault(ticketConfig.allianceMention, input.stats.totalMembers);
   return {
-    embeds: reviewEmbeds(draft, preview, rules?.embed),
-    components: [partnershipPublishRow(applicantId), partnershipToolsRow(applicantId, ping, ticketConfig.allianceMention)],
+    payload: {
+      embeds: reviewEmbeds(partnershipDraftEmbed(name, answers), preview.embed, rules?.embed),
+      components: [partnershipPublishRow(applicantId), partnershipToolsRow(applicantId, ping, ticketConfig.allianceMention)],
+      ...(keepHall ? {} : { files: preview.files, attachments: [] }),
+    },
+    rulesEmbed: rules?.embed ?? null,
   };
+}
+
+/** Sala din previzualizare e deja în mesaj? */
+const hasHall = (message: { attachments?: { some?: (test: (file: { name: string }) => boolean) => boolean } }) => message.attachments?.some?.((file) => file.name === HALL_FILE) === true;
+
+/** Cine poate schimba tag-ul alianțelor pentru tot serverul. */
+const canChooseTag = (interaction: ButtonInteraction | RoleSelectMenuInteraction) =>
+  memberHasStaffReviewRole(interaction.member, getTicketConfig(interaction.guildId).staffReviewRoleId) && interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) === true;
+
+function allianceTagMenu(applicantId: string) {
+  const button = (value: string, label: string) => new ButtonBuilder().setCustomId(`ticket_alliance_tagset_${value}_${applicantId}`).setLabel(label).setStyle(ButtonStyle.Secondary);
+  return {
+    content: "🔔 **Pe cine anunță botul când publică o alianță?**\nAlege un rol sau apasă un buton. Rămâne așa la toate alianțele; pentru una anume îl poți opri din tichet.",
+    components: [
+      new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(new RoleSelectMenuBuilder().setCustomId(`ticket_alliance_tagrole_${applicantId}`).setPlaceholder("Alege rolul")),
+      new ActionRowBuilder<ButtonBuilder>().addComponents(button("here", "@here"), button("everyone", "@everyone"), button("none", "Fără tag")),
+    ],
+  };
+}
+
+/** Salvează tag-ul ales din Discord și îl arată pe butonul din tichet. */
+export async function handleAllianceTagChoice(interaction: ButtonInteraction | RoleSelectMenuInteraction): Promise<boolean> {
+  const picked = /^ticket_alliance_tag(?:set_(here|everyone|none)|role)_(\d+)$/.exec(interaction.customId);
+  if (!picked || !interaction.guildId || !interaction.channelId) return false;
+  if (!canChooseTag(interaction)) {
+    await interaction.reply({ content: "🛡️ Tag-ul îl alege cineva din staff care poate gestiona serverul.", flags: MessageFlags.Ephemeral });
+    return true;
+  }
+  const mention = interaction.isRoleSelectMenu() ? interaction.values[0] ?? "" : picked[1] === "none" ? "" : picked[1]!;
+  if (mention === interaction.guildId) {
+    await interaction.reply({ content: "Pentru toți membrii apasă butonul **@everyone**.", flags: MessageFlags.Ephemeral });
+    return true;
+  }
+  await interaction.deferUpdate();
+  const next = { ...getTicketConfig(interaction.guildId), allianceMention: mention };
+  await saveTicketConfig(interaction.guildId, next);
+  setTicketConfig(interaction.guildId, next);
+  await interaction.editReply({
+    content: mention ? `✅ De acum, la publicarea unei alianțe botul anunță ${mention === "here" || mention === "everyone" ? `@${mention}` : `<@&${mention}>`}.` : "✅ De acum, alianțele se publică fără tag.",
+    components: [], allowedMentions: { parse: [] },
+  });
+  const applicantId = picked[2]!, state = await getTicketProgress(interaction.channelId, applicantId, true);
+  if (!state?.answers || state.status !== "completed" || state.alliancePosted || !state.responseMessageId) return true;
+  // Alegerea de acum contează mai mult decât un „fără tag” apăsat înainte.
+  if (state.alliancePing !== undefined) { delete state.alliancePing; await persistTicketProgress(interaction.channelId, applicantId, state); }
+  const message = await interaction.channel?.messages.fetch(state.responseMessageId).catch(() => null);
+  if (message) {
+    const { payload } = await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, "Reprezentant", hasHall(message));
+    await message.edit(payload).catch((err) => logger.warn({ err, channelId: interaction.channelId }, "Alliance review message could not be refreshed"));
+  }
+  return true;
 }
 
 export interface AllianceInviteStats {
@@ -1695,6 +1754,8 @@ export interface AllianceInviteStats {
   onlineMembers: number | null;
   expiresAt: string | null;
   expiryChecked: boolean;
+  /** Iconița serverului partener, pentru card. */
+  iconUrl?: string | null;
 }
 
 interface AllianceInviteClient {
@@ -1726,20 +1787,22 @@ export async function fetchAllianceInviteStats(
         invite: string,
         options: { withCounts: boolean },
       ) => Promise<{
-        approximateMemberCount?: number | null;
-        approximatePresenceCount?: number | null;
+        memberCount?: number | null;
+        presenceCount?: number | null;
         expiresAt?: Date | null;
+        guild?: { iconURL?: (options: { extension: "png"; size: 256; forceStatic: true }) => string | null } | null;
       }>
     )(invite.trim(), { withCounts: true });
     return {
-      totalMembers: typeof fetched.approximateMemberCount === "number"
-        ? fetched.approximateMemberCount
+      totalMembers: typeof fetched.memberCount === "number"
+        ? fetched.memberCount
         : null,
-      onlineMembers: typeof fetched.approximatePresenceCount === "number"
-        ? fetched.approximatePresenceCount
+      onlineMembers: typeof fetched.presenceCount === "number"
+        ? fetched.presenceCount
         : null,
       expiresAt: fetched.expiresAt?.toISOString() ?? null,
       expiryChecked: true,
+      iconUrl: fetched.guild?.iconURL?.({ extension: "png", size: 256, forceStatic: true }) ?? null,
     };
   } catch (error) {
     logger.debug({ error }, "Alliance invite counts are unavailable");
@@ -2201,40 +2264,10 @@ async function publishCompletedAlliance(
 
   let publicMessageSent = false;
   try {
-    const inviteStats = await fetchAllianceInviteStats(
-      interaction.client,
-      claimedState.answers?.invite,
-    );
-    const announcementText = allianceAnnouncementText(
-      claimedState.answers!,
-      claimedState.applicantUsername ?? interaction.user.username,
-      applicantId,
-      ticketConfig.allianceAnnouncementTemplate,
-      inviteStats,
-    );
-    const announcementImageEmbed = allianceAnnouncementImageEmbed(
-      ticketConfig.allianceAnnouncementImageUrl,
-      ticketConfig.allianceAnnouncementImageMode,
-      ticketConfig.allianceAnnouncementThumbnailUrl,
-    );
-    const publicMessage = await publicChannel.send({
-      ...(ticketConfig.allianceAnnouncementMode === "embed"
-        ? {
-            embeds: [
-              allianceAnnouncementEmbed(
-                announcementText,
-                ticketConfig.allianceAnnouncementImageUrl,
-                ticketConfig.allianceAnnouncementImageMode,
-                ticketConfig.allianceAnnouncementThumbnailUrl,
-              ),
-            ],
-          }
-        : {
-            content: announcementText,
-            ...(announcementImageEmbed ? { embeds: [announcementImageEmbed] } : {}),
-          }),
-      allowedMentions: { parse: [], users: [applicantId] },
-    });
+    const input = await alliancePostInput(interaction.client, guildId, claimedState.answers!, claimedState.applicantUsername ?? interaction.user.username, applicantId);
+    const inviteStats = input.stats;
+    const { payload } = await alliancePost(input, publicChannel, null);
+    const publicMessage = await publicChannel.send({ ...payload, allowedMentions: { parse: [], users: [applicantId] } });
     publicMessageSent = true;
     const finishedState = await finishTicketAlliancePublication(
       channelId,
@@ -2346,48 +2379,34 @@ async function updateAutoPublishedAllianceSummary(
   }
 }
 
-/**
- * Previzualizarea anunțului de alianță: exact textul și imaginea care vor
- * apărea în canalul alianțelor, puse într-un embed vizibil doar în tichet.
- */
-async function allianceAnnouncementPreview(
-  client: ModalSubmitInteraction["client"],
-  guildId: string | null,
-  answers: Record<string, string>,
-  applicantUsername: string,
-  applicantId: string,
-): Promise<EmbedBuilder> {
-  const ticketConfig = getTicketConfig(guildId);
-  const inviteStats = await fetchAllianceInviteStats(client, answers.invite).catch(() => ({
-    totalMembers: null, onlineMembers: null, expiresAt: null, expiryChecked: false,
-  }));
-  const text = allianceAnnouncementText(
-    answers,
-    applicantUsername,
-    applicantId,
-    ticketConfig.allianceAnnouncementTemplate,
-    inviteStats,
-  );
-  const embed = ticketConfig.allianceAnnouncementMode === "embed"
-    ? allianceAnnouncementEmbed(
-        text.slice(0, 4_000),
-        ticketConfig.allianceAnnouncementImageUrl,
-        ticketConfig.allianceAnnouncementImageMode,
-        ticketConfig.allianceAnnouncementThumbnailUrl,
-      )
-    : (() => {
-        const plain = new EmbedBuilder().setColor(0x2b2d31).setDescription(text.slice(0, 4_000));
-        const image = allianceAnnouncementImageEmbed(
-          ticketConfig.allianceAnnouncementImageUrl,
-          ticketConfig.allianceAnnouncementImageMode,
-          ticketConfig.allianceAnnouncementThumbnailUrl,
-        );
-        const imageData = image?.data;
-        if (imageData?.image?.url) plain.setImage(imageData.image.url);
-        if (imageData?.thumbnail?.url) plain.setThumbnail(imageData.thumbnail.url);
-        return plain;
-      })();
-  return embed.setAuthor({ name: "👁️ Previzualizare · așa va arăta anunțul publicat" });
+/** Ce știe botul despre o alianță, gata pentru anunț și pentru previzualizare. */
+async function alliancePostInput(client: ModalSubmitInteraction["client"], guildId: string | null, answers: Record<string, string>, applicantName: string, applicantId: string): Promise<AlliancePostInput> {
+  return {
+    guildId: guildId ?? "", guildName: client.guilds?.cache?.get(guildId ?? "")?.name ?? "Regatul Cenușii", answers, applicantId, applicantName,
+    config: getTicketConfig(guildId), stats: await fetchAllianceInviteStats(client, answers.invite),
+  };
+}
+
+/** Previzualizarea anunțului, într-un embed vizibil doar în tichet: textul și poza care apar în canalul alianțelor. */
+async function allianceAnnouncementPreview(input: AlliancePostInput, attached: boolean): Promise<{ embed: EmbedBuilder; files: CardFile[] }> {
+  const { config } = input, author = { name: "👁️ Previzualizare · așa va arăta anunțul publicat" };
+  const image = publicTicketImageUrl(config.allianceAnnouncementImageUrl), thumbnail = publicTicketImageUrl(config.allianceAnnouncementThumbnailUrl);
+  if (usesAllianceCard(input)) {
+    const { title, body, blocks } = allianceCardText(input), own = config.allianceAnnouncementImageMode === "large" ? image : undefined;
+    const hall = own || attached ? null : await allianceHall(input);
+    const embed = new EmbedBuilder().setColor(GOLD).setDescription([title ? `## ${title}` : "", body, ...blocks.map((block) => `\n${block}`)].filter(Boolean).join("\n").slice(0, 4_000)).setAuthor(author)
+      .setFooter({ text: "La publicare are și butonul „Intră pe server”" });
+    if (own || hall || attached) embed.setImage(own ?? `attachment://${HALL_FILE}`);
+    if (thumbnail) embed.setThumbnail(thumbnail);
+    return { embed, files: hall ? [hall] : [] };
+  }
+  const text = allianceAnnouncementText(input.answers, input.applicantName, input.applicantId, config.allianceAnnouncementTemplate, input.stats).slice(0, 4_000);
+  if (config.allianceAnnouncementMode !== "text") {
+    return { embed: allianceAnnouncementEmbed(text, config.allianceAnnouncementImageUrl, config.allianceAnnouncementImageMode, config.allianceAnnouncementThumbnailUrl).setAuthor(author), files: [] };
+  }
+  const plain = new EmbedBuilder().setColor(0x2b2d31).setDescription(text).setAuthor(author);
+  applyAllianceAnnouncementImage(plain, config.allianceAnnouncementImageUrl, config.allianceAnnouncementImageMode, config.allianceAnnouncementThumbnailUrl);
+  return { embed: plain, files: [] };
 }
 
 /** Formular complet: arată stafului cum va arăta anunțul și așteaptă decizia lui. */
@@ -2400,7 +2419,7 @@ async function showAllianceReview(
   try {
     const state = await getTicketProgress(interaction.channelId, applicantId, true);
     if (!state?.answers) return;
-    const review = await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, username);
+    const { payload: review } = await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, username);
     const reviewRoleId = getTicketConfig(interaction.guildId).staffReviewRoleId;
     await responseMessage.edit({
       content:
@@ -2751,7 +2770,8 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     return true;
   }
 
-  const toolMatch = interaction.customId.match(/^ticket_alliance_(rules|ping)_(\d+)$/);
+  const toolMatch = interaction.customId.match(/^ticket_alliance_(rules|ping|tag)_(\d+)$/);
+  if (interaction.customId.startsWith("ticket_alliance_tagset_")) return handleAllianceTagChoice(interaction);
   if (toolMatch) {
     const ticketConfig = getTicketConfig(interaction.guildId);
     if (!memberHasStaffReviewRole(interaction.member, ticketConfig.staffReviewRoleId)) {
@@ -2764,10 +2784,26 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
       await interaction.reply({ content: "❌ Butonul nu mai aparține unei alianțe care așteaptă decizia.", flags: MessageFlags.Ephemeral });
       return true;
     }
-    if (toolMatch[1] === "ping") state.alliancePing = !(state.alliancePing ?? Boolean(ticketConfig.allianceMention));
+    if (toolMatch[1] === "tag") {
+      await interaction.reply(canChooseTag(interaction) ? { ...allianceTagMenu(applicantId), flags: MessageFlags.Ephemeral }
+        : { content: "🛡️ Tag-ul îl alege cineva din staff care poate gestiona serverul.", flags: MessageFlags.Ephemeral });
+      return true;
+    }
     await interaction.deferUpdate();
+    if (toolMatch[1] === "ping") state.alliancePing = !(state.alliancePing ?? pingByDefault(ticketConfig.allianceMention, (await fetchAllianceInviteStats(interaction.client, state.answers.invite)).totalMembers));
     if (toolMatch[1] === "ping") await persistTicketProgress(interaction.channelId, applicantId, state);
-    await interaction.message.edit(await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, "Reprezentant"));
+    const { rulesEmbed, payload } = await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, "Reprezentant", hasHall(interaction.message));
+    const edited = await interaction.message.edit(payload).then(() => true, (err) => {
+      logger.warn({ err, channelId: interaction.channelId }, "Alliance review message could not be refreshed");
+      return false;
+    });
+    // Regulile stau mai sus în mesaj, în afara ecranului: cine apasă primește rezultatul și sub buton.
+    if (toolMatch[1] === "rules" || !edited) {
+      await interaction.followUp({
+        ...(toolMatch[1] === "rules" && rulesEmbed ? { embeds: [rulesEmbed] } : { content: "❌ Nu am putut verifica acum. Mai încearcă o dată." }),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
     return true;
   }
 
@@ -2792,9 +2828,9 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
       return true;
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const inviteStats = await fetchAllianceInviteStats(interaction.client, state.answers.invite).catch(() => ({ totalMembers: null, onlineMembers: null, expiresAt: null, expiryChecked: false }));
-    const text = allianceAnnouncementText(state.answers, state.applicantUsername ?? "Reprezentant", applicantId, ticketConfig.allianceAnnouncementTemplate, inviteStats);
-    const sent = await publicChannel.send({ ...allianceAnnouncementMessage(text, ticketConfig), allowedMentions: { parse: [], users: [applicantId] } }).catch(() => null);
+    const input = await alliancePostInput(interaction.client, interaction.guildId, state.answers, state.applicantUsername ?? "Reprezentant", applicantId);
+    const { payload } = await alliancePost(input, publicChannel, null);
+    const sent = await publicChannel.send({ ...payload, allowedMentions: { parse: [], users: [applicantId] } }).catch(() => null);
     if (!sent) {
       await interaction.editReply({ content: "❌ Botul nu a putut scrie în canalul alianțelor." });
       return true;
@@ -2909,22 +2945,14 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
 
     let announcementSent = false;
     try {
-      const inviteStats = await fetchAllianceInviteStats(
-        interaction.client,
-        claimedState.answers?.invite,
-      );
-      const announcementText = allianceAnnouncementText(
-        claimedState.answers!,
-        claimedState.applicantUsername ?? "Reprezentant",
-        applicantId,
-        ticketConfig.allianceAnnouncementTemplate,
-        inviteStats,
-      );
-      const tag = allianceMentionPayload(ticketConfig.allianceMention, claimedState.alliancePing ?? Boolean(ticketConfig.allianceMention));
-      const message = allianceAnnouncementMessage(announcementText, ticketConfig);
+      // Sala se desenează câteva secunde; Discord așteaptă răspunsul doar trei.
+      await interaction.deferUpdate();
+      const input = await alliancePostInput(interaction.client, interaction.guildId, claimedState.answers!, claimedState.applicantUsername ?? "Reprezentant", applicantId);
+      const inviteStats = input.stats;
+      const tag = allianceMentionPayload(ticketConfig.allianceMention, claimedState.alliancePing ?? pingByDefault(ticketConfig.allianceMention, inviteStats.totalMembers));
+      const { payload } = await alliancePost(input, publicChannel, tag?.content ?? null);
       const publicMessage = await publicChannel.send({
-        ...message,
-        ...(tag ? { content: "content" in message && message.content ? `${tag.content}\n${message.content}`.slice(0, 2_000) : tag.content } : {}),
+        ...payload,
         allowedMentions: { parse: tag?.allowedMentions.parse ?? [], roles: tag?.allowedMentions.roles ?? [], users: [applicantId] },
       });
       announcementSent = true;
@@ -2940,7 +2968,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
         throw new Error("Alliance publication claim was lost before it could be finalized");
       }
       ticketProgress.set(ticketProgressKey(interaction.channelId, applicantId), finishedState);
-      await interaction.update({
+      await interaction.editReply({
         content:
           `✅ Alianța a fost aprobată și publicată în <#${ticketConfig.alliancePublicChannelId}>.\n` +
           `🌐 Apare și pe site, la alianțe: ${ALLIANCES_SITE_URL}`,
@@ -2951,6 +2979,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
           ),
         ],
         components: [allianceAfterPostRow(applicantId)],
+        attachments: [],
         allowedMentions: { parse: [] },
       });
       await interaction.followUp({
@@ -2975,7 +3004,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
           ticketProgress.set(ticketProgressKey(interaction.channelId, applicantId), releasedState);
         }
       }
-      await interaction.reply({
+      await interaction.followUp({
         content: "❌ Pactul nu a putut fi publicat. Verifică permisiunile botului în canalul alianțelor.",
         flags: MessageFlags.Ephemeral,
       });
@@ -3835,7 +3864,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
       return true;
     }
     state.answers = answers;
-    await responseMessage.edit(await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, "Reprezentant"));
+    await responseMessage.edit((await allianceReviewPayload(interaction.client, interaction.guildId, interaction.channelId, applicantId, state, "Reprezentant")).payload);
     await persistTicketProgress(interaction.channelId, applicantId, state);
     await interaction.editReply({ content: "✅ Draftul alianței a fost actualizat." });
     return true;

@@ -301,8 +301,8 @@ describe("Oracle ticket categories", () => {
 
   it("renders a custom alliance template with live invite counts", async () => {
     const fetchInvite = vi.fn(async () => ({
-      approximateMemberCount: 2_345,
-      approximatePresenceCount: 187,
+      memberCount: 2_345,
+      presenceCount: 187,
       expiresAt: null,
     }));
     const stats = await fetchAllianceInviteStats(

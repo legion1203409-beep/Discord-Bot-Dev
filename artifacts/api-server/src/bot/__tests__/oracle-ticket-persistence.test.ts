@@ -143,6 +143,8 @@ function makeInteraction(
   const reply = vi.fn(async (_payload: unknown): Promise<void> => undefined);
   const update = vi.fn(async (_payload: unknown): Promise<void> => undefined);
   const followUp = vi.fn(async (_payload: unknown): Promise<void> => undefined);
+  const deferUpdate = vi.fn(async (): Promise<void> => undefined);
+  const editReply = vi.fn(async (_payload: unknown): Promise<void> => undefined);
   const showModal = vi.fn(async (_modal: { toJSON(): unknown }): Promise<void> => undefined);
   const interaction = {
     customId,
@@ -169,6 +171,8 @@ function makeInteraction(
     reply,
     update,
     followUp,
+    deferUpdate,
+    editReply,
     showModal,
   };
   return {
@@ -177,6 +181,7 @@ function makeInteraction(
     reply,
     update,
     followUp,
+    editReply,
     showModal,
     fetchPublicChannel: interaction.client.fetchPublicChannel,
   };
@@ -219,7 +224,7 @@ describe("persistent alliance publication flow", () => {
     expect(await handleTicketButton(publish.interaction)).toBe(true);
     expect(publish.fetchPublicChannel).toHaveBeenCalledWith(ALLIANCE_PUBLIC_CHANNEL_ID);
     expect(publish.publicSend).toHaveBeenCalledOnce();
-    expect(publish.update).toHaveBeenCalledOnce();
+    expect(publish.editReply).toHaveBeenCalledOnce();
     expect(persistence.records.get("restart-ticket:101")).toMatchObject({
       alliancePosted: true,
       alliancePublishing: false,
@@ -337,7 +342,7 @@ describe("persistent alliance publication flow", () => {
     ]);
 
     expect(publicSend).toHaveBeenCalledOnce();
-    expect(first.update.mock.calls.length + second.update.mock.calls.length).toBe(1);
+    expect(first.editReply.mock.calls.length + second.editReply.mock.calls.length).toBe(1);
     const duplicateReply = [...first.reply.mock.calls, ...second.reply.mock.calls]
       .map(([payload]) => (payload as { content?: string }).content)
       .find((content) => content?.includes("deja") || content?.includes("în curs"));
@@ -392,7 +397,7 @@ describe("persistent alliance publication flow", () => {
 
     expect(await handleTicketButton(failed.interaction)).toBe(true);
     expect(failedSend).toHaveBeenCalledOnce();
-    expect(failed.reply).toHaveBeenCalledWith(expect.objectContaining({
+    expect(failed.followUp).toHaveBeenCalledWith(expect.objectContaining({
       content: expect.stringContaining("nu a putut fi publicat"),
     }));
     const released = persistence.records.get("failure-ticket:505");

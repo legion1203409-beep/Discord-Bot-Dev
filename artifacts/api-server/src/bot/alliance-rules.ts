@@ -69,15 +69,15 @@ export async function inviteFacts(client: InviteClient, invite: string | undefin
   if (!code || typeof client.fetchInvite !== "function") return empty;
   try {
     const fetched = await client.fetchInvite(code, { withCounts: true }) as {
-      approximateMemberCount?: number | null; approximatePresenceCount?: number | null; expiresAt?: Date | null;
+      memberCount?: number | null; presenceCount?: number | null; expiresAt?: Date | null;
       guild?: { name?: string; nsfwLevel?: number; features?: string[] } | null;
     };
     return {
       valid: true,
       code,
       guildName: fetched.guild?.name ?? null,
-      members: typeof fetched.approximateMemberCount === "number" ? fetched.approximateMemberCount : null,
-      online: typeof fetched.approximatePresenceCount === "number" ? fetched.approximatePresenceCount : null,
+      members: typeof fetched.memberCount === "number" ? fetched.memberCount : null,
+      online: typeof fetched.presenceCount === "number" ? fetched.presenceCount : null,
       expiresAt: fetched.expiresAt ?? null,
       nsfwLevel: typeof fetched.guild?.nsfwLevel === "number" ? fetched.guild.nsfwLevel : null,
       features: Array.isArray(fetched.guild?.features) ? fetched.guild!.features!.map(String) : [],

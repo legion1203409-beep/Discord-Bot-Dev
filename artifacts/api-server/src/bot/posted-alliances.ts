@@ -3,9 +3,10 @@ import type { Client, Guild } from "discord.js";
 import { pool } from "@workspace/db";
 import { z } from "zod";
 import { logger } from "../lib/logger";
-import { ensureBotStateTable } from "./db";
+import { editAlliancePost } from "./alliance-post";
+import { ensureBotStateTable, updateTicketAllianceMessage } from "./db";
 import { getTicketConfig } from "./ticket-config";
-import { allianceAnnouncementMessage, allianceAnnouncementText, fetchAllianceInviteStats } from "./ticket-ui";
+import { fetchAllianceInviteStats } from "./ticket-ui";
 
 const stateSchema = z.object({
   answers: z.record(z.string(), z.string()), applicantUsername: z.string().nullish(),
@@ -29,16 +30,17 @@ export async function postedAlliances(guild: Guild): Promise<Posted[]> {
 export async function updateAlliances(client: Client, guild: Guild, after: string, size = 6): Promise<{ next: string | null; failed: number }> {
   const all = (await postedAlliances(guild)).filter(({ key }) => key > after), batch = all.slice(0, size), config = getTicketConfig(guild.id);
   let failed = 0;
-  for (const { applicantId, state } of batch) {
+  for (const { key, applicantId, state } of batch) {
     try {
       const channel = await guild.channels.fetch(state.alliancePublicChannelId);
-      if (!channel?.isTextBased()) continue;
+      if (!channel?.isTextBased() || !("send" in channel)) continue;
       const message = await channel.messages.fetch(state.alliancePublicMessageId);
       const stats = await fetchAllianceInviteStats(client, state.answers.invite);
-      const next = allianceAnnouncementMessage(allianceAnnouncementText(state.answers, state.applicantUsername ?? "Reprezentant", applicantId, config.allianceAnnouncementTemplate, stats, message.createdTimestamp), config);
-      // Tag-ul de la publicare rămâne; o editare nu mai trimite notificări.
-      const tag = /^(@everyone|@here|<@&\d+>)(?=\n|$)/.exec(message.content)?.[1], text = "content" in next ? next.content ?? "" : "";
-      await message.edit({ embeds: [], ...next, content: [tag, text].filter(Boolean).join("\n").slice(0, 2_000), allowedMentions: { parse: [] } });
+      const id = await editAlliancePost(message, channel, {
+        guildId: guild.id, guildName: guild.name, answers: state.answers, applicantId, applicantName: state.applicantUsername ?? "Reprezentant",
+        stats, config, publishedAt: message.createdTimestamp,
+      });
+      if (id !== state.alliancePublicMessageId) await updateTicketAllianceMessage(key.split(":")[1]!, applicantId, id, state.alliancePublicChannelId);
     } catch (error) {
       // Un anunț șters de mână nu mai e de actualizat.
       if ((error as { code?: unknown }).code === 10008) continue;

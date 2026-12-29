@@ -160,7 +160,7 @@ export interface BotControlConfig {
     alliancePublicChannelId: string;
     allianceOwnerGuildId: string;
     allianceAnnouncementTemplate: string;
-    allianceAnnouncementMode: "text" | "embed";
+    allianceAnnouncementMode: "text" | "embed" | "card";
     allianceAnnouncementImageUrl?: string;
     allianceAnnouncementThumbnailUrl?: string;
     allianceAnnouncementImageMode: "none" | "large" | "thumbnail";

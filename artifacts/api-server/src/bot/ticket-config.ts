@@ -3,7 +3,8 @@ import { loadTicketConfig } from "./db";
 export type TicketCategoryKind = "staff" | "partnership" | "help_report" | "appeal";
 
 export type TicketCompletionAction = "lock" | "notify_staff" | "keep_open";
-export type AllianceAnnouncementMode = "text" | "embed";
+/** „card” = sala 3D cu numele partenerului, descrierea și butonul de intrare. */
+export type AllianceAnnouncementMode = "text" | "embed" | "card";
 export type AllianceAnnouncementImageMode = "none" | "large" | "thumbnail";
 
 export interface TicketQuestionConfig {
@@ -322,7 +323,7 @@ export function normalizeTicketConfig(value: unknown): TicketConfig {
       2_000,
     ),
     allianceAnnouncementMode:
-      raw.allianceAnnouncementMode === "embed" ? "embed" : DEFAULT_TICKET_CONFIG.allianceAnnouncementMode,
+      raw.allianceAnnouncementMode === "embed" || raw.allianceAnnouncementMode === "card" ? raw.allianceAnnouncementMode : DEFAULT_TICKET_CONFIG.allianceAnnouncementMode,
     allianceAnnouncementImageUrl:
       !hasExplicitAnnouncementThumbnail && raw.allianceAnnouncementImageMode === "thumbnail"
         ? undefined
