@@ -57,13 +57,15 @@ export function privateTicketOverwrites(guild: Guild, botId: string, userId: str
   return overwrites;
 }
 
-/** Pasul 1: categoria (sau cea veche cu același nume, dacă există deja). */
-export async function ensureTicketCategory(guild: Guild, kind: OracleTicketKind, reason: string): Promise<{ id: string; name: string; created: boolean }> {
+/** Pasul 1: categoria aleasă deja în panou, dacă mai există; altfel una făcută acum (sau cea veche cu același nume). */
+export async function ensureTicketCategory(guild: Guild, kind: OracleTicketKind, reason: string, chosenId?: string | null, wantedName?: string): Promise<{ id: string; name: string; created: boolean }> {
   const name = KIND_NAMES[kind].category;
   const channels = await guild.channels.fetch();
+  const chosen = chosenId ? channels.get(chosenId) : null;
+  if (chosen?.type === ChannelType.GuildCategory) return { id: chosen.id, name: chosen.name, created: false };
   const existing = [...channels.values()].find((channel) => channel?.type === ChannelType.GuildCategory && channel.name === name);
   if (existing) return { id: existing.id, name: existing.name, created: false };
-  const category = await guild.channels.create({ name, type: ChannelType.GuildCategory, reason });
+  const category = await guild.channels.create({ name: wantedName || name, type: ChannelType.GuildCategory, reason });
   return { id: category.id, name: category.name, created: true };
 }
 
@@ -71,13 +73,13 @@ export async function ensureTicketCategory(guild: Guild, kind: OracleTicketKind,
  * Pasul 2, după ce categoria e salvată în setări: canalul public cu panoul.
  * Botul pune panoul singur când vede canalul nou în categorie.
  */
-export async function ensureTicketLobby(guild: Guild, kind: OracleTicketKind, categoryId: string, botId: string, reason: string): Promise<{ id: string; name: string; created: boolean }> {
+export async function ensureTicketLobby(guild: Guild, kind: OracleTicketKind, categoryId: string, botId: string, reason: string, wantedName?: string): Promise<{ id: string; name: string; created: boolean }> {
   const channels = await guild.channels.fetch();
   const existing = [...channels.values()].find((channel) =>
     channel?.type === ChannelType.GuildText && channel.parentId === categoryId && isTicketLobbyTopic(channel.topic));
   if (existing) return { id: existing.id, name: existing.name, created: false };
   const lobby = await guild.channels.create({
-    name: KIND_NAMES[kind].lobby,
+    name: wantedName || KIND_NAMES[kind].lobby,
     type: ChannelType.GuildText,
     parent: categoryId,
     topic: TICKET_LOBBY_TOPIC,

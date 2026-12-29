@@ -9,12 +9,12 @@ import { Link } from "wouter";
 import { DiscordEmojiText } from "../../../components/moderation/DiscordEmojiText";
 import { useBotDraft } from "./bot-draft";
 import { usePanel } from "./context";
-import { ChannelField, Fields, Fld, Ico, IdPicker, Note, NoteRow, NumField, SectionCard, Seg, SwitchField, cx, roleOptions, type IconName } from "./fields";
+import { ChannelField, Fields, Fld, Ico, IdPicker, Note, NoteRow, NumField, SectionCard, Seg, SwitchField, cx, roleOptions, type ChannelOption, type IconName } from "./fields";
 import { apiFetchWithMeta, createTicketPlace, publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
 import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { ModuleNotes, ModuleView } from "./rules";
 import {
-  DEADLINES, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
+  DEADLINES, FLOW_KINDS, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
   duplicateKeys, editFlow, flowOf, isFlowOn, isLockedQuestion, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
   removeQuestion, setQuestion, type FlowKind, type TicketFlow, type TicketQuestion, type TicketsModuleId,
   EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, describeTicketPlaces, formCategories, hasTicketForm, missingTicketPlaces, supportTicketsProblem, ticketPanels, type SupportCategory, type SupportTickets,
@@ -77,42 +77,90 @@ function CategoryCard({ kind }: { kind: FlowKind }) {
           </div>
         </Fld>
         <NoteRow tone="plain">{WHERE[kind]}</NoteRow>
-        <AutoSetupRow kind={kind} />
       </Fields>
     </SectionCard>
   );
 }
 
-/** Botul face singur categoria și canalul public cu panoul; fiecare membru primește apoi canalul lui privat. */
-function AutoSetupRow({ kind }: { kind: FlowKind }) {
-  const { set } = usePanel();
-  const { guildId, refetchMetadata } = useBotDraft();
-  const [state, setState] = useState<{ busy: boolean; done?: string; error?: string }>({ busy: false });
-  const run = async () => {
+/** Canalul public în care stă butonul unui formular, dacă botul l-a făcut. */
+function lobbyOf(channels: ChannelOption[] | undefined, categoryId: string): ChannelOption | undefined {
+  return categoryId ? (channels ?? []).find((channel) => channel.ticketLobby && channel.parentId === categoryId) : undefined;
+}
+
+/** Fiecare formular cu canalul lui: botul face canalul cu butonul, iar fiecare membru primește apoi canalul lui privat. */
+function OwnChannelCard({ kind }: { kind: FlowKind }) {
+  const { config, set, update, channels } = usePanel();
+  const { guildId, refetch, refetchMetadata } = useBotDraft();
+  const [ai, setAi] = useState(true);
+  const [style, setStyle] = useState("");
+  const id = useId();
+  const [state, setState] = useState<{ busy?: string; done?: string; error?: string }>({});
+  const mine = lobbyOf(channels, categoryOf(config, kind));
+  const missing = FLOW_KINDS.filter((item) => !lobbyOf(channels, categoryOf(config, item)));
+  // Întrebările intră în formularul de pe pagină; se aplică pe Discord abia după „Salvează”.
+  const propose = async (item: FlowKind) => {
+    const { data } = await apiFetchWithMeta<{ category: string; lobby: string; texts: Partial<TicketFlow>; questions: TicketQuestion[] }>(
+      `/guilds/${guildId}/tickets/${item}/suggest`, { method: "POST", body: JSON.stringify({ style: style.trim() }) },
+    );
+    update(["tickets", "flows", item], (current: TicketFlow) => editFlow(current, { ...data.texts, questions: data.questions, postedQuestionKeys: data.questions.map((question) => question.key) }));
+    return { category: data.category, lobby: data.lobby };
+  };
+  const rewrite = async () => {
     if (state.busy || !guildId) return;
-    setState({ busy: true });
+    setState({ busy: "AI-ul scrie mesajul și întrebările…" });
     try {
-      const { data } = await apiFetchWithMeta<{ category: { id: string; name: string }; lobby: { id: string; name: string } }>(
-        `/guilds/${guildId}/tickets/${kind}/setup`, { method: "POST", body: "{}" },
-      );
-      set(["tickets", "categories", kind], data.category.id);
-      await refetchMetadata();
-      setState({ busy: false, done: `Gata: categoria „${data.category.name}” și canalul #${data.lobby.name}, cu panoul în el.` });
+      await propose(kind);
+      setState({ done: "Mesajul și întrebările noi sunt mai jos. Citește-le, schimbă ce vrei, apoi apasă „Salvează” și apar pe Discord." });
     } catch (error: any) {
-      setState({ busy: false, error: error?.message || "Canalele nu au putut fi create." });
+      setState({ error: error?.message || "AI-ul nu a răspuns." });
     }
   };
+  const run = async (kinds: readonly FlowKind[]) => {
+    if (state.busy || !guildId) return;
+    const made: string[] = [];
+    let aiFailed = "";
+    try {
+      for (const item of kinds) {
+        let names = {};
+        if (ai) {
+          setState({ busy: `AI-ul pregătește: ${FLOW_NAMES[item]}…` });
+          // Fără AI canalul se face oricum, cu numele și întrebările de bază.
+          names = await propose(item).catch((error: any) => { aiFailed = error?.message || "AI-ul nu a răspuns."; return {}; });
+        }
+        setState({ busy: `Se face canalul: ${FLOW_NAMES[item]}…` });
+        const { data } = await apiFetchWithMeta<{ category: { id: string; name: string }; lobby: { id: string; name: string } }>(
+          `/guilds/${guildId}/tickets/${item}/setup`, { method: "POST", body: JSON.stringify(names) },
+        );
+        set(["tickets", "categories", item], data.category.id);
+        made.push(`#${data.lobby.name}`);
+      }
+      setState({ done: `Gata: ${made.join(", ")}. Botul pune singur butonul în ${made.length === 1 ? "el" : "fiecare"}.${aiFailed ? ` ${aiFailed} Au rămas textele de bază.` : ai ? " Mesajul și întrebările de la AI sunt pe pagină: citește-le și apasă „Salvează”, ca să apară pe Discord." : ""}` });
+    } catch (error: any) {
+      setState({ error: `${made.length ? `Făcute: ${made.join(", ")}. ` : ""}${error?.message || "Canalul nu a putut fi creat."}` });
+    }
+    await Promise.all([refetchMetadata(), refetch()]).catch(() => undefined);
+  };
   return (
-    <div className="pn-auto" data-testid={`tickets-${kind}-auto`}>
+    <div className={cx("pn-own", mine && "is-on")} data-testid={`tickets-${kind}-own`}>
       <div>
-        <strong>Lasă botul să le facă</strong>
-        <p>Oracolul creează categoria și un canal public cu panoul. Când un membru apasă butonul, primește un canal privat doar al lui, unde răspunde la întrebările de mai jos.</p>
+        <strong>{mine ? <>Are canalul lui: #{mine.name}</> : `Fă un canal doar pentru ${FLOW_NAMES[kind].toLowerCase()}`}</strong>
+        <p>{mine
+          ? "Acolo stă butonul. Cine îl apasă primește un canal privat, văzut doar de el și de staff."
+          : "Botul face canalul și pune butonul în el. Cine îl apasă primește un canal privat, văzut doar de el și de staff, cu întrebările de mai jos."}</p>
+        <div className="pn-own-ai">
+          {!mine ? <label className="pn-own-check"><input type="checkbox" checked={ai} data-testid={`tickets-${kind}-own-ai`} onChange={(event) => setAi(event.target.checked)} />AI-ul scrie numele canalului, mesajul și întrebările</label> : null}
+          {ai || mine ? <input id={`${id}-s`} className="pn-inp" maxLength={300} value={style} aria-label="Stilul pentru AI" placeholder="Stilul, dacă vrei: medieval, serios, glumeț…" onChange={(event) => setStyle(event.target.value)} /> : null}
+        </div>
         {state.done ? <p className="pn-auto-ok" role="status">{state.done}</p> : null}
         {state.error ? <p className="pn-auto-err" role="alert">{state.error}</p> : null}
       </div>
-      <button type="button" className="pn-btn" onClick={() => void run()} disabled={state.busy || !guildId}>
-        {state.busy ? "Se creează…" : "Creează automat"}
-      </button>
+      {state.busy ? <span className="pn-own-busy" role="status">{state.busy}</span> : (
+        <div className="pn-own-act">
+          {mine ? <button type="button" className="pn-btn" data-testid={`tickets-${kind}-own-questions`} disabled={!guildId} onClick={() => void rewrite()}>Rescrie cu AI</button> : null}
+          {!mine ? <button type="button" className="pn-btn" data-testid={`tickets-${kind}-own-make`} disabled={!guildId} onClick={() => void run([kind])}><Ico name="plus" />Creează canalul</button> : null}
+          {missing.length > (mine ? 0 : 1) ? <button type="button" className="pn-btn-ghost" data-testid={`tickets-${kind}-own-all`} disabled={!guildId} onClick={() => void run(missing)}>{mine ? "Fă-le și pe celelalte" : missing.length === 4 ? "Fă-le pe toate 4" : `Fă-le pe toate ${missing.length} care lipsesc`}</button> : null}
+        </div>
+      )}
     </div>
   );
 }
@@ -129,7 +177,7 @@ function PanelTextsCard({ kind }: { kind: FlowKind }) {
         <EmojiTextField label="Titlul panoului" max={256} value={flow.title ?? ""} onChange={(next) => change({ title: next })} />
         <EmojiTextField label="Textul butonului" max={80} value={flow.startButtonLabel ?? ""} onChange={(next) => change({ startButtonLabel: next })} hint="Butonul care pornește formularul." />
         <EmojiTextField label="Descrierea panoului" max={2_000} multiline rows={3} value={flow.panelDescription ?? ""} onChange={(next) => change({ panelDescription: next })} />
-        <EmojiTextField label="Ghidul" max={2_000} multiline rows={3} value={flow.requirementsText ?? ""} onChange={(next) => change({ requirementsText: next })} hint="Apare în panou, la „Ghid”: ce trebuie să știe membrul înainte să înceapă." />
+        <EmojiTextField label="Ghidul" max={2_000} multiline rows={3} value={flow.requirementsText ?? ""} onChange={(next) => change({ requirementsText: next })} hint="Apare în panou, la „Bine de știut”: ce trebuie să știe membrul înainte să înceapă." />
         <ImageUrlField label="Imaginea mare" hint="Sub textul panoului." value={flow.panelImageUrl ?? ""} onChange={(next) => change({ panelImageUrl: next })} />
         <ImageUrlField label="Imaginea mică" hint="În colțul din dreapta sus." value={flow.panelThumbnailUrl ?? ""} onChange={(next) => change({ panelThumbnailUrl: next })} />
       </Fields>
@@ -427,15 +475,21 @@ function TryFlow({ kind }: { kind: FlowKind }) {
     setStep((current) => (current ?? 0) + 1);
   };
   const text = (content: string) => <DiscordEmojiText emojis={emojis}>{content}</DiscordEmojiText>;
+  // Ca pe Discord: **bold** și rândurile cu „>”.
+  const rich = (content: string) => content.split("\n").map((line, row) => {
+    const quote = /^>\s/.test(line);
+    const parts = (quote ? line.slice(2) : line).split(/\*\*(.+?)\*\*/g).map((part, index) => index % 2 ? <strong key={index}>{text(part)}</strong> : <span key={index}>{text(part)}</span>);
+    return <span key={row} className={cx("pn-dc-line", quote && "is-quote")}>{parts}</span>;
+  });
   return (
     <SectionCard title="Încearcă formularul" small="nu se trimite nimic în Discord" testId={`tickets-${kind}-try`}>
       <div className="pn-dc pn-dc-try">
         <div className="pn-dc-embed">
           {flow.panelThumbnailUrl ? <img src={flow.panelThumbnailUrl} alt="" className="pn-dc-thumb" /> : null}
           <p className="pn-dc-title">{text(flow.title || "Titlul panoului")}</p>
-          <p className="pn-dc-text">{text(flow.panelDescription ?? "")}</p>
-          <p className="pn-dc-field"><b>📜 Întrebări</b>{total} întrebări · răspunsurile sunt cerute în ordine.</p>
-          <p className="pn-dc-field"><b>📖 Ghid</b>{text(flow.requirementsText ?? "")}</p>
+          <p className="pn-dc-text">{rich(flow.panelDescription ?? "")}</p>
+          <p className="pn-dc-field"><b>📜 Ce te întrebăm ({total})</b>{(flow.questions ?? []).map((item, index) => <span key={index} className="pn-dc-line"><strong>{index + 1}.</strong> {text(item.label)}{item.required ? null : <em> (opțional)</em>}</span>)}</p>
+          <p className="pn-dc-field"><b>📖 Bine de știut</b>{rich(flow.requirementsText ?? "")}</p>
           {flow.panelImageUrl ? <img src={flow.panelImageUrl} alt="" className="pn-dc-image" /> : null}
         </div>
         {step === null ? (
@@ -499,6 +553,7 @@ function FlowModule({ kind }: { kind: FlowKind }) {
           </Note>
         ) : null}
       </ModuleNotes>
+      <OwnChannelCard kind={kind} />
       <CategoryCard kind={kind} />
       <PanelTextsCard kind={kind} />
       <QuestionsCard kind={kind} />

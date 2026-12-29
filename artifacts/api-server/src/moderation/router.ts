@@ -2,7 +2,9 @@ import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
-import { ensureTicketCategory, ensureTicketLobby } from "../bot/ticket-lobby";
+import { MAX_TICKET_STYLE, TicketAiError, suggestTicket } from "../bot/ticket-ai";
+import { cleanChannelName } from "../bot/channel-provisioning";
+import { ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic } from "../bot/ticket-lobby";
 import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
 import { registerPromoAdminRoutes } from "../promo/admin-routes";
@@ -3215,10 +3217,27 @@ router.post("/guilds/:guildId/assistant/runs/:runId/undo", asyncRoute(async (req
   res.set("Cache-Control", "no-store").json({ run });
 }));
 
+/* AI-ul propune numele canalului și întrebările formularului; nimic nu se salvează de aici. */
+router.post("/guilds/:guildId/tickets/:kind/suggest", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const kind = parse(z.enum(["staff", "partnership", "help_report", "appeal"]), req.params.kind);
+  await sessionAndGuild(req, guildId, "config", true);
+  const { style } = z.object({ style: z.string().trim().max(MAX_TICKET_STYLE).default("") }).strict().parse(req.body ?? {});
+  const current = normalizeTicketConfig(await loadTicketConfig(guildId));
+  const serverName = getModerationClient()?.guilds.cache.get(guildId)?.name ?? "";
+  try {
+    res.set("Cache-Control", "no-store").json(await suggestTicket(kind, style, current.flows[kind], serverName));
+  } catch (error) {
+    if (error instanceof TicketAiError) throw new ModerationAuthError(503, error.message);
+    throw error;
+  }
+}));
+
 router.post("/guilds/:guildId/tickets/:kind/setup", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   const kind = parse(z.enum(["staff", "partnership", "help_report", "appeal"]), req.params.kind);
   const session = await sessionAndGuild(req, guildId, "config", true);
+  const names = z.object({ category: z.string().max(100).optional(), lobby: z.string().max(100).optional() }).strict().parse(req.body ?? {});
   const client = getModerationClient();
   if (!client?.isReady() || !client.user) throw new ModerationAuthError(503, "Botul Discord nu este conectat.");
   const guild = client.guilds.cache.get(guildId) ?? await client.guilds.fetch(guildId).catch(() => null);
@@ -3232,12 +3251,12 @@ router.post("/guilds/:guildId/tickets/:kind/setup", asyncRoute(async (req, res) 
 
   const reason = `Tichete create din panou de ${session.userId}`;
   try {
-    const category = await ensureTicketCategory(guild, kind, reason);
     const current = normalizeTicketConfig(await loadTicketConfig(guildId));
+    const category = await ensureTicketCategory(guild, kind, reason, current.categories[kind], names.category ? cleanChannelName(names.category, "category") : undefined);
     const next = { ...current, categories: { ...current.categories, [kind]: category.id } };
     await saveTicketConfig(guildId, next);
     setTicketConfig(guildId, next);
-    const lobby = await ensureTicketLobby(guild, kind, category.id, client.user.id, reason);
+    const lobby = await ensureTicketLobby(guild, kind, category.id, client.user.id, reason, names.lobby ? cleanChannelName(names.lobby, "text") : undefined);
     await moderationStore.writeAudit({
       guildId, actorId: session.userId, eventType: "tickets.setup", targetType: "channel", targetId: category.id,
       detail: { kind, categoryId: category.id, lobbyId: lobby.id, created: category.created || lobby.created },
@@ -4711,6 +4730,11 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
   }
   await initChannelConfig(guildId);
   setTicketConfig(guildId, tickets);
+  const ticketGuild = client?.isReady() ? client.guilds.cache?.get(guildId) : null;
+  if (ticketGuild) {
+    void import("../bot/ticket-ui").then(({ refreshTicketLobbies }) => refreshTicketLobbies(ticketGuild))
+      .catch((error) => logger.warn({ error, guildId }, "Ticket lobbies were not refreshed"));
+  }
   if (client?.isReady() && inviteGuild) {
     await applyInviteTrackingConfig(client, inviteGuild, inviteTracking);
   }
@@ -5285,7 +5309,7 @@ router.get("/guilds/:guildId/metadata", asyncRoute(async (req, res) => {
     })),
     channels: [...channels.values()]
       .filter((channel): channel is NonNullable<typeof channel> => channel !== null)
-      .map((channel) => ({ id: channel.id, name: channel.name, type: channel.type, parentId: channel.parentId })),
+      .map((channel) => ({ id: channel.id, name: channel.name, type: channel.type, parentId: channel.parentId, ...("topic" in channel && isTicketLobbyTopic(channel.topic) ? { ticketLobby: true } : {}) })),
     emojis: [...emojis.values()].map(emojiPayload),
     botCapabilities: {
       online: client.isReady(),

@@ -334,6 +334,21 @@ function ticketQuestions(guildId: string | null | undefined, kind: OracleTicketK
   return flow.mode === "custom" ? flow.questions : TICKET_QUESTIONS[kind];
 }
 
+/** Întrebările, una sub alta: „**1.** Nume”, cu explicația dedesubt dacă încape. */
+export function ticketQuestionList(questions: readonly TicketQuestion[], details: boolean, max: number): string {
+  const lines = questions.map((question, index) => {
+    const line = `**${index + 1}.** ${question.label}${question.required === false ? " *(opțional)*" : ""}`;
+    return details ? `${line}\n> ${question.description.replace(/\s*\n\s*/g, "\n> ")}` : line;
+  });
+  let text = "";
+  for (const [index, line] of lines.entries()) {
+    const rest = lines.length - index, more = `\n…și încă ${rest}`;
+    if (text.length + line.length + 1 + (rest > 1 ? more.length + 2 : 0) > max) return `${text}${more}`.slice(0, max);
+    text += `${text ? "\n" : ""}${line}`;
+  }
+  return text;
+}
+
 /** Private ticket summaries include every configured question, regardless of public posting settings. */
 function privateQuestionSummaryEmbeds(
   first: EmbedBuilder,
@@ -689,8 +704,9 @@ export function ticketPanelPayload(
       .setTitle(flow.title)
       .setDescription(flow.panelDescription)
       .addFields(
-        { name: "📜 Întrebări", value: `${flow.questions.length} întrebări · răspunsurile sunt cerute în ordine.` },
-        { name: "📖 Ghid", value: flow.requirementsText, inline: false },
+        { name: `📜 Ce te întrebăm (${flow.questions.length})`, value: ticketQuestionList(flow.questions, false, 1_024), inline: false },
+        // Un câmp Discord ține cel mult 1024 de caractere.
+        { name: "📖 Bine de știut", value: flow.requirementsText.slice(0, 1_024), inline: false },
         {
           name: "⏳ Termen și stare",
           value:
@@ -791,7 +807,10 @@ function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTick
   }
   for (const embed of payload.embeds) {
     const fields = embed.data.fields ?? [];
-    embed.setFields(fields.filter((field) => !field.name.startsWith("⏳")));
+    embed.setFields(
+      ...fields.filter((field) => !field.name.startsWith("⏳")),
+      { name: "🕯️ Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide tichetul tău, văzut doar de tine și de staff.\n**3.** Răspunzi pe rând și primești răspunsul acolo.", inline: false },
+    );
   }
   return payload;
 }
@@ -816,6 +835,21 @@ export function ticketProgressBar(done: number, total: number): string {
   const size = Math.min(10, Math.max(1, total));
   const full = Math.min(size, Math.round((done / Math.max(1, total)) * size));
   return `${"▰".repeat(full)}${"▱".repeat(size - full)} **${done} din ${total}**`;
+}
+
+/** După salvarea setărilor, panourile din canalele publice primesc imediat textele noi. */
+export async function refreshTicketLobbies(guild: { id: string; client: { user?: { id: string } | null }; channels: { cache: Iterable<[string, unknown]> } }): Promise<void> {
+  const botId = guild.client.user?.id;
+  if (!botId) return;
+  const kinds = new Map(Object.entries(getTicketConfig(guild.id).categories).filter(([, id]) => id).map(([kind, id]) => [id, kind as OracleTicketKind]));
+  for (const [id, channel] of guild.channels.cache) {
+    const item = channel as { topic?: string | null; parentId?: string | null };
+    const kind = item.parentId ? kinds.get(item.parentId) : undefined;
+    if (!kind || !isTicketLobbyTopic(item.topic)) continue;
+    postedTicketPanels.delete(id);
+    await postTicketPanelIfMissing(channel as Message["channel"], kind, botId)
+      .catch((err) => logger.warn({ err, channelId: id }, "Ticket lobby panel could not be refreshed"));
+  }
 }
 
 export async function postTicketPanelIfMissing(
@@ -1236,8 +1270,7 @@ export function ticketRequirementsEmbed(kind: OracleTicketKind, guildId?: string
   const flow = ticketFlow(guildId, kind);
   if (flow.mode === "custom") {
     embed.setDescription(
-      `${flow.requirementsText}\n\n` +
-        flow.questions.map((question, index) => `${index + 1}. ${question.label} — ${question.description}`).join("\n"),
+      `${flow.requirementsText}\n\n${ticketQuestionList(flow.questions, true, 4_000 - flow.requirementsText.length)}`,
     );
     return embed;
   }
@@ -3306,6 +3339,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
             ? []
             : [
                 { name: "✍️ Răspunsul tău", value: answer, inline: false },
+                ...(questions[questionIndex] ? [{ name: `➡️ Urmează: ${questions[questionIndex]!.label}`.slice(0, 256), value: `> ${questions[questionIndex]!.description.replace(/\s*\n\s*/g, "\n> ")}`.slice(0, 1_024), inline: false }] : []),
                 { name: "📈 Progres", value: ticketProgressBar(questionIndex, totalQuestions), inline: false },
               ],
         )

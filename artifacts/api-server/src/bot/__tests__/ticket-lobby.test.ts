@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { TICKET_LOBBY_TOPIC, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, ticketOwnerFromTopic } from "../ticket-lobby";
+import { ChannelType, Collection } from "discord.js";
+import { describe, expect, it, vi } from "vitest";
+import { TICKET_LOBBY_TOPIC, ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, ticketOwnerFromTopic } from "../ticket-lobby";
 
 describe("tichetele deschise de Oracol", () => {
   it("recunoaște canalul public cu panoul", () => {
@@ -21,5 +22,17 @@ describe("tichetele deschise de Oracol", () => {
   it("face nume de canal curate", () => {
     expect(privateTicketName("staff", "Ștefan.Ionuț__99")).toBe("aplicatie-stefan-ionut-99");
     expect(privateTicketName("help_report", "😀😀")).toBe("ajutor-membru");
+  });
+
+  it("canalul nou intră în categoria aleasă deja; alta se face doar dacă aceea nu mai există", async () => {
+    const all = new Collection<string, any>([["40", { id: "40", name: "Staff vechi", type: ChannelType.GuildCategory }]]);
+    const create = vi.fn(async (options: any) => { const made = { id: `9${all.size}`, parentId: options.parent ?? null, ...options }; all.set(made.id, made); return made; });
+    const guild = { roles: { everyone: { id: "1" } }, channels: { fetch: async () => all, create } } as any;
+    expect(await ensureTicketCategory(guild, "staff", "x", "40")).toEqual({ id: "40", name: "Staff vechi", created: false });
+    const lobby = await ensureTicketLobby(guild, "staff", "40", "2", "x");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]![0]).toMatchObject({ parent: "40", topic: TICKET_LOBBY_TOPIC });
+    expect(await ensureTicketLobby(guild, "staff", "40", "2", "x")).toEqual({ id: lobby.id, name: lobby.name, created: false });
+    expect((await ensureTicketCategory(guild, "staff", "x", "șters")).created).toBe(true);
   });
 });

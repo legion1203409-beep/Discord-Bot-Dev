@@ -279,7 +279,7 @@ describe("custom ticket flows in Discord", () => {
     const panelEmbed = panel.embeds[0]!.toJSON();
     expect(panelEmbed.title).toBe("Flux personalizat staff");
     expect(panelEmbed.description).toBe("Panou configurat pentru staff");
-    expect(panelEmbed.fields?.[0]?.value).toContain("2 întrebări");
+    expect(panelEmbed.fields?.[0]?.value).toContain("**1.** Întrebarea added_first\n**2.**");
 
     const started = makeStartInteraction("staff");
     expect(await handleTicketButton(started.interaction)).toBe(true);

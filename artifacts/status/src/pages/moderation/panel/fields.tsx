@@ -348,7 +348,7 @@ export function ChipsField({ label, hint, values, onChange, placeholder = "Scrie
 /* Canale Discord                                                       */
 /* ------------------------------------------------------------------ */
 
-export type ChannelOption = { id: string; name: string; type: number | string; parentId?: string | null };
+export type ChannelOption = { id: string; name: string; type: number | string; parentId?: string | null; /** Canalul public cu butonul unui formular de tichet. */ ticketLobby?: boolean };
 export type RoleOption = { id: string; name: string; managed?: boolean; position?: number };
 
 /**
