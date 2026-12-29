@@ -839,15 +839,37 @@ export function ticketProgressBar(done: number, total: number): string {
   return `${"▰".repeat(full)}${"▱".repeat(size - full)} **${done} din ${total}**`;
 }
 
+type LobbyGuild = { id: string; client: { user?: { id: string } | null }; channels: { cache: Iterable<[string, unknown]> } };
+/** Canalele publice cu butonul fiecărui formular. */
+export function ticketLobbies(guild: LobbyGuild): Array<{ id: string; kind: OracleTicketKind; channel: unknown }> {
+  const kinds = new Map(Object.entries(getTicketConfig(guild.id).categories).filter(([, id]) => id).map(([kind, id]) => [id, kind as OracleTicketKind]));
+  return [...guild.channels.cache].flatMap(([id, channel]) => {
+    const { parentId } = channel as { parentId?: string | null }, kind = parentId ? kinds.get(parentId) : undefined;
+    return kind && isTicketLobby(channel) ? [{ id, kind, channel }] : [];
+  });
+}
+
+/** Panourile care există primesc textele și bannerul de acum; nu postează altele. */
+export async function updateTicketLobbies(guild: LobbyGuild): Promise<{ updated: number; missing: number; failed: number }> {
+  const done = { updated: 0, missing: 0, failed: 0 }, botId = guild.client.user?.id;
+  for (const { id, kind, channel: found } of ticketLobbies(guild)) {
+    const channel = found as Message["channel"];
+    try {
+      const panel = botId ? (await channel.messages.fetch({ limit: 100 })).find((entry) => isTicketPanelMessage(entry, botId, kind)) : undefined;
+      if (!panel) { done.missing++; continue; }
+      const card = await panelBanner(channel, kind);
+      await panel.edit({ ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card], attachments: [] } : {}) });
+      done.updated++;
+    } catch (err) { done.failed++; logger.warn({ err, channelId: id }, "Ticket lobby panel could not be updated"); }
+  }
+  return done;
+}
+
 /** După salvarea setărilor, panourile din canalele publice primesc imediat textele noi. */
-export async function refreshTicketLobbies(guild: { id: string; client: { user?: { id: string } | null }; channels: { cache: Iterable<[string, unknown]> } }): Promise<void> {
+export async function refreshTicketLobbies(guild: LobbyGuild): Promise<void> {
   const botId = guild.client.user?.id;
   if (!botId) return;
-  const kinds = new Map(Object.entries(getTicketConfig(guild.id).categories).filter(([, id]) => id).map(([kind, id]) => [id, kind as OracleTicketKind]));
-  for (const [id, channel] of guild.channels.cache) {
-    const item = channel as { parentId?: string | null };
-    const kind = item.parentId ? kinds.get(item.parentId) : undefined;
-    if (!kind || !isTicketLobby(channel)) continue;
+  for (const { id, kind, channel } of ticketLobbies(guild)) {
     postedTicketPanels.delete(id);
     await postTicketPanelIfMissing(channel as Message["channel"], kind, botId)
       .catch((err) => logger.warn({ err, channelId: id }, "Ticket lobby panel could not be refreshed"));

@@ -485,6 +485,15 @@ async function refreshSessionAfterCsrfFailure(): Promise<void> {
   return csrfSessionRefresh;
 }
 
+type PanelRequest = { method: string; endpoint: string; stage: "start" | "done" };
+const panelListeners = new Set<(request: PanelRequest) => void>();
+/** Anunță cererile care schimbă ceva: la pornire și după ce serverul le-a acceptat. */
+export function onPanelRequest(listener: (request: PanelRequest) => void): () => void {
+  panelListeners.add(listener);
+  return () => { panelListeners.delete(listener); };
+}
+const tellPanel = (method: string, endpoint: string, stage: PanelRequest["stage"]) => { if (method !== "GET" && method !== "HEAD") for (const listener of [...panelListeners]) listener({ method, endpoint, stage }); };
+
 export async function apiFetchWithMeta<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -499,6 +508,7 @@ export async function apiFetchWithMeta<T>(
   }
   headers.set("Content-Type", "application/json");
 
+  tellPanel(method, endpoint, "start");
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}${endpoint}`, {
@@ -542,6 +552,7 @@ export async function apiFetchWithMeta<T>(
   }
 
   const text = await res.text();
+  tellPanel(method, endpoint, "done");
   return {
     data: (text ? JSON.parse(text) : undefined) as T,
     headers: res.headers,

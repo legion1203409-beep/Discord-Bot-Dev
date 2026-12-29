@@ -5,6 +5,7 @@ import { Link, useRoute } from "wouter";
 import { useActiveGuild, useBotControl, useModerationConfig, useSession } from "../../../hooks/use-moderation-api";
 import { CountSummary, PageHead } from "./draft";
 import { Ico, Note, cx } from "./fields";
+import { UpdateAll } from "./update-all";
 import { hallCount, hallsFor, hubState, type HubCard, type HubHall, type HubState } from "./hub-model";
 import "./hub.css";
 
@@ -71,6 +72,7 @@ export function HallPage() {
         summary={count.total ? <CountSummary on={count.on} total={count.total} label={<>module<br />active</>} testId="hall-count" /> : null}
       />
       {(config.error && !config.data) || (bot.error && !bot.data) ? <Note tone="warn" role="alert">Unele setări nu s-au putut citi, așa că starea lor lipsește de pe carduri.</Note> : null}
+      {hall.id === "mesaje" ? <UpdateAll /> : null}
       <ModuleGrid halls={[hall]} config={config.data} bot={bot.data} />
     </div>
   );

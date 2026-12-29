@@ -211,6 +211,7 @@ import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
 import { buildHome, decorateHome, siteHome, visitHome } from "../bot/homes";
 import { HomeError } from "../bot/home-style";
 import { finishQuest } from "../bot/map-quests";
+import { PostedError, listPosted, updatePosted } from "../bot/posted-messages";
 import { claimTreasure, treasureFor } from "../bot/treasure";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
 import { buildMemberProfile, buildOtherMemberProfile, isGuildMember, searchProfiles, topProfiles } from "./member-profile";
@@ -3849,6 +3850,30 @@ router.post("/guilds/:guildId/kingdom-map/post", asyncRoute(async (req, res) => 
     if (error instanceof MapPostError) throw new ModerationAuthError(error.status, error.message);
     throw error;
   }
+}));
+
+/** „Actualizează tot”: mesajele postate de bot. Site-ul le cere pe rând, ca să arate cum merge și să nu aștepte un singur răspuns lung. */
+function postedGuild(guildId: string) {
+  const client = getModerationClient(), guild = client?.isReady() ? client.guilds.cache.get(guildId) : null;
+  if (!client || !guild) throw new ModerationAuthError(503, "Botul nu e online acum. Încearcă din nou în câteva momente.");
+  return { client, guild };
+}
+router.get("/guilds/:guildId/posted", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config");
+  const { guild } = postedGuild(guildId);
+  res.set("Cache-Control", "no-store").json({ items: await listPosted(guild, session.userId === SUPER_ADMIN_ID) });
+}));
+router.post("/guilds/:guildId/posted/:item", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId), item = parse(z.string().max(40), req.params.item);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { client, guild } = postedGuild(guildId);
+  try { await updatePosted(client, guild, item, session.userId === SUPER_ADMIN_ID); } catch (error) {
+    if (error instanceof PostedError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  }
+  await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "posted.updated", targetType: "guild", targetId: guildId, detail: { item } }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ ok: true });
 }));
 
 /** Animația cu toți boosterii, pe canalul ales. */

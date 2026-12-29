@@ -164,6 +164,13 @@ export class MapPostError extends Error {
 }
 
 const postKey = (guildId: string) => `kingdom_map_post:${guildId}`;
+/** Unde e mesajul cu harta, dacă a fost pus. */
+export async function postedMap(guildId: string): Promise<{ channelId: string; messageId: string } | null> {
+  await ensureBotStateTable();
+  const { rows } = await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [postKey(guildId)]);
+  const [channelId, messageId] = (rows[0]?.value ?? "").split(":");
+  return channelId && messageId ? { channelId, messageId } : null;
+}
 
 /** Pune mesajul cu harta; pe același canal îl schimbă pe cel vechi, nu face altul. */
 export async function postMap(client: Client | null, guildId: string, channelId: string): Promise<{ url: string }> {
@@ -177,10 +184,8 @@ export async function postMap(client: Client | null, guildId: string, channelId:
       new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId("home_mine").setLabel("Casa mea").setEmoji("🏠"))],
     allowedMentions: { parse: [] as never[] },
   };
-  await ensureBotStateTable();
-  const { rows } = await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [postKey(guildId)]);
-  const [oldChannel, oldMessage] = (rows[0]?.value ?? "").split(":");
-  const old = oldChannel === channelId && oldMessage ? await channel.messages.fetch(oldMessage).catch(() => null) : null;
+  const known = await postedMap(guildId);
+  const old = known?.channelId === channelId ? await channel.messages.fetch(known.messageId).catch(() => null) : null;
   let sent: Message;
   try { sent = old ? await old.edit(payload) : await channel.send(payload); }
   catch (err) {

@@ -24,6 +24,7 @@ import "./fantasy.css";
 import "./console.css";
 import { CONTROL_ROUTE, isWidePanelRoute, panelGroupRoute, PROTECTION_ROUTE, RECORDS_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE } from "./panel/model";
 import { RESET_SLOT } from "./panel/reset";
+import { PostedBar } from "./panel/posted-bar";
 
 type Preferences = { accent: string; motion: boolean };
 type ConfigRecord = Record<string, unknown>;
@@ -440,6 +441,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
             <SectionJump key={navLocation.split("?")[0]} root={pageRef} disabled={navLocation.split("?")[0] === "/"} />
             <div id={RESET_SLOT} />
             {children}
+            {guildId ? <PostedBar guildId={guildId} hidden={unsaved.pending.length > 0 || unsaved.saving} /> : null}
           </div>
         </div>
         <footer className="oracle-footer"><span>Oracolul Cenușii</span><span>{activeGuild?.name || "Server neselectat"}</span></footer>

@@ -6,6 +6,7 @@ import React, { useId, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { usePanel } from "./context";
 import { Fld, Ico, Note, SectionCard, cx, type IconName } from "./fields";
+import { UpdateAll } from "./update-all";
 import {
   ALLIANCE_VARIABLES, DEFAULT_ALLIANCE, MAX_ALLIANCE, MAX_LOG_DESCRIPTION, MAX_LOG_TITLE, MESSAGES_MODULES, allianceTemplateOf,
   customLogCount, insertVariable, isCustomLog, logGroups, logTemplate, logVariables, messageCatalog, previewAlliance, previewLog,
@@ -54,6 +55,7 @@ export function CatalogModule({ bot }: { bot: any }) {
   return (
     <section className="pn-mod is-on" data-testid="module-catalog">
       <ModuleHead id="catalog" />
+      <UpdateAll />
       {groups.map((group) => (
         <SectionCard key={group} title={group}>
           <ul className="pn-cat">
