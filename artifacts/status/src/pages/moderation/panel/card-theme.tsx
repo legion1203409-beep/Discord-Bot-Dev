@@ -1,6 +1,6 @@
 /**
  * Tema pozelor: culorile tuturor imaginilor făcute de bot (bun venit, topuri,
- * tichete, camere, anunțuri, regulament). Se alege, se descrie AI-ului sau se
+ * tichete, verificare, camere, anunțuri, regulament). Se alege, se descrie AI-ului sau se
  * pun culorile de mână; previzualizarea e desenată de bot, ca pe Discord.
  */
 import "./panel.css";
@@ -32,7 +32,7 @@ export function Drawn({ src: wanted, alt, children }: { src: string; alt: string
   );
 }
 
-const THEME_COLORS: Array<[Exclude<keyof ScrollTheme, "name" | "motion">, string]> = [["paper", "Hârtia"], ["ink", "Scrisul"], ["roll", "Sulurile"], ["seal", "Sigiliul"], ["glow", "Lumina din spate"], ["sparks", "Ce plutește"]];
+const THEME_COLORS: Array<[Exclude<keyof ScrollTheme, "name" | "motion">, string]> = [["roll", "Titlurile și ramele"], ["seal", "Sigiliul și butoanele"], ["glow", "Lumina din spate"], ["sparks", "Ce plutește"]];
 
 function ThemePicker({ value, busy, disabled, onChange, onWish }: { value: ScrollTheme; busy: boolean; disabled: boolean; onChange: (theme: ScrollTheme) => void; onWish: (wish: string) => void }) {
   const [wish, setWish] = useState("");
@@ -43,7 +43,7 @@ function ThemePicker({ value, busy, disabled, onChange, onWish }: { value: Scrol
         <div className="rb-themes" data-testid="rulebook-themes">
           {SCROLL_THEMES.map((theme) => (
             <button type="button" key={theme.name} className="rb-theme" aria-pressed={deepEqual(theme, value)} disabled={disabled} onClick={() => onChange(theme)}>
-              <span aria-hidden="true" style={{ background: theme.paper, borderColor: theme.roll }}><i style={{ background: theme.seal }} /></span>{theme.name}
+              <span aria-hidden="true" style={{ background: theme.glow, borderColor: theme.roll }}><i style={{ background: theme.seal }} /></span>{theme.name}
             </button>
           ))}
         </div>
@@ -100,7 +100,7 @@ export function CardThemePage() {
   return (
     <div className="pn rb" data-testid="card-theme-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
       {saved ? <PageReset name="Tema pozelor" onReset={() => { setNote(null); setTheme(SCROLL_THEMES[0]!); }} /> : null}
-      <PageHead icon={<Ico name="star" />} guildName={metadata?.guild.name ?? "Serverul meu"} title="Tema pozelor" lede="O singură temă pentru toate pozele botului: bun venit, topuri, tichete, camere, anunțuri și regulament." />
+      <PageHead icon={<Ico name="star" />} guildName={metadata?.guild.name ?? "Serverul meu"} title="Tema pozelor" lede="O singură temă pentru toate pozele botului: bun venit, topuri, tichete, verificare, camere, anunțuri și regulament." />
       {!saved ? busy === "load" ? <p className="pn-fh"><Spinner /> Se încarcă tema…</p> : <button type="button" className="pn-btn pn-btn-sm" onClick={() => void load()}>Încearcă din nou</button> : (
         <div className="rb-grid">
           <div className="rb-form">

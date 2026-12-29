@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cleanDraft, roman, rulebookProblem } from "./rulebook";
+import { cleanDraft, rulebookProblem } from "./rulebook";
+import { roman } from "./rulebook-text";
 
 describe("regulamentul din panou", () => {
+  it("se scrie după aceleași reguli ca pe Discord", () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    expect(read("./rulebook-text.ts")).toBe(read("../../../../../api-server/src/bot/rulebook-text.ts"));
+  });
   it("numerotează roman și scoate rândurile goale", () => {
     expect([1, 4, 9, 14, 15].map(roman)).toEqual(["I", "IV", "IX", "XIV", "XV"]);
     expect(cleanDraft({ accept: { enabled: false, roleId: "" }, style: "text", channelId: "", chapters: [{ title: " Chat ", rules: ["a ", "", "  "], sanction: " mute " }], penalties: { enabled: false, steps: [], note: "" } }).chapters).toEqual([{ title: "Chat", rules: ["a"], sanction: "mute" }]);

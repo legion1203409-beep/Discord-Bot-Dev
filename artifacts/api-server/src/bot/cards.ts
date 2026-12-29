@@ -24,9 +24,8 @@ type CardInput =
   | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
   | { kind: "ticket-verdict"; id: number | null; type: string; label: string; name: string; verdict: TicketVerdict; avatar: Buffer | null }
-  | { kind: "penalties"; steps: Array<{ when: string; action: "warn" | "mute" | "kick" | "ban"; name: string; detail: string }>; theme?: object }
-  | { kind: "rulebook"; number: string; title: string; note: string; theme?: object }
-  | { kind: "ticket-panel"; type: string; title: string }
+  /** Sala 3D de sus din tichete, verificare și regulament; `number` = sigiliul capitolului. */
+  | { kind: "hall"; scene: string; title: string; number?: string; theme?: object }
   | { kind: "treasure"; hint: string; clear: boolean; xp: number; bricks: number }
   | { kind: "treasure-found"; name: string; xp: number; bricks: number; avatar: Buffer | null }
   | { kind: "home"; name: string; level: number; step: string; avatar: Buffer | null }
@@ -91,7 +90,7 @@ export async function ensureAttach(channel: Channel | { guild?: Guild } | null |
   const target = channel as { guild?: Guild; permissionOverwrites?: { edit?: (id: string, allow: { AttachFiles: true }, options: { reason: string }) => Promise<unknown> } } | null | undefined;
   const id = target?.guild?.members?.me?.id;
   if (!id || !target?.permissionOverwrites?.edit) return false;
-  return target.permissionOverwrites.edit(id, { AttachFiles: true }, { reason: "Poza de pe panoul de tichete" }).then(() => true, () => false);
+  return target.permissionOverwrites.edit(id, { AttachFiles: true }, { reason: "Poza de pe panoul botului" }).then(() => true, () => false);
 }
 
 export async function avatarOf(who: GuildMember | User | null | undefined): Promise<Buffer | null> {

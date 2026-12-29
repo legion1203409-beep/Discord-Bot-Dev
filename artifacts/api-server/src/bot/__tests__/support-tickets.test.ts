@@ -13,7 +13,8 @@ import {
   isTicketStaff, normalizeSupportTicketsConfig, ratingRow, reputationScore, stars, ticketChannelName, transcriptLine,
 } from "../support-tickets";
 import * as db from "../db";
-import { componentIds, sceneFor } from "../ticket-panel-view";
+import { componentIds } from "../panel-view";
+import { sceneFor } from "../ticket-panel-view";
 
 describe("setările tichetelor", () => {
   it("implicit: oprite, cu patru categorii, evaluare pornită, un tichet deschis de om", () => {
@@ -75,8 +76,8 @@ describe("panoul și mesajele", () => {
     expect(rows.map((row: any) => row.accessory.custom_id)).toEqual(["tichet_open_ajutor", "tichet_open_raport", "tichet_open_tehnic", "tichet_open_intrebari"]);
     expect(rows.map((row: any) => row.accessory.style)).toEqual([3, 4, 1, 2]);
     // Cu sala 3D sus, titlul e deja pe ea.
-    const drawn = JSON.stringify(buildTicketPanel(DEFAULT_SUPPORT_TICKETS_CONFIG, "attachment://ticket-panel.gif").components);
-    expect(drawn).toContain("attachment://ticket-panel.gif"); expect(drawn).not.toContain("## 🎫");
+    const drawn = JSON.stringify(buildTicketPanel(DEFAULT_SUPPORT_TICKETS_CONFIG, "attachment://hall.gif").components);
+    expect(drawn).toContain("attachment://hall.gif"); expect(drawn).not.toContain("## 🎫");
   });
   it("încape în limitele Discordului; peste 10 categorii rămâne meniul", () => {
     const long = (size: number) => ({ ...DEFAULT_SUPPORT_TICKETS_CONFIG, panelDescription: "d".repeat(2_000), categories: Array.from({ length: size }, (_, index) => ({ ...DEFAULT_SUPPORT_TICKETS_CONFIG.categories[0]!, id: `c${index}`, label: `C ${index}`, description: "x".repeat(900) })) });

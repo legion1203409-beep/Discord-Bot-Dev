@@ -10,10 +10,10 @@ import random
 
 from PIL import Image, ImageDraw, ImageFilter
 
-SCROLL = {"paper": "#dec292", "ink": "#422210", "roll": "#e6b480", "seal": "#9e1e1a", "glow": "#a83c14", "sparks": "#ffb060", "motion": "embers"}
+SCROLL = {"roll": "#e6b480", "seal": "#9e1e1a", "glow": "#a83c14", "sparks": "#ffb060", "motion": "embers"}
 
 # Tema obișnuită a regatului (aceeași cu DEFAULT_THEME din card-theme.ts); SCROLL sunt culorile în care e scris desenul.
-REALM = {"paper": "#e2caa2", "ink": "#3b1210", "roll": "#e6bb80", "seal": "#a01612", "glow": "#8f1511", "sparks": "#ff7d4d", "motion": "embers"}
+REALM = {"roll": "#e6bb80", "seal": "#a01612", "glow": "#8f1511", "sparks": "#ff7d4d", "motion": "embers"}
 
 
 # Tema pusă în procesul ăsta, pentru desenele care își fac singure cadrele.
@@ -37,11 +37,6 @@ def blend(a, b, k):
 def luminance(color):
     channel = [c / 255 / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in color]
     return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2]
-
-
-def contrast(a, b):
-    high, low = sorted((luminance(a), luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
 
 
 def rgb(text):

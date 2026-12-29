@@ -2170,7 +2170,7 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
     expect(await response.json()).toEqual({
       verification: { ...verification, extraRoleIds: [], page, panelMessageId: "888888888" },
     });
-    expect(mocks.publishVerificationPanel).toHaveBeenCalledWith(expect.anything(), guildId, { ...verification, extraRoleIds: [], page });
+    expect(mocks.publishVerificationPanel).toHaveBeenCalledWith(expect.anything(), guildId, { ...verification, extraRoleIds: [], page }, true);
     expect(mocks.saveChannelConfig).not.toHaveBeenCalled();
     expect(mocks.saveTicketConfig).not.toHaveBeenCalled();
     expect(mocks.saveGuildGameplayConfig).not.toHaveBeenCalled();

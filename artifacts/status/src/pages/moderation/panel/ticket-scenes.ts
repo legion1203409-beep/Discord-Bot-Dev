@@ -13,6 +13,9 @@ export const TICKET_SCENES: Record<TicketScene, { color: string; title: string; 
 };
 export const stepsBlock = (scene: TicketScene) => `### 📜 Cum merge\n${TICKET_SCENES[scene].steps.map((step) => `> ${step}`).join("\n")}`;
 
+/** Rândul mic de sub fiecare panou. */
+export const PRIVATE_NOTE = "🔒 Tichetul îl vedeți doar tu și staff-ul.";
+
 const plain = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 export function sceneFor(label: string): TicketScene {
   const name = plain(label);

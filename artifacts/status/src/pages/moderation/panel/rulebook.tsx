@@ -1,6 +1,6 @@
 /**
- * Regulamentul: capitole scrise aici (sau citite din canal), postate de bot ca
- * pergament, câte un banner pentru fiecare. Salvarea și postarea sunt separate:
+ * Regulamentul: capitole scrise aici (sau citite din canal), postate de bot
+ * câte un mesaj, fiecare cu sala lui 3D. Salvarea și postarea sunt separate:
  * nimic nu ajunge pe Discord fără „Da, postează”.
  */
 import "./panel.css";
@@ -12,32 +12,17 @@ import { PageHead } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, NoteRow, SectionCard, Seg, Spinner, SwitchField, roleOptions } from "./fields";
 import { useReportUnsaved } from "./unsaved";
 import { deepEqual } from "./model";
-import { boldParts } from "./xp-model";
-import { Drawn } from "./card-theme";
-import type { ScrollTheme } from "./card-theme-model";
-import { decoratedTitle } from "./rulebook-look";
+import { SCROLL_THEMES, hallColor, type ScrollTheme } from "./card-theme-model";
+import { DiscordPanel } from "./discord-panel";
+import { PENALTY_EMOJI, PENALTY_NAMES, roman, rulePages, type PenaltyAction, type RuleChapter as Chapter, type RulePenalties as Penalties } from "./rulebook-text";
 import { PageReset } from "./reset";
 
-type Chapter = { title: string; rules: string[]; sanction: string };
-type PenaltyAction = "warn" | "mute" | "kick" | "ban";
-type Penalties = { enabled: boolean; steps: Array<{ when: string; action: PenaltyAction; detail: string }>; note: string };
 type Accept = { enabled: boolean; roleId: string };
 type Draft = { accept: Accept; style: "text" | "scroll"; channelId: string; chapters: Chapter[]; penalties: Penalties };
 type Book = Draft & { theme: ScrollTheme; accepted?: number | null; posted: { channelId: string; messageIds: string[] } | null };
-const PENALTIES: Array<[PenaltyAction, string, string]> = [["warn", "Avertisment", "⚠️"], ["mute", "Mute", "🔇"], ["kick", "Dat afară", "🚪"], ["ban", "Ban", "⛔"]];
-const look = (action: PenaltyAction) => PENALTIES.find(([item]) => item === action)!;
 const EMPTY: Draft = { accept: { enabled: false, roleId: "" }, style: "scroll", channelId: "", chapters: [], penalties: { enabled: false, steps: [], note: "" } };
 const MAX_CHAPTERS = 15;
-/** Culorile capitolelor, ca în bot (bot/rulebook.ts). */
-const COLORS = ["#e2a857", "#5b9bd5", "#57b894", "#b07cd8", "#e07a5f", "#4fb3bf", "#d4697e", "#8fae5d"];
 const draftOf = (book: Draft): Draft => ({ accept: book.accept, style: book.style, channelId: book.channelId, chapters: book.chapters, penalties: book.penalties });
-
-export function roman(value: number): string {
-  let rest = value;
-  let text = "";
-  for (const [size, sign] of [[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]] as const) while (rest >= size) { text += sign; rest -= size; }
-  return text;
-}
 
 const cleanRules = (rules: string[]) => rules.map((rule) => rule.trim()).filter(Boolean);
 /** Ce se trimite: fără rânduri goale. */
@@ -54,10 +39,6 @@ export function rulebookProblem(draft: Draft): string | null {
   if (cleanDraft(draft).penalties.steps.some((step) => !step.when)) return "La „Ce primești dacă încalci”, fiecare treaptă spune când se aplică.";
   return null;
 }
-
-const Rich = ({ text }: { text: string }) => <>{boldParts(text).map((part, index) => part.bold ? <b key={index}>{part.text}</b> : <React.Fragment key={index}>{part.text}</React.Fragment>)}</>;
-
-const scrollUrl = (guildId: string, card: object) => `/api/moderation/guilds/${guildId}/rulebook/card?card=${encodeURIComponent(JSON.stringify(card))}`;
 
 function ChapterCard({ chapter, index, count, onChange, onMove, onRemove }: {
   chapter: Chapter; index: number; count: number; onChange: (change: Partial<Chapter>) => void; onMove: (step: -1 | 1) => void; onRemove: () => void;
@@ -99,7 +80,7 @@ function PenaltiesCard({ value, onChange, onRefresh, busy }: { value: Penalties;
                   <div className="rb-step" key={index}>
                     <input className="pn-inp" maxLength={40} value={item.when} placeholder="Prima abatere" aria-label={`Când se aplică treapta ${index + 1}`} onChange={(event) => step(index, { when: event.target.value })} />
                     <select className="pn-inp" value={item.action} aria-label={`Pedeapsa treptei ${index + 1}`} onChange={(event) => step(index, { action: event.target.value as PenaltyAction })}>
-                      {PENALTIES.map(([action, name, emoji]) => <option key={action} value={action}>{emoji} {name}</option>)}
+                      {(Object.keys(PENALTY_NAMES) as PenaltyAction[]).map((action) => <option key={action} value={action}>{PENALTY_EMOJI[action]} {PENALTY_NAMES[action]}</option>)}
                     </select>
                     <input className="pn-inp" maxLength={40} value={item.detail} placeholder="de ex. o oră" aria-label={`Detaliul treptei ${index + 1}`} onChange={(event) => step(index, { detail: event.target.value })} />
                     <button type="button" className="pn-btn-ghost pn-btn-sm" aria-label={`Șterge treapta ${index + 1}`} onClick={() => onChange({ ...value, steps: value.steps.filter((_, at) => at !== index) })}>Șterge</button>
@@ -160,7 +141,11 @@ export function RulebookPage() {
   const dirty = saved ? !deepEqual(cleanDraft(draft), draftOf(saved)) : false;
   const filled = cleanDraft(draft).chapters.filter((chapter) => chapter.rules.length);
   const posted = Boolean(saved?.posted);
-  const scroll = draft.style === "scroll";
+  const drawn = draft.style === "scroll", clean = cleanDraft(draft), rewarded = metadata?.roles?.find((role) => role.id === draft.accept.roleId);
+  const pages = rulePages({
+    server: guildName, chapters: filled, penalties: clean.penalties.enabled && clean.penalties.steps.length ? clean.penalties : null, link: () => "#",
+    accept: draft.accept.enabled ? `**@${rewarded?.name ?? "📜 A citit regulamentul"}**` : null,
+  });
   const edit = (next: Draft) => { setNote(null); setConfirm(null); setDraft(next); };
   const change = (index: number, value: Partial<Chapter>) => edit({ ...draft, chapters: draft.chapters.map((chapter, at) => at === index ? { ...chapter, ...value } : chapter) });
   const put = (guild: string) => call<Book>(guild, "", { method: "PUT", body: JSON.stringify(cleanDraft(draft)) });
@@ -230,7 +215,7 @@ export function RulebookPage() {
             </SectionCard>
             <SectionCard title="Cum arată" testId="rulebook-style">
               <Fields>
-                <Seg label="Stilul" testId="rulebook-style-seg" value={draft.style} options={[["scroll", "📜 Pergament și scris"], ["text", "✍️ Doar scris"]] as const} onChange={(style) => edit({ ...draft, style: style as Draft["style"] })} />
+                <Seg label="Stilul" testId="rulebook-style-seg" value={draft.style} options={[["scroll", "🎬 Cu săli animate"], ["text", "✍️ Doar scris"]] as const} onChange={(style) => edit({ ...draft, style: style as Draft["style"] })} />
                 <NoteRow tone="plain">🎨 Tema curentă: <b>{saved.theme.name}</b>. Se schimbă pentru toate pozele la <Link href="/tema-poze">Tema pozelor</Link>.</NoteRow>
               </Fields>
             </SectionCard>
@@ -264,31 +249,14 @@ export function RulebookPage() {
           </div>
           <aside className="rb-preview" aria-label="Cum arată pe Discord" data-testid="rulebook-preview">
             <p className="pn-dc-k">Așa apare pe Discord</p>
-            {scroll && metadata ? <Drawn src={scrollUrl(guildId, { kind: "rulebook", number: "", title: "Regulamentul", note: guildName, theme: saved.theme })} alt={`Regulamentul ${guildName}`}><div className="rb-scroll is-cover"><b>Regulamentul</b><small>{guildName}</small></div></Drawn> : null}
-            <div className="rb-embed is-page" style={{ borderColor: scroll ? saved.theme.seal : "#c9a063" }}>{scroll ? null : <h4 className="is-big">📜 Regulament</h4>}
-              <p>Bine ai venit pe <b>{guildName}</b>! Citește regulile înainte să scrii. Dacă rămâi pe server, înseamnă că le accepți.</p>
-              {filled.map((chapter, index) => <p key={index}><code>{roman(index + 1)}</code> {decoratedTitle(chapter.title || "…")}</p>)}</div>
-            {filled.map((chapter, index) => (
-              <React.Fragment key={index}>
-                {scroll ? <Drawn src={scrollUrl(guildId, { kind: "rulebook", number: roman(index + 1), title: chapter.title, note: "", theme: saved.theme })} alt={`Capitolul ${roman(index + 1)}: ${chapter.title}`}><div className="rb-scroll"><span className="rb-seal" aria-hidden="true">{roman(index + 1)}</span><span><small>Capitolul {roman(index + 1)}</small><b>{chapter.title || "…"}</b></span></div></Drawn> : null}
-                <div className="rb-embed is-page" style={{ borderColor: COLORS[index % COLORS.length] }}>{scroll ? null : <h4>{decoratedTitle(chapter.title || "…")}</h4>}
-                  {chapter.rules.map((rule, at) => <p key={at}><b>{at + 1}.</b> <Rich text={rule} /></p>)}
-                  {chapter.sanction ? <p className="rb-quote">⚖️ <b>Sancțiune:</b> <Rich text={chapter.sanction} /></p> : null}</div>
-              </React.Fragment>
+            {pages.map((page, index) => (
+              <DiscordPanel
+                key={index} color={hallColor(saved.theme, page.scene, page.color)} hall={drawn && page.hall ? { film: page.scene, ...page.hall } : null} testId={`rulebook-page-${index}`}
+                title={drawn && page.hall && !page.always ? undefined : page.title} body={page.body} blocks={page.blocks} foot={page.foot}
+                actions={draft.accept.enabled && index === pages.length - 1 && filled.length ? [{ label: "✅ Am citit și accept", tone: "good" }] : []}
+              />
             ))}
-            {draft.penalties.enabled && draft.penalties.steps.length ? (
-              <>
-                {scroll ? (
-                  <Drawn src={scrollUrl(guildId, { kind: "penalties", steps: cleanDraft(draft).penalties.steps, theme: saved.theme })} alt="Ce primești dacă încalci regulile"><div className="rb-scroll is-steps" aria-hidden="true"><b>Ce primești dacă încalci regulile</b>
-                    <ol>{draft.penalties.steps.map((item, index) => { const [, name, emoji] = look(item.action); return <li key={index} data-action={item.action}><i>{emoji}</i><small>{item.when || "…"}</small><b>{name}</b><span>{item.detail}</span></li>; })}</ol>
-                  </div></Drawn>
-                ) : null}
-                <div className="rb-embed is-page" data-testid="rulebook-preview-penalties" style={{ borderColor: "#c0392b" }}>{scroll ? null : <h4>⚖️ Ce primești dacă încalci</h4>}
-                  {draft.penalties.steps.map((item, index) => { const [, name, emoji] = look(item.action); return <p key={index}>{emoji} <b>{item.when || "…"}</b> ➜ {name}{item.detail ? ` · ${item.detail}` : ""}</p>; })}
-                  {draft.penalties.note.trim() ? <div className="rb-quote">{draft.penalties.note.trim().split("\n").map((line, at) => <p key={at}><Rich text={line.replace(/\[([^\]]+)\]\(https?:[^)]+\)/g, "**$1**")} /></p>)}</div> : null}</div>
-              </>
-            ) : null}
-            {draft.accept.enabled ? <div className="pn-stk-btns" aria-hidden="true"><span data-tone={0}>✅ Am citit și accept</span></div> : null}
+            {drawn && saved.theme.glow !== SCROLL_THEMES[0]!.glow ? <p className="pn-orc-fine">Pe Discord, sălile iau culorile temei „{saved.theme.name}”.</p> : null}
             {!filled.length ? <p className="pn-fh">Capitolele cu reguli apar aici.</p> : null}
           </aside>
         </div>
@@ -299,7 +267,7 @@ export function RulebookPage() {
         <div className="rb-actions">
           {confirm === "publish" ? (
             <span className="rb-confirm">
-              {posted && saved.posted?.channelId === draft.channelId ? <>Actualizezi regulamentul din <b>#{channel?.name}</b>?</> : <>Postezi {filled.length + 1 + (draft.penalties.enabled && draft.penalties.steps.length ? 1 : 0)} mesaje în <b>#{channel?.name}</b>? Mesajele vechi de acolo rămân până le ștergi tu.</>}
+              {posted && saved.posted?.channelId === draft.channelId ? <>Actualizezi regulamentul din <b>#{channel?.name}</b>?</> : <>Postezi {pages.length} mesaje în <b>#{channel?.name}</b>? Mesajele vechi de acolo rămân până le ștergi tu.</>}
               <button type="button" className="pn-btn-ghost pn-btn-sm" onClick={() => setConfirm(null)}>Nu</button>
               <button type="button" className="pn-btn pn-btn-sm" data-testid="rulebook-publish-yes" onClick={() => void publish()}><Ico name="send" />{posted ? "Da, actualizează" : "Da, postează"}</button>
             </span>
@@ -307,7 +275,7 @@ export function RulebookPage() {
             <>
               <button type="button" className="pn-btn-ghost" data-testid="rulebook-save" disabled={!dirty || Boolean(problem) || busy !== null} onClick={() => void save()}>{busy === "save" ? "Se salvează…" : "Salvează"}</button>
               <button type="button" className="pn-btn" data-testid="rulebook-publish" disabled={!draft.channelId || !filled.length || Boolean(problem) || busy !== null} onClick={() => setConfirm("publish")}>
-                {busy === "publish" ? <Spinner /> : <Ico name="send" />}{busy === "publish" ? "Se postează…" : posted ? "Actualizează pe Discord" : "Postează pe Discord"}
+                {busy === "publish" ? <Spinner /> : <Ico name="send" />}{busy === "publish" ? "Se postează, durează puțin…" : posted ? "Actualizează pe Discord" : "Postează pe Discord"}
               </button>
             </>
           )}

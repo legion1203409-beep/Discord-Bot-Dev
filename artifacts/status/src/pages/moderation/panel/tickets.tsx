@@ -13,8 +13,8 @@ import { ChannelField, Fields, Fld, Ico, IdPicker, Note, NoteRow, NumField, Sect
 import { apiFetchWithMeta, createTicketPlace, publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
 import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { ModuleNotes, ModuleView } from "./rules";
-import { ROW_TONES, TicketPanelPreview } from "./ticket-panel-preview";
-import { TICKET_SCENES, openLabel, stepsBlock } from "./ticket-scenes";
+import { DiscordPanel, ROW_TONES } from "./discord-panel";
+import { PRIVATE_NOTE, TICKET_SCENES, openLabel, stepsBlock } from "./ticket-scenes";
 import {
   DEADLINES, FLOW_KINDS, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
   duplicateKeys, editFlow, flowOf, isFlowOn, isLockedQuestion, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
@@ -482,8 +482,8 @@ function TryFlow({ kind }: { kind: FlowKind }) {
   return (
     <SectionCard title="Încearcă formularul" small="nu se trimite nimic în Discord" testId={`tickets-${kind}-try`}>
       <div className="pn-dc pn-dc-try">
-        <TicketPanelPreview
-          scene={kind} hall={TICKET_SCENES[kind].title} image={flow.panelImageUrl || undefined} thumbnail={flow.panelThumbnailUrl || undefined} emojis={emojis}
+        <DiscordPanel
+          color={TICKET_SCENES[kind].color} hall={{ film: kind, title: TICKET_SCENES[kind].title }} foot={PRIVATE_NOTE} image={flow.panelImageUrl || undefined} thumbnail={flow.panelThumbnailUrl || undefined} emojis={emojis}
           title={flow.title || "Titlul panoului"} body={flow.panelDescription ?? ""} blocks={[`${stepsBlock(kind)}\n\n${flow.requirementsText ?? ""}`.trim()]}
           actions={step === null ? [{ label: flow.startButtonLabel.replace(/<a?:\w+:\d+>/g, "").trim() || "Începe", tone: START_TONES[kind], onClick: () => setStep(0), testId: `tickets-${kind}-try-start` }, { label: "📋 Ce îmi trebuie?", tone: "plain" }] : []}
         />
@@ -762,8 +762,8 @@ const HOW_IT_WORKS = "> 📨 Apeși butonul  ➜  🔓 se deschide tichetul  ➜
 function ManyTickets({ tickets, categories, color }: { tickets: SupportTickets; categories: SupportCategory[]; color?: string }) {
   const many = categories.length > 10;
   return (
-    <TicketPanelPreview
-      scene="general" color={color} hall={tickets.panelTitle} body={tickets.panelDescription}
+    <DiscordPanel
+      color={color ?? TICKET_SCENES.general.color} hall={{ film: "general", title: tickets.panelTitle }} foot={PRIVATE_NOTE} body={tickets.panelDescription}
       rows={many ? [] : categories.map((category, index) => ({ id: category.id, title: `${category.emoji} ${category.label || "…"}`, text: category.description, button: { label: openLabel(category.label), tone: ROW_TONES[index % 4]! } }))}
       blocks={[many ? categories.map((category) => `${category.emoji} **${category.label}**${category.description ? ` · ${category.description}` : ""}`).join("\n") : HOW_IT_WORKS]}
       menu={many ? "Alege categoria tichetului" : undefined}
@@ -787,7 +787,7 @@ function SupportTicketsPreview({ tickets }: { tickets: SupportTickets }) {
             <div key={panel.own ? panel.channelId : "mare"} data-testid={panel.own ? "tickets-bot-preview-apart" : "tickets-bot-preview-main"}>
               {panels.length > 1 ? <small>#{channels?.find((channel) => channel.id === panel.channelId)?.name ?? "canal nou"}</small> : null}
               {single
-                ? <TicketPanelPreview scene={single.scene} color={chosen} hall={single.hall} title={single.title} body={single.body} blocks={single.blocks} actions={[{ label: single.button, tone: single.scene === "appeal" ? "bad" : single.scene === "partnership" ? "main" : "good" }]} />
+                ? <DiscordPanel color={chosen ?? TICKET_SCENES[single.scene].color} hall={{ film: single.scene, title: single.hall }} foot={PRIVATE_NOTE} title={single.title} body={single.body} blocks={single.blocks} actions={[{ label: single.button, tone: single.scene === "appeal" ? "bad" : single.scene === "partnership" ? "main" : "good" }]} />
                 : <ManyTickets tickets={tickets} categories={panel.categories} color={chosen} />}
             </div>
           );

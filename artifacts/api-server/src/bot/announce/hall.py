@@ -1,154 +1,200 @@
-"""Bannerul panourilor de tichete: sala regatului, cu altă scenă pentru fiecare fel de tichet.
+"""Sala regatului: bannerul panourilor de tichete, al verificării și al regulamentului.
 
-Filmul (48 de cadre) e desenat dinainte, în 3D; aici se pun
-titlul cu literele de aur peste care trece lumina, pe partea întunecată din
-stânga.
+Filmele (sala și obiectul ei) sunt desenate dinainte, în 3D (scripts/sali); aici
+se pune doar titlul cu litere de aur peste care trece lumina, pe partea
+întunecată din stânga. Capitolele regulamentului au sala mai joasă și sigiliul
+cu numărul lor.
 """
+import math
+import random
 from colorsys import hsv_to_rgb, rgb_to_hsv
 from pathlib import Path
 
 import render as base
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
-from theme import REALM, blend, rgb
+from theme import REALM, blend, luminance, rgb, shade
 
-W, H, FILM, PACE = 1040, 360, 48, 70
-TITLE, SERIF = "tichete-font.ttf", "announce-font-serif.ttf"
-LEFT, ROOM = 52, 446
-SHINE = (28, 46)
-TONES = {"staff": (255, 196, 92), "partnership": (128, 188, 255), "help_report": (116, 232, 170), "appeal": (198, 160, 255), "general": (255, 160, 100)}
+W, LEFT, RIGHT = 1040, 52, 498
+TITLE, SERIF = "sali-font.ttf", "announce-font-serif.ttf"
+# Culoarea titlului în fiecare sală.
+TONES = {
+    "general": (255, 160, 100), "staff": (255, 196, 92), "partnership": (128, 188, 255), "help_report": (116, 232, 170), "appeal": (198, 160, 255),
+    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92),
+    "respect": (255, 176, 120), "chat": (134, 192, 255), "voice": (202, 164, 255), "ads": (255, 200, 98), "safety": (122, 236, 178), "crown": (255, 208, 100),
+    "ticket": (255, 160, 100), "partner": (128, 188, 255), "profile": (255, 152, 188), "eye": (255, 140, 96), "dice": (186, 240, 126),
+    "scroll": (255, 188, 120), "hourglass": (246, 210, 116), "lantern": (116, 232, 170),
+}
+# Sălile cu lumină caldă; pe un server cu altă temă iau culoarea ei. Aceeași listă e în card-theme.ts.
+WARM = {"general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass"}
 STILL = [0] * 5 + [255] * 251
 BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 # Literele pe care le are fontul titlului; un nume cu altele folosește fontul obișnuit.
 KNOWN = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ăâîșțşţĂÂÎȘȚŞŢ .,:;!?-–—'\"&()/+%#„”“’…")
 
 
-def film(kind):
-    """Cadrul cerut din filmul scenei; se citesc pe rând, ca să nu stea tot filmul în memorie."""
+def film(scene):
     here = Path(__file__).parent
-    reel = Image.open(next(path for path in (here / "tichete" / f"{kind}.webp", here.parents[2] / "assets" / "tichete" / f"{kind}.webp") if path.exists()))
-
-    def shot(k):
-        reel.seek(k)
-        return reel.convert("RGB")
-    return shot
+    return Image.open(next(path for path in (here / "sali" / f"{scene}.webp", here.parents[2] / "assets" / "sali" / f"{scene}.webp") if path.exists()))
 
 
-def lines_of(draw, text, name, sizes, most):
+def lines_of(draw, text, name, sizes, most, room):
     """Cea mai mare literă la care textul încape pe cel mult `most` rânduri."""
     for size in sizes:
         fnt = base.font(name, size)
-        rows = base.wrap(draw, text, fnt, ROOM)
-        if len(rows) <= most and all(draw.textlength(row, font=fnt) <= ROOM for row in rows):
+        rows = base.wrap(draw, text, fnt, room)
+        if len(rows) <= most and all(draw.textlength(row, font=fnt) <= room for row in rows):
             # Rânduri cam la fel de lungi, ca ultimul cuvânt să nu rămână singur.
-            for width in range(ROOM // len(rows), ROOM, 12) if len(rows) > 1 else ():
+            for width in range(room // len(rows), room, 12) if len(rows) > 1 else ():
                 even = base.wrap(draw, text, fnt, width)
                 if len(even) == len(rows) and all(draw.textlength(row, font=fnt) <= width for row in even):
                     return even, fnt, size
             return rows, fnt, size
     rows = [*rows[:most - 1], " ".join(rows[most - 1:])]
-    return [base.fitted(draw, row, name, size, size, ROOM)[0] for row in rows], fnt, size
+    return [base.fitted(draw, row, name, size, size, room)[0] for row in rows], fnt, size
 
 
-def words(title, tone):
-    """Stratul cu text, plus forma literelor din titlu, peste care trece lumina."""
-    layer, glyphs = Image.new("RGBA", (W, H)), Image.new("L", (W, H), 0)
+def words(title, tone, height, seal):
+    """Stratul cu titlul, plus forma literelor, peste care trece lumina."""
+    layer, glyphs = Image.new("RGBA", (W, height)), Image.new("L", (W, height), 0)
     d, g = ImageDraw.Draw(layer), ImageDraw.Draw(glyphs)
     face = TITLE if set(title) <= KNOWN else SERIF
-    head, big, tall = lines_of(d, title, face, (84, 76, 68, 62, 56, 50, 44, 38, 32), 2)
-    step = int(tall * 1.14)
-    top = y = (H - step * len(head) - 30) / 2
+    left, sizes, most = (LEFT + 128, (62, 56, 50, 45, 40, 36, 32, 28, 25), 3) if seal else (LEFT, (84, 76, 68, 62, 56, 50, 44, 38, 32), 2)
+    head, big, tall = lines_of(d, title, face, sizes, most, RIGHT - left)
+    step, gap = int(tall * 1.14), 15 if seal else 24
+    top = y = (height - step * len(head) - gap - 6) / 2
     for row in head:
-        g.text((LEFT, y + step / 2), row, font=big, fill=255, anchor="lm")
+        g.text((left, y + step / 2), row, font=big, fill=255, anchor="lm")
         y += step
-    bottom, rule = y, y + 24
-    # Umbră sub tot textul, apoi o strălucire în culoarea scenei: se citește și peste cărămizi.
-    dark = Image.new("L", (W, H), 0)
-    dd = ImageDraw.Draw(dark)
-    dd.bitmap((0, 0), glyphs, fill=255)
-    layer.paste((0, 0, 0, 255), (0, 0), dark.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(9)))
+    bottom, rule = y, y + gap
+    # Umbră sub text, apoi o strălucire în culoarea sălii: se citește și peste cărămizi.
+    layer.paste((0, 0, 0, 255), (0, 0), glyphs.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(9)))
     halo = glyphs.filter(ImageFilter.GaussianBlur(11)).point(lambda p: int(p * 0.5))
-    layer.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (W, H), c) for c in tone], halo)))
-    # Litere de metal: deschise sus, în culoarea scenei jos, cu muchie închisă.
+    layer.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (W, height), c) for c in tone], halo)))
+    # Litere de metal: deschise sus, în culoarea sălii jos, cu muchie închisă.
     layer.paste((26, 12, 8, 255), (0, 3), glyphs)
-    ramp = Image.new("RGB", (1, H))
-    for row in range(H):
+    ramp = Image.new("RGB", (1, height))
+    for row in range(height):
         k = max(0.0, min(1.0, (row - top) / max(1, bottom - top)))
         wave = (row - top) % step / step
         ramp.putpixel((0, row), blend(blend((255, 246, 222), tone, 0.7), blend((120, 58, 26), tone, 0.22), 1 - min(1, 0.12 * k + 0.88 * wave ** 1.25)))
-    layer.paste(ramp.resize((W, H)), (0, 0), glyphs)
+    layer.paste(ramp.resize((W, height)), (0, 0), glyphs)
     layer.putalpha(ImageChops.lighter(layer.getchannel("A"), glyphs))
     d = ImageDraw.Draw(layer)
-    d.line((LEFT, rule, LEFT + 150, rule), fill=tone + (255,), width=3)
-    d.polygon([(LEFT + 167, rule - 7), (LEFT + 175, rule), (LEFT + 167, rule + 7), (LEFT + 159, rule)], fill=tone + (255,))
-    d.line((LEFT + 184, rule, LEFT + 250, rule), fill=tone + (110,), width=2)
-    return layer, glyphs, (int(top), int(bottom))
+    wide = 110 if seal else 150
+    d.line((left, rule, left + wide, rule), fill=tone + (255,), width=3)
+    d.polygon([(left + wide + 17, rule - 7), (left + wide + 25, rule), (left + wide + 17, rule + 7), (left + wide + 9, rule)], fill=tone + (255,))
+    d.line((left + wide + 34, rule, left + wide + 100, rule), fill=tone + (110,), width=2)
+    return layer, glyphs, (left - 8, max(0, int(top) - 10), RIGHT + 8, min(height, int(bottom) + 14))
 
 
-def grain():
+def wax_seal(layer, cx, cy, radius, text, wax):
+    """Sigiliu de ceară cu numărul capitolului; margine neregulată și luciu."""
+    rnd = random.Random(3)
+    s, size = 3, radius * 2 + 28
+    big = Image.new("RGBA", (size * s, size * s))
+    d, c = ImageDraw.Draw(big), size * s / 2
+    d.polygon([(c + math.cos(k * math.pi / 20) * r, c + math.sin(k * math.pi / 20) * r) for k in range(40) for r in [(radius + 5 + rnd.uniform(-4, 5)) * s]], fill=shade(wax, 0.8) + (255,))
+    r = (radius - 3) * s
+    d.ellipse((c - r, c - r, c + r, c + r), fill=wax + (255,), outline=shade(wax, 0.58), width=3 * s)
+    r = (radius - 11) * s
+    d.arc((c - r, c - r, c + r, c + r), 190, 290, fill=shade(wax, 1.5), width=2 * s)
+    shadow = Image.new("RGBA", layer.size)
+    ImageDraw.Draw(shadow).ellipse((cx - radius - 6, cy - radius, cx + radius + 8, cy + radius + 16), fill=(0, 0, 0, 210))
+    layer.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(9)))
+    layer.alpha_composite(big.resize((size, size), Image.Resampling.LANCZOS), (cx - size // 2, cy - size // 2))
+    d = ImageDraw.Draw(layer)
+    text, fnt = base.fitted(d, text, SERIF, int(radius * 0.95), 18, radius * 1.45)
+    d.text((cx + 1, cy + 2), text, font=fnt, fill=shade(wax, 0.45), anchor="mm")
+    d.text((cx, cy), text, font=fnt, fill=(255, 226, 190) if luminance(wax) < 0.3 else (40, 24, 16), anchor="mm")
+
+
+def hue_of(color):
+    return rgb_to_hsv(*(c / 255 for c in color))
+
+
+def relight(glow, own):
+    """Altă temă pe server: focul, zidurile și steagurile iau culoarea ei; `own` = nuanța unei săli care și-o păstrează."""
+    hue, depth, _ = hue_of(glow)
+
+    def turn(h):
+        warm = (h + 128) % 256 - 128
+        if -24 <= warm <= 46:
+            return int(hue * 256 + (warm - 10) * 0.3) % 256
+        # Unde se amesteca focul cu lumina sălii rămâne doar lumina sălii.
+        return own if own and (46 < h < own < 128 or 128 < own < h) else h
+    return [turn(h) for h in range(256)], [int(s * min(0.88, 0.1 + depth)) for s in range(256)], tuple(int(c * 255) for c in hsv_to_rgb(hue, min(0.5, depth), 1))
+
+
+def grain(height):
     """Același model de puncte pe fiecare cadru: umbrele rămân line, fără benzi și fără tremur."""
     tile = Image.new("L", (4, 4))
     tile.putdata([n // 2 for n in BAYER])
     row = Image.new("L", (W, 4))
     for x in range(0, W, 4):
         row.paste(tile, (x, 0))
-    out = Image.new("L", (W, H))
-    for y in range(0, H, 4):
+    out = Image.new("L", (W, height))
+    for y in range(0, height, 4):
         out.paste(row, (0, y))
     return Image.merge("RGB", (out,) * 3)
 
 
-def relight(glow):
-    """Altă temă pe server: focul, zidurile și steagurile iau culoarea ei; violetul, albastrul și verdele scenelor rămân."""
-    hue, depth, _ = rgb_to_hsv(*(c / 255 for c in glow))
-    around = [(h + 128) % 256 - 128 for h in range(256)]
-    hues = [int(hue * 256 + (a - 10) * 0.3) % 256 if -24 <= a <= 46 else h for h, a in enumerate(around)]
-    return hues, [int(s * min(0.88, 0.1 + depth)) for s in range(256)], tuple(int(c * 255) for c in hsv_to_rgb(hue, min(0.5, depth), 1))
+def draw(scene, title, number, theme):
+    reel, tone = film(scene), TONES[scene]
+    height, count = reel.height, reel.n_frames
 
-
-def ticket_panel(data):
-    from cards import label
-    kind = data.get("type") if data.get("type") in TONES else "general"
-    theme, tone = data.get("theme") or REALM, TONES[kind]
-    shot_at = film(kind)
-    if any(theme.get(key) != REALM[key] for key in REALM):
-        hues, depths, lit = relight(rgb(theme["glow"]))
-        tone, raw = lit if kind in ("general", "staff") else tone, shot_at
+    def shot_at(k):
+        """Cadrele se citesc pe rând, ca să nu stea tot filmul în memorie."""
+        reel.seek(k)
+        return reel.convert("RGB")
+    # Pedepsele rămân roșii în orice temă.
+    if scene != "penalty" and theme["glow"] != REALM["glow"]:
+        warm, raw = scene in WARM, shot_at
+        hues, depths, lit = relight(rgb(theme["glow"]), None if warm else int(hue_of(tone)[0] * 256))
+        tone = lit if warm else tone
 
         def shot_at(k):
             h, s, v = raw(k).convert("HSV").split()
             return Image.merge("HSV", (h.point(hues), s.point(depths), v)).convert("RGB")
-    text, glyphs, (top, bottom) = words(label(data.get("title"), "Tichete"), tone)
-    spot = (LEFT - 8, max(0, top - 10), LEFT + ROOM + 8, min(H, bottom + 14))
-    letters = glyphs.crop(spot)
-    dots = grain()
+    text, glyphs, spot = words(title, tone, height, number)
+    if number:
+        wax_seal(text, LEFT + 50, height // 2, 48, number, rgb(theme["seal"]))
+    letters, dots = glyphs.crop(spot), grain(height)
     # Dunga de lumină, înclinată, care trece o dată peste titlu.
-    band = Image.new("L", (190, H), 0)
+    band = Image.new("L", (190, height), 0)
     bd = ImageDraw.Draw(band)
     for x in range(80):
-        bd.line((x + 70, 0, x, H), fill=int(255 * (1 - abs(x - 40) / 40) ** 1.5), width=2)
+        bd.line((x + 70, 0, x, height), fill=int(255 * (1 - abs(x - 40) / 40) ** 1.5), width=2)
+    start, end = round(count * 0.58), round(count * 0.96)
 
     def finish(shot, k):
         frame = ImageChops.add(shot, dots, 1, -3)
         frame.paste(text, (0, 0), text)
-        if SHINE[0] <= k < SHINE[1]:
+        if start <= k < end:
             sweep = Image.new("L", letters.size, 0)
-            sweep.paste(band, (int((k - SHINE[0]) / (SHINE[1] - SHINE[0]) * (ROOM + 200)) - 170, 0))
+            sweep.paste(band, (int((k - start) / (end - start) * (letters.width + 190)) - 180, 0))
             frame.paste((255, 255, 250), spot[:2], ImageChops.multiply(sweep, letters))
         return frame
 
     # O singură paletă pentru tot filmul, din cadre alese, ca nimic să nu pâlpâie.
-    picks = (0, 5, 11, 17, 20, 26, 32, 40)
-    sheet = Image.new("RGB", (W // 3, H // 3 * len(picks)))
+    picks = [round(count * share) for share in (0, 0.1, 0.23, 0.35, 0.42, 0.54, 0.67, 0.83)]
+    sheet = Image.new("RGB", (W // 3, height // 3 * len(picks)))
     for i, k in enumerate(picks):
-        sheet.paste(finish(shot_at(k), k).resize((W // 3, H // 3)), (0, H // 3 * i))
+        sheet.paste(finish(shot_at(k), k).resize((W // 3, height // 3)), (0, height // 3 * i))
     palette = sheet.quantize(240, method=Image.Quantize.MEDIANCUT)
     frames, last = [], None
-    for k in range(FILM):
+    for k in range(count):
         shot = shot_at(k)
         # Ce abia se mișcă rămâne pe loc: fișier mai mic și zid liniștit.
         if last is not None:
             moved = ImageChops.difference(shot, last).convert("L").reduce(2).point(STILL).filter(ImageFilter.MaxFilter(3))
-            shot = Image.composite(shot, last, moved.resize((W, H), Image.Resampling.NEAREST))
+            shot = Image.composite(shot, last, moved.resize((W, height), Image.Resampling.NEAREST))
         last = shot
         frames.append(finish(shot, k).quantize(palette=palette, dither=Image.Dither.NONE))
-    return frames, PACE
+    return frames, 70 if height == 360 else 80
+
+
+def panel(data):
+    """Un banner cu titlu: {scene, title, number, theme}."""
+    from cards import label
+    scene = data.get("scene") if data.get("scene") in TONES else "general"
+    return draw(scene, label(data.get("title"), "Regat"), label(data.get("number")), data.get("theme") or REALM)

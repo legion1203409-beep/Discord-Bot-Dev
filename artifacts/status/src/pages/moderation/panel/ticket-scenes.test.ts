@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { TICKET_SCENES, openLabel, sceneFor } from "./ticket-scenes";
+import { PRIVATE_NOTE, TICKET_SCENES, openLabel, sceneFor } from "./ticket-scenes";
 import { DEFAULT_SUPPORT_TICKETS, formCategories, singlePanel, supportTicketsOf, type SupportCategory } from "./tickets-model";
 
 const bot = (file: string) => readFileSync(new URL(`../../../../../api-server/src/bot/${file}`, import.meta.url), "utf8");
@@ -12,6 +12,7 @@ describe("panourile de tichete din previzualizare", () => {
       expect(view, scene).toContain(`${scene}: { color: 0x${item.color.slice(1)}, title: "${item.title}", steps: [`);
       for (const step of item.steps) expect(view, scene).toContain(`"${step}"`);
     }
+    expect(view).toContain(`"${PRIVATE_NOTE}"`);
     const rules = (source: string) => source.slice(source.indexOf("export function sceneFor"), source.indexOf('return "Deschide";')).replace(/\/\*\*[^\n]*\n/g, "");
     expect(rules(readFileSync(new URL("./ticket-scenes.ts", import.meta.url), "utf8"))).toBe(rules(view));
     expect(tickets).toContain(JSON.stringify(DEFAULT_SUPPORT_TICKETS.panelDescription));

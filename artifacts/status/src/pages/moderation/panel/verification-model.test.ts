@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isWidePanelRoute, panelGroupRoute } from "./model";
 import {
-  VERIFICATION_MODULES, categoryRoleLabel, changedVerificationParts, chunk, describeGrantTotals, extraRoleCandidates, filterMembers,
+  DEFAULT_VERIFICATION_TEXT, VERIFICATION_COLOR, VERIFICATION_FOOT, VERIFICATION_STEPS, VERIFICATION_MODULES, categoryRoleLabel, changedVerificationParts, chunk, describeGrantTotals, extraRoleCandidates, filterMembers,
   grantButtonLabel, isCategoryRoleName, isVerificationModuleChanged, liveRefreshMs, isVerificationRoute, memberCounts, messagesSummary, missingRoleIds,
   profileRoles, roleProblem, rolesSummary, settingsSummary, verificationDraftError, verificationModuleForRoute, verificationRoleIds,
   type MemberRecord,
@@ -17,6 +18,13 @@ const config = (verification: Record<string, unknown> = {}) => ({
 });
 
 describe("the verification group", () => {
+  it("shows the same texts as the panel on Discord", () => {
+    const bot = readFileSync(new URL("../../../../../api-server/src/bot/verification.ts", import.meta.url), "utf8");
+    for (const [key, text] of Object.entries(DEFAULT_VERIFICATION_TEXT)) expect(bot, key).toContain(`  ${key}: ${JSON.stringify(text)},`);
+    for (const text of [VERIFICATION_STEPS, VERIFICATION_FOOT]) expect(bot).toContain(JSON.stringify(text));
+    expect(bot).toContain(`VERIFY_COLOR = 0x${VERIFICATION_COLOR.slice(1)};`);
+  });
+
   it("is its own page, apart from the tickets, with three modules", () => {
     expect(VERIFICATION_MODULES.map((module) => module.route)).toEqual(["/verificare/setari", "/verificare/mesaje", "/verificare/membri"]);
     expect(verificationModuleForRoute("/verificare").id).toBe("settings");

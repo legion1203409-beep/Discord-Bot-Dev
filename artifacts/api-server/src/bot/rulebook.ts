@@ -1,19 +1,20 @@
 /**
- * Regulamentul: capitolele scrise în panou, fiecare un mesaj frumos
- * aranjat (sau cu un pergament desenat), postate în ordine. Poate citi regulile vechi din canal: AI-ul doar
- * grupează rândurile pe capitole, textul rămâne exact cel de pe server.
+ * Regulamentul: capitolele scrise în panou, fiecare un mesaj cu sala lui 3D,
+ * postate în ordine. Poate citi regulile vechi din canal: AI-ul doar grupează
+ * rândurile pe capitole, textul rămâne exact cel de pe server.
  */
-import { CRIMSON, DARK_CRIMSON, GOLD } from "./brand";
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, type ButtonInteraction, type Client, type Guild, type Message, type Role, type TextChannel } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, type ButtonInteraction, type Client, type Guild, type Message, type Role, type TextChannel } from "discord.js";
 import { pool } from "@workspace/db";
 import { z } from "zod";
 import { logger } from "../lib/logger";
 import { resilientOpenAI } from "../lib/openai-resilient";
 import type { ModerationConfig } from "../moderation/config";
-import { drawPreview, loadCardTheme, themeSchema } from "./card-theme";
-import { renderCard } from "./cards";
+import { hallColor } from "./card-theme";
+import { renderCard, type CardFile } from "./cards";
 import { ensureBotStateTable } from "./db";
 import { humanDuration } from "./moderation/sanction-dm";
+import { asEdit, panelView, refusesNewForm } from "./panel-view";
+import { PENALTY_NAMES, rulePages, type RulePage } from "./rulebook-text";
 
 export const RULEBOOK_LIMITS = { chapters: 15, rules: 25, rule: 600, title: 60, sanction: 300 } as const;
 const snowflake = z.string().regex(/^\d{15,25}$/);
@@ -27,13 +28,13 @@ const stepSchema = z.object({
   action: z.enum(["warn", "mute", "kick", "ban"]),
   detail: z.string().trim().max(40),
 }).strict();
-/** Pergamentul de la final: ce primești la fiecare abatere. */
+/** Pagina de la final: ce primești la fiecare abatere. */
 const penaltiesSchema = z.object({
   enabled: z.boolean(), steps: z.array(stepSchema).max(5, "Cel mult 5 trepte."), note: z.string().trim().max(1_000),
 }).strict();
 export type RulePenalties = z.infer<typeof penaltiesSchema>;
 export const NO_PENALTIES: RulePenalties = { enabled: false, steps: [], note: "" };
-export const PENALTY_NAMES = { warn: "Avertisment", mute: "Mute", kick: "Dat afară", ban: "Ban" } as const;
+export { PENALTY_NAMES };
 
 const acceptSchema = z.object({ enabled: z.boolean(), roleId: snowflake.or(z.literal("")) }).strict();
 /** Butonul „Am citit și accept” de la final și rolul pe care îl dă; rolul gol îl face botul. */
@@ -41,7 +42,7 @@ export const NO_ACCEPT = { enabled: false, roleId: "" };
 
 export const rulebookSchema = z.object({
   accept: acceptSchema.default(NO_ACCEPT),
-  /** „scroll”: pergament desenat și, sub el, scrisul aranjat; „text”: doar scrisul. */
+  /** „scroll”: sala 3D și, sub ea, scrisul aranjat; „text”: doar scrisul. */
   style: z.enum(["text", "scroll"]).default("scroll"),
   channelId: snowflake.or(z.literal("")),
   chapters: z.array(chapterSchema).max(RULEBOOK_LIMITS.chapters, `Cel mult ${RULEBOOK_LIMITS.chapters} capitole.`),
@@ -219,12 +220,12 @@ export function penaltiesFromConfig(config: ModerationConfig, appealUrl: string)
 
 /** Folosit când AI-ul nu răspunde: un regulament simplu, bun pentru orice server. */
 export const BASIC_CHAPTERS: RuleChapter[] = [
-  { title: "Respectul", sanction: "după treptele de la final", rules: ["Vorbește civilizat cu toată lumea, și când nu sunteți de acord.", "Fără injurii la adresa cuiva, hărțuire, rasism sau alt fel de ură.", "Fără amenințări, nici în glumă.", "Certurile se rezolvă în privat sau cu staff-ul, nu pe chat."] },
-  { title: "Chatul", sanction: "după treptele de la final", rules: ["Fără spam, mesaje repetate sau litere mari peste tot.", "Scrie pe canalul potrivit subiectului.", "Nu da ping oamenilor sau staff-ului fără motiv.", "Fără conținut pentru adulți, violent sau șocant."] },
-  { title: "Vocea", sanction: "după treptele de la final", rules: ["Nu striga și nu pune sunete enervante în microfon.", "Nu porni muzică peste ceilalți.", "Nu înregistra pe nimeni fără acordul lui."] },
-  { title: "Reclamele", sanction: "mesajul se șterge, apoi după treptele de la final", rules: ["Fără invitații pe alte servere, canale sau grupuri, nici în privat.", "Pentru o alianță între servere, deschide un tichet de parteneriat."] },
-  { title: "Siguranța", sanction: "staff-ul poate da ban direct", rules: ["Trebuie să ai cel puțin 13 ani, cum cere Discord.", "Nu publica date personale: nume, adresă, telefon sau poze ale altcuiva.", "Fără linkuri înșelătoare, conturi false sau vânzări dubioase.", "Nu te da drept altcineva, mai ales din staff."] },
-  { title: "Staff-ul", sanction: "după treptele de la final", rules: ["Ascultă indicațiile staff-ului.", "Dacă ai o problemă sau vezi o abatere, deschide un tichet.", "Nu ocoli o sancțiune cu alt cont."] },
+  { title: "Respectul", sanction: "după treptele de la final", rules: ["Vorbește **civilizat** cu toată lumea, și când nu sunteți de acord.", "Fără **injurii**, hărțuire, rasism sau alt fel de ură.", "Fără **amenințări**, nici în glumă.", "Certurile se rezolvă **în privat** sau cu staff-ul, nu pe chat."] },
+  { title: "Chatul", sanction: "după treptele de la final", rules: ["Fără **spam**, mesaje repetate sau litere mari peste tot.", "Scrie pe **canalul potrivit** subiectului.", "Nu da **ping** oamenilor sau staff-ului fără motiv.", "Fără conținut **pentru adulți**, violent sau șocant."] },
+  { title: "Vocea", sanction: "după treptele de la final", rules: ["Nu **striga** și nu pune sunete enervante în microfon.", "Nu porni **muzică** peste ceilalți.", "Nu **înregistra** pe nimeni fără acordul lui."] },
+  { title: "Reclamele", sanction: "mesajul se șterge, apoi după treptele de la final", rules: ["Fără **invitații** pe alte servere, canale sau grupuri, nici în privat.", "Pentru o **alianță** între servere, deschide un tichet de parteneriat."] },
+  { title: "Siguranța", sanction: "staff-ul poate da ban direct", rules: ["Trebuie să ai cel puțin **13 ani**, cum cere Discord.", "Nu publica **date personale**: nume, adresă, telefon sau poze ale altcuiva.", "Fără **linkuri înșelătoare**, conturi false sau vânzări dubioase.", "Nu te da drept **altcineva**, mai ales din staff."] },
+  { title: "Staff-ul", sanction: "după treptele de la final", rules: ["Ascultă **indicațiile** staff-ului.", "Dacă ai o problemă sau vezi o abatere, deschide un **tichet**.", "Nu ocoli o sancțiune cu **alt cont**."] },
 ];
 
 const written = z.object({ chapters: z.array(z.object({ title: z.string().trim().min(1), rules: z.array(z.string().trim().min(1)).min(1), sanction: z.string().trim().default("") })).min(3).max(12) });
@@ -239,7 +240,7 @@ async function writeWithAi(input: { server: string; reguli_de_acum: RuleChapter[
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: `Scrii regulamentul unui server Discord românesc. Răspunzi doar cu JSON: {"chapters":[{"title":"...","rules":["..."],"sanction":"..."}]}.
-Între 5 și 8 capitole, fiecare cu 2-7 reguli. Titluri de 1-3 cuvinte, fără emoji. Fiecare regulă e o singură propoziție scurtă, în română simplă, cu diacritice, la persoana a doua, fără jargon și fără numerotare.
+Între 5 și 8 capitole, fiecare cu 2-7 reguli. Titluri de 1-3 cuvinte, fără emoji. Fiecare regulă e o singură propoziție scurtă, în română simplă, cu diacritice, la persoana a doua, fără jargon și fără numerotare. În fiecare regulă îngroși cu ** cel mult două cuvinte, cele mai importante.
 Dacă „reguli_de_acum” nu e gol, acolo sunt regulile serverului: le păstrezi pe toate cu același înțeles, cel mult mai scurte și mai clare, și adaugi doar ce lipsește. Nu le contrazice și nu schimba vârste, limite sau cifre.
 Acoperă: respectul între membri, chatul, vocea, reclamele și linkurile spre alte servere, siguranța (vârsta minimă de 13 ani cerută de Discord, date personale, înșelătorii, conținut interzis), staff-ul și tichetele.
 „sanction” e scurtă. Pentru abaterile obișnuite scrii „după treptele de la final”, fiindcă pedeapsa crește după „trepte”. Pentru cele grave scrii că staff-ul poate da ban direct. Nu inventezi alte pedepse, durate, canale sau roluri.
@@ -300,61 +301,9 @@ export async function readRulesFromChannel(client: Client | null, guildId: strin
 /* Postarea                                                             */
 /* ------------------------------------------------------------------ */
 
-export function roman(value: number): string {
-  let rest = value;
-  return ([[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]] as const).reduce((text, [size, sign]) => { while (rest >= size) { text += sign; rest -= size; } return text; }, "");
-}
-
 export function chapterText(chapter: RuleChapter): string {
   const rules = chapter.rules.map((rule, index) => `**${index + 1}.** ${rule}`).join("\n");
   return chapter.sanction ? `${rules}\n\n⚖️ **Sancțiune:** ${chapter.sanction}` : rules;
-}
-
-const CHAPTER_LOOK: ReadonlyArray<readonly [RegExp, string]> = [
-  [/respect|comport|civiliz|limbaj|politet/, "🤝"], [/voce|vocal|voice|microfon/, "🎙️"], [/reclam|promov|link|publicit/, "📢"], [/sigur|protec|date|confiden|varst/, "🛡️"],
-  [/staff|echip|moder|admin/, "👑"], [/tichet|ajutor|suport/, "🎫"], [/partener|alian/, "🤝"], [/profil|nume|poz|identit|avatar/, "🪪"], [/bot|comenz/, "🤖"], [/joc|event|eveniment/, "🎲"], [/chat|mesaj|scris|canal|text|spam/, "💬"],
-];
-const COLORS = [CRIMSON, GOLD, DARK_CRIMSON, 0xd66a4d, 0xc98a4b, 0x8f3b33, 0xe08a5e, 0xa8804a];
-
-/** Titlul cu emoji: al omului dacă a pus unul, altfel unul potrivit. */
-export function decoratedTitle(title: string): string {
-  if (/^\p{Extended_Pictographic}/u.test(title)) return title;
-  const key = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  return `${CHAPTER_LOOK.find(([pattern]) => pattern.test(key))?.[1] ?? "📖"} ${title}`;
-}
-
-const STEP_EMOJI = { warn: "⚠️", mute: "🔇", kick: "🚪", ban: "⛔" } as const;
-
-/** Scrisul: coperta cu cuprins, câte un card colorat de capitol, treptele la final. `titled` e false când titlul e deja pe pergament. */
-export function textPages(guildName: string, chapters: RuleChapter[], penalties: RulePenalties | null, titled = true, accent = CRIMSON): EmbedBuilder[] {
-  const heading = (text: string) => titled ? [text] : [];
-  return [
-    new EmbedBuilder().setColor(accent).setDescription([
-      ...heading("# 📜 Regulament"), `Bine ai venit pe **${guildName}**! Citește regulile înainte să scrii. Dacă rămâi pe server, înseamnă că le accepți.`, "",
-      ...chapters.map((chapter, index) => `\`${roman(index + 1).padStart(4)}\` ${decoratedTitle(chapter.title)}`),
-    ].join("\n")),
-    ...chapters.map((chapter, index) => new EmbedBuilder().setColor(COLORS[index % COLORS.length]!).setDescription([
-      ...heading(`## ${decoratedTitle(chapter.title)}`),
-      ...chapter.rules.map((rule, at) => `**${at + 1}.** ${rule}`),
-      ...(chapter.sanction ? ["", `> ⚖️ **Sancțiune:** ${chapter.sanction}`] : []),
-    ].join("\n"))),
-    ...(penalties ? [new EmbedBuilder().setColor(0xc0392b).setDescription([
-      ...heading("## ⚖️ Ce primești dacă încalci"),
-      ...penalties.steps.map((step) => `${STEP_EMOJI[step.action]} **${step.when}** ➜ ${PENALTY_NAMES[step.action]}${step.detail ? ` · ${step.detail}` : ""}`),
-      ...(penalties.note ? ["", ...penalties.note.split("\n").map((line) => `> ${line}`)] : []),
-    ].join("\n"))] : []),
-  ];
-}
-
-const previewSchema = z.union([
-  z.object({ kind: z.literal("rulebook"), number: z.string().regex(/^[IVX]{0,5}$/), title: z.string().trim().max(RULEBOOK_LIMITS.title), note: z.string().trim().max(100), theme: themeSchema.optional() }).strict(),
-  z.object({ kind: z.literal("penalties"), steps: z.array(stepSchema).min(1).max(5), theme: themeSchema.optional() }).strict(),
-]);
-
-/** Pergamentul adevărat, pentru previzualizarea din panou. */
-export async function rulebookPreview(value: unknown): Promise<Buffer | null> {
-  const input = previewSchema.parse(value);
-  return drawPreview(input.kind === "rulebook" ? input : { ...input, steps: input.steps.map((step) => ({ ...step, name: PENALTY_NAMES[step.action] })) });
 }
 
 /** Un rol care se dă cu un buton nu are voie să aducă puteri de staff. */
@@ -430,32 +379,45 @@ export async function publishRulebook(client: Client | null, guildId: string): P
       else known = alive;
     }
     const penalties = book.penalties.enabled && book.penalties.steps.length ? book.penalties : null;
-    const pages: Array<{ card: Parameters<typeof renderCard>[0]; title: string }> = [
-      { card: { kind: "rulebook", number: "", title: "Regulamentul", note: channel.guild.name }, title: `Regulamentul ${channel.guild.name}` },
-      ...chapters.map((chapter, index) => ({ card: { kind: "rulebook" as const, number: roman(index + 1), title: chapter.title, note: "" }, title: `Capitolul ${roman(index + 1)}: ${chapter.title}` })),
-      ...(penalties ? [{
-        card: { kind: "penalties" as const, steps: penalties.steps.map((step) => ({ ...step, name: PENALTY_NAMES[step.action] })) },
-        title: "Ce primești dacă încalci regulile",
-      }] : []),
-    ];
-    const titled = textPages(channel.guild.name, chapters, penalties);
-    const underScroll = textPages(channel.guild.name, chapters, penalties, false, Number.parseInt((await loadCardTheme(guildId)).seal.slice(1), 16));
-    const messageIds: string[] = [];
-    let url = "";
+    const messageIds: string[] = [], at = (page: number) => messageIds[page] ?? known[page]?.id;
+    const write = () => rulePages({
+      server: channel.guild.name, chapters, penalties, accept: book.accept.enabled ? `<@&${book.accept.roleId}>` : null,
+      link: (page) => { const id = at(page); return id ? `https://discord.com/channels/${guildId}/${channel.id}/${id}` : null; },
+    });
+    const pages = write();
+    const draw = (page: RulePage | undefined): Promise<CardFile | null> => page?.hall && book.style === "scroll" ? renderCard({ kind: "hall", scene: page.scene, ...page.hall }, guildId) : Promise.resolve(null);
+    const payload = async (page: RulePage, card: CardFile | null, last: boolean) => ({
+      ...panelView({
+        color: Number.parseInt((await hallColor(guildId, page.scene) ?? page.color).slice(1), 16), image: card ? `attachment://${card.name}` : null, alt: page.title,
+        // Fără sală (oprită sau nu s-a putut desena), titlul trece în text.
+        title: card && !page.always ? "" : page.title, body: page.body, blocks: page.blocks, foot: page.foot, actions: last && book.accept.enabled ? acceptRow() : undefined,
+      }),
+      files: card ? [card] : [],
+    });
+    let url = "", cover: { message: Message<true>; card: CardFile | null } | null = null;
     try {
-      for (const [index, page] of pages.entries()) {
-        const card = book.style === "scroll" ? await renderCard(page.card, guildId) : null;
-        // Fără pergament (oprit sau nu s-a putut desena), titlul trece în text.
-        const embeds = [(card ? underScroll : titled)[index]!];
-        const files = card ? [new AttachmentBuilder(card.attachment, { name: card.name, description: page.title })] : [];
-        const old = known[index];
-        // Butonul stă mereu pe ultimul mesaj; de pe cele de dinainte se scoate.
-        const components = book.accept.enabled && index === pages.length - 1 ? [acceptRow()] : [];
-        const message = old
-          ? await old.edit({ embeds, files, components, attachments: [], allowedMentions: { parse: [] } })
-          : await channel.send({ embeds, files, components, allowedMentions: { parse: [] } });
+      // Cât se trimite o pagină, se desenează deja următoarea.
+      let next = draw(pages[0]);
+      for (const index of pages.keys()) {
+        const card = await next, last = index === pages.length - 1;
+        next = draw(pages[index + 1]);
+        // Scrise din nou: ultima pagină duce la copertă, care abia acum are un mesaj.
+        const body = await payload(write()[index]!, card, last), old = known[index];
+        let message = await old?.edit(asEdit(body)).catch(async (error: unknown) => {
+          if (!refusesNewForm(error, old)) throw error;
+          // Un mesaj vechi care nu trece pe forma nouă: de aici încolo se pun altele, ca ordinea să rămână bună.
+          await Promise.all(known.splice(index).map((gone) => gone.delete().catch(() => undefined)));
+          return undefined;
+        });
+        message ??= await channel.send(body);
         messageIds.push(message.id);
         url ||= message.url;
+        if (!index) cover = { message, card };
+      }
+      // Cuprinsul duce la capitole abia după ce au toate un mesaj.
+      const contents = write()[0]!;
+      if (cover && JSON.stringify(contents) !== JSON.stringify(pages[0])) {
+        await cover.message.edit(asEdit(await payload(contents, cover.card, false))).catch((err: unknown) => logger.warn({ err, guildId }, "Rulebook contents could not be linked"));
       }
     } finally {
       // Și dacă pică la mijloc, știm ce am postat deja.

@@ -12,6 +12,7 @@ import { DiscordEmojiText } from "../../../components/moderation/DiscordEmojiTex
 import { apiFetchWithMeta, verifyGuildMembers, type BotControlConfig } from "../../../hooks/use-moderation-api";
 import { useToast } from "../../../hooks/use-toast";
 import { useBotDraft } from "./bot-draft";
+import { DiscordPanel } from "./discord-panel";
 import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { DEFAULT_VERIFICATION_PAGE, VERIFICATION_PAGE_FIELDS, verificationPageOf, type VerificationPageTextKey } from "../../../lib/verification-page-texts";
 import { usePanel } from "./context";
@@ -19,7 +20,7 @@ import { ChannelField, Fields, Fld, IdPicker, Ico, Note, NoteRow, Pill, SectionC
 import { countLabel, deepEqual } from "./model";
 import { ModuleNotes, ModuleView } from "./rules";
 import {
-  DEFAULT_VERIFICATION_TEXT, MAX_EXTRA_ROLES, MEMBERS_PER_REQUEST, VERIFICATION_MODULES, VERIFICATION_TEXTS, categoryRoleLabel, chunk,
+  DEFAULT_VERIFICATION_TEXT, VERIFICATION_COLOR, VERIFICATION_FOOT, VERIFICATION_STEPS, MAX_EXTRA_ROLES, MEMBERS_PER_REQUEST, VERIFICATION_MODULES, VERIFICATION_TEXTS, categoryRoleLabel, chunk,
   describeGrantTotals, extraRoleCandidates, extraRoleIdsOf, filterMembers, grantButtonLabel, isCategoryRoleName, isMessageImageUrl, liveRefreshMs,
   memberCounts, missingRoleIds, profileRoles, roleProblem, verificationRoleIds, type GrantTotals, type MemberFilter, type MemberRecord,
   type VerificationModuleId, type VerificationRole,
@@ -292,22 +293,12 @@ function DiscordPreview() {
   return (
     <div className="pn-dc" data-testid="verification-discord-preview">
       <p className="pn-dc-k">Așa apare în Discord</p>
-      <div className="pn-dc-msg">
-        <span className="pn-dc-av" aria-hidden="true"><Ico name="bot" /></span>
-        <div className="pn-dc-body">
-          <p className="pn-dc-name"><b>Oracolul Cenușii</b><span>BOT</span></p>
-          <div className="pn-dc-embed">
-            {thumbnail ? <img src={thumbnail} alt="" className="pn-dc-thumb" /> : null}
-            <p className="pn-dc-title"><DiscordEmojiText emojis={emojis}>{verification.title || "Titlul panoului"}</DiscordEmojiText></p>
-            <p className="pn-dc-text"><DiscordEmojiText emojis={emojis}>{verification.message || "Textul panoului"}</DiscordEmojiText></p>
-            {image ? <img src={image} alt="" className="pn-dc-image" /> : null}
-          </div>
-          <span className="pn-dc-btn">
-            <DiscordEmojiText emojis={emojis}>{`${verification.buttonEmoji ? `${verification.buttonEmoji} ` : ""}${verification.buttonLabel || "Verifică-mă"}`}</DiscordEmojiText>
-            <Ico name="arrow" />
-          </span>
-        </div>
-      </div>
+      <DiscordPanel
+        color={VERIFICATION_COLOR} hall={{ film: "verify", title: "Verificare" }} image={image || undefined} thumbnail={thumbnail || undefined} emojis={emojis}
+        title={verification.title || "Titlul panoului"} body={verification.message || "Textul panoului"} blocks={[VERIFICATION_STEPS]} foot={VERIFICATION_FOOT}
+        actions={[{ label: `${verification.buttonEmoji ? `${verification.buttonEmoji} ` : ""}${verification.buttonLabel || "Verifică-mă"} ↗`, tone: "plain" }]}
+      />
+      <p className="pn-orc-fine">Animația se pune singură. Culorile ei le schimbi din <Link href="/tema-poze">Tema pozelor</Link>.</p>
       <p className="pn-dc-k">Răspunsul pentru cine e deja verificat</p>
       <div className="pn-dc-reply">
         <DiscordEmojiText emojis={emojis}>{verification.alreadyVerifiedMessage || "…"}</DiscordEmojiText>
@@ -408,7 +399,7 @@ export function MessagesModule() {
               <TextInput textKey="message" multiline rows={5} />
               <TextInput textKey="buttonLabel" hint="Butonul deschide autentificarea Discord, apoi pagina de verificare de pe site." />
               <TextInput textKey="buttonEmoji" replacement hint="Un singur emoji, din listă sau de pe server. Poate rămâne gol." />
-              <ImageInput field="imageUrl" label="Imaginea mare" hint="Apare sub text, pe toată lățimea panoului." />
+              <ImageInput field="imageUrl" label="Imaginea mare" hint="Apare sus, în locul animației. Goală înseamnă animația." />
               <ImageInput field="thumbnailUrl" label="Imaginea mică" hint="Apare în colțul din dreapta sus." />
             </Fields>
           </SectionCard>

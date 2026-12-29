@@ -33,7 +33,7 @@ import { isSupportedActivityBannerSource } from "../bot/activity-rank-banner-sou
 import { DAILY_XP_LIMITS } from "../bot/daily-xp-core";
 import { countRecentDailyXpClaims, loadDailyXpConfig, saveDailyXpConfig } from "../bot/daily-xp";
 import { checkDailyXpChannel, publishDailyXpPanel } from "../bot/daily-xp-panel";
-import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookPreview, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
+import { RulebookError, loadRulebook, penaltiesFromConfig, publishRulebook, readRulesFromChannel, rulebookSchema, acceptedCount, saveRulebook, writeRulebook } from "../bot/rulebook";
 import { DEFAULT_THEME, THEME_SAMPLES, ThemeError, drawPreview, loadCardTheme, saveCardTheme, themeFromWish, themeSchema, type ThemeSample } from "../bot/card-theme";
 import { completedStatsDay, getDailyStats, hasRecordedStats } from "../bot/daily-stats";
 import { BoostersPostError, postBoosters } from "../bot/boosters";
@@ -3833,17 +3833,6 @@ router.post("/guilds/:guildId/rulebook/read", asyncRoute(async (req, res) => {
   res.set("Cache-Control", "no-store").json(await rulebookCall(() => readRulesFromChannel(getModerationClient(), guildId, channelId)));
 }));
 
-/** Pergamentul desenat, pentru previzualizare: ?card=<JSON>. */
-router.get("/guilds/:guildId/rulebook/card", asyncRoute(async (req, res) => {
-  const guildId = parse(snowflake, req.params.guildId);
-  await sessionAndGuild(req, guildId, "config");
-  let card: unknown;
-  try { card = JSON.parse(String(req.query.card ?? "").slice(0, 2_000)); } catch { throw new ModerationAuthError(400, "Previzualizarea nu e validă."); }
-  const image = await rulebookPreview(card);
-  if (!image) throw new ModerationAuthError(503, "Pergamentul nu s-a putut desena acum.");
-  res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
-}));
-
 /** Ce canal are acum fiecare loc de pe hartă, cu alegerile de pe ecran (și nesalvate). */
 router.post("/guilds/:guildId/kingdom-map/places", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
@@ -4699,7 +4688,7 @@ router.post("/guilds/:guildId/bot-control/verification-panel", asyncRoute(async 
   }
 
   try {
-    const savedVerification = await publishVerificationPanel(client, guildId, verification);
+    const savedVerification = await publishVerificationPanel(client, guildId, verification, true);
     res.status(200).json({ verification: savedVerification });
   } catch (error) {
     if (error instanceof VerificationPanelPersistenceError) {

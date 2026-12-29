@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { messageWithImage, normalizeMessageImageUrl, publicMessageImageUrl } from "../message-media";
 import { normalizeGameplayConfig } from "../gameplay-config";
 import { DEFAULT_VERIFICATION_CONFIG, normalizeVerificationConfig, verificationPanel } from "../verification";
+import { panelNodes } from "../panel-view";
+
+const pictures = (panel: ReturnType<typeof verificationPanel>) => panelNodes(panel.components).flatMap((node) => node.media?.url ?? []);
 
 describe("editable Discord message images", () => {
   afterEach(() => {
@@ -38,15 +41,15 @@ describe("editable Discord message images", () => {
     expect(publicMessageImageUrl(config.messages.oraclePausedImageUrl)).toBe("https://cdn.example.test/oracle.png");
   });
 
-  it("puts independent verification image and thumbnail on the published embed", () => {
+  it("puts independent verification image and thumbnail on the published panel", () => {
     const config = normalizeVerificationConfig({
       ...DEFAULT_VERIFICATION_CONFIG,
       imageUrl: "https://cdn.example.test/verification.png",
       thumbnailUrl: "https://cdn.example.test/verification-thumb.png",
     });
-    const embed = verificationPanel(config, "https://codelinked.app/api/moderation/oauth/discord?verification=1&guildId=123456789").embeds[0]?.toJSON();
-    expect(embed.image?.url).toBe("https://cdn.example.test/verification.png");
-    expect(embed.thumbnail?.url).toBe("https://cdn.example.test/verification-thumb.png");
+    // Poza serverului ia locul sălii animate.
+    const panel = verificationPanel(config, "https://codelinked.app/api/moderation/oauth/discord?verification=1&guildId=123456789", { hall: "attachment://hall.gif" });
+    expect(pictures(panel)).toEqual(["https://cdn.example.test/verification.png", "https://cdn.example.test/verification-thumb.png"]);
   });
 
   it("clears either media slot without clearing the other", () => {
@@ -55,8 +58,7 @@ describe("editable Discord message images", () => {
       imageUrl: "",
       thumbnailUrl: "https://cdn.example.test/thumb.png",
     });
-    const embed = verificationPanel(config, "https://codelinked.app/api/moderation/oauth/discord?verification=1&guildId=123456789").embeds[0]?.toJSON();
-    expect(embed.image).toBeUndefined();
-    expect(embed.thumbnail?.url).toBe("https://cdn.example.test/thumb.png");
+    const panel = verificationPanel(config, "https://codelinked.app/api/moderation/oauth/discord?verification=1&guildId=123456789");
+    expect(pictures(panel)).toEqual(["https://cdn.example.test/thumb.png"]);
   });
 });

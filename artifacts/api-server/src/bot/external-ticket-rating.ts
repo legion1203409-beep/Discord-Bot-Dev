@@ -203,7 +203,7 @@ export async function externalTicketCard(channel: unknown, kind: ExternalTicketK
 export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel;
   if (!isTicketLobby(target) || !await ensureAttach(target)) return null;
-  return steadyCard(() => renderCard({ kind: "ticket-panel", type: kind, title: TICKET_SCENES[kind].title }, target.guild.id));
+  return steadyCard(() => renderCard({ kind: "hall", scene: kind, title: TICKET_SCENES[kind].title }, target.guild.id));
 }
 
 /** Biletul cu ștampilă: formular complet, apoi hotărârea staff-ului. */

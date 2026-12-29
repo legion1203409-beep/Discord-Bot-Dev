@@ -92,8 +92,8 @@ export async function renderBanner(card: object, script: "render.py" | "cards.py
     const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", script)], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let bytes = 0;
-    // Sala de la tichete are 48 de cadre mari și nu se face în fața cuiva care așteaptă un răspuns.
-    const timer = setTimeout(() => child.kill("SIGKILL"), "kind" in card && card.kind === "ticket-panel" ? 40_000 : 10_000);
+    // Sala 3D are zeci de cadre mari și nu se face în fața cuiva care așteaptă un răspuns.
+    const timer = setTimeout(() => child.kill("SIGKILL"), "kind" in card && card.kind === "hall" ? 40_000 : 10_000);
     child.stdout.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= MAX_BANNER_BYTES) out.push(chunk); });
     child.stderr.resume();
     child.on("error", (err) => { clearTimeout(timer); logger.warn({ err }, "Announcement banner render failed"); resolve(null); });

@@ -54,7 +54,7 @@ const ITEMS: readonly Item[] = [
   {
     id: "verification", title: "Panoul de verificare", href: "/verificare",
     places: async (guild) => { const c = normalizeVerificationConfig(await loadVerificationConfig(guild.id)); return at(c.enabled, c.channelId, c.panelMessageId); },
-    update: async (client, guild) => { await publishVerificationPanel(client, guild.id, normalizeVerificationConfig(await loadVerificationConfig(guild.id))); },
+    update: async (client, guild) => { await publishVerificationPanel(client, guild.id, normalizeVerificationConfig(await loadVerificationConfig(guild.id)), true); },
   },
   {
     id: "tickets", title: "Panourile de tichete", href: "/tichete/bot",

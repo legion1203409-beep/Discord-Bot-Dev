@@ -18,7 +18,8 @@ import {
   type OverwriteResolvable, type StringSelectMenuInteraction, type TextChannel, type UserSelectMenuInteraction,
 } from "discord.js";
 import { pool } from "@workspace/db";
-import { TICKET_SCENES, editPanel, openButton, openLabel, sceneFor, scenePanel, ticketPanelView } from "./ticket-panel-view";
+import { editPanel } from "./panel-view";
+import { TICKET_SCENES, openButton, openLabel, sceneFor, scenePanel, ticketPanelView } from "./ticket-panel-view";
 import { hallColor } from "./card-theme";
 import { logger } from "../lib/logger";
 import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, steadyCard, type CardFile } from "./cards";
@@ -294,9 +295,7 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
     throw new Error(`Canalul panoului${where} nu e un canal text al serverului sau botul nu îl vede.`);
   }
   const scene = single ? formKindOf(guildId, single.parentId) ?? sceneFor(single.label) : "general";
-  const card = await ensureAttach(channel) ? await steadyCard(() => renderCard({
-    kind: "ticket-panel", type: scene, title: single?.label ?? config.panelTitle,
-  }, guildId), [1_000]) : null;
+  const card = await ensureAttach(channel) ? await steadyCard(() => renderCard({ kind: "hall", scene, title: single?.label ?? config.panelTitle }, guildId), [1_000]) : null;
   const image = card ? `attachment://${card.name}` : null;
   const view = { ...config, categories: group.categories, color: config.color.toLowerCase() === BRAND_HEX ? await hallColor(guildId, scene) ?? config.color : config.color };
   // Un panou cu o singură categorie vorbește doar despre ea.

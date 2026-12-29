@@ -1,11 +1,13 @@
 import { ChannelType } from "discord.js";
 import { pool } from "@workspace/db";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("../cards", () => ({ renderCard: vi.fn(async () => ({ attachment: Buffer.from("x"), name: "rulebook.gif" })) }));
+vi.mock("../cards", () => ({ renderCard: vi.fn(async () => ({ attachment: Buffer.from("x"), name: "hall.gif" })) }));
 import { renderCard } from "../cards";
-import { DEFAULT_THEME, saveCardTheme, themeFromWish } from "../card-theme";
+import { DEFAULT_THEME, drawPreview, saveCardTheme, themeFromWish } from "../card-theme";
 import { ModerationConfigSchema } from "../../moderation/config";
-import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, roman, textPages, decoratedTitle, ruleLines, rulebookPreview, rulebookSchema, saveRulebook, handleRulesAccept, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
+import { chapterText, chaptersFromGroups, chaptersFromHeadings, loadRulebook, publishRulebook, readRulesFromChannel, penaltiesFromConfig, ruleLines, rulebookSchema, saveRulebook, handleRulesAccept, writeRulebook, BASIC_CHAPTERS } from "../rulebook";
+import { chapterHalls, decoratedTitle, roman, rulePages } from "../rulebook-text";
+import { componentIds, panelNodes, panelView } from "../panel-view";
 
 const OLD = "# 📜 Regulament\n━━━━━━━━\n**💬 Chat**\n1. Fără injurii.\n2) Fără spam\nSancțiune: mute o oră\n\n**🔊 Voce**\n• Nu striga în microfon";
 const G = "880000000000000001", CH = "880000000000000002", CH2 = "880000000000000003";
@@ -80,23 +82,27 @@ function world() {
   return { channels, client: { isReady: () => true, guilds: { fetch: async () => guild }, channels: { fetch: async (id: string) => channels[id] } } as never };
 }
 const chapter = (title: string) => ({ title, rules: ["regula"], sanction: "" });
+/** Tot ce scrie într-un mesaj trimis, pe rânduri. */
+const written = (payload: any): string => panelNodes(payload.components).map((node) => node.content).filter(Boolean).join("\n");
 
-describe("tema pergamentelor", () => {
+describe("tema pozelor", () => {
   it("ia de la AI doar culori adevărate", async () => {
-    const ice = { ...DEFAULT_THEME, name: "Gheață", paper: "#D6EBF7", motion: "snow" };
-    expect(await themeFromWish("gheață", DEFAULT_THEME, async () => ice)).toEqual({ ...ice, paper: "#d6ebf7" });
-    await expect(themeFromWish("x", DEFAULT_THEME, async () => ({ ...ice, paper: "albastru" }))).rejects.toThrow("tema acum");
+    const ice = { ...DEFAULT_THEME, name: "Gheață", glow: "#1F5F96", motion: "snow" };
+    // Hârtia din temele vechi nu mai are unde se vedea.
+    expect(await themeFromWish("gheață", DEFAULT_THEME, async () => ({ ...ice, paper: "#d6ebf7" }))).toEqual({ ...ice, glow: "#1f5f96" });
+    await expect(themeFromWish("x", DEFAULT_THEME, async () => ({ ...ice, glow: "albastru" }))).rejects.toThrow("tema acum");
     await expect(themeFromWish("x", DEFAULT_THEME, async () => null)).rejects.toThrow("tema acum");
   });
-  it("tema aleasă ajunge pe pergamentele postate și se păstrează", async () => {
-    const { client } = world();
-    const theme = { ...DEFAULT_THEME, name: "Gheață", seal: "#1f6fb2" };
+  it("tema aleasă ajunge pe pozele postate și pe culoarea lor", async () => {
+    const { channels, client } = world();
+    const theme = { ...DEFAULT_THEME, name: "Gheață", glow: "#1f5f96" };
     await saveCardTheme(G, theme);
     await saveRulebook(G, { channelId: CH, chapters: [chapter("A")] });
     vi.mocked(renderCard).mockClear();
     const { book } = await publishRulebook(client, G);
-    // Pozele își iau tema după server; cardul de text ia culoarea sigiliului.
+    // Pozele își iau tema după server; mesajele cu lumină caldă iau culoarea ei.
     for (const [, guildId] of vi.mocked(renderCard).mock.calls) expect(guildId).toBe(G);
+    expect(channels[CH].send.mock.calls.map(([payload]: any) => payload.components[0].accent_color)).toEqual([0x1f5f96, 0x1f5f96]);
     expect(book.posted?.messageIds).toHaveLength(2);
     await saveCardTheme(G, DEFAULT_THEME);
   });
@@ -117,7 +123,8 @@ describe("Am citit și accept", () => {
     const { book } = await publishRulebook(client, G);
     expect(book.accept.roleId).toBe("990000000000000001");
     expect(guild.roles.create).toHaveBeenCalledWith(expect.objectContaining({ permissions: [] }));
-    expect(channels[CH].send.mock.calls.map(([payload]: any) => payload.components.length)).toEqual([0, 0, 1]);
+    expect(channels[CH].send.mock.calls.map(([payload]: any) => componentIds(payload.components))).toEqual([[], [], ["rules_accept"]]);
+    expect(written(channels[CH].send.mock.calls[2][0])).toContain("primești rolul <@&990000000000000001>");
     setRole(channels, role({ permissions: { has: () => true } }));
     await expect(publishRulebook(client, G)).rejects.toThrow("permisiuni de staff");
   });
@@ -136,14 +143,13 @@ describe("Am citit și accept", () => {
 });
 
 describe("previzualizarea", () => {
-  it("desenează pergamentul adevărat o singură dată și refuză altceva", async () => {
+  it("desenează o sală o singură dată", async () => {
     vi.mocked(renderCard).mockClear();
-    const card = { kind: "rulebook", number: "IV", title: "Voce", note: "" };
-    await Promise.all(Array.from({ length: 5 }, () => rulebookPreview(card)));
+    const card = { kind: "hall", scene: "voice", number: "IV", title: "Voce" };
+    await Promise.all(Array.from({ length: 5 }, () => drawPreview(card)));
     expect(renderCard).toHaveBeenCalledTimes(1);
-    await Promise.all(Array.from({ length: 6 }, (_, index) => rulebookPreview({ ...card, title: `T${index}` })));
+    await Promise.all(Array.from({ length: 6 }, (_, index) => drawPreview({ ...card, title: `T${index}` })));
     expect(renderCard).toHaveBeenCalledTimes(7);
-    await expect(rulebookPreview({ kind: "ban", name: "x" })).rejects.toThrow();
   });
 });
 
@@ -168,19 +174,29 @@ describe("postarea", () => {
     expect(old.delete).not.toHaveBeenCalled();
   });
 
-  it("treptele vin ultimele, ca pergament", async () => {
+  it("cuprinsul duce la fiecare capitol, iar treptele vin ultimele", async () => {
     const { channels, client } = world();
-    await saveRulebook(G, { channelId: CH, chapters: [chapter("A")], style: "scroll", penalties: { enabled: true, note: "Contestă în tichet.", steps: [{ when: "Prima abatere", action: "mute", detail: "o oră" }] } });
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("Voce"), chapter("Chat")], style: "scroll", penalties: { enabled: true, note: "Abaterile se uită după o lună.\nContestă în tichet.", steps: [{ when: "Prima abatere", action: "mute", detail: "o oră" }] } });
+    const { book } = await publishRulebook(client, G);
+    const sent = channels[CH].send.mock.calls.map(([payload]: any) => payload), ids = book.posted!.messageIds;
+    expect(sent).toHaveLength(4);
+    expect(sent.every((payload: any) => payload.files.length === 1 && payload.embeds === undefined)).toBe(true);
+    expect(written(sent[3])).toBe(`🔇 **Prima abatere** ➜ Mute · o oră\n> ♻️ Abaterile se uită după o lună.\n> 🕊️ Contestă în tichet.\n-# 👆 [Citește de la început](https://discord.com/channels/${G}/${CH}/${ids[0]})`);
+    // Titlul e pe sală, deci scrisul de sub ea începe direct cu regulile.
+    expect(written(sent[1])).toBe("**1.** regula");
+    // La început nu există mesajele; după ce sunt puse toate, coperta primește legăturile.
+    expect(written(sent[0])).not.toContain("https://");
+    const cover = written(channels[CH].stored.get(ids[0]).payload);
+    expect(cover).toContain("## 👋 Bine ai venit pe Regatul!");
+    ids.slice(1).forEach((id) => expect(cover).toContain(`https://discord.com/channels/${G}/${CH}/${id}`));
+    // La actualizare, legăturile sunt deja bune: o singură editare de fiecare mesaj.
+    const messages = ids.map((id) => channels[CH].stored.get(id)), before = messages.map((message) => message.edit.mock.calls.length);
     await publishRulebook(client, G);
-    expect(channels[CH].send).toHaveBeenCalledTimes(3);
-    const last = channels[CH].send.mock.calls[2][0];
-    expect(last.files).toHaveLength(1);
-    expect(last.embeds[0].data.description).toBe("🔇 **Prima abatere** ➜ Mute · o oră\n\n> Contestă în tichet.");
-    // Titlul e pe pergament, deci scrisul de sub el începe direct cu regulile.
-    expect(channels[CH].send.mock.calls[1][0].embeds[0].data.description).toBe("**1.** regula");
+    expect(messages.map((message, index) => message.edit.mock.calls.length - before[index]!)).toEqual([1, 1, 1, 1]);
+    expect(messages[0].edit.mock.calls.at(-1)![0]).toMatchObject({ content: null, embeds: [], attachments: [] });
   });
 
-  it("doar scris: fără poze, iar trecerea de la pergament le scoate", async () => {
+  it("doar scris: fără poze, iar trecerea de la poze le scoate", async () => {
     const { channels, client } = world();
     const penalties = { enabled: true, note: "Contestă.", steps: [{ when: "Prima abatere", action: "ban" as const, detail: "definitiv" }] };
     await saveRulebook(G, { channelId: CH, chapters: [chapter("Voce")], style: "scroll", penalties });
@@ -189,17 +205,40 @@ describe("postarea", () => {
     await publishRulebook(client, G);
     const now = [...channels[CH].stored.values()].map((message: any) => message.payload);
     expect(now).toHaveLength(3);
-    for (const payload of now) expect(payload).toMatchObject({ files: [], attachments: [] });
-    expect(now[0].embeds[0].data.description).toContain("# 📜 Regulament");
-    expect(now[1].embeds[0].data.description).toBe("## 🎙️ Voce\n**1.** regula");
-    expect(now[2].embeds[0].data.description).toContain("⛔ **Prima abatere** ➜ Ban · definitiv");
+    for (const payload of now) { expect(payload).toMatchObject({ files: [], attachments: [] }); expect(JSON.stringify(payload.components)).not.toContain("attachment://"); }
+    expect(written(now[0])).toContain("### 🧭 Cuprins");
+    expect(written(now[1])).toBe("## 🎙️ Voce\n**1.** regula");
+    expect(written(now[2])).toContain("## ⚖️ Ce primești dacă încalci\n⛔ **Prima abatere** ➜ Ban · definitiv");
   });
 
-  it("cel mai lung regulament permis încape în mesajele Discord", () => {
-    const long = { title: "T".repeat(60), rules: Array(6).fill("x".repeat(600)), sanction: "s".repeat(300) };
-    const pages = textPages("R".repeat(100), Array(15).fill(long), { enabled: true, note: "n\n".repeat(499), steps: Array(5).fill({ when: "w".repeat(40), action: "ban", detail: "d".repeat(40) }) });
-    for (const page of pages) expect(page.data.description!.length).toBeLessThanOrEqual(4096);
+  it("cel mai lung regulament permis încape, fără să se piardă nicio regulă", () => {
+    const long = { title: "T".repeat(60), rules: Array.from({ length: 6 }, (_, index) => `${index}${"x".repeat(599)}`), sanction: "s".repeat(300) };
+    const pages = rulePages({ server: "R".repeat(100), chapters: Array(15).fill(long), penalties: { enabled: true, note: "n\n".repeat(499), steps: Array(5).fill({ when: "w".repeat(40), action: "ban", detail: "d".repeat(40) }) }, accept: "<@&990000000000000001>", link: () => `https://discord.com/channels/${G}/${CH}/${CH2}` });
+    expect(pages).toHaveLength(1 + 15 * 2 + 1);
+    for (const page of pages) {
+      const text = panelNodes(panelView({ color: 1, image: null, title: page.title, body: page.body, blocks: page.blocks, foot: page.foot }).components as unknown[]).map((node) => String(node.content ?? "")).join("");
+      expect(text.length).toBeLessThanOrEqual(4_000);
+      for (const part of [page.body, ...page.blocks]) expect(text).toContain(part.trim());
+    }
+    expect(pages.flatMap((page) => page.body.match(/\*\*\d+\.\*\* \d/g) ?? [])).toHaveLength(15 * 6);
+    // A doua parte a unui capitol lung nu mai are sală, dar spune al cui e.
+    expect(pages[2]).toMatchObject({ hall: null, title: `📖 ${"T".repeat(60)} · urmare` });
+  });
+
+  it("fiecare capitol are sala lui, iar cele cu același subiect nu se repetă", () => {
+    expect(chapterHalls(["Respectul", "Comportamentul", "Chatul", "Diverse", "Altele", "Încă ceva"]).map((hall) => hall.scene)).toEqual(["respect", "scroll", "chat", "hourglass", "lantern", "lantern"]);
     expect(decoratedTitle("🔥 Al meu")).toBe("🔥 Al meu");
+  });
+
+  it("un mesaj vechi, cu embed, trece pe forma nouă; dacă Discord nu-l lasă, se pun altele în ordine", async () => {
+    const { channels, client } = world();
+    await saveRulebook(G, { channelId: CH, chapters: [chapter("A"), chapter("B")], style: "scroll" });
+    const first = await publishRulebook(client, G), old = first.book.posted!.messageIds.map((id) => channels[CH].stored.get(id));
+    for (const message of old) message.edit.mockImplementation(async () => { throw Object.assign(new Error("Invalid Form Body"), { code: 50035 }); });
+    const second = await publishRulebook(client, G);
+    expect(channels[CH].stored.size).toBe(3);
+    expect(second.book.posted!.messageIds).toEqual([...channels[CH].stored.keys()]);
+    expect(second.book.posted!.messageIds.some((id) => first.book.posted!.messageIds.includes(id))).toBe(false);
   });
 
   it("mutat în alt canal sau cu un mesaj șters: se pune din nou, fără dubluri", async () => {

@@ -4,11 +4,12 @@ import { pool } from "@workspace/db";
 import { DEFAULT_THEME, hallColor, saveCardTheme } from "../card-theme";
 import { DEFAULT_SUPPORT_TICKETS_CONFIG, buildSinglePanel, buildTicketPanel, normalizeSupportTicketsConfig } from "../support-tickets";
 import { DEFAULT_TICKET_CONFIG, normalizeTicketConfig } from "../ticket-config";
-import { HALL_FILE, TICKET_SCENES, componentIds, editPanel, panelPrint } from "../ticket-panel-view";
+import { HALL_FILE, componentIds, editPanel, panelPrint } from "../panel-view";
+import { TICKET_SCENES } from "../ticket-panel-view";
 
 const HALL = `attachment://${HALL_FILE}`;
 /** Mesajul așa cum îl dă înapoi Discord: clasele discord.js și pozele cu adresă de CDN. */
-const back = (components: readonly unknown[], picture = "https://cdn.discordapp.com/attachments/1/2/ticket-panel.gif?ex=abc") =>
+const back = (components: readonly unknown[], picture = "https://cdn.discordapp.com/attachments/1/2/hall.gif?ex=abc") =>
   (JSON.parse(JSON.stringify(components).replaceAll(HALL, picture)) as object[]).map((raw) => Reflect.construct(ContainerComponent, [raw]) as ContainerComponent);
 const category = DEFAULT_SUPPORT_TICKETS_CONFIG.categories[0]!;
 

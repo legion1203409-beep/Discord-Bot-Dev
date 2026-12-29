@@ -1,11 +1,9 @@
-import { CRIMSON } from "./brand";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
   Client,
-  EmbedBuilder,
   MessageFlags,
   PermissionFlagsBits,
   type ButtonInteraction,
@@ -16,8 +14,11 @@ import {
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { getVerificationOAuthUrl } from "../moderation/oauth";
+import { hallColor } from "./card-theme";
+import { ensureAttach, renderCard, steadyCard } from "./cards";
 import { loadVerificationConfig, saveVerificationConfig, type VerificationConfig, type VerificationPageTexts } from "./db";
 import { normalizeMessageImageUrl, publicMessageImageUrl } from "./message-media";
+import { HALL_FILE, editPanel, panelNodes, panelPrint, panelView } from "./panel-view";
 
 /** What the verification page on the website says, until the server changes it in the panel. */
 export const DEFAULT_VERIFICATION_PAGE: VerificationPageTexts = {
@@ -53,17 +54,26 @@ export const DEFAULT_VERIFICATION_CONFIG: VerificationConfig = {
   enabled: false,
   channelId: "",
   roleId: "",
-  title: "Verifică-ți contul",
-  message: "Apasă butonul de mai jos pentru a confirma că deții contul Discord și pentru a primi rolul comunității.",
+  title: "🏰 Ia-ți permisul de intrare",
+  message: "Mai ai **un singur pas** până la canale. Confirmi că ești tu, primești rolul și gata, **ești de-al nostru**.\nDurează mai puțin de un minut.",
   buttonLabel: "Verifică-mă",
   buttonEmoji: "✅",
   successMessage: "Contul tău a fost verificat. Rolul a fost acordat.",
-  alreadyVerifiedMessage: "Contul tău este deja verificat.",
+  alreadyVerifiedMessage: "✅ Ai deja permisul! Canalele sunt deschise pentru tine.",
   imageUrl: "",
   thumbnailUrl: "",
   panelMessageId: "",
   extraRoleIds: [],
   page: DEFAULT_VERIFICATION_PAGE,
+};
+
+/** Textele din start de dinainte: cine le-a păstrat le primește singur pe cele noi; ce a scris serverul rămâne. */
+const OLD_TEXTS = new Set([
+  "Verifică-ți contul", "Apasă butonul de mai jos pentru a confirma că deții contul Discord și pentru a primi rolul comunității.", "Contul tău este deja verificat.",
+]);
+const written = (value: unknown, fallback: string) => {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text && !OLD_TEXTS.has(text) ? text : fallback;
 };
 
 /** At most this many roles are given in addition to the verification role. */
@@ -90,12 +100,12 @@ export function normalizeVerificationConfig(value: Partial<VerificationConfig> |
     enabled: value?.enabled === true,
     channelId: typeof value?.channelId === "string" ? value.channelId.trim() : "",
     roleId,
-    title: typeof value?.title === "string" && value.title.trim() ? value.title.trim() : DEFAULT_VERIFICATION_CONFIG.title,
-    message: typeof value?.message === "string" && value.message.trim() ? value.message.trim() : DEFAULT_VERIFICATION_CONFIG.message,
+    title: written(value?.title, DEFAULT_VERIFICATION_CONFIG.title),
+    message: written(value?.message, DEFAULT_VERIFICATION_CONFIG.message),
     buttonLabel: typeof value?.buttonLabel === "string" && value.buttonLabel.trim() ? value.buttonLabel.trim() : DEFAULT_VERIFICATION_CONFIG.buttonLabel,
     buttonEmoji: typeof value?.buttonEmoji === "string" ? value.buttonEmoji.trim() : "",
     successMessage: typeof value?.successMessage === "string" && value.successMessage.trim() ? value.successMessage.trim() : DEFAULT_VERIFICATION_CONFIG.successMessage,
-    alreadyVerifiedMessage: typeof value?.alreadyVerifiedMessage === "string" && value.alreadyVerifiedMessage.trim() ? value.alreadyVerifiedMessage.trim() : DEFAULT_VERIFICATION_CONFIG.alreadyVerifiedMessage,
+    alreadyVerifiedMessage: written(value?.alreadyVerifiedMessage, DEFAULT_VERIFICATION_CONFIG.alreadyVerifiedMessage),
     imageUrl: normalizeMessageImageUrl(value?.imageUrl),
     thumbnailUrl: normalizeMessageImageUrl(value?.thumbnailUrl),
     panelMessageId: typeof value?.panelMessageId === "string" ? value.panelMessageId.trim() : "",
@@ -104,7 +114,14 @@ export function normalizeVerificationConfig(value: Partial<VerificationConfig> |
   };
 }
 
-export function verificationPanel(config: VerificationConfig, verificationUrl: string) {
+/** Bara mesajului, cât serverul are tema obișnuită. */
+const VERIFY_COLOR = 0xf0552e;
+/** Pașii și rândul mic de la final; aceiași în previzualizarea din panou (verification-model.ts). */
+export const VERIFICATION_STEPS = "### 📜 Cum merge\n> 🔑 Apeși butonul și intri cu contul tău de Discord\n> 🔥 Duci flacăra până la capăt și se deschide poarta\n> 🏰 Primești rolul și apar canalele";
+export const VERIFICATION_FOOT = "🔒 Intri direct prin Discord. Nu-ți cerem niciodată parola.";
+
+/** Panoul cu butonul de verificare; `hall` = sala 3D, când serverul nu a pus o poză a lui. */
+export function verificationPanel(config: VerificationConfig, verificationUrl: string, { hall = null, color = null }: { hall?: string | null; color?: string | null } = {}) {
   const labelCustomEmoji = /<(a?):([a-zA-Z0-9_]+):(\d+)>/.exec(config.buttonLabel);
   const cleanLabel = config.buttonLabel.replace(/<(?:a?):[a-zA-Z0-9_]+:\d+>/g, "").trim() || "Verifică-mă";
   const button = new ButtonBuilder()
@@ -117,20 +134,10 @@ export function verificationPanel(config: VerificationConfig, verificationUrl: s
       ? { id: custom[3], name: custom[2], animated: custom[1] === "a" }
       : config.buttonEmoji);
   }
-  const embed = new EmbedBuilder()
-    .setTitle(config.title.slice(0, 256))
-    .setDescription(config.message.slice(0, 4_000))
-    .setColor(CRIMSON);
-  const imageUrl = publicMessageImageUrl(config.imageUrl);
-  const thumbnailUrl = publicMessageImageUrl(config.thumbnailUrl);
-  if (imageUrl) embed.setImage(imageUrl);
-  if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
-  return {
-    embeds: [
-      embed,
-    ],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
-  };
+  return panelView({
+    color: color ? Number.parseInt(color.slice(1), 16) : VERIFY_COLOR, image: publicMessageImageUrl(config.imageUrl) ?? hall, thumbnail: publicMessageImageUrl(config.thumbnailUrl), alt: "Verificare",
+    title: config.title, body: config.message.slice(0, 3_000), blocks: [VERIFICATION_STEPS], actions: new ActionRowBuilder<ButtonBuilder>().addComponents(button), foot: VERIFICATION_FOOT,
+  });
 }
 
 export class VerificationPanelPersistenceError extends Error {
@@ -160,12 +167,7 @@ async function withVerificationPanelLock<T>(key: string, operation: () => Promis
 
 function isVerificationPanelMessage(message: Message, botUserId: string): boolean {
   return message.author.id === botUserId
-    && message.components.some((row) => "components" in row && row.components.some(
-      (component) => (
-        ("customId" in component && component.customId === "verification_start")
-        || ("url" in component && typeof component.url === "string" && isVerificationOAuthUrl(component.url))
-      ),
-    ));
+    && panelNodes(message.components).some((node) => node.customId === "verification_start" || (typeof node.url === "string" && isVerificationOAuthUrl(node.url)));
 }
 
 function isVerificationOAuthUrl(value: string): boolean {
@@ -251,7 +253,8 @@ async function findExistingVerificationPanel(
   }
 }
 
-export async function publishVerificationPanel(client: Client, guildId: string, input: VerificationConfig): Promise<VerificationConfig> {
+/** `redraw` = cerut cu butonul de actualizare: se desenează și se pune din nou, chiar dacă scrie la fel. */
+export async function publishVerificationPanel(client: Client, guildId: string, input: VerificationConfig, redraw = false): Promise<VerificationConfig> {
   const config = normalizeVerificationConfig(input);
   if (!config.enabled) return config;
   if (!config.channelId || !config.roleId) throw new Error("Configurează canalul și rolul pentru verificare.");
@@ -267,7 +270,7 @@ export async function publishVerificationPanel(client: Client, guildId: string, 
       throw new Error("Canalul de verificare nu este un canal text cu istoric de mesaje accesibil.");
     }
 
-    const payload = verificationPanel(config, getVerificationOAuthUrl(guildId));
+    const url = getVerificationOAuthUrl(guildId), color = await hallColor(guildId, "verify");
     let existingPanel: Message | null = null;
     if (config.panelMessageId) {
       try {
@@ -284,16 +287,14 @@ export async function publishVerificationPanel(client: Client, guildId: string, 
     }
 
     let messageId: string;
-    if (existingPanel) {
-      try {
-        await existingPanel.edit(payload);
-      } catch {
-        throw verificationPanelReconciliationError("the existing bot-authored panel could not be edited");
-      }
-      messageId = existingPanel.id;
-    } else {
-      const message = await channel.send(payload);
-      messageId = message.id;
+    // Se ajunge aici și la fiecare salvare din panou: un mesaj care arată deja bine nu se mai desenează.
+    const fresh = existingPanel && !redraw && panelPrint(existingPanel.components) === panelPrint(verificationPanel(config, url, { hall: `attachment://${HALL_FILE}`, color }).components);
+    if (existingPanel && fresh) messageId = existingPanel.id;
+    else {
+      const card = !publicMessageImageUrl(config.imageUrl) && await ensureAttach(channel) ? await steadyCard(() => renderCard({ kind: "hall", scene: "verify", title: "Verificare" }, guildId), [1_000]) : null;
+      const payload = { ...verificationPanel(config, url, { hall: card ? `attachment://${card.name}` : null, color }), files: card ? [card] : [] };
+      if (!existingPanel) messageId = (await channel.send(payload)).id;
+      else messageId = await editPanel(existingPanel, payload).catch(() => { throw verificationPanelReconciliationError("the existing bot-authored panel could not be edited"); });
     }
 
     const saved = { ...config, panelMessageId: messageId };

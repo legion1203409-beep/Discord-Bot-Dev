@@ -1,4 +1,5 @@
-import { HALL_FILE, componentIds, editPanel, panelPrint, scenePanel } from "./ticket-panel-view";
+import { HALL_FILE, componentIds, editPanel, panelPrint } from "./panel-view";
+import { scenePanel } from "./ticket-panel-view";
 import { hallColor } from "./card-theme";
 import { CRIMSON, DARK_CRIMSON, GOLD } from "./brand";
 import {

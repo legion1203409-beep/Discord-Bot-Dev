@@ -57,13 +57,13 @@ describe("biletele tichetelor", () => {
     const fresh = make("lobby-new", []);
     expect(await postTicketPanelIfMissing(fresh as never, "staff", "bot")).toBe(true);
     const sent = fresh.send.mock.calls[0]![0] as { files: Array<{ name: string }>; components: any[]; flags: number };
-    expect(sent.files[0]!.name).toBe("ticket-panel.gif");
+    expect(sent.files[0]!.name).toBe("hall.gif");
     expect(sent.components[0].components.find((item: any) => item.type === 1).components.map((button: any) => button.label)).toEqual(["Aplică acum", "Ce îmi trebuie?"]);
     expect(JSON.stringify(sent.components)).toContain("tag-ul serverului");
     const old = make("lobby-old", [existing]);
     expect(await postTicketPanelIfMissing(old as never, "appeal", "bot")).toBe(false);
     expect(old.send).not.toHaveBeenCalled();
-    expect(existing.edit.mock.calls[0]![0]).toMatchObject({ files: [{ name: "ticket-panel.gif" }], embeds: [], content: null, attachments: [] });
+    expect(existing.edit.mock.calls[0]![0]).toMatchObject({ files: [{ name: "hall.gif" }], embeds: [], content: null, attachments: [] });
     // Panoul nou, cu butonul în container, e recunoscut și nu se mai pune încă unul.
     const nested = make("lobby-nested", [{ ...existing, edit: vi.fn(async () => ({})), components: sent.components.map((box) => ({ components: box.components })) }]);
     expect(await postTicketPanelIfMissing(nested as never, "staff", "bot")).toBe(false);

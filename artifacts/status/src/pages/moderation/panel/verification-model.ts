@@ -81,22 +81,27 @@ export function changedVerificationParts(saved: any, draft: any): Array<{ key: s
 
 /** The texts of a server that never changed them (bot/verification.ts, DEFAULT_VERIFICATION_CONFIG). */
 export const DEFAULT_VERIFICATION_TEXT = {
-  title: "Verifică-ți contul",
-  message: "Apasă butonul de mai jos pentru a confirma că deții contul Discord și pentru a primi rolul comunității.",
+  title: "🏰 Ia-ți permisul de intrare",
+  message: "Mai ai **un singur pas** până la canale. Confirmi că ești tu, primești rolul și gata, **ești de-al nostru**.\nDurează mai puțin de un minut.",
   buttonLabel: "Verifică-mă",
   buttonEmoji: "✅",
   successMessage: "Contul tău a fost verificat. Rolul a fost acordat.",
-  alreadyVerifiedMessage: "Contul tău este deja verificat.",
+  alreadyVerifiedMessage: "✅ Ai deja permisul! Canalele sunt deschise pentru tine.",
   imageUrl: "",
   thumbnailUrl: "",
 } as const;
+
+/** Ce adaugă botul singur sub textul panoului (bot/verification.ts, VERIFICATION_STEPS și VERIFICATION_FOOT). */
+export const VERIFICATION_STEPS = "### 📜 Cum merge\n> 🔑 Apeși butonul și intri cu contul tău de Discord\n> 🔥 Duci flacăra până la capăt și se deschide poarta\n> 🏰 Primești rolul și apar canalele";
+export const VERIFICATION_FOOT = "🔒 Intri direct prin Discord. Nu-ți cerem niciodată parola.";
+export const VERIFICATION_COLOR = "#f0552e";
 
 type TextKey = "title" | "message" | "buttonLabel" | "buttonEmoji" | "alreadyVerifiedMessage";
 
 /** Each text with its name on the page, its limit and whether it may stay empty (as the server checks them). */
 export const VERIFICATION_TEXTS: ReadonlyArray<{ key: TextKey; label: string; max: number; optional?: boolean }> = [
   { key: "title", label: "Titlul", max: 256 },
-  { key: "message", label: "Textul panoului", max: 4_000 },
+  { key: "message", label: "Textul panoului", max: 3_000 },
   { key: "buttonLabel", label: "Textul butonului", max: 80 },
   { key: "buttonEmoji", label: "Emoji pe buton", max: 100, optional: true },
   { key: "alreadyVerifiedMessage", label: "Mesajul pentru cine e deja verificat", max: 2_000 },

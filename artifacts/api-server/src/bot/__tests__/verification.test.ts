@@ -18,6 +18,8 @@ vi.mock("../db", () => ({
 }));
 
 import {
+  DEFAULT_VERIFICATION_CONFIG,
+  normalizeVerificationConfig,
   publishVerificationPanel,
   VerificationPanelPersistenceError,
   handleVerificationButton,
@@ -26,6 +28,7 @@ import {
   verifyMember,
 } from "../verification";
 import { getVerificationOAuthUrl } from "../../moderation/oauth";
+import { panelNodes } from "../panel-view";
 
 describe("Discord member verification", () => {
   const guildId = "123456789";
@@ -133,7 +136,7 @@ describe("Discord member verification", () => {
 
   it("publishes a Link button that opens the public Discord authorization flow", () => {
     const payload = verificationPanel(enabledVerificationConfig(), getVerificationOAuthUrl(guildId));
-    const button = payload.components[0]!.components[0]!.toJSON() as {
+    const button = panelNodes(payload.components).find((node) => node.type === 2) as unknown as {
       style: number;
       url?: string;
       custom_id?: string;
@@ -146,6 +149,26 @@ describe("Discord member verification", () => {
     expect(buttonUrl.searchParams.get("verification")).toBe("1");
     expect(buttonUrl.searchParams.get("guildId")).toBe(guildId);
     expect(button.custom_id).toBeUndefined();
+  });
+
+  it("textele din start de dinainte se schimbă singure, ale serverului rămân", () => {
+    const old = normalizeVerificationConfig({ title: "Verifică-ți contul", message: "Textul meu", alreadyVerifiedMessage: "Contul tău este deja verificat." });
+    expect(old).toMatchObject({ title: DEFAULT_VERIFICATION_CONFIG.title, message: "Textul meu", alreadyVerifiedMessage: DEFAULT_VERIFICATION_CONFIG.alreadyVerifiedMessage });
+  });
+
+  it("un panou care arată deja ca acum nu se mai desenează la fiecare salvare, doar la cerere", async () => {
+    const config = enabledVerificationConfig(), url = getVerificationOAuthUrl(guildId);
+    const panel = makePanelMessage("panel-message");
+    panel.components = JSON.parse(JSON.stringify(verificationPanel(config as never, url, { hall: "attachment://hall.gif" }).components).replace("attachment://", "https://cdn.discordapp.com/attachments/1/2/"));
+    const history = new Map([[panel.id, panel]]), send = vi.fn(), client = makePublishClient(makePublishChannel(history, send, { savedIdMessage: panel }));
+    const saved = { ...config, panelMessageId: panel.id };
+    expect((await publishVerificationPanel(client as never, guildId, saved)).panelMessageId).toBe("panel-message");
+    expect(panel.edit).not.toHaveBeenCalled();
+    await publishVerificationPanel(client as never, guildId, { ...saved, title: "Alt titlu" });
+    await publishVerificationPanel(client as never, guildId, saved, true);
+    expect(panel.edit).toHaveBeenCalledTimes(2);
+    expect(panel.edit.mock.calls[0]![0]).toMatchObject({ content: null, embeds: [], attachments: [] });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("returns a compact Link button instead of exposing the one-time ticket URL as message text", () => {
