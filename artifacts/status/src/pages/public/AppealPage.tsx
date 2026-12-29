@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Flame, LoaderCircle } from "lucide-react";
 import {
-  APPEAL_ERRORS, APPEAL_MAX, APPEAL_MIN, appealAvatarUrl, appealScreen, appealSteps, appealTorches, formatAppealDate,
+  APPEAL_ERRORS, APPEAL_MAX, APPEAL_MIN, appealAvatarUrl, appealScreen, appealSteps, formatAppealDate,
   type AppealScreen, type AppealSession, type AppealView,
 } from "./appeal-model";
-import { canDrawGate } from "./gate/GateView";
-import type { GateScene } from "./gate/gate-scene";
-import { dateLook } from "./map/growth";
 import "./appeal-page.css";
 
 const BASE = "/api/moderation/appeals";
@@ -26,27 +23,6 @@ const REFRESH_MS = 45_000;
 const draftKey = (guildId: string | undefined) => `contestatie:${guildId ?? "server"}`;
 const readDraft = (guildId: string | undefined) => { try { return localStorage.getItem(draftKey(guildId)) ?? ""; } catch { return ""; } };
 const saveDraft = (guildId: string | undefined, text: string) => { try { if (text) localStorage.setItem(draftKey(guildId), text); else localStorage.removeItem(draftKey(guildId)); } catch { /* ciorna e doar o comoditate */ } };
-
-/** Poarta castelului, deschisă doar când banul e scos; torțele spun cât de departe a ajuns contestația. Fără placă video rămâne poza. */
-function Gate({ torches, open }: { torches: number; open: boolean }) {
-  const host = useRef<HTMLDivElement>(null);
-  const gate = useRef<GateScene | null>(null);
-  const latest = useRef({ torches, open });
-  latest.current = { torches, open };
-  useEffect(() => {
-    let alive = true;
-    if (!canDrawGate()) return;
-    void import("./gate/gate-scene").then(({ createGate }) => {
-      if (!alive) return;
-      gate.current = createGate(host.current!, dateLook(new Date()));
-      gate.current.progress(latest.current.torches);
-      if (latest.current.open) gate.current.ajar();
-    }).catch(() => undefined);
-    return () => { alive = false; gate.current?.destroy(); gate.current = null; };
-  }, []);
-  useEffect(() => { gate.current?.progress(torches); if (open) gate.current?.ajar(); }, [torches, open]);
-  return <div className="ap-scene" ref={host} aria-hidden="true" />;
-}
 
 function Steps({ screen }: { screen: AppealScreen }) {
   return (
@@ -123,13 +99,12 @@ export function AppealPage() {
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
   }, [waiting, load]);
 
-  const title = screen === "accepted" ? "Poarta e deschisă" : screen === "rejected-wait" ? "Contestația a fost respinsă"
+  const title = screen === "accepted" ? "Contestația a fost acceptată" : screen === "rejected-wait" ? "Contestația a fost respinsă"
     : screen === "question" ? "Staff-ul are o întrebare" : screen === "pending" ? "Contestația ta e la staff"
       : screen === "not-banned" ? "Nu ai niciun ban" : "Contestă banul";
 
   return (
     <div className="ap" data-screen={screen ?? "guest"}>
-      <Gate torches={appealTorches(screen, length)} open={screen === "accepted"} />
       <p className="ap-brand">{status?.guild.name ?? (session && !session.authenticated ? session.guildName : null) ?? "Oracolul Cenușii"}</p>
       <svg className="ap-defs" aria-hidden="true"><filter id="ap-burn" x="-3%" y="-3%" width="106%" height="106%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="7" /><feDisplacementMap in="SourceGraphic" scale="17" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
       <main className="ap-letter" aria-live="polite">
@@ -217,7 +192,7 @@ export function AppealPage() {
 
             {screen === "accepted" && (
               <>
-                <p>Contestația ta a fost acceptată și banul a fost scos. Te poți întoarce pe server.</p>
+                <p>Banul a fost scos. Te poți întoarce pe server.</p>
                 {appeal?.decisionNote && <Quote from="Mesajul staff-ului">{appeal.decisionNote}</Quote>}
                 {status.inviteUrl && <a className="ap-btn" href={status.inviteUrl}>{status.inviteLabel || "Intră în regat"}</a>}
               </>

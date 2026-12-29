@@ -49,15 +49,6 @@ export function appealSteps(screen: AppealScreen): Array<{ label: string; state:
     .map((label, index) => ({ label, state: index < at || (index === 2 && at === 2) ? "done" : index === at ? "now" : "todo" }));
 }
 
-/** Cât de luminată e poarta, de la 0 la 1: se aprinde pe măsură ce scrii, întreagă doar când banul e scos. */
-export function appealTorches(screen: AppealScreen | null, length: number): number {
-  if (screen === "accepted") return 1;
-  if (screen === "pending") return .66;
-  if (screen === "question") return .55;
-  if (screen === "form" || screen === "rejected-open") return .12 + Math.min(1, length / 400) * .4;
-  return screen === "rejected-wait" ? 0 : .12;
-}
-
 export function appealAvatarUrl(user: { id: string; avatar: string | null }): string {
   return user.avatar
     ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=96`

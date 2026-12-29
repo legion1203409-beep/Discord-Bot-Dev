@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appealScreen, appealSteps, appealTorches, type AppealView } from "./appeal-model";
+import { appealScreen, appealSteps, type AppealView } from "./appeal-model";
 
 const base: AppealView = {
   enabled: true, guild: { id: "1", name: "Regat", iconUrl: null }, banned: true,
@@ -33,10 +33,5 @@ describe("drumul contestației", () => {
     expect(appealSteps("form").map((step) => step.state)).toEqual(["now", "todo", "todo"]);
     expect(appealSteps("question")[1]).toEqual({ label: "Răspunzi staff-ului", state: "now" });
     expect(appealSteps("rejected-wait").map((step) => step.state)).toEqual(["done", "done", "done"]);
-  });
-  it("poarta se luminează cât scrii și întreagă doar la acceptare", () => {
-    expect(appealTorches("form", 400)).toBeGreaterThan(appealTorches("form", 0));
-    expect(appealTorches("form", 2000)).toBeLessThan(appealTorches("pending", 0));
-    expect(appealTorches("accepted", 0)).toBe(1);
   });
 });
