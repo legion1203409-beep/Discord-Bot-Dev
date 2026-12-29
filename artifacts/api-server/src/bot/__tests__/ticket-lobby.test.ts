@@ -1,11 +1,16 @@
 import { ChannelType, Collection } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { TICKET_LOBBY_TOPIC, ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, ticketOwnerFromTopic } from "../ticket-lobby";
+import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, isTicketLobby, ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, ticketOwnerFromTopic } from "../ticket-lobby";
 
 describe("tichetele deschise de Oracol", () => {
   it("recunoaște canalul public cu panoul", () => {
     expect(isTicketLobbyTopic(TICKET_LOBBY_TOPIC)).toBe(true);
     expect(isTicketLobbyTopic(` ${TICKET_LOBBY_TOPIC} `)).toBe(true);
+    expect(isTicketLobbyTopic(OLD_TICKET_LOBBY_TOPIC)).toBe(true);
+    const rule = (sees: boolean) => ({ topic: "alt text", guild: { roles: { everyone: { id: "e" } } }, permissionOverwrites: { cache: new Map([["e", { allow: { has: () => sees }, deny: { has: () => true } }]]) } });
+    expect(isTicketLobby(rule(true))).toBe(true);
+    expect(isTicketLobby(rule(false))).toBe(false);
+    expect(isTicketLobby(null)).toBe(false);
     expect(isTicketLobbyTopic("altceva")).toBe(false);
     expect(isTicketLobbyTopic(null)).toBe(false);
   });

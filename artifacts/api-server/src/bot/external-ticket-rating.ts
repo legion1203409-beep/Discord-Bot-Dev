@@ -24,9 +24,9 @@ import {
   resumeTicketDeletions,
   type ExternalTicketKind,
 } from "./support-tickets";
-import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, type CardFile, type TicketVerdict } from "./cards";
+import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, steadyCard, type CardFile, type TicketVerdict } from "./cards";
 import { getTicketConfig } from "./ticket-config";
-import { botTicketOpener, isTicketLobbyTopic, ticketOwnerFromTopic } from "./ticket-lobby";
+import { botTicketOpener, isTicketLobby, ticketOwnerFromTopic } from "./ticket-lobby";
 
 /** Discord's overwrite type for a member (OverwriteType.Member). */
 const MEMBER_OVERWRITE = 1;
@@ -181,7 +181,7 @@ export function trackedExternalTicket(channelId: string): Tracked | undefined {
 /** Biletul de deasupra panoului, la deschidere. Null în canalul public, fără dreptul de atașare sau dacă nu iese la timp. */
 export async function externalTicketCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel & { topic?: string | null };
-  if (!canAttach(target) || isTicketLobbyTopic(target.topic) || botTicketOpener(target.topic)) return null;
+  if (!canAttach(target) || isTicketLobby(target) || botTicketOpener(target.topic)) return null;
   const client = target.client;
   await trackExternalTicket(target, client);
   if (!tracked.has(target.id)) {
@@ -208,8 +208,8 @@ const LOBBY_CARDS: Record<ExternalTicketKind, { title: string; note: string }> =
 /** Bannerul panoului din canalul public; în tichete stă biletul. */
 export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel;
-  if (!isTicketLobbyTopic(target.topic) || !await ensureAttach(target)) return null;
-  return quickCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }, target.guild.id), 20_000);
+  if (!isTicketLobby(target) || !await ensureAttach(target)) return null;
+  return steadyCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }, target.guild.id));
 }
 
 /** Biletul cu ștampilă: formular complet, apoi hotărârea staff-ului. */

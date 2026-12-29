@@ -62,6 +62,22 @@ export async function quickCard(make: () => Promise<CardFile | null>, ms = 2_500
   return Promise.race([made, late]).finally(() => clearTimeout(timer));
 }
 
+let line: Promise<unknown> = Promise.resolve();
+const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
+/** Card care trebuie să iasă (pozele panourilor): stau la rând, unul câte unul, și se mai încearcă de două ori. */
+export function steadyCard(make: () => Promise<CardFile | null>, pauses: readonly number[] = [1_500, 5_000]): Promise<CardFile | null> {
+  const run = async () => {
+    for (let attempt = 0; ; attempt++) {
+      const card = await make().catch(() => null);
+      if (card || attempt >= pauses.length) return card;
+      await wait(pauses[attempt]!);
+    }
+  };
+  const mine = line.then(run);
+  line = mine.catch(() => undefined);
+  return mine;
+}
+
 /** Fără dreptul de a atașa fișiere, Discord ar refuza tot mesajul. */
 export function canAttach(channel: Channel | { guild?: Guild } | null | undefined): boolean {
   if (!channel || !("permissionsFor" in channel) || !("guild" in channel)) return false;

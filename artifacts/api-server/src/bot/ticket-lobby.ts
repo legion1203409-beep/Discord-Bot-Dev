@@ -6,8 +6,10 @@
 import { ChannelType, PermissionFlagsBits, type Guild, type OverwriteResolvable } from "discord.js";
 import type { OracleTicketKind } from "./oracle-chat";
 
-/** Topicul canalului public cu panoul. */
-export const TICKET_LOBBY_TOPIC = "oracle-ticket-lobby:v1";
+/** Topicul canalului public cu panoul: îl citesc și membrii, sus în canal. */
+export const TICKET_LOBBY_TOPIC = "🎫 Apasă butonul de mai jos ca să deschizi un tichet. Îl vedeți doar tu și staff-ul.";
+/** Cel dinainte, un cod; canalele care îl au primesc textul de mai sus la prima reîmprospătare. */
+export const OLD_TICKET_LOBBY_TOPIC = "oracle-ticket-lobby:v1";
 
 const KIND_NAMES: Record<OracleTicketKind, { category: string; lobby: string; prefix: string }> = {
   staff: { category: "🎫・Aplicații staff", lobby: "📨・aplica-staff", prefix: "aplicatie" },
@@ -18,7 +20,19 @@ const KIND_NAMES: Record<OracleTicketKind, { category: string; lobby: string; pr
 
 export const ticketKindNames = (kind: OracleTicketKind) => KIND_NAMES[kind];
 
-export const isTicketLobbyTopic = (topic: string | null | undefined): boolean => (topic ?? "").trim() === TICKET_LOBBY_TOPIC;
+export const isTicketLobbyTopic = (topic: string | null | undefined): boolean => [TICKET_LOBBY_TOPIC, OLD_TICKET_LOBBY_TOPIC].includes((topic ?? "").trim());
+
+/**
+ * Canalul public cu panoul, chiar dacă cineva i-a schimbat topicul: toți îl văd și nimeni nu scrie.
+ * Altfel ar fi luat drept un tichet uitat și șters la termen.
+ */
+export function isTicketLobby(channel: unknown): boolean {
+  const target = channel as { topic?: string | null; guild?: { roles?: { everyone?: { id: string } } }; permissionOverwrites?: { cache?: { get?: (id: string) => { allow?: { has?: (bit: bigint) => boolean }; deny?: { has?: (bit: bigint) => boolean } } | undefined } } } | null | undefined;
+  if (isTicketLobbyTopic(target?.topic)) return true;
+  const everyone = target?.guild?.roles?.everyone?.id;
+  const rule = everyone ? target?.permissionOverwrites?.cache?.get?.(everyone) : undefined;
+  return rule?.allow?.has?.(PermissionFlagsBits.ViewChannel) === true && rule.deny?.has?.(PermissionFlagsBits.SendMessages) === true;
+}
 
 /** Topicul unui ticket privat; contestațiile își păstrează formatul vechi. */
 export function ownedTicketTopic(kind: OracleTicketKind, userId: string): string {

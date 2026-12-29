@@ -19,7 +19,7 @@ import {
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
-import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, type CardFile } from "./cards";
+import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, steadyCard, type CardFile } from "./cards";
 import { getTicketConfig } from "./ticket-config";
 import { botTicketTopic } from "./ticket-lobby";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
@@ -283,9 +283,9 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
       name: "📌 Cum merge", value: "> **1.** Apeși butonul de mai jos\n> **2.** Se deschide tichetul tău\n> **3.** Vorbiți acolo până e gata\n-# 🔒 Tichetul îl vedeți doar tu și staff-ul.",
     });
   }
-  const card = await ensureAttach(channel) ? await quickCard(() => renderCard({
+  const card = await ensureAttach(channel) ? await steadyCard(() => renderCard({
     kind: "ticket-panel", type: (single && formKindOf(guildId, single.parentId)) ?? "", title: single?.label ?? config.panelTitle, note: single?.description || "Alege mai jos ce te aduce aici",
-  }, guildId), 20_000) : null;
+  }, guildId), [1_000]) : null;
   if (messageId && "messages" in channel) {
     const existing = await channel.messages.fetch(messageId).catch(() => null);
     if (existing) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ensureAttach } from "../cards";
+import { ensureAttach, steadyCard } from "../cards";
 
 const channel = (has: boolean, edit = vi.fn(async (..._args: unknown[]) => ({}))) => ({ guild: { members: { me: { id: "9" } } }, permissionsFor: () => ({ has: () => has }), permissionOverwrites: { edit } });
 
@@ -15,5 +15,14 @@ describe("poza de pe panoul de tichete", () => {
   it("dacă Discord refuză, mesajul pleacă fără poză", async () => {
     expect(await ensureAttach(channel(false, vi.fn(async () => { throw new Error("Missing Permissions"); })) as never)).toBe(false);
     expect(await ensureAttach(null)).toBe(false);
+  });
+  it("toate pozele ies, chiar cerute deodată, și se mai încearcă dacă una nu iese", async () => {
+    let busy = 0, most = 0, tries = 0;
+    const make = async () => { busy++; most = Math.max(most, busy); await new Promise((done) => setTimeout(done, 5)); busy--; return { attachment: Buffer.from("x"), name: "a.gif" }; };
+    const cards = await Promise.all(Array.from({ length: 6 }, () => steadyCard(make, [1])));
+    expect(cards.every(Boolean)).toBe(true);
+    expect(most).toBe(1);
+    expect(await steadyCard(async () => (++tries < 3 ? null : { attachment: Buffer.from("x"), name: "a.gif" }), [1, 1])).toBeTruthy();
+    expect(await steadyCard(async () => { throw new Error("x"); }, [1])).toBeNull();
   });
 });

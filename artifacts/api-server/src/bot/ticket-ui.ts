@@ -38,7 +38,7 @@ import type { OracleTicketKind } from "./oracle-chat";
 import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./staff-test";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
 import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
-import { botTicketOpener, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
+import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, botTicketOpener, isTicketLobby, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
 
 const TICKET_COLORS: Record<OracleTicketKind, number> = {
   staff: CRIMSON,
@@ -795,7 +795,7 @@ function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTick
     ticketDeadlineForChannel(channel),
     "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined,
   );
-  if (!isTicketLobbyTopic("topic" in channel ? (channel as { topic?: string | null }).topic : null)) return payload;
+  if (!isTicketLobby(channel)) return payload;
   const lobby = LOBBY_PANELS[kind];
   payload.components[0]?.components[0]?.setStyle(lobby.style);
   const guildId = "guildId" in channel ? channel.guildId as string | null : null;
@@ -845,9 +845,9 @@ export async function refreshTicketLobbies(guild: { id: string; client: { user?:
   if (!botId) return;
   const kinds = new Map(Object.entries(getTicketConfig(guild.id).categories).filter(([, id]) => id).map(([kind, id]) => [id, kind as OracleTicketKind]));
   for (const [id, channel] of guild.channels.cache) {
-    const item = channel as { topic?: string | null; parentId?: string | null };
+    const item = channel as { parentId?: string | null };
     const kind = item.parentId ? kinds.get(item.parentId) : undefined;
-    if (!kind || !isTicketLobbyTopic(item.topic)) continue;
+    if (!kind || !isTicketLobby(channel)) continue;
     postedTicketPanels.delete(id);
     await postTicketPanelIfMissing(channel as Message["channel"], kind, botId)
       .catch((err) => logger.warn({ err, channelId: id }, "Ticket lobby panel could not be refreshed"));
@@ -871,6 +871,8 @@ export async function postTicketPanelIfMissing(
       return false;
     }
 
+    const lobby = channel as { topic?: string | null; setTopic?: (topic: string, reason: string) => Promise<unknown> };
+    if (lobby.topic?.trim() === OLD_TICKET_LOBBY_TOPIC) void lobby.setTopic?.(TICKET_LOBBY_TOPIC, "Text pe înțelesul membrilor").catch(() => undefined);
     const recent = await channel.messages.fetch({ limit: 100 }).catch((err) => {
       logger.warn({ err, channelId: channel.id, ticketKind: kind }, "Ticket panel history unavailable; publication skipped to avoid duplicates");
       return null;
@@ -1039,7 +1041,7 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
   const existingTimer = ticketDeletionTimers.get(candidate.id);
   if (existingTimer) clearTimeout(existingTimer);
   // Canalul public cu panoul nu e un ticket: nu primește avertismente și nu se șterge.
-  if (isTicketLobbyTopic((channel as { topic?: string | null }).topic)) {
+  if (isTicketLobby(channel)) {
     for (const timer of ticketWarningTimers.get(candidate.id) ?? []) clearTimeout(timer);
     ticketWarningTimers.delete(candidate.id);
     ticketDeletionTimers.delete(candidate.id);
@@ -3043,7 +3045,7 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
     }
     // Din canalul public (sau, la contestații, din orice canal fără proprietar):
     // botul deschide pentru membru un canal privat în aceeași categorie.
-    if (!owner && (kind === "appeal" || isTicketLobbyTopic(topic))) {
+    if (!owner && (kind === "appeal" || isTicketLobby(interaction.channel))) {
       const guild = interaction.guild;
       const ticketConfig = getTicketConfig(interaction.guildId);
       const parentId = ticketConfig.categories[kind];
