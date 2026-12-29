@@ -1,25 +1,36 @@
 /**
  * Pagina „Sugestii”: cutia cu idei a membrilor. Botul poate crea singur
- * canalul (cu setările lui) și canalul staffului; restul sunt câteva reguli.
+ * canalul (cu setările lui) și canalul staffului; restul sunt mesajul cu
+ * butonul și câteva reguli.
  */
 import "./panel.css";
 import "./suggestions.css";
 import React from "react";
+import { MessageToolsContext, useMessageTools } from "./bot-draft";
 import { PanelContext, usePanel } from "./context";
+import { DiscordPanel } from "./discord-panel";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { Fields, Fld, Ico, Note, NumField, SectionCard, Spinner, SwitchField } from "./fields";
+import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { ChannelRow } from "./rules";
 import { PageReset } from "./reset";
+import { SUGGESTIONS_BUTTONS, SUGGESTIONS_COLOR, SUGGESTIONS_FOOT, SUGGESTIONS_HALL, SUGGESTIONS_TEXTS, suggestionsBlocks } from "./suggestions-text";
+import { isMessageImageUrl } from "./verification-model";
 
 const SECTIONS = [{ key: "suggestions", label: "Sugestii" }] as const;
 
 type Settings = {
   enabled?: boolean; channelId?: string | null; postChannelId?: string | null; staffChannelId?: string | null;
   threshold?: number; threads?: boolean; cooldownMinutes?: number;
+  /** null = textul botului. */
+  title?: string | null; text?: string | null; imageUrl?: string;
 };
 
 export function suggestionsProblem(settings: Settings | undefined): string {
   if (settings?.enabled && !settings.channelId) return "Alege sau creează canalul de sugestii înainte să le pornești.";
+  if (settings?.title?.trim() === "") return "Titlul mesajului cu butonul nu poate fi gol.";
+  if (settings?.text?.trim() === "") return "Textul mesajului cu butonul nu poate fi gol.";
+  if (!isMessageImageUrl((settings?.imageUrl ?? "").trim())) return "Imaginea trebuie să fie un link HTTPS sau una încărcată aici.";
   return "";
 }
 
@@ -51,6 +62,37 @@ function PostChannelField() {
         ) : null}
       </div>
     </Fld>
+  );
+}
+
+/** Mesajul fixat, cu butonul: textele, poza și cum arată pe Discord. */
+function IntroCard() {
+  const { config, set, channels } = usePanel();
+  const { metadata } = useMessageTools();
+  const settings: Settings = config?.suggestions ?? {};
+  const title = settings.title ?? SUGGESTIONS_TEXTS.title, text = settings.text ?? SUGGESTIONS_TEXTS.text, image = (settings.imageUrl ?? "").trim();
+  const write = (key: "title" | "text", next: string) => set(["suggestions", key], next === SUGGESTIONS_TEXTS[key] ? null : next);
+  const rules = {
+    threshold: settings.threshold ?? 10, threads: settings.threads !== false, cooldownMinutes: settings.cooldownMinutes ?? 10,
+    postChannelId: settings.postChannelId || null, staffChannelId: settings.staffChannelId || null,
+  };
+  return (
+    <SectionCard title="Mesajul cu butonul" testId="suggestions-intro">
+      <Fields>
+        <EmojiTextField label="Titlul" value={title} onChange={(next) => write("title", next)} max={200} testId="suggestions-title" />
+        <EmojiTextField label="Textul" hint="Regulile de sub el se scriu singure, din setările paginii." value={text} onChange={(next) => write("text", next)} max={2_000} multiline rows={3} testId="suggestions-text" />
+        <ImageUrlField label="Imaginea" hint="Apare sus, în locul animației. Goală înseamnă animația." value={settings.imageUrl ?? ""} onChange={(next) => set(["suggestions", "imageUrl"], next)} testId="suggestions-image" />
+      </Fields>
+      <div className="pn-dc pn-rec-prev" data-testid="suggestions-intro-preview">
+        <p className="pn-dc-k">Așa apare în Discord</p>
+        <DiscordPanel
+          color={SUGGESTIONS_COLOR} hall={{ film: SUGGESTIONS_HALL.scene, title: SUGGESTIONS_HALL.title }} image={isMessageImageUrl(image) ? image : undefined} emojis={metadata?.emojis}
+          title={title || "Titlul mesajului"} body={text || "Textul mesajului"} blocks={suggestionsBlocks(rules, (id) => `**#${channels?.find((channel) => channel.id === id)?.name ?? "canal"}**`)} foot={SUGGESTIONS_FOOT}
+          actions={[{ label: `💡 ${SUGGESTIONS_BUTTONS.propose}`, tone: "good" }, { label: `🔥 ${SUGGESTIONS_BUTTONS.list}`, tone: "plain" }]}
+        />
+        <p className="pn-orc-fine">„{SUGGESTIONS_BUTTONS.list}” le arată membrilor, doar lor, ideile cele mai dorite și ce s-a hotărât la ale lor.</p>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -102,8 +144,9 @@ function Module() {
             hint="Aici ajung sugestiile populare. Creat de bot, îl văd doar rolurile de staff. Lasă gol dacă nu vrei."
           />
         </Fields>
-        <Preview threshold={threshold} />
       </SectionCard>
+
+      <IntroCard />
 
       <SectionCard title="Reguli" testId="suggestions-rules">
         <Fields>
@@ -121,6 +164,7 @@ function Module() {
             checked={settings.threads !== false} onChange={(next) => set(["suggestions", "threads"], next)}
           />
         </Fields>
+        <Preview threshold={threshold} />
       </SectionCard>
 
       {!settings.enabled ? (
@@ -146,6 +190,7 @@ export function SuggestionsPage() {
   }
   const on = Boolean(config.suggestions?.enabled);
   return (
+    <MessageToolsContext.Provider value={draft.tools}>
     <PanelContext.Provider value={api}>
       <div className="pn sg" data-testid="suggestions-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead
@@ -157,5 +202,6 @@ export function SuggestionsPage() {
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="suggestions" />
       </div>
     </PanelContext.Provider>
+    </MessageToolsContext.Provider>
   );
 }

@@ -8,11 +8,11 @@ import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
 /* Sălile înalte sunt pentru panouri, cele joase pentru capitolele regulamentului. */
-const kind=location.hash.slice(1),BIG=['general','staff','partnership','help_report','appeal','verify','rules','penalty','invite'].includes(kind),W=1040,H=BIG?360:260,TAU=Math.PI*2,PR=1.5;
+const kind=location.hash.slice(1),BIG=['general','staff','partnership','help_report','appeal','verify','rules','penalty','invite','idea'].includes(kind),W=1040,H=BIG?360:260,TAU=Math.PI*2,PR=1.5;
 /* scenele de la tichete se folosesc și la capitole */
 const sc={ticket:'general',partner:'partnership',lantern:'help_report'}[kind]||kind;
 const K={general:['#ff6a3a','#ffb27a'],staff:['#ffb43c','#ffd98a'],partnership:['#3f8cff','#9cc8ff'],help_report:['#25c98a','#ffd27a'],appeal:['#9a5cff','#d8b8ff'],
- verify:['#ff4a2a','#ffd9a0'],invite:['#1fb8cc','#ffe2a8'],rules:['#ff3a26','#ffd9a0'],penalty:['#ff2a1a','#ffb08a'],respect:['#ff8a4a','#ffd4a8'],chat:['#3f9cff','#c4e2ff'],voice:['#a06aff','#e0c8ff'],ads:['#ffb02e','#ffe6a8'],
+ verify:['#ff4a2a','#ffd9a0'],invite:['#1fb8cc','#ffe2a8'],idea:['#5540ff','#b8b4ff'],rules:['#ff3a26','#ffd9a0'],penalty:['#ff2a1a','#ffb08a'],respect:['#ff8a4a','#ffd4a8'],chat:['#3f9cff','#c4e2ff'],voice:['#a06aff','#e0c8ff'],ads:['#ffb02e','#ffe6a8'],
  safety:['#2fd08a','#c4ffe4'],crown:['#ffc03a','#fff0b8'],profile:['#ff5a92','#ffd0de'],eye:['#ff3a1e','#ffb08a'],dice:['#8ee04a','#ecffc0'],scroll:['#ff9a4a','#ffe4b8'],hourglass:['#e8b04a','#fff0c0']}[sc];
 let seed=5;const rnd=(a=0,b=1)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647};
 const gl=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});gl.setPixelRatio(PR);gl.setSize(W,H);gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=1.05;document.body.append(gl.domElement);

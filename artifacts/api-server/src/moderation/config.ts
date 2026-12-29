@@ -306,6 +306,10 @@ export const ModerationConfigSchema = z.object({
     threads: z.boolean().default(true),
     /** Câte minute trebuie să aștepte un membru între două sugestii. */
     cooldownMinutes: z.number().int().min(0).max(1_440).default(10),
+    /** Mesajul cu butonul: titlul și textul (null = cele ale botului) și poza (goală = animația). */
+    title: z.string().trim().max(200).nullable().default(null),
+    text: z.string().trim().max(2_000).nullable().default(null),
+    imageUrl: z.string().trim().max(2_000).regex(/^(|https:\/\/\S+|\/api\/storage\/objects\/[a-zA-Z0-9/_-]+)$/, "Poza trebuie să fie un link https sau o imagine încărcată pe site").default(""),
   }).prefault({}),
   // Garda Regatului: oprește pe cineva din staff care strică serverul. O schimbă doar owner-ul.
   guard: z.object({

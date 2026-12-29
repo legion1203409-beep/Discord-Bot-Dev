@@ -6,7 +6,7 @@
 import React, { useId, useState } from "react";
 import { EmojiField } from "../../../components/moderation/EmojiField";
 import { uploadMessageImage } from "../../../components/moderation/ImageField";
-import { useBotDraft } from "./bot-draft";
+import { useMessageTools } from "./bot-draft";
 import { Fld, Ico, Spinner, cx } from "./fields";
 import { isMessageImageUrl } from "./verification-model";
 
@@ -14,7 +14,7 @@ export function EmojiTextField({ label, hint, value, onChange, max, multiline, r
   label: string; hint?: React.ReactNode; value: string; onChange: (next: string) => void; max: number;
   multiline?: boolean; rows?: number; replacement?: boolean; optional?: boolean; testId?: string;
 }) {
-  const draft = useBotDraft();
+  const draft = useMessageTools();
   const id = useId();
   return (
     <Fld wide label={label} hint={hint} labelId={`${id}-l`} testId={testId}>
@@ -34,7 +34,7 @@ export function EmojiTextField({ label, hint, value, onChange, max, multiline, r
 export function ImageUrlField({ label, hint, value, onChange, testId }: {
   label: string; hint?: React.ReactNode; value: string; onChange: (next: string) => void; testId?: string;
 }) {
-  const draft = useBotDraft();
+  const draft = useMessageTools();
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const id = useId();

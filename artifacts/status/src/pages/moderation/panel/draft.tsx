@@ -4,7 +4,7 @@
  * creează canalele de jurnal. Folosită de paginile Protecție, Judecătorul AI și Sancțiuni.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useActiveGuild, useModerationConfig, useModerationMetadata } from "../../../hooks/use-moderation-api";
+import { useActiveGuild, useModerationConfig, useModerationMetadata, useSession } from "../../../hooks/use-moderation-api";
 import { useToast } from "../../../hooks/use-toast";
 import { configSaveToastOptions } from "../../../lib/protection-toggle-feedback";
 import { rebaseDraftChanges } from "../../../lib/utils";
@@ -21,7 +21,8 @@ export function useConfigDraft({ sections, validate }: {
 }) {
   const { guildId, guilds } = useActiveGuild();
   const { data, updateSection, createChannel, loading, error, refetch } = useModerationConfig(guildId);
-  const { data: metadata } = useModerationMetadata(guildId);
+  const { data: metadata, refetch: refetchMetadata } = useModerationMetadata(guildId);
+  const { session } = useSession();
   const { toast } = useToast();
   const [draft, setDraft] = useState<any>(null);
   const [saving, setSaving] = useState(false);
@@ -217,6 +218,8 @@ export function useConfigDraft({ sections, validate }: {
     save,
     discard,
     guildName: guilds.find((guild) => guild.id === guildId)?.name || "Serverul selectat",
+    /** Pentru câmpurile cu emoji și poze (MessageToolsContext). */
+    tools: { guildId, csrfToken: session?.csrfToken, metadata, refetchMetadata },
   };
 }
 

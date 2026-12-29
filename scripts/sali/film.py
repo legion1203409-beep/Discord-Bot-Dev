@@ -1,4 +1,4 @@
-"""Desenează filmele sălilor 3D (banner-ele de la tichete, verificare, regulament și invitații).
+"""Desenează filmele sălilor 3D (banner-ele de la tichete, verificare, regulament, invitații și sugestii).
 
     python3 scripts/sali/film.py verify rules            # filmele, în assets
     python3 scripts/sali/film.py --cadre 8 --in /tmp/x respect   # doar câteva cadre, ca PNG
@@ -22,10 +22,10 @@ THREE = ROOT / "artifacts/status/node_modules/three"
 FILMS = ROOT / "artifacts/api-server/assets/sali"
 WEB = ROOT / "artifacts/status/public/sali"
 TICKETS = ("general", "staff", "partnership", "help_report", "appeal")
-BIG = (*TICKETS, "verify", "rules", "penalty", "invite")
+BIG = (*TICKETS, "verify", "rules", "penalty", "invite", "idea")
 LOW = ("respect", "chat", "voice", "ads", "safety", "crown", "ticket", "partner", "profile", "eye", "dice", "scroll", "hourglass", "lantern")
 # Cadrul bun de arătat singur, când cineva a cerut mai puțină mișcare; la celelalte, al 20-lea.
-STILL = {"general": 0, "staff": 0, "partnership": 0, "help_report": 0, "appeal": 0, "verify": 32, "rules": 30, "penalty": 36, "invite": 40}
+STILL = {"general": 0, "staff": 0, "partnership": 0, "help_report": 0, "appeal": 0, "verify": 32, "rules": 30, "penalty": 36, "invite": 40, "idea": 38}
 ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"]
 
 

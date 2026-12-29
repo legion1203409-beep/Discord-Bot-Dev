@@ -27,6 +27,7 @@ import {
   type ChatInputCommandInteraction,
   type Guild,
   type GuildMember,
+  type GuildTextBasedChannel,
   type ModalSubmitInteraction,
   type OverwriteResolvable,
   type TextChannel,
@@ -34,10 +35,15 @@ import {
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
-import { avatarOf, canAttach, renderCard } from "./cards";
+import { avatarOf, canAttach, ensureAttach, renderCard, steadyCard } from "./cards";
+import { publicMessageImageUrl } from "./message-media";
 import { getConfig } from "./moderation/engine";
+import { clip, componentIds, editPanel, panelView } from "./panel-view";
+import { SUGGESTIONS_BUTTONS, SUGGESTIONS_COLOR, SUGGESTIONS_FOOT, SUGGESTIONS_HALL, SUGGESTIONS_TEXTS, suggestionsBlocks } from "./suggestions-text";
 
 export const SUGGESTION_PREFIX = "sugg_";
+const NEW_ID = `${SUGGESTION_PREFIX}new`, LIST_ID = `${SUGGESTION_PREFIX}list`;
+const IDEA_COLOR = Number.parseInt(SUGGESTIONS_COLOR.slice(1), 16);
 const MAX_LENGTH = 1_000;
 
 export type SuggestionStatus = "open" | "accepted" | "rejected";
@@ -225,34 +231,117 @@ export function suggestionRows(id: number, votes: { up: number; down: number }, 
   return [vote, staff];
 }
 
-/** Mesajul fixat din canal, cu butonul care deschide formularul. */
-export function suggestionsIntro(config: ModerationConfig["suggestions"]) {
-  return {
-    embeds: [new EmbedBuilder()
-      .setColor(COLORS.open)
-      .setTitle("💡 Cutia cu sugestii")
-      .setDescription([
-        "Ai o idee pentru server? Apasă butonul de mai jos și scrie-o.",
-        "",
-        "• Toată lumea votează cu 👍 sau 👎.",
-        `• Ideile care strâng **${config.threshold}** voturi peste ajung la staff.`,
-        "• Staff-ul îți răspunde, iar tu afli în privat dacă a fost acceptată.",
-        config.postChannelId ? `• Ideile apar în <#${config.postChannelId}>, fiecare cu discuția ei.` : config.threads ? "• Fiecare sugestie are firul ei de discuție." : "",
-      ].filter(Boolean).join("\n"))],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(`${SUGGESTION_PREFIX}new`).setLabel("Propune o idee").setEmoji("💡").setStyle(ButtonStyle.Primary),
-    )],
-  };
+type Settings = ModerationConfig["suggestions"];
+/** Mesajul fixat din canal; `hall` = sala 3D, când serverul nu a pus o poză a lui. */
+export function suggestionsIntro(config: Settings, hall: string | null = null) {
+  return panelView({
+    color: IDEA_COLOR, image: publicMessageImageUrl(config.imageUrl) ?? hall, alt: SUGGESTIONS_HALL.title,
+    title: config.title ?? SUGGESTIONS_TEXTS.title, body: config.text ?? SUGGESTIONS_TEXTS.text, blocks: suggestionsBlocks(config), foot: SUGGESTIONS_FOOT,
+    actions: new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(NEW_ID).setLabel(SUGGESTIONS_BUTTONS.propose).setEmoji("💡").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(LIST_ID).setLabel(SUGGESTIONS_BUTTONS.list).setEmoji("🔥").setStyle(ButtonStyle.Secondary),
+    ),
+  });
+}
+
+async function introWithHall(channel: GuildTextBasedChannel, config: Settings) {
+  const card = !publicMessageImageUrl(config.imageUrl) && await ensureAttach(channel) ? await steadyCard(() => renderCard({ kind: "hall", ...SUGGESTIONS_HALL }, channel.guild.id), [1_000]) : null;
+  return { ...suggestionsIntro(config, card ? `attachment://${card.name}` : null), files: card ? [card] : [] };
 }
 
 /** Mesajul cu „Propune o idee” din canal: întâi între cele fixate, apoi între ultimele. */
-export async function findSuggestionsIntro(guild: Guild, config: ModerationConfig["suggestions"]) {
+export async function findSuggestionsIntro(guild: Guild, config: Settings) {
   if (!config.enabled || !config.channelId) return null;
   const channel = await guild.channels.fetch(config.channelId).catch(() => null);
   if (!channel?.isTextBased()) return null;
-  const mine = (message: Message) => message.author.id === guild.client.user.id && JSON.stringify(message.components).includes(`"${SUGGESTION_PREFIX}new"`);
+  const mine = (message: Message) => message.author.id === guild.client.user.id && componentIds(message.components).includes(NEW_ID);
   const pinned = await channel.messages.fetchPins().catch(() => null);
   return pinned?.items.find(({ message }) => mine(message))?.message ?? (await channel.messages.fetch({ limit: 100 }).catch(() => null))?.find(mine) ?? null;
+}
+
+/** Pune textul și animația de acum peste mesajul din canal; false = mesajul nu mai e. */
+export async function updateSuggestionsIntro(guild: Guild, config: Settings): Promise<boolean> {
+  const message = await findSuggestionsIntro(guild, config);
+  if (!message) return false;
+  const channel = message.channel as GuildTextBasedChannel, id = await editPanel(message, await introWithHall(channel, config));
+  // Dacă Discord a cerut un mesaj nou, îl fixează la fel ca pe cel vechi.
+  if (id !== message.id) await channel.messages.fetch(id).then((fresh) => fresh.pin()).catch(() => undefined);
+  return true;
+}
+
+// ---------- ce se votează ----------
+
+export type Idea = Suggestion & { up: number; down: number; mine: number };
+const ideaUrl = (idea: Pick<Suggestion, "guildId" | "channelId" | "messageId">) => `https://discord.com/channels/${idea.guildId}/${idea.channelId}/${idea.messageId}`;
+
+/** Ideile la vot, cele mai dorite întâi, sau ultimele idei ale unui membru. */
+export async function listIdeas(guildId: string, userId: string, which: "open" | "own", limit: number): Promise<Idea[]> {
+  await ensureSuggestionsTables();
+  const { rows } = await pool.query<Row & { up: number; down: number; mine: number }>(
+    `SELECT s.*, COALESCE(v.up, 0)::int AS up, COALESCE(v.down, 0)::int AS down, COALESCE(v.mine, 0)::int AS mine
+       FROM suggestions s
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*) FILTER (WHERE vote = 1) AS up, COUNT(*) FILTER (WHERE vote = -1) AS down, MAX(vote) FILTER (WHERE user_id = $2) AS mine
+           FROM suggestion_votes WHERE suggestion_id = s.id
+       ) v ON true
+      WHERE s.guild_id = $1 AND s.message_id IS NOT NULL AND ${which === "open" ? "s.status = 'open'" : "s.author_id = $2"}
+      ORDER BY ${which === "open" ? "COALESCE(v.up, 0) - COALESCE(v.down, 0) DESC, " : ""}s.created_at DESC LIMIT $3`,
+    [guildId, userId, limit],
+  );
+  return rows.map((row) => ({ ...fromRow(row), up: row.up, down: row.down, mine: row.mine }));
+}
+
+const alive = new Map<number, number>();
+/** Un mesaj șters de cineva nu mai apare în listă; ce există se verifică din nou abia peste zece minute. */
+async function stillPosted(guild: Guild, idea: Suggestion): Promise<boolean> {
+  if ((alive.get(idea.id) ?? 0) > Date.now()) return true;
+  try {
+    const channel = await guild.channels.fetch(idea.channelId);
+    if (!channel?.isTextBased()) return false;
+    await channel.messages.fetch(idea.messageId!);
+    alive.set(idea.id, Date.now() + 10 * 60_000);
+    return true;
+  } catch (error) {
+    return ![10003, 10008].includes(Number((error as { code?: unknown }).code));
+  }
+}
+
+/** Începutul ideii, bun de pus într-o legătură: fără emoji, linkuri și semne pe care Discord le-ar citi. */
+export function ideaLabel(idea: Pick<Suggestion, "id" | "body">): string {
+  const words = idea.body.replace(/<[^>\s]+>|https?:\/\/\S+/g, " ").replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u20e3`*_~|<>[\]()#\\]/gu, "").replace(/\s+/g, " ").trim();
+  return words ? clip(words, 60) : `Ideea #${idea.id}`;
+}
+
+const MEDALS = ["🥇", "🥈", "🥉", "🔹", "🔹"];
+/** Ce vede cine apasă „Ce se votează?”: ideile cele mai dorite, cu ce a votat el, și ultimele idei ale lui. */
+export function ideasView(open: Idea[], own: Idea[]) {
+  const link = (idea: Idea) => `[${ideaLabel(idea)}](${ideaUrl(idea)})`, score = (idea: Idea) => `**${idea.up > idea.down ? "+" : ""}${idea.up - idea.down}**`;
+  return panelView({
+    color: IDEA_COLOR, image: null, title: "🔥 Ce se votează acum",
+    body: open.length ? "Apasă pe o idee ca s-o citești și s-o votezi." : "Nicio idee la vot acum. Fii primul care pune una în cutie!",
+    blocks: [
+      open.map((idea, index) => `> ${MEDALS[index] ?? "🔹"} ${link(idea)} · ${score(idea)}${idea.mine ? ` · ai votat ${idea.mine > 0 ? "👍" : "👎"}` : ""}`).join("\n"),
+      own.length ? `### 💡 Ideile tale\n${own.map((idea) => `> ${idea.status === "accepted" ? "✅" : idea.status === "rejected" ? "⛔" : "🗳️"} ${link(idea)} · ${idea.status === "accepted" ? "acceptată" : idea.status === "rejected" ? "respinsă" : `la vot, ${score(idea)}`}`).join("\n")}` : "",
+    ],
+    foot: "🔒 Doar tu vezi asta.",
+  });
+}
+
+async function showIdeas(interaction: ButtonInteraction) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const guild = interaction.guild;
+  if (!guild) return void await interaction.editReply("Butonul merge doar pe server.");
+  try {
+    const lists = await Promise.all([listIdeas(guild.id, interaction.user.id, "open", 8), listIdeas(guild.id, interaction.user.id, "own", 5)]);
+    const [open, own] = await Promise.all(lists.map(async (ideas) => {
+      const there = await Promise.all(ideas.map((idea) => stillPosted(guild, idea)));
+      return ideas.filter((_idea, index) => there[index]);
+    }));
+    await interaction.editReply(ideasView(open!.slice(0, 5), own!.slice(0, 3)));
+  } catch (err) {
+    logger.warn({ err, guildId: guild.id }, "Suggestions could not be listed");
+    await interaction.editReply("Nu am putut citi ideile acum. Încearcă din nou în câteva momente.");
+  }
 }
 
 function suggestionModal() {
@@ -304,6 +393,7 @@ export async function provisionSuggestionsChannel(guild: Guild, config: Moderati
       allow: [
         PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory,
         PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.ManageThreads, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.ManageMessages,
+        PermissionFlagsBits.AttachFiles,
       ],
     },
   ];
@@ -314,7 +404,7 @@ export async function provisionSuggestionsChannel(guild: Guild, config: Moderati
     permissionOverwrites: overwrites,
     reason: "Cutia cu sugestii, creată din panou",
   });
-  const intro = await channel.send(suggestionsIntro(config.suggestions)).catch(() => null);
+  const intro = await introWithHall(channel, config.suggestions).then((payload) => channel.send(payload)).catch(() => null);
   await intro?.pin().catch(() => undefined);
   return { id: channel.id, name: channel.name, created: true };
 }
@@ -343,7 +433,7 @@ export async function provisionSuggestionsPostChannel(guild: Guild, config: Mode
       },
       {
         id: botId,
-        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.ReadMessageHistory],
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ManageThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.ReadMessageHistory],
       },
     ],
     reason: "Forumul cu sugestiile la vot, creat din panou",
@@ -458,7 +548,10 @@ async function submit(interaction: ModalSubmitInteraction) {
       }
       url = message.url;
     }
-    await interaction.editReply({ content: `💡 Sugestia ta a fost publicată: ${url}` });
+    await interaction.editReply(panelView({
+      color: IDEA_COLOR, image: null, title: "💡 Ideea ta e la vot!", body: `[Vezi cum arată](${url}) și spune-le prietenilor s-o voteze.`,
+      foot: "📬 Îți scriu în privat când staff-ul hotărăște.",
+    }));
   } catch (error) {
     await pool.query("DELETE FROM suggestions WHERE id = $1", [suggestion.id]);
     logger.warn({ err: error, guildId: guild.id }, "Could not post suggestion");
@@ -500,8 +593,12 @@ async function maybeForward(interaction: ButtonInteraction, suggestion: Suggesti
 
 export async function handleSuggestionButton(interaction: ButtonInteraction): Promise<boolean> {
   if (!interaction.customId.startsWith(SUGGESTION_PREFIX)) return false;
-  if (interaction.customId === `${SUGGESTION_PREFIX}new`) {
+  if (interaction.customId === NEW_ID) {
     await openModal(interaction);
+    return true;
+  }
+  if (interaction.customId === LIST_ID) {
+    await showIdeas(interaction);
     return true;
   }
   const match = interaction.customId.match(/^sugg_(up|down|accept|reject)_(\d+)$/);

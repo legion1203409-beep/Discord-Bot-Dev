@@ -265,3 +265,13 @@ export function useBotDraft(): BotControlDraft {
   if (!draft) throw new Error("useBotDraft must be used inside a page built on useBotControlDraft.");
   return draft;
 }
+
+/** Ce le trebuie câmpurilor cu emoji și poze. O pagină fără ciorna botului le dă prin MessageToolsContext. */
+export type MessageTools = Pick<BotControlDraft, "guildId" | "csrfToken" | "metadata" | "refetchMetadata">;
+export const MessageToolsContext = createContext<MessageTools | null>(null);
+
+export function useMessageTools(): MessageTools {
+  const own = useContext(MessageToolsContext), bot = useContext(BotDraftContext), tools = own ?? bot;
+  if (!tools) throw new Error("useMessageTools must be used inside BotDraftContext or MessageToolsContext.");
+  return tools;
+}

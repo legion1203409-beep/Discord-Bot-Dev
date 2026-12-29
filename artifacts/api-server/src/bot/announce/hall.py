@@ -1,4 +1,4 @@
-"""Sala regatului: bannerul panourilor de tichete, al verificării, al regulamentului și al invitațiilor.
+"""Sala regatului: bannerul panourilor de tichete, al verificării, al regulamentului, al invitațiilor și al sugestiilor.
 
 Filmele (sala și obiectul ei) sunt desenate dinainte, în 3D (scripts/sali); aici
 se pune doar titlul cu litere de aur peste care trece lumina, pe partea
@@ -19,13 +19,15 @@ TITLE, SERIF = "sali-font.ttf", "announce-font-serif.ttf"
 # Culoarea titlului în fiecare sală.
 TONES = {
     "general": (255, 160, 100), "staff": (255, 196, 92), "partnership": (128, 188, 255), "help_report": (116, 232, 170), "appeal": (198, 160, 255),
-    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92), "invite": (132, 228, 238),
+    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92), "invite": (132, 228, 238), "idea": (255, 214, 104),
     "respect": (255, 176, 120), "chat": (134, 192, 255), "voice": (202, 164, 255), "ads": (255, 200, 98), "safety": (122, 236, 178), "crown": (255, 208, 100),
     "ticket": (255, 160, 100), "partner": (128, 188, 255), "profile": (255, 152, 188), "eye": (255, 140, 96), "dice": (186, 240, 126),
     "scroll": (255, 188, 120), "hourglass": (246, 210, 116), "lantern": (116, 232, 170),
 }
 # Sălile cu lumină caldă; pe un server cu altă temă iau culoarea ei. Aceeași listă e în card-theme.ts.
 WARM = {"general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass"}
+# Sălile în care se schimbă lumina: între cele două momente filmul are altă paletă, că 256 de culori nu ajung pentru amândouă.
+SHIFTS = {"idea": (0.52, 0.955)}
 STILL = [0] * 5 + [255] * 251
 BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 # Literele pe care le are fontul titlului; un nume cu altele folosește fontul obișnuit.
@@ -186,12 +188,17 @@ def draw(scene, title, number, theme):
             frame.paste((255, 255, 250), spot[:2], ImageChops.multiply(sweep, letters))
         return frame
 
-    # O singură paletă pentru tot filmul, din cadre alese, ca nimic să nu pâlpâie.
-    picks = [round(count * share) for share in (0, 0.1, 0.23, 0.35, 0.42, 0.54, 0.67, 0.83)]
-    sheet = Image.new("RGB", (W // 3, height // 3 * len(picks)))
-    for i, k in enumerate(picks):
-        sheet.paste(finish(shot_at(k), k).resize((W // 3, height // 3)), (0, height // 3 * i))
-    palette = colors_of(sheet)
+    # O singură paletă pentru fiecare lumină a sălii, din cadre alese, ca nimic să nu pâlpâie.
+    dawn, dusk = (round(count * share) for share in SHIFTS.get(scene, (1, 1)))
+    palettes = {}
+    for lit in (False, True):
+        part = [k for k in range(count) if (dawn <= k < dusk) == lit]
+        shares = [i / 10 for i in range(10)] if scene in SHIFTS else [0, 0.1, 0.23, 0.35, 0.42, 0.54, 0.67, 0.83]
+        picks = [part[round(len(part) * share)] for share in shares] if part else []
+        sheet = Image.new("RGB", (W // 3, height // 3 * max(1, len(picks))))
+        for i, k in enumerate(picks):
+            sheet.paste(finish(shot_at(k), k).resize((W // 3, height // 3)), (0, height // 3 * i))
+        palettes[lit] = colors_of(sheet) if part else None
     frames, last = [], None
     for k in range(count):
         shot = shot_at(k)
@@ -200,7 +207,7 @@ def draw(scene, title, number, theme):
             moved = ImageChops.difference(shot, last).convert("L").reduce(2).point(STILL).filter(ImageFilter.MaxFilter(3))
             shot = Image.composite(shot, last, moved.resize((W, height), Image.Resampling.NEAREST))
         last = shot
-        frames.append(finish(shot, k).quantize(palette=palette, dither=Image.Dither.NONE))
+        frames.append(finish(shot, k).quantize(palette=palettes[dawn <= k < dusk], dither=Image.Dither.NONE))
     return frames, 70 if height == 360 else 80
 
 

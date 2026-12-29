@@ -15,7 +15,7 @@ import { postedAlliances, updateAlliances } from "./posted-alliances";
 import { loadRecruitmentPanel, publishRecruitmentPanel } from "./recruitment-panel";
 import { RulebookError, loadRulebook, publishRulebook } from "./rulebook";
 import { staffBoard } from "./staff-board";
-import { findSuggestionsIntro, suggestionsIntro } from "./suggestions";
+import { findSuggestionsIntro, updateSuggestionsIntro } from "./suggestions";
 import { loadSupportTicketsConfig, panelGroups, publishSupportTicketPanels, saveSupportTicketsConfig } from "./support-tickets";
 import { ticketLobbies, updateTicketLobbies } from "./ticket-ui";
 import { normalizeVerificationConfig, publishVerificationPanel } from "./verification";
@@ -91,7 +91,7 @@ const ITEMS: readonly Item[] = [
   {
     id: "suggestions", title: "Cutia cu sugestii", href: "/sugestii", finds: true,
     places: async (guild) => { const found = await findSuggestionsIntro(guild, (await getConfigCached(guild.id)).suggestions); return found ? [{ channelId: found.channelId, messageId: found.id }] : []; },
-    update: async (_client, guild) => { const { suggestions } = await getConfigCached(guild.id); await (await findSuggestionsIntro(guild, suggestions))?.edit(suggestionsIntro(suggestions)); },
+    update: async (_client, guild) => { if (!await updateSuggestionsIntro(guild, (await getConfigCached(guild.id)).suggestions)) throw new PostedError(404, "Nu mai găsesc mesajul cu butonul în canalul de sugestii."); },
   },
   {
     id: "staff-board", title: "Staff Hall", href: "/staff",
