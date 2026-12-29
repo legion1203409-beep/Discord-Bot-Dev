@@ -496,7 +496,7 @@ export async function deliverActivityLog(
     // Logging must never block moderation/event processing. Setup failures are
     // surfaced by the configuration route; later permission/channel changes
     // are recorded here so they remain diagnosable in server logs.
-    logger.warn({ error, guildId: guild.id, channelId, category }, "Discord activity log post failed");
+    logger.warn({ error, guildId: guild.id, channelId, category }, `Discord activity log post failed (${category})`);
   }
 }
 

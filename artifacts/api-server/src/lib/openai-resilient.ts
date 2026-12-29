@@ -6,6 +6,7 @@
  */
 import OpenAI from "openai";
 import { logger } from "./logger";
+import { effortFor, type Effort } from "./openai-effort";
 
 /** The model the translator already uses through the Replit integration. */
 export const FALLBACK_CHAT_MODEL = "gpt-5.4-mini";
@@ -44,13 +45,14 @@ export function resilientOpenAI(env = process.env, makeClient = (c: Credentials)
   const credentials = openAICredentials(env);
   if (!credentials.length) return null;
   const clients = credentials.map((c) => ({ label: c.label, client: makeClient(c) }));
-  const create = (async (params: Parameters<Create>[0], options?: Parameters<Create>[1]) => {
+  const create = (async (given: Parameters<Create>[0], options?: Parameters<Create>[1]) => {
+    const { reasoning_effort: wanted, ...params } = given;
     let lastError: unknown;
     for (const { label, client } of clients) {
       const models = [params.model, ...(params.model === FALLBACK_CHAT_MODEL ? [] : [FALLBACK_CHAT_MODEL])];
       for (const model of models) {
         try {
-          return await client.chat.completions.create({ ...params, model } as never, options);
+          return await client.chat.completions.create({ ...params, model, ...(wanted ? effortFor(model, wanted as Effort) : {}) } as never, options);
         } catch (error) {
           lastError = error;
           logger.warn({ via: label, model, status: status(error), err: (error as Error)?.message }, "OpenAI call failed");

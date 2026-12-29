@@ -18,6 +18,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import OpenAI from "openai";
+import { lowestEffort } from "../../lib/openai-effort";
 import { pool } from "@workspace/db";
 import { moderationStore } from "../../moderation/store";
 import { getAppealWebsiteUrl } from "../../moderation/oauth";
@@ -279,7 +280,7 @@ async function detectWithAi(config: ModerationConfig, message: Message): Promise
     const model = process.env.MODERATION_AI_MODEL?.trim() || "gpt-5.4-mini";
     const response = await aiClient.chat.completions.create({
       model,
-      ...(model.startsWith("gpt-5") ? { reasoning_effort: "minimal" as const } : {}),
+      ...lowestEffort(model),
       max_completion_tokens: 600,
       response_format: { type: "json_object" },
       messages: [
@@ -295,6 +296,7 @@ async function detectWithAi(config: ModerationConfig, message: Message): Promise
     return finding;
   } catch (error) {
     logger.warn({
+      reason: error instanceof Error ? error.message : undefined,
       guildId: message.guildId,
       status: error && typeof error === "object" && "status" in error ? error.status : undefined,
       code: error && typeof error === "object" && "code" in error ? error.code : undefined,

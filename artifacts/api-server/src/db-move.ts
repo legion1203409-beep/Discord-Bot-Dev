@@ -85,8 +85,21 @@ export async function chooseDatabase(target: pg.ClientConfig, oldUrl: string | u
   }
 }
 
+/** Baza veche spune că datele s-au mutat de aici? Dacă nu răspunde, botul pornește ca înainte. */
+export async function oldDatabaseLeft(url: string): Promise<boolean> {
+  let db: pg.Client | null = null;
+  try { db = await open({ connectionString: url }); return (await readHome(db)) === "moved"; } catch { return false; } finally { await db?.end().catch(() => undefined); }
+}
+
 export async function prepareDatabase(): Promise<void> {
-  if (!externalDatabaseWanted()) return;
+  if (!externalDatabaseWanted()) {
+    // Datele au fost mutate, dar secretul lipsește: pe baza veche s-ar scrie peste zile întregi pierdute.
+    while (process.env.REPLIT_DEPLOYMENT === "1" && process.env.BOT_DATABASE_OFF !== "1" && process.env.DATABASE_URL && await oldDatabaseLeft(process.env.DATABASE_URL)) {
+      logger.error("Data lives in the new database but BOT_DATABASE_URL is missing — add the secret back and publish again");
+      await pause(RETRY_MS);
+    }
+    return;
+  }
   let target: pg.ClientConfig;
   try { target = externalConfig(); } catch (error) {
     // Fără adresă bună nu se poate ști unde sunt datele; vezi mai jos dacă au fost deja mutate.

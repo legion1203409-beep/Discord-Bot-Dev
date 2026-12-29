@@ -1,7 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { databaseTarget, externalConfig } from "@workspace/db/connection";
-import { HOME_KEY, chooseDatabase, readHome } from "../db-move";
+import { HOME_KEY, chooseDatabase, oldDatabaseLeft, readHome } from "../db-move";
 import { publicTables, readSnapshot, tablePrint, writeSnapshot } from "../db-snapshot";
 import { readBackup, saveBackup } from "../db-backup";
 
@@ -68,7 +68,9 @@ describe.skipIf(!main.includes("5433"))("mutarea bazei", () => {
     expect(await readHome(from)).toBe("moved");
   });
   it("a doua pornire nu mai copiază, iar baza veche nu mai e folosită nici dacă pică cea nouă", async () => {
+    expect(await oldDatabaseLeft(at("move_src"))).toBe(false);
     await choose();
+    expect(await oldDatabaseLeft(at("move_src"))).toBe(true);
     await to.query("UPDATE bot_state SET value = 'nou' WHERE key = 'nivel'");
     expect(await choose()).toBe("new");
     expect((await to.query("SELECT value FROM bot_state WHERE key = 'nivel'")).rows[0].value).toBe("nou");

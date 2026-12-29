@@ -150,12 +150,14 @@ function runLocalOcr(image: Buffer): Promise<string> {
     const child = spawn("prlimit", [
       "--as=536870912", "--cpu=10", "--", "tesseract", "stdin", "stdout", "--psm", "11", "-l", "eng+ron", "tsv",
     ], {
-      stdio: ["pipe", "pipe", "ignore"],
+      stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, OMP_THREAD_LIMIT: "1" },
     });
     const chunks: Buffer[] = [];
     let length = 0;
     let failed = false;
+    let complaint = "";
+    child.stderr.on("data", (chunk: Buffer) => { complaint = (complaint + chunk.toString("utf8")).slice(-300); });
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -179,7 +181,7 @@ function runLocalOcr(image: Buffer): Promise<string> {
     child.once("close", (code) => {
       clearTimeout(timer);
       if (failed || timedOut || code !== 0) {
-        if (!failed && !timedOut) logger.warn({ exitCode: code }, "Local scam image OCR failed");
+        if (!failed && !timedOut) logger.warn({ exitCode: code, reason: complaint.trim() || `cod ${code}` }, "Local scam image OCR failed");
         resolve("");
         return;
       }
