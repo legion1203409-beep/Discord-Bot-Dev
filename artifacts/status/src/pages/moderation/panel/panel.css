@@ -1094,7 +1094,6 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn .pn-tpl-row > small { grid-column: 2 / -1; color: var(--pn-ink-2); }
 .pn .pn-tpl-f { display: grid; gap: 4px; min-width: 0; font-size: 12.5px; }
 .pn .pn-tpl-f .pn-inp { width: 100%; min-width: 0; }
-.pn .pn-tpl-apart { display: grid; gap: 12px; }
 @media (max-width: 760px) { .pn .pn-tpl-row { grid-template-columns: 1fr; } .pn .pn-tpl-row > small { grid-column: 1; } }
 .pn-stk-cats { display: grid; gap: 12px; }
 .pn-stk-cat { border: 1px solid var(--pn-line, rgba(255,255,255,.08)); border-radius: 12px; padding: 12px; display: grid; gap: 10px; }
@@ -1102,13 +1101,11 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn-stk-cat-head .pn-inp { width: 100%; min-width: 0; }
 .pn-stk-emoji { text-align: center; }
 .pn-stk-cat-tools { display: flex; gap: 4px; }
-.pn-stk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-top: 6px; }
 .pn-stk-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-width: 420px; }
 .pn-stk-btns span { padding: 7px 12px; border-radius: 6px; background: #4e5058; color: #fff; font: 500 13px var(--pn-body); }
 .pn-stk-btns [data-tone="0"] { background: #00863a; }
 .pn-stk-btns [data-tone="1"] { background: #d22d39; }
 .pn-stk-btns [data-tone="2"] { background: #5865f2; }
-.pn-stk-menu { margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #1e1f22; color: #949ba4; font-size: 13px; max-width: 420px; }
 .pn-stk-stars { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .pn-stk-stars span { padding: 4px 10px; border-radius: 4px; background: #248046; color: #fff; font-size: 13px; }
 .pn-rep { display: grid; gap: 6px; grid-column: 1 / -1; }
@@ -1122,7 +1119,7 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn-rep-dist { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255,255,255,.06); }
 .pn-rep-dist i[data-star="5"] { background: #36a878; } .pn-rep-dist i[data-star="4"] { background: #7cc47f; } .pn-rep-dist i[data-star="3"] { background: #d3bfa0; }
 .pn-rep-dist i[data-star="2"] { background: #bd544a; } .pn-rep-dist i[data-star="1"] { background: #d95050; }
-@media (max-width: 640px) { .pn-rep-row { grid-template-columns: 28px 28px minmax(0, 1fr) auto; } .pn-rep-dist { display: none; } .pn-stk-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .pn-rep-row { grid-template-columns: 28px 28px minmax(0, 1fr) auto; } .pn-rep-dist { display: none; } }
 /* Nume tematice (Control bot → Canale și acces) */
 .pn-names-group { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--pn-line, rgba(255,255,255,.08)); }
 .pn-names-title { margin: 0 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pn-ink-3, #a49b8c); }
@@ -1154,8 +1151,6 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn .pn-own p { margin: 4px 0 0; color: var(--pn-ink-2); font-size: 14px; line-height: 1.5; }
 .pn .pn-own .pn-auto-ok { color: #8fe0b0; }
 .pn .pn-own .pn-auto-err { color: #ecb38d; }
-.pn .pn-dc-line { display: block; min-height: 1.4em; }
-.pn .pn-dc-line.is-quote { padding-left: 10px; border-left: 3px solid #4e5058; }
 .pn .pn-own-ai { display: grid; gap: 8px; max-width: 460px; margin-top: 12px; }
 .pn .pn-own-check { display: flex; align-items: center; gap: 9px; min-height: 28px; font-size: 14px; cursor: pointer; }
 .pn .pn-own-check input { width: 18px; height: 18px; accent-color: var(--pn-accent, #c2281c); }

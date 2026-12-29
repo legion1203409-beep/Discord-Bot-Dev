@@ -1,3 +1,5 @@
+import { HALL_FILE, componentIds, editPanel, panelPrint, scenePanel } from "./ticket-panel-view";
+import { hallColor } from "./card-theme";
 import { CRIMSON, DARK_CRIMSON, GOLD } from "./brand";
 import {
   ActionRowBuilder,
@@ -486,13 +488,8 @@ function ticketStartRow(kind: OracleTicketKind, label?: string): ActionRowBuilde
   );
 }
 
-const LOBBY_STEPS = "> **1.** Apeși butonul de mai jos\n> **2.** Se deschide tichetul tău\n> **3.** Răspunzi pe rând la întrebări\n-# 🔒 Tichetul îl vedeți doar tu și staff-ul.";
-
-const LOBBY_PANELS: Record<OracleTicketKind, { label: string; style: ButtonStyle; text: string }> = {
-  staff: { label: "Aplică acum", style: ButtonStyle.Success, text: "**Vrei să ajuți serverul?**\nCompletează aplicația, iar staff-ul îți citește răspunsurile." },
-  partnership: { label: "Propune un parteneriat", style: ButtonStyle.Primary, text: "**Ai un server și vrei o alianță?**\nSpune-ne despre el, iar noi pregătim anunțul." },
-  help_report: { label: "Cere ajutor", style: ButtonStyle.Success, text: "**Ai o problemă sau cineva încalcă regulile?**\nScrie-ne și te ajutăm." },
-  appeal: { label: "Contestă sancțiunea", style: ButtonStyle.Danger, text: "**Crezi că ai fost sancționat greșit?**\nTrimite contestația și o analizează staff-ul." },
+const LOBBY_STYLES: Record<OracleTicketKind, ButtonStyle> = {
+  staff: ButtonStyle.Success, partnership: ButtonStyle.Primary, help_report: ButtonStyle.Success, appeal: ButtonStyle.Danger,
 };
 
 /** The ticket's single absolute deadline is anchored to channel creation. */
@@ -788,34 +785,21 @@ export function ticketPanelPayload(
   return { embeds: [embed], components: [ticketStartRow(kind)] };
 }
 
-/** Panoul pentru un canal anume; în canalul public nu are termen, pentru că nu e un ticket. */
-function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTicketKind): ReturnType<typeof ticketPanelPayload> {
-  const payload = ticketPanelPayload(
-    kind,
-    ticketDeadlineForChannel(channel),
-    "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined,
-  );
-  if (!isTicketLobby(channel)) return payload;
-  const lobby = LOBBY_PANELS[kind];
-  payload.components[0]?.components[0]?.setStyle(lobby.style);
-  const guildId = "guildId" in channel ? channel.guildId as string | null : null;
-  if (ticketFlow(guildId, kind).mode !== "custom") {
-    // Fără texte proprii din panou: unul scurt, pe înțelesul oricui.
-    const embed = new EmbedBuilder().setColor(TICKET_COLORS[kind]).setTitle(`${TICKET_ICONS[kind]} ${TICKET_LABELS[kind]}`).setDescription(lobby.text)
-      .addFields({ name: "📌 Cum merge", value: LOBBY_STEPS, inline: false });
-    if (kind === "staff") embed.addFields({ name: "⚠️ Condiție obligatorie", value: "> Trebuie să porți **tag-ul serverului**. Fără el, aplicația e respinsă automat.", inline: false });
-    payload.components[0]?.components[0]?.setLabel(lobby.label);
-    return { ...payload, embeds: [embed] };
-  }
-  for (const embed of payload.embeds) {
-    const fields = embed.data.fields ?? [];
-    embed.setFields(
-      ...fields.filter((field) => !field.name.startsWith("⏳")),
-      { name: "📌 Cum merge", value: LOBBY_STEPS, inline: false },
-    );
-  }
-  return payload;
+/** Panoul din canalul public. Nu are termen, pentru că nu e un tichet, și arată ca celelalte panouri. */
+async function lobbyPanel(channel: Message["channel"], kind: OracleTicketKind, card: Pick<CardFile, "name"> & Partial<CardFile> | null) {
+  const guildId = "guildId" in channel && typeof channel.guildId === "string" ? channel.guildId : undefined, files = card?.attachment ? [card as CardFile] : [];
+  // Până când serverul scrie textele lui în panou, apar cele din start.
+  const flow = ticketFlow(guildId, kind), custom = flow.mode === "custom", words = custom ? flow : DEFAULT_TICKET_CONFIG.flows[kind];
+  const actions = ticketStartRow(kind, words.startButtonLabel);
+  actions.components[0]!.setStyle(LOBBY_STYLES[kind]);
+  const image = (custom ? publicTicketImageUrl(flow.panelImageUrl) : null) ?? (card ? `attachment://${card.name}` : null);
+  const color = guildId ? await hallColor(guildId, kind) : null;
+  return { ...scenePanel(kind, words, { image, actions, form: true, color: color ? Number.parseInt(color.slice(1), 16) : undefined, thumbnail: custom ? publicTicketImageUrl(flow.panelThumbnailUrl) : null }), files };
 }
+
+/** Panoul de pe Discord arată deja ca acum? Atunci nu se mai desenează și nu se mai editează la fiecare pornire. */
+const lobbyIsFresh = async (panel: Message, channel: Message["channel"], kind: OracleTicketKind) =>
+  panelPrint(panel.components) === panelPrint((await lobbyPanel(channel, kind, { name: HALL_FILE })).components);
 
 /** Bannerul panoului public; o imagine pusă de server în setări are prioritate. */
 async function panelBanner(channel: Message["channel"], kind: OracleTicketKind) {
@@ -858,7 +842,7 @@ export async function updateTicketLobbies(guild: LobbyGuild): Promise<{ updated:
       const panel = botId ? (await channel.messages.fetch({ limit: 100 })).find((entry) => isTicketPanelMessage(entry, botId, kind)) : undefined;
       if (!panel) { done.missing++; continue; }
       const card = await panelBanner(channel, kind);
-      await panel.edit({ ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card], attachments: [] } : {}) });
+      await editPanel(panel, await lobbyPanel(channel, kind, card));
       done.updated++;
     } catch (err) { done.failed++; logger.warn({ err, channelId: id }, "Ticket lobby panel could not be updated"); }
   }
@@ -917,19 +901,11 @@ export async function postTicketPanelIfMissing(
       isTicketPanelMessage(entry, botId, kind),
     );
     if (existingPanel) {
-      const isActivePanel = existingPanel.components.some((row) => {
-        if (!("components" in row)) return false;
-        return row.components.some(
-          (component) =>
-            "customId" in component &&
-            component.customId === `ticket_start_${kind}`,
-        );
-      });
-      if (isActivePanel) {
-        // Panourile publice de dinainte primesc bannerul la prima reîmprospătare.
-        const card = existingPanel.attachments?.size ? null : await panelBanner(channel, kind);
-        const refreshed = await existingPanel.edit(
-          { ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card] } : {}) },
+      if (componentIds(existingPanel.components).includes(`ticket_start_${kind}`)) {
+        // Panourile publice de dinainte trec singure pe forma nouă, cu sala 3D.
+        const refreshed = (isTicketLobby(channel) && await lobbyIsFresh(existingPanel, channel, kind)) || await (isTicketLobby(channel)
+          ? editPanel(existingPanel, await lobbyPanel(channel, kind, await panelBanner(channel, kind)))
+          : existingPanel.edit(ticketPanelPayload(kind, ticketDeadlineForChannel(channel), "guildId" in channel ? channel.guildId as string : undefined))
         ).then(() => true).catch((err) => {
           logger.warn(
             { err, channelId: channel.id, ticketKind: kind },
@@ -948,7 +924,8 @@ export async function postTicketPanelIfMissing(
       // Biletul stă liber deasupra panoului, ca editările de mai târziu ale panoului să nu-l piardă.
       const { externalTicketCard } = await import("./external-ticket-rating");
       const card = await panelBanner(channel, kind) ?? await externalTicketCard(channel, kind).catch(() => null);
-      await channel.send({ ...channelTicketPanelPayload(channel, kind), ...(card ? { files: [card] } : {}) });
+      await channel.send(isTicketLobby(channel) ? await lobbyPanel(channel, kind, card)
+        : { ...ticketPanelPayload(kind, ticketDeadlineForChannel(channel), "guildId" in channel ? channel.guildId as string : undefined), ...(card ? { files: [card] } : {}) });
       interactiveSent = true;
     } catch (err) {
       logger.error(
@@ -2108,28 +2085,9 @@ export function isTicketPanelMessage(
   expectedKind?: OracleTicketKind,
 ): boolean {
   if (message.author.id !== botId) return false;
-  const customIds = message.components.flatMap((row) => {
-    if (!("components" in row)) return [];
-    return row.components.flatMap((component) =>
-      "customId" in component && typeof component.customId === "string"
-        ? [component.customId]
-        : [],
-    );
-  });
-  const panelPattern = /^ticket_(?:start_(staff|partnership|help_report|appeal)|status_(staff|partnership|help_report|appeal)_(?:completed|rejected))$/;
-  return message.components.some((row) => {
-    if (!("components" in row)) return false;
-    return row.components.some(
-      (component) =>
-        "customId" in component &&
-        typeof component.customId === "string" &&
-        panelPattern.test(component.customId) &&
-        (!expectedKind || customIds.some((customId) =>
-          customId === `ticket_start_${expectedKind}` ||
-          customId.startsWith(`ticket_status_${expectedKind}_`),
-        )),
-    );
-  });
+  const ids = componentIds(message.components);
+  return ids.some((id) => /^ticket_(?:start_(?:staff|partnership|help_report|appeal)|status_(?:staff|partnership|help_report|appeal)_(?:completed|rejected))$/.test(id))
+    && (!expectedKind || ids.some((id) => id === `ticket_start_${expectedKind}` || id.startsWith(`ticket_status_${expectedKind}_`)));
 }
 
 async function lockTicketPanel(
@@ -2460,13 +2418,7 @@ async function autoPublishCompletedAlliance(
 }
 
 function messageHasButton(message: Message | undefined, customId: string): boolean {
-  if (!message) return false;
-  return message.components.some((row) => {
-    if (!("components" in row)) return false;
-    return row.components.some(
-      (component) => "customId" in component && component.customId === customId,
-    );
-  });
+  return componentIds(message?.components).includes(customId);
 }
 
 function actionMatchesResponseMessage(

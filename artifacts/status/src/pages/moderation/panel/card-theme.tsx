@@ -110,7 +110,7 @@ export function CardThemePage() {
                   onWish={(wish) => void run("wish", "/wish", { method: "POST", body: JSON.stringify({ wish, current: theme }) }, (next) => { setTheme(next); setNote({ tone: "plain", text: `Tema „${next.name}” e gata. Uită-te la poze; dacă nu-ți place, scrie ce să schimbe.` }); })} />
               </Fields>
             </SectionCard>
-            <Note tone="plain">Pozele noi folosesc tema imediat după salvare. Regulamentul și panourile deja postate se schimbă când apeși „Actualizează tot”, după ce salvezi. Culorile cu înțeles rămân la fel: roșu la ban, roz la boost, culoarea fiecărui fel de tichet.</Note>
+            <Note tone="plain">Pozele noi folosesc tema imediat după salvare. Regulamentul și panourile deja postate se schimbă când apeși „Actualizează tot”, după ce salvezi. Culorile cu înțeles rămân la fel: roșu la ban, roz la boost, culorile biletelor de tichet.</Note>
           </div>
           <aside className="rb-preview" aria-label="Cum arată pozele" data-testid="card-theme-preview">
             <p className="pn-dc-k">Așa vor arăta</p>

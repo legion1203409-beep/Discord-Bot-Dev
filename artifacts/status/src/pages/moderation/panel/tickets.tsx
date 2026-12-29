@@ -13,11 +13,13 @@ import { ChannelField, Fields, Fld, Ico, IdPicker, Note, NoteRow, NumField, Sect
 import { apiFetchWithMeta, createTicketPlace, publishSupportTicketPanel, useStaffReputation } from "../../../hooks/use-moderation-api";
 import { EmojiTextField, ImageUrlField } from "./message-fields";
 import { ModuleNotes, ModuleView } from "./rules";
+import { ROW_TONES, TicketPanelPreview } from "./ticket-panel-preview";
+import { TICKET_SCENES, openLabel, stepsBlock } from "./ticket-scenes";
 import {
   DEADLINES, FLOW_KINDS, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
   duplicateKeys, editFlow, flowOf, isFlowOn, isLockedQuestion, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
   removeQuestion, setQuestion, type FlowKind, type TicketFlow, type TicketQuestion, type TicketsModuleId,
-  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, describeTicketPlaces, formCategories, hasTicketForm, missingTicketPlaces, supportTicketsProblem, ticketPanels, type SupportCategory, type SupportTickets,
+  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, describeTicketPlaces, formCategories, hasTicketForm, missingTicketPlaces, singlePanel, supportTicketsProblem, ticketPanels, type SupportCategory, type SupportTickets,
 } from "./tickets-model";
 
 const MODULE: Record<TicketsModuleId, (typeof TICKETS_MODULES)[number]> = Object.fromEntries(
@@ -177,8 +179,8 @@ function PanelTextsCard({ kind }: { kind: FlowKind }) {
         <EmojiTextField label="Titlul panoului" max={256} value={flow.title ?? ""} onChange={(next) => change({ title: next })} />
         <EmojiTextField label="Textul butonului" max={80} value={flow.startButtonLabel ?? ""} onChange={(next) => change({ startButtonLabel: next })} hint="Butonul care pornește formularul." />
         <EmojiTextField label="Descrierea panoului" max={2_000} multiline rows={3} value={flow.panelDescription ?? ""} onChange={(next) => change({ panelDescription: next })} />
-        <EmojiTextField label="Ghidul" max={2_000} multiline rows={3} value={flow.requirementsText ?? ""} onChange={(next) => change({ requirementsText: next })} hint="Apare în panou, la „Bine de știut”: ce trebuie să știe membrul înainte să înceapă." />
-        <ImageUrlField label="Imaginea mare" hint="Sub textul panoului." value={flow.panelImageUrl ?? ""} onChange={(next) => change({ panelImageUrl: next })} />
+        <EmojiTextField label="Ghidul" max={2_000} multiline rows={3} value={flow.requirementsText ?? ""} onChange={(next) => change({ requirementsText: next })} hint="Apare în panou, sub pași: ce trebuie să știe membrul înainte să înceapă." />
+        <ImageUrlField label="Imaginea mare" hint="Apare sus, în locul animației. Goală înseamnă animația." value={flow.panelImageUrl ?? ""} onChange={(next) => change({ panelImageUrl: next })} />
         <ImageUrlField label="Imaginea mică" hint="În colțul din dreapta sus." value={flow.panelThumbnailUrl ?? ""} onChange={(next) => change({ panelThumbnailUrl: next })} />
       </Fields>
     </SectionCard>
@@ -454,6 +456,8 @@ function AlliancesCard() {
 /* Încearcă formularul                                                 */
 /* ------------------------------------------------------------------ */
 
+const START_TONES = { staff: "good", partnership: "main", help_report: "good", appeal: "bad" } as const;
+
 function TryFlow({ kind }: { kind: FlowKind }) {
   const { flow } = useFlow(kind);
   const draft = useBotDraft();
@@ -475,26 +479,14 @@ function TryFlow({ kind }: { kind: FlowKind }) {
     setStep((current) => (current ?? 0) + 1);
   };
   const text = (content: string) => <DiscordEmojiText emojis={emojis}>{content}</DiscordEmojiText>;
-  // Ca pe Discord: **bold** și rândurile cu „>”.
-  const rich = (content: string) => content.split("\n").map((line, row) => {
-    const quote = /^>\s/.test(line);
-    const parts = (quote ? line.slice(2) : line).split(/\*\*(.+?)\*\*/g).map((part, index) => index % 2 ? <strong key={index}>{text(part)}</strong> : <span key={index}>{text(part)}</span>);
-    return <span key={row} className={cx("pn-dc-line", quote && "is-quote")}>{parts}</span>;
-  });
   return (
     <SectionCard title="Încearcă formularul" small="nu se trimite nimic în Discord" testId={`tickets-${kind}-try`}>
       <div className="pn-dc pn-dc-try">
-        <div className="pn-dc-embed">
-          {flow.panelThumbnailUrl ? <img src={flow.panelThumbnailUrl} alt="" className="pn-dc-thumb" /> : null}
-          <p className="pn-dc-title">{text(flow.title || "Titlul panoului")}</p>
-          <p className="pn-dc-text">{rich(flow.panelDescription ?? "")}</p>
-          <p className="pn-dc-field"><b>📜 Ce te întrebăm ({total})</b>{(flow.questions ?? []).map((item, index) => <span key={index} className="pn-dc-line"><strong>{index + 1}.</strong> {text(item.label)}{item.required ? null : <em> (opțional)</em>}</span>)}</p>
-          <p className="pn-dc-field"><b>📖 Bine de știut</b>{rich(flow.requirementsText ?? "")}</p>
-          {flow.panelImageUrl ? <img src={flow.panelImageUrl} alt="" className="pn-dc-image" /> : null}
-        </div>
-        {step === null ? (
-          <button type="button" className="pn-dc-btn is-primary" onClick={() => setStep(0)} data-testid={`tickets-${kind}-try-start`}>{text(flow.startButtonLabel || "Începe")}</button>
-        ) : null}
+        <TicketPanelPreview
+          scene={kind} hall={TICKET_SCENES[kind]} image={flow.panelImageUrl || undefined} thumbnail={flow.panelThumbnailUrl || undefined} emojis={emojis}
+          title={flow.title || "Titlul panoului"} body={flow.panelDescription ?? ""} blocks={[`${stepsBlock(kind)}\n\n${flow.requirementsText ?? ""}`.trim()]}
+          actions={step === null ? [{ label: flow.startButtonLabel.replace(/<a?:\w+:\d+>/g, "").trim() || "Începe", tone: START_TONES[kind], onClick: () => setStep(0), testId: `tickets-${kind}-try-start` }, { label: "📋 Ce îmi trebuie?", tone: "plain" }] : []}
+        />
         {question ? (
           <div className="pn-dc-q" data-testid={`tickets-${kind}-try-question`}>
             <p className="pn-dc-k">Pasul {step! + 1} din {total} · {question.required ? "obligatoriu" : "opțional"}</p>
@@ -764,45 +756,44 @@ function TicketPlaces({ tickets, onChange, onLog }: { tickets: SupportTickets; o
   );
 }
 
-function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
-  const { channels } = usePanel();
-  const panels = ticketPanels(all), apart = panels.filter((panel) => panel.own);
-  const tickets = { ...all, categories: panels.find((panel) => !panel.own)?.categories ?? [] };
+const HOW_IT_WORKS = "> 📨 Apeși butonul  ➜  🔓 se deschide tichetul  ➜  💬 vorbim acolo";
+
+/** Panoul cu mai multe feluri de tichet: câte un rând cu butonul lui, sau meniul când sunt prea multe. */
+function ManyTickets({ tickets, categories, color }: { tickets: SupportTickets; categories: SupportCategory[]; color?: string }) {
+  const many = categories.length > 10;
+  return (
+    <TicketPanelPreview
+      scene="general" color={color} hall={{ title: tickets.panelTitle, note: TICKET_SCENES.general.note }} body={tickets.panelDescription}
+      rows={many ? [] : categories.map((category, index) => ({ id: category.id, title: `${category.emoji} ${category.label || "…"}`, text: category.description, button: { label: openLabel(category.label), tone: ROW_TONES[index % 4]! } }))}
+      blocks={[many ? categories.map((category) => `${category.emoji} **${category.label}**${category.description ? ` · ${category.description}` : ""}`).join("\n") : HOW_IT_WORKS]}
+      menu={many ? "Alege categoria tichetului" : undefined}
+    />
+  );
+}
+
+function SupportTicketsPreview({ tickets }: { tickets: SupportTickets }) {
+  const { channels, config } = usePanel();
+  const panels = ticketPanels(tickets).filter((panel) => panel.categories.length);
   const color = /^#[0-9a-f]{6}$/i.test(tickets.color) ? tickets.color : "#b3261e";
+  // Cât serverul nu și-a ales culoarea, panoul o ia pe a sălii din imagine.
+  const chosen = color.toLowerCase() === "#b3261e" ? undefined : color;
   return (
     <div className="pn-dc" data-testid="tickets-bot-preview">
-      <p className="pn-dc-k">{tickets.categories.length || !apart.length ? "Panoul, în Discord" : "Fiecare tichet are canalul lui"}</p>
-      <div className="pn-dc-msg" hidden={!tickets.categories.length && apart.length > 0}>
-        <span className="pn-dc-av pn-orc-av" aria-hidden="true"><Ico name="eye" /></span>
-        <div className="pn-dc-body">
-          <p className="pn-dc-name"><b>Oracolul Cenușii</b><span>BOT</span></p>
-          <div className="pn-dc-embed" style={{ borderLeftColor: color }}>
-            <p className="pn-dc-title">{tickets.panelTitle}</p>
-            <p className="pn-dc-text">{tickets.panelDescription}</p>
-            <div className="pn-stk-grid">
-              {tickets.categories.slice(0, 10).map((category) => (
-                <div key={category.id} className="pn-dc-field"><b>{category.emoji} {category.label || "…"}</b><span className="pn-ctl-metric">{category.description || " "}</span></div>
-              ))}
+      <p className="pn-dc-k">{panels.length > 1 ? "Panourile, în Discord" : "Panoul, în Discord"}</p>
+      <div className="tkp-list">
+        {panels.map((panel) => {
+          const single = panel.own && panel.categories.length === 1 ? singlePanel(config, panel.categories[0]!) : null;
+          return (
+            <div key={panel.own ? panel.channelId : "mare"} data-testid={panel.own ? "tickets-bot-preview-apart" : "tickets-bot-preview-main"}>
+              {panels.length > 1 ? <small>#{channels?.find((channel) => channel.id === panel.channelId)?.name ?? "canal nou"}</small> : null}
+              {single
+                ? <TicketPanelPreview scene={single.scene} color={chosen} hall={single.hall} title={single.title} body={single.body} blocks={single.blocks} actions={[{ label: single.button, tone: single.scene === "appeal" ? "bad" : single.scene === "partnership" ? "main" : "good" }]} />
+                : <ManyTickets tickets={tickets} categories={panel.categories} color={chosen} />}
             </div>
-          </div>
-          {tickets.categories.length > 10
-            ? <div className="pn-stk-menu" aria-hidden="true">Alege categoria tichetului ▾</div>
-            : <div className="pn-stk-btns" aria-hidden="true" data-testid="tickets-bot-preview-buttons">{tickets.categories.map((category, index) => <span key={category.id} data-tone={index % 4}>{category.emoji} {category.label || "…"}</span>)}</div>}
-        </div>
+          );
+        })}
       </div>
-      {apart.length ? (
-        <>
-          <p className="pn-dc-k">Panouri separate</p>
-          <div className="pn-tpl-apart" data-testid="tickets-bot-preview-apart">
-            {apart.map((panel) => (
-              <div key={panel.channelId}>
-                <small>#{channels?.find((channel) => channel.id === panel.channelId)?.name ?? "canal nou"}</small>
-                <div className="pn-stk-btns" aria-hidden="true">{panel.categories.map((category, index) => <span key={category.id} data-tone={index % 4}>{category.emoji} {category.label || "…"}</span>)}</div>
-              </div>
-            ))}
-          </div>
-        </>
-      ) : null}
+      <p className="pn-orc-fine">Animația se pune singură. Culorile ei le schimbi din <Link href="/tema-poze">Tema pozelor</Link>.</p>
       {tickets.rating.enabled ? (
         <>
           <p className="pn-dc-k">După închidere, în privat</p>

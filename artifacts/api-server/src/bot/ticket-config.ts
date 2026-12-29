@@ -105,10 +105,10 @@ export const DEFAULT_TICKET_CONFIG: TicketConfig = {
   flows: {
     staff: {
       mode: "legacy",
-      title: "🛡️ Contract de Staff · Deschide aplicația",
-      startButtonLabel: "Deschide aplicația",
-      panelDescription: "Un contract de candidatură pentru Regatul Cenușii. Răspunde sincer la fiecare întrebare.",
-      requirementsText: "Tag-ul serverului este obligatoriu pentru validarea aplicației.",
+      title: "🛡️ Vrei să aperi regatul?",
+      startButtonLabel: "Aplică acum",
+      panelDescription: "Căutăm oameni care **ajută**, **ascultă** și **țin ordinea**. Răspunzi la câteva întrebări, iar staff-ul îți citește fiecare răspuns.",
+      requirementsText: "⚠️ Porți **tag-ul serverului**. Fără el, aplicația e respinsă automat.",
       completionMessage: "✅ Aplicația este completă. Un membru al echipei te va prelua cât mai curând.",
       staffNotificationMessage: "📨 O nouă aplicație de staff a fost completată și așteaptă evaluarea.",
       completionAction: "notify_staff",
@@ -125,10 +125,10 @@ export const DEFAULT_TICKET_CONFIG: TicketConfig = {
     },
     partnership: {
       mode: "legacy",
-      title: "🤝 Contract de Parteneriat · Deschide propunerea",
-      startButtonLabel: "Deschide propunerea",
-      panelDescription: "Un contract de colaborare între două comunități. Completează informațiile despre server și colaborare.",
-      requirementsText: "Pregătește informațiile serverului, invitația și condițiile propuse.",
+      title: "🤝 Facem o alianță?",
+      startButtonLabel: "Propune un parteneriat",
+      panelDescription: "Ai un server și vrei să creștem **împreună**? Spune-ne despre el. Dacă ne potrivim, anunțul tău apare pe **canalul alianțelor**.",
+      requirementsText: "🏰 Pregătește **invitația**, numărul de membri, o descriere a serverului și ce propui.",
       completionMessage: "✅ Propunerea este completă și a fost trimisă staffului pentru verificare.",
       staffNotificationMessage: "📨 O nouă cerere de alianță a fost completată și așteaptă confirmarea staffului.",
       completionAction: "notify_staff",
@@ -145,10 +145,10 @@ export const DEFAULT_TICKET_CONFIG: TicketConfig = {
     },
     help_report: {
       mode: "legacy",
-      title: "🕯️ Solicitare pentru Staff · Deschide sesizarea",
-      startButtonLabel: "Deschide sesizarea",
-      panelDescription: "O declarație pentru staff, cu detaliile necesare pentru ajutor sau raportare.",
-      requirementsText: "Descrie cazul cât mai clar și atașează dovezi când este posibil.",
+      title: "🕯️ Ai nevoie de ajutor?",
+      startButtonLabel: "Cere ajutor",
+      panelDescription: "Nu merge ceva, te supără cineva sau ai văzut **reguli încălcate**? Scrie-ne aici, **în privat**.",
+      requirementsText: "📸 Spune **ce s-a întâmplat** și **când**. Dacă ai capturi de ecran, pune-le.",
       completionMessage: "✅ Sesizarea a fost înregistrată. Stafful va reveni în acest ticket.",
       staffNotificationMessage: "📨 O nouă solicitare pentru staff a fost completată.",
       completionAction: "lock",
@@ -162,10 +162,10 @@ export const DEFAULT_TICKET_CONFIG: TicketConfig = {
     },
     appeal: {
       mode: "custom",
-      title: "⚖️ Contestație sancțiune",
+      title: "⚖️ Crezi că pedeapsa nu e dreaptă?",
       startButtonLabel: "Contestă sancțiunea",
-      panelDescription: "Solicită revizuirea unei sancțiuni din propriul dosar de moderare.",
-      requirementsText: "Poți contesta doar o sancțiune aplicată contului tău în acest server. Decizia staffului nu ridică automat sancțiunea.",
+      panelDescription: "Spune-ne **varianta ta**. Staff-ul se uită din nou la caz și hotărăște dacă sancțiunea rămâne.",
+      requirementsText: "🆔 Ai nevoie de **ID-ul cazului**. Poți contesta doar o sancțiune primită de tine pe acest server. Decizia staff-ului n-o ridică automat.",
       completionMessage: "Contestația a fost trimisă echipei pentru analiză. Decizia va fi comunicată aici, în ticket.",
       staffNotificationMessage: "O nouă contestație așteaptă analiza staffului.",
       completionAction: "notify_staff",
@@ -200,8 +200,28 @@ function imageUrlOrEmpty(value: unknown): string | undefined {
     : undefined;
 }
 
+/** Textele din start de dinainte: cine le-a păstrat le primește singur pe cele noi; ce a scris serverul rămâne. */
+const OLD_FLOW_TEXTS = new Set([
+  "🛡️ Contract de Staff · Deschide aplicația",
+  "Deschide aplicația",
+  "Un contract de candidatură pentru Regatul Cenușii. Răspunde sincer la fiecare întrebare.",
+  "Tag-ul serverului este obligatoriu pentru validarea aplicației.",
+  "🤝 Contract de Parteneriat · Deschide propunerea",
+  "Deschide propunerea",
+  "Un contract de colaborare între două comunități. Completează informațiile despre server și colaborare.",
+  "Pregătește informațiile serverului, invitația și condițiile propuse.",
+  "🕯️ Solicitare pentru Staff · Deschide sesizarea",
+  "Deschide sesizarea",
+  "O declarație pentru staff, cu detaliile necesare pentru ajutor sau raportare.",
+  "Descrie cazul cât mai clar și atașează dovezi când este posibil.",
+  "⚖️ Contestație sancțiune",
+  "Solicită revizuirea unei sancțiuni din propriul dosar de moderare.",
+  "Poți contesta doar o sancțiune aplicată contului tău în acest server. Decizia staffului nu ridică automat sancțiunea.",
+].map((text) => text.trim()));
+
 function normalizeFlow(value: unknown, fallback: TicketFlowConfig): TicketFlowConfig {
-  const raw = value && typeof value === "object" ? value as Partial<TicketFlowConfig> : {};
+  const given = value && typeof value === "object" ? value as Partial<TicketFlowConfig> : {};
+  const raw = Object.fromEntries(Object.entries(given).filter(([, text]) => typeof text !== "string" || !OLD_FLOW_TEXTS.has(text.trim()))) as Partial<TicketFlowConfig>;
   const rawQuestions = Array.isArray(raw.questions) ? raw.questions : [];
   const questions: TicketQuestionConfig[] = [];
   const keys = new Set<string>();

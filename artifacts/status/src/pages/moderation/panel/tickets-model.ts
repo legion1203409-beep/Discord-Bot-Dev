@@ -9,6 +9,7 @@
  * canal nou din categoria fluxului, cere întrebările pe rând, la final anunță
  * rolul staff-ului dacă fluxul o cere și șterge tichetele neterminate.
  */
+import { TICKET_SCENES, openLabel, sceneFor, stepsBlock, type TicketScene } from "./ticket-scenes";
 import { TICKETS_MODULE_ROUTES, cleanPath, countLabel, deepEqual, getAt, isDiscordId, isValidInteger } from "./model";
 import { isMessageImageUrl } from "./verification-model";
 
@@ -342,14 +343,14 @@ export const RATING_WHERE: ReadonlyArray<readonly [string, string]> = [["auto", 
 
 export const DEFAULT_SUPPORT_TICKETS: SupportTickets = {
   enabled: false, panelChannelId: "", panelMessageId: "", panelTitle: "🎫 Deschide un tichet",
-  panelDescription: "Alege mai jos ce te aduce aici și apasă butonul.",
+  panelDescription: "## ✨ Cu ce te putem ajuta?\nAlege mai jos și se deschide **un canal doar al tău**. Ne scrii acolo, iar staff-ul îți răspunde.",
   color: "#b3261e", staffRoleIds: [], logChannelId: "", maxOpenPerUser: 1, deleteAfterClose: true, staffWriteAfterClaim: true,
   rating: { enabled: true, question: "Cum ai evalua ajutorul primit?", where: "auto", external: { staff: true, partnership: true, help_report: true, appeal: true } },
   categories: [
-    { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Ai o întrebare sau ai nevoie de ajutor.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
-    { id: "raport", label: "Raportează un membru", emoji: "🚨", description: "Cineva încalcă regulile.", parentId: "", staffRoleIds: [], welcome: "{user}, mulțumim că ne anunți. Scrie cine, ce s-a întâmplat și, dacă poți, pune capturi.", askReason: true },
-    { id: "tehnic", label: "Problemă tehnică", emoji: "🛠️", description: "Un bot, un rol sau un canal nu merge.", parentId: "", staffRoleIds: [], welcome: "{user}, descrie problema și ce ai încercat deja.", askReason: false },
-    { id: "intrebari", label: "Întrebări despre server", emoji: "❓", description: "Reguli, roluri, evenimente.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Pune întrebarea, te ajutăm imediat.", askReason: false },
+    { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Te-ai blocat undeva? Te ajutăm pas cu pas.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
+    { id: "raport", label: "Raportează un membru", emoji: "🚨", description: "Cineva încalcă regulile? Spune-ne, rămâne între noi.", parentId: "", staffRoleIds: [], welcome: "{user}, mulțumim că ne anunți. Scrie cine, ce s-a întâmplat și, dacă poți, pune capturi.", askReason: true },
+    { id: "tehnic", label: "Problemă tehnică", emoji: "🛠️", description: "Un bot, un rol sau un canal nu merge cum trebuie.", parentId: "", staffRoleIds: [], welcome: "{user}, descrie problema și ce ai încercat deja.", askReason: false },
+    { id: "intrebari", label: "Întrebări despre server", emoji: "❓", description: "Reguli, roluri, evenimente: orice vrei să afli.", parentId: "", staffRoleIds: [], welcome: "Salut, {user}! Pune întrebarea, te ajutăm imediat.", askReason: false },
   ],
 };
 
@@ -363,22 +364,42 @@ export function supportTicketsOf(config: any): SupportTickets {
   };
 }
 
+/** Descrierile puse singure la formulare; pe canalul lor, panoul arată textul întreg al formularului. */
+const FORM_DESCRIPTIONS = [
+  "Ai o problemă sau cineva încalcă regulile? Rămâne între noi.", "Crezi că pedeapsa nu e dreaptă? Spune-ne varianta ta.", "Ai un server? Hai să creștem împreună.", "Vrei să aperi regatul? Arată-ne cine ești.",
+] as const;
+
 /** Cele patru formulare ale serverului, ca butoane ale panoului: canalul se face în categoria formularului, deci botul îl pune singur acolo. */
 export function formCategories(config: any): SupportCategory[] {
   const parents = config?.tickets?.categories ?? {};
   const make = (id: string, kind: ExternalKind, label: string, emoji: string, description: string, welcome: string): SupportCategory =>
     ({ id, label, emoji, description, parentId: parents[kind] ?? "", staffRoleIds: [], welcome, askReason: false });
   return [
-    make("ajutor", "help_report", "Ajutor / raport", "🕯️", "Ai o problemă sau cineva încalcă regulile.", "Salut, {user}! Completează formularul din tichet, iar cineva din staff te ajută."),
-    make("contestatie", "appeal", "Contestație", "⚖️", "Crezi că ai fost sancționat greșit.", "{user}, completează contestația din tichet. Staff-ul o analizează și îți răspunde aici."),
-    make("parteneriat", "partnership", "Parteneriat", "🤝", "Vrei o alianță între servere.", "Salut, {user}! Completează formularul cu datele serverului tău."),
-    make("staff", "staff", "Aplică la staff", "🛡️", "Vrei să ajuți serverul.", "Salut, {user}! Răspunde sincer la întrebările din tichet."),
+    make("ajutor", "help_report", "Ajutor / raport", "🕯️", FORM_DESCRIPTIONS[0], "Salut, {user}! Completează formularul din tichet, iar cineva din staff te ajută."),
+    make("contestatie", "appeal", "Contestație", "⚖️", FORM_DESCRIPTIONS[1], "{user}, completează contestația din tichet. Staff-ul o analizează și îți răspunde aici."),
+    make("parteneriat", "partnership", "Parteneriat", "🤝", FORM_DESCRIPTIONS[2], "Salut, {user}! Completează formularul cu datele serverului tău."),
+    make("staff", "staff", "Aplică la staff", "🛡️", FORM_DESCRIPTIONS[3], "Salut, {user}! Răspunde sincer la întrebările din tichet."),
   ].filter((category) => category.parentId);
 }
 
+/** Formularul care îl așteaptă pe membru în tichet, după categoria din Discord. */
+export function formOf(config: any, category: SupportCategory): ExternalKind | null {
+  return category.parentId ? EXTERNAL_KINDS.find(([kind]) => config?.tickets?.categories?.[kind] === category.parentId)?.[0] ?? null : null;
+}
 /** Categoria din Discord a unui formular (aplicații, parteneriate…): dacă tichetul se mută de acolo, formularul nu mai apare. */
-export function hasTicketForm(config: any, category: SupportCategory): boolean {
-  return Boolean(category.parentId) && Object.values(config?.tickets?.categories ?? {}).includes(category.parentId);
+export const hasTicketForm = (config: any, category: SupportCategory): boolean => formOf(config, category) !== null;
+
+/** Panoul de pe canalul propriu al unui singur fel de tichet, ca buildSinglePanel din bot. */
+export function singlePanel(config: any, category: SupportCategory) {
+  const form = formOf(config, category), scene: TicketScene = form ?? sceneFor(category.label);
+  const own = !["", ...FORM_DESCRIPTIONS].includes(category.description.trim());
+  const flow = form && !own ? flowOf(config, form) : undefined, open = openLabel(category.label);
+  return {
+    scene, hall: { title: category.label, note: own ? category.description : TICKET_SCENES[scene].note },
+    title: flow?.title ?? `${category.emoji} ${category.label || "…"}`, body: flow?.panelDescription ?? (category.description || "Apasă butonul și spune-ne despre ce e vorba."),
+    blocks: [[stepsBlock(form ? scene : "general"), flow?.requirementsText?.trim()].filter(Boolean).join("\n\n")],
+    button: `${category.emoji} ${flow?.startButtonLabel.replace(/<a?:\w+:\d+>/g, "").trim() || (open === "Deschide" ? "Deschide tichetul" : open)}`,
+  };
 }
 
 /** Panourile care vor fi pe Discord: cel mare și câte unul pentru fiecare canal ales separat. */

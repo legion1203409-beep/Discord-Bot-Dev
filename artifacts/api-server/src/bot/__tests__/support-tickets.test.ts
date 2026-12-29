@@ -13,6 +13,7 @@ import {
   isTicketStaff, normalizeSupportTicketsConfig, ratingRow, reputationScore, stars, ticketChannelName, transcriptLine,
 } from "../support-tickets";
 import * as db from "../db";
+import { componentIds, sceneFor } from "../ticket-panel-view";
 
 describe("setările tichetelor", () => {
   it("implicit: oprite, cu patru categorii, evaluare pornită, un tichet deschis de om", () => {
@@ -67,22 +68,30 @@ describe("panouri separate", () => {
 describe("panoul și mesajele", () => {
   it("panoul are titlul, câte un rând și un buton pentru fiecare categorie", () => {
     const panel = buildTicketPanel(DEFAULT_SUPPORT_TICKETS_CONFIG);
-    const embed = panel.embeds[0]!.toJSON();
-    expect(embed.title).toBe("🎫 Deschide un tichet");
-    expect(embed.fields?.map((field) => field.name)).toEqual(["🙋 Ajutor general", "🚨 Raportează un membru", "🛠️ Problemă tehnică", "❓ Întrebări despre server"]);
-    const rows = panel.components.map((row) => (row.toJSON().components as Array<{ custom_id: string; style: number }>));
-    expect(rows.map((row) => row.map((button) => button.custom_id))).toEqual([["tichet_open_ajutor", "tichet_open_raport"], ["tichet_open_tehnic", "tichet_open_intrebari"]]);
-    expect(rows.flat().map((button) => button.style)).toEqual([3, 4, 1, 2]);
+    const text = JSON.stringify(panel.components);
+    expect(text).toContain("## 🎫 Deschide un tichet");
+    const rows = (panel.components[0] as any).components.filter((item: any) => item.type === 9);
+    expect(rows.map((row: any) => row.components[0].content.split("\n")[0])).toEqual(["### 🙋 Ajutor general", "### 🚨 Raportează un membru", "### 🛠️ Problemă tehnică", "### ❓ Întrebări despre server"]);
+    expect(rows.map((row: any) => row.accessory.custom_id)).toEqual(["tichet_open_ajutor", "tichet_open_raport", "tichet_open_tehnic", "tichet_open_intrebari"]);
+    expect(rows.map((row: any) => row.accessory.style)).toEqual([3, 4, 1, 2]);
+    // Cu sala 3D sus, titlul e deja pe ea.
+    const drawn = JSON.stringify(buildTicketPanel(DEFAULT_SUPPORT_TICKETS_CONFIG, "attachment://ticket-panel.gif").components);
+    expect(drawn).toContain("attachment://ticket-panel.gif"); expect(drawn).not.toContain("## 🎫");
   });
-  it("peste 10 categorii rămâne meniul, ca să încapă toate", () => {
-    const categories = Array.from({ length: 12 }, (_, index) => ({ ...DEFAULT_SUPPORT_TICKETS_CONFIG.categories[0]!, id: `c${index}`, label: `C ${index}` }));
-    const row = buildTicketPanel({ ...DEFAULT_SUPPORT_TICKETS_CONFIG, categories }).components;
-    expect(row).toHaveLength(1);
-    expect((row[0]!.toJSON().components[0] as { custom_id: string }).custom_id).toBe("tichet_open");
-    for (let size = 1; size <= 10; size += 1) {
-      const rows = buildTicketPanel({ ...DEFAULT_SUPPORT_TICKETS_CONFIG, categories: categories.slice(0, size) }).components;
-      expect(rows.reduce((sum, item) => sum + item.toJSON().components.length, 0)).toBe(size);
+  it("încape în limitele Discordului; peste 10 categorii rămâne meniul", () => {
+    const long = (size: number) => ({ ...DEFAULT_SUPPORT_TICKETS_CONFIG, panelDescription: "d".repeat(2_000), categories: Array.from({ length: size }, (_, index) => ({ ...DEFAULT_SUPPORT_TICKETS_CONFIG.categories[0]!, id: `c${index}`, label: `C ${index}`, description: "x".repeat(900) })) });
+    const all = (node: any): any[] => [node, ...(node.components ?? []).flatMap(all), ...(node.accessory ? [node.accessory] : [])];
+    for (let size = 1; size <= 25; size += 1) {
+      const nodes = buildTicketPanel(long(size), "attachment://x.gif").components.flatMap(all);
+      expect(nodes.length).toBeLessThanOrEqual(40);
+      expect(nodes.reduce((sum, node) => sum + (node.type === 10 ? node.content.length : 0), 0)).toBeLessThanOrEqual(4_000);
+      expect(nodes.every((node) => node.type !== 10 || node.content.length > 3)).toBe(true);
+      expect(componentIds(buildTicketPanel(long(size)).components)).toHaveLength(size > 10 ? 1 : size);
     }
+    expect(componentIds(buildTicketPanel(long(12)).components)).toEqual(["tichet_open"]);
+  });
+  it("alege scena după numele categoriei", () => {
+    expect(["Contestație ban", "Parteneriate", "Vreau în staff", "Problemă tehnică", "Cumpără rol"].map(sceneFor)).toEqual(["appeal", "partnership", "staff", "help_report", "general"]);
   });
   it("evaluarea are cinci butoane, de la 1 la 5 stele", () => {
     const buttons = ratingRow(42).toJSON().components as Array<{ custom_id: string; label: string }>;

@@ -9,6 +9,7 @@
  *  - când canalul e șters sau membrul pierde accesul, tichetul e închis și
  *    membrul primește întrebarea cu stele (în privat sau în tichet, cum e setat).
  */
+import { TICKET_SCENES } from "./ticket-panel-view";
 import { Events, PermissionFlagsBits, type Client, type GuildMember, type Message, type TextChannel } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
@@ -198,18 +199,11 @@ export async function externalTicketCard(channel: unknown, kind: ExternalTicketK
   });
 }
 
-const LOBBY_CARDS: Record<ExternalTicketKind, { title: string; note: string }> = {
-  staff: { title: "Intră în staff", note: "Răspunde la câteva întrebări și staff-ul te citește" },
-  partnership: { title: "Parteneriate", note: "Fă o alianță între serverul tău și al nostru" },
-  help_report: { title: "Ajutor și raportări", note: "Ai o problemă sau cineva încalcă regulile? Spune-ne" },
-  appeal: { title: "Contestații", note: "Crezi că ai fost sancționat greșit? Scrie-ne" },
-};
-
 /** Bannerul panoului din canalul public; în tichete stă biletul. */
 export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel;
   if (!isTicketLobby(target) || !await ensureAttach(target)) return null;
-  return steadyCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }, target.guild.id));
+  return steadyCard(() => renderCard({ kind: "ticket-panel", type: kind, title: TICKET_SCENES[kind].title, note: TICKET_SCENES[kind].note }, target.guild.id));
 }
 
 /** Biletul cu ștampilă: formular complet, apoi hotărârea staff-ului. */

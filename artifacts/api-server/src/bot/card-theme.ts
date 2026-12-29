@@ -34,6 +34,13 @@ export async function loadCardTheme(guildId: string): Promise<ScrollTheme> {
   return theme;
 }
 
+/** Culoarea sălii de la tichete când serverul are altă temă: doar scenele cu lumină caldă o iau; null = scena rămâne cu a ei. */
+export async function hallColor(guildId: string, scene: string): Promise<string | null> {
+  if (scene !== "general" && scene !== "staff") return null;
+  const theme = await loadCardTheme(guildId);
+  return (Object.keys(DEFAULT_THEME) as Array<keyof ScrollTheme>).some((key) => key !== "name" && theme[key] !== DEFAULT_THEME[key]) ? theme.glow : null;
+}
+
 export async function saveCardTheme(guildId: string, value: unknown): Promise<ScrollTheme> {
   const theme = themeSchema.parse(value);
   const { ensureBotStateTable } = await import("./db");
@@ -83,7 +90,7 @@ export const THEME_SAMPLES = {
   welcome: { kind: "welcome", name: "Ana", number: 240, server: "Serverul tău", inviter: "Invitată de Andrei", avatar: null },
   podium: { kind: "podium", title: "Cei mai activi membri", period: "Săptămâna asta", rows: [{ name: "Maria", value: "1.240 mesaje" }, { name: "Andrei", value: "980 mesaje" }, { name: "Vlad", value: "655 mesaje" }] },
   ticket: { kind: "ticket", id: 128, type: "staff", label: "Aplicație de staff", name: "Ana", avatar: null },
-  panel: { kind: "ticket-panel", type: "", title: "Deschide un tichet", note: "Alege mai jos ce te aduce aici" },
+  panel: { kind: "ticket-panel", type: "", title: "Deschide un tichet", note: "Poarta e deschisă. Spune-ne ce te aduce" },
   room: { kind: "room", name: "Camera Anei", owner: "Ana", state: "open", limit: 5, avatar: null },
   rulebook: { kind: "rulebook", number: "I", title: "Respectul", note: "" },
 } as const;

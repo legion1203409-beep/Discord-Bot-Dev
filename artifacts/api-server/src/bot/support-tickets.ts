@@ -18,9 +18,11 @@ import {
   type OverwriteResolvable, type StringSelectMenuInteraction, type TextChannel, type UserSelectMenuInteraction,
 } from "discord.js";
 import { pool } from "@workspace/db";
+import { TICKET_SCENES, editPanel, openButton, openLabel, sceneFor, scenePanel, ticketPanelView } from "./ticket-panel-view";
+import { hallColor } from "./card-theme";
 import { logger } from "../lib/logger";
 import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, steadyCard, type CardFile } from "./cards";
-import { getTicketConfig } from "./ticket-config";
+import { DEFAULT_TICKET_CONFIG, getTicketConfig } from "./ticket-config";
 import { botTicketTopic } from "./ticket-lobby";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
 
@@ -91,10 +93,10 @@ export const MAX_TICKET_CATEGORIES = 25;
 export const MAX_PANEL_BUTTONS = 10;
 
 const DEFAULT_CATEGORIES: SupportTicketCategory[] = [
-  { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Ai o întrebare sau ai nevoie de ajutor.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
-  { id: "raport", label: "Raportează un membru", emoji: "🚨", description: "Cineva încalcă regulile.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "{user}, mulțumim că ne anunți. Scrie cine, ce s-a întâmplat și, dacă poți, pune capturi.", askReason: true },
-  { id: "tehnic", label: "Problemă tehnică", emoji: "🛠️", description: "Un bot, un rol sau un canal nu merge.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "{user}, descrie problema și ce ai încercat deja.", askReason: false },
-  { id: "intrebari", label: "Întrebări despre server", emoji: "❓", description: "Reguli, roluri, evenimente.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "Salut, {user}! Pune întrebarea, te ajutăm imediat.", askReason: false },
+  { id: "ajutor", label: "Ajutor general", emoji: "🙋", description: "Te-ai blocat undeva? Te ajutăm pas cu pas.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "Salut, {user}! Spune-ne cu ce te putem ajuta, iar cineva din staff îți răspunde cât mai repede.", askReason: false },
+  { id: "raport", label: "Raportează un membru", emoji: "🚨", description: "Cineva încalcă regulile? Spune-ne, rămâne între noi.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "{user}, mulțumim că ne anunți. Scrie cine, ce s-a întâmplat și, dacă poți, pune capturi.", askReason: true },
+  { id: "tehnic", label: "Problemă tehnică", emoji: "🛠️", description: "Un bot, un rol sau un canal nu merge cum trebuie.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "{user}, descrie problema și ce ai încercat deja.", askReason: false },
+  { id: "intrebari", label: "Întrebări despre server", emoji: "❓", description: "Reguli, roluri, evenimente: orice vrei să afli.", parentId: "", panelChannelId: "", staffRoleIds: [], welcome: "Salut, {user}! Pune întrebarea, te ajutăm imediat.", askReason: false },
 ];
 
 export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
@@ -103,7 +105,7 @@ export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   panelMessageId: "",
   extraPanels: [],
   panelTitle: "🎫 Deschide un tichet",
-  panelDescription: "Alege mai jos ce te aduce aici și apasă butonul.",
+  panelDescription: "## ✨ Cu ce te putem ajuta?\nAlege mai jos și se deschide **un canal doar al tău**. Ne scrii acolo, iar staff-ul îți răspunde.",
   color: BRAND_HEX,
   staffRoleIds: [],
   logChannelId: "",
@@ -117,7 +119,21 @@ export const DEFAULT_SUPPORT_TICKETS_CONFIG: SupportTicketsConfig = {
   categories: DEFAULT_CATEGORIES,
 };
 
-const OLD_PANEL_DESCRIPTION = "Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.";
+/** Textele din start de dinainte: cine le-a păstrat le primește singur pe cele noi; ce a scris serverul rămâne. */
+const OLD_PANEL_DESCRIPTIONS = ["Alege mai jos ce te aduce aici. Se deschide un canal privat doar pentru tine și staff.", "Alege mai jos ce te aduce aici și apasă butonul."];
+const NEW_DESCRIPTIONS: Record<string, string> = {
+  "Ai o întrebare sau ai nevoie de ajutor.": "Te-ai blocat undeva? Te ajutăm pas cu pas.",
+  "Cineva încalcă regulile.": "Cineva încalcă regulile? Spune-ne, rămâne între noi.",
+  "Un bot, un rol sau un canal nu merge.": "Un bot, un rol sau un canal nu merge cum trebuie.",
+  "Reguli, roluri, evenimente.": "Reguli, roluri, evenimente: orice vrei să afli.",
+  "Ai o problemă sau cineva încalcă regulile.": "Ai o problemă sau cineva încalcă regulile? Rămâne între noi.",
+  "Crezi că ai fost sancționat greșit.": "Crezi că pedeapsa nu e dreaptă? Spune-ne varianta ta.",
+  "Vrei o alianță între servere.": "Ai un server? Hai să creștem împreună.",
+  "Vrei să ajuți serverul.": "Vrei să aperi regatul? Arată-ne cine ești.",
+};
+/** Cele puse de panou la formulare: pe canalul lor primesc textul întreg al formularului. */
+const FORM_DESCRIPTIONS = new Set(["", ...Object.values(NEW_DESCRIPTIONS).slice(4)]);
+const freshDescription = (value: string) => NEW_DESCRIPTIONS[value] ?? value;
 const isSnowflake = (value: unknown): value is string => typeof value === "string" && /^\d{5,25}$/.test(value);
 const text = (value: unknown, fallback: string, max: number) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback);
 const roleList = (value: unknown) => (Array.isArray(value) ? [...new Set(value.filter(isSnowflake))].slice(0, 10) : []);
@@ -140,7 +156,7 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
       return {
         id, label,
         emoji: text(item.emoji, "🎫", 32),
-        description: typeof item.description === "string" ? item.description.trim().slice(0, 100) : "",
+        description: typeof item.description === "string" ? freshDescription(item.description.trim().slice(0, 100)) : "",
         parentId: isSnowflake(item.parentId) ? item.parentId : "",
         panelChannelId: isSnowflake(item.panelChannelId) ? item.panelChannelId : "",
         staffRoleIds: roleList(item.staffRoleIds),
@@ -160,7 +176,7 @@ export function normalizeSupportTicketsConfig(value: unknown): SupportTicketsCon
       .map((item: any) => ({ channelId: item.channelId, messageId: item.messageId })).slice(0, MAX_TICKET_CATEGORIES),
     panelTitle: text(raw.panelTitle, defaults.panelTitle, 256),
     // Textul implicit de dinainte, salvat odată cu alte setări, se schimbă singur.
-    panelDescription: text(raw.panelDescription === OLD_PANEL_DESCRIPTION ? "" : raw.panelDescription, defaults.panelDescription, 2_000),
+    panelDescription: text(OLD_PANEL_DESCRIPTIONS.includes(raw.panelDescription) ? "" : raw.panelDescription, defaults.panelDescription, 2_000),
     color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? brandColor(raw.color) : defaults.color,
     staffRoleIds: roleList(raw.staffRoleIds),
     logChannelId: isSnowflake(raw.logChannelId) ? raw.logChannelId : "",
@@ -227,35 +243,37 @@ export function isTicketStaff(member: GuildMember | null | undefined, roleIds: s
 
 const colorOf = (config: SupportTicketsConfig) => Number.parseInt(config.color.slice(1), 16);
 
-export function buildTicketPanel(config: SupportTicketsConfig) {
-  const embed = new EmbedBuilder()
-    .setColor(colorOf(config))
-    .setTitle(config.panelTitle)
-    .setDescription(config.panelDescription)
-    .addFields(config.categories.slice(0, 10).map((category) => ({
-      name: `${category.emoji} ${category.label}`, value: category.description ? `> ${category.description.replace(/\s*\n\s*/g, "\n> ")}`.slice(0, 1_024) : "​", inline: false,
-    })));
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId("tichet_open")
-    .setPlaceholder("Alege categoria tichetului")
-    .addOptions(config.categories.map((category) => ({
-      label: category.label.slice(0, 100), value: category.id, description: category.description.slice(0, 100) || undefined,
-      emoji: category.emoji,
-    })));
-  // Până la 10 categorii: câte un buton colorat; mai multe încap doar în meniu.
-  const components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [];
-  if (config.categories.length > MAX_PANEL_BUTTONS) components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu));
-  else {
-    const styles = [ButtonStyle.Success, ButtonStyle.Danger, ButtonStyle.Primary, ButtonStyle.Secondary];
-    // Rânduri egale (4 → 2 + 2), ca butoanele cu text lung să nu se rupă urât.
-    const perRow = config.categories.length <= 3 ? 3 : config.categories.length === 4 ? 2 : config.categories.length <= 6 ? 3 : 5;
-    for (let start = 0; start < config.categories.length; start += perRow) {
-      components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(config.categories.slice(start, start + perRow).map((category, index) =>
-        new ButtonBuilder().setCustomId(`tichet_open_${category.id}`).setLabel(category.label.slice(0, 80)).setEmoji(category.emoji)
-          .setStyle(styles[(start + index) % styles.length]!))));
-    }
+/** Culoarea aleasă de server; cât e cea obișnuită, panoul ia culoarea sălii din imagine. */
+const panelColor = (config: SupportTicketsConfig, scene: keyof typeof TICKET_SCENES) => (config.color.toLowerCase() === BRAND_HEX ? TICKET_SCENES[scene].color : colorOf(config));
+const HOW_IT_WORKS = "> 📨 Apeși butonul  ➜  🔓 se deschide tichetul  ➜  💬 vorbim acolo";
+
+/** Panoul mare. Până la 10 feluri de tichet, fiecare are rândul și butonul lui; mai multe încap doar în meniu. */
+export function buildTicketPanel(config: SupportTicketsConfig, image: string | null = null) {
+  const styles = [ButtonStyle.Success, ButtonStyle.Danger, ButtonStyle.Primary, ButtonStyle.Secondary];
+  const base = { color: panelColor(config, "general"), image, alt: config.panelTitle, title: image ? "" : config.panelTitle, body: config.panelDescription };
+  if (config.categories.length <= MAX_PANEL_BUTTONS) {
+    return ticketPanelView({
+      ...base, blocks: [HOW_IT_WORKS],
+      rows: config.categories.map((category, index) => ({ title: `${category.emoji} ${category.label}`, text: category.description, button: openButton(`tichet_open_${category.id}`, openLabel(category.label), styles[index % styles.length]!) })),
+    });
   }
-  return { embeds: [embed], components };
+  return ticketPanelView({
+    ...base, blocks: [config.categories.map((category) => `${category.emoji} **${category.label}**${category.description ? ` · ${category.description}` : ""}`).join("\n")],
+    actions: new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder()
+      .setCustomId("tichet_open").setPlaceholder("Alege categoria tichetului")
+      .addOptions(config.categories.map((category) => ({ label: category.label.slice(0, 100), value: category.id, description: category.description.slice(0, 100) || undefined, emoji: category.emoji })))),
+  });
+}
+
+/** Panoul de pe canalul propriu al unui singur fel de tichet; dacă în tichet îl așteaptă un formular, vorbește despre el. */
+export function buildSinglePanel(guildId: string, config: SupportTicketsConfig, category: SupportTicketCategory, image: string | null) {
+  const form = formKindOf(guildId, category.parentId), scene = form ?? sceneFor(category.label);
+  const flow = form ? getTicketConfig(guildId).flows[form] : null, words = flow && FORM_DESCRIPTIONS.has(category.description) ? (flow.mode === "custom" ? flow : DEFAULT_TICKET_CONFIG.flows[form!]) : null;
+  const open = openLabel(category.label), label = words?.startButtonLabel.replace(/<a?:\w+:\d+>/g, "").trim() || (open === "Deschide" ? "Deschide tichetul" : open);
+  return scenePanel(scene, words ?? { title: `${category.emoji} ${category.label}`, panelDescription: category.description || "Apasă butonul și spune-ne despre ce e vorba." }, {
+    image, alt: category.label, form: Boolean(form), color: panelColor(config, scene),
+    actions: new ActionRowBuilder<ButtonBuilder>().addComponents(openButton(`tichet_open_${category.id}`, label, scene === "appeal" ? ButtonStyle.Danger : scene === "partnership" ? ButtonStyle.Primary : ButtonStyle.Success).setEmoji(category.emoji)),
+  });
 }
 
 /** Categoriile care stau pe același panou: cele fără canal propriu pe panoul mare, restul pe canalul lor. */
@@ -275,25 +293,17 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   if (!channel?.isTextBased() || !("send" in channel) || ("guildId" in channel && channel.guildId !== guildId)) {
     throw new Error(`Canalul panoului${where} nu e un canal text al serverului sau botul nu îl vede.`);
   }
-  // Un panou cu o singură categorie vorbește doar despre ea.
-  const view = { ...config, categories: group.categories, ...(single ? { panelTitle: `${single.emoji} ${single.label}` } : {}) };
-  const payload = buildTicketPanel(view);
-  if (single) {
-    payload.embeds[0]!.setDescription(single.description || "Apasă butonul de mai jos.").setFields({
-      name: "📌 Cum merge", value: "> **1.** Apeși butonul de mai jos\n> **2.** Se deschide tichetul tău\n> **3.** Vorbiți acolo până e gata\n-# 🔒 Tichetul îl vedeți doar tu și staff-ul.",
-    });
-  }
+  const scene = single ? formKindOf(guildId, single.parentId) ?? sceneFor(single.label) : "general";
   const card = await ensureAttach(channel) ? await steadyCard(() => renderCard({
-    kind: "ticket-panel", type: (single && formKindOf(guildId, single.parentId)) ?? "", title: single?.label ?? config.panelTitle, note: single?.description || "Alege mai jos ce te aduce aici",
+    kind: "ticket-panel", type: scene, title: single?.label ?? config.panelTitle,
+    note: single && !FORM_DESCRIPTIONS.has(single.description) ? single.description : TICKET_SCENES[scene].note,
   }, guildId), [1_000]) : null;
-  if (messageId && "messages" in channel) {
-    const existing = await channel.messages.fetch(messageId).catch(() => null);
-    if (existing) {
-      await existing.edit({ ...payload, ...(card ? { files: [card], attachments: [] } : {}) });
-      return existing.id;
-    }
-  }
-  return (await channel.send({ ...payload, ...(card ? { files: [card] } : {}) })).id;
+  const image = card ? `attachment://${card.name}` : null;
+  const view = { ...config, categories: group.categories, color: config.color.toLowerCase() === BRAND_HEX ? await hallColor(guildId, scene) ?? config.color : config.color };
+  // Un panou cu o singură categorie vorbește doar despre ea.
+  const payload = { ...(single ? buildSinglePanel(guildId, view, single, image) : buildTicketPanel(view, image)), files: card ? [card] : [] };
+  const existing = messageId && "messages" in channel ? await channel.messages.fetch(messageId).catch(() => null) : null;
+  return existing ? editPanel(existing, payload) : (await channel.send(payload)).id;
 }
 
 export type TicketPlaceKind = "category" | "channel" | "panel" | "log";

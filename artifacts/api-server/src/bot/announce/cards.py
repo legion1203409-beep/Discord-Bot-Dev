@@ -14,7 +14,7 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
   ticket      {id, type, label, name, avatar}                 biletul de la deschiderea tichetului
   ticket-done {id, type, label, name, avatar, duration, stars} cine a ajutat și cât a durat
   ticket-verdict {id, type, label, name, avatar, verdict}     formular complet sau hotărârea staff-ului
-  ticket-panel {type, title, note}                            bannerul panoului cu butonul de deschis tichete
+  ticket-panel {type, title, note}                            sala 3D de deasupra butonului de deschis tichete (hall.py)
   (rulebook și penalties primesc și `theme`: paper, ink, roll, seal, glow, sparks, motion)
   penalties   {steps: [{when, action, name, detail}]}        pergamentul cu ce primești la fiecare abatere
   rulebook    {number, title, note}                          pergament: coperta (fără număr) sau un capitol
@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import gate  # noqa: E402
+import hall  # noqa: E402
 import render as base  # noqa: E402
 import theme as skin  # noqa: E402
 from theme import ACTIVE, luminance, shade  # noqa: E402
@@ -590,66 +591,6 @@ def ticket_verdict(data):
     return base.animate(base.background(), layer)
 
 
-def emblem(kind, color, size=190):
-    """Semnul fiecărui fel de tichet, desenat, fiindcă fontul nu are emoji."""
-    s = 760
-    big = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(big)
-    p = lambda *points: [(x * s, y * s) for x, y in points]
-    thick = int(0.05 * s)
-    if kind == "staff":
-        shape = p((0.5, 0.06), (0.88, 0.19), (0.86, 0.55), (0.72, 0.8), (0.5, 0.95), (0.28, 0.8), (0.14, 0.55), (0.12, 0.19))
-        d.polygon(shape, fill=color)
-        inner = [((x - s / 2) * 0.8 + s / 2, (y - s / 2) * 0.8 + s / 2) for x, y in shape]
-        d.polygon(inner, fill=DARK)
-        star(d, 0.5 * s, 0.5 * s, 0.23 * s, fill=color)
-    elif kind == "partnership":
-        d.ellipse((0.06 * s, 0.24 * s, 0.6 * s, 0.78 * s), outline=color, width=thick * 3 // 2)
-        d.ellipse((0.4 * s, 0.24 * s, 0.94 * s, 0.78 * s), outline=color, width=thick * 3 // 2)
-    elif kind == "help_report":
-        d.rounded_rectangle((0.08 * s, 0.14 * s, 0.92 * s, 0.7 * s), radius=int(0.14 * s), fill=color)
-        d.polygon(p((0.24, 0.66), (0.5, 0.66), (0.26, 0.92)), fill=color)
-        for k in (0.3, 0.5, 0.7):
-            d.ellipse(((k - 0.055) * s, 0.365 * s, (k + 0.055) * s, 0.475 * s), fill=DARK)
-    elif kind == "appeal":
-        d.rectangle((0.475 * s, 0.14 * s, 0.525 * s, 0.86 * s), fill=color)
-        d.rounded_rectangle((0.28 * s, 0.84 * s, 0.72 * s, 0.91 * s), radius=14, fill=color)
-        d.rounded_rectangle((0.14 * s, 0.2 * s, 0.86 * s, 0.25 * s), radius=14, fill=color)
-        d.ellipse((0.44 * s, 0.08 * s, 0.56 * s, 0.2 * s), fill=color)
-        for cx in (0.2, 0.8):
-            d.line(p((cx, 0.24), (cx - 0.15, 0.56)), fill=color, width=14)
-            d.line(p((cx, 0.24), (cx + 0.15, 0.56)), fill=color, width=14)
-            d.pieslice(((cx - 0.18) * s, 0.4 * s, (cx + 0.18) * s, 0.72 * s), 0, 180, fill=color)
-    else:
-        d.rounded_rectangle((0.04 * s, 0.26 * s, 0.96 * s, 0.76 * s), radius=50, fill=color)
-        for y in (0.26, 0.76):
-            d.ellipse((0.6 * s, (y - 0.055) * s, 0.71 * s, (y + 0.055) * s), fill=(0, 0, 0, 0))
-        for k in range(5):
-            d.rectangle((0.645 * s, (0.35 + k * 0.07) * s, 0.665 * s, (0.385 + k * 0.07) * s), fill=DARK)
-        star(d, 0.32 * s, 0.51 * s, 0.13 * s, fill=DARK)
-    return big.resize((size, size), Image.Resampling.LANCZOS)
-
-
-def ticket_panel(data):
-    base.H = 320
-    kind = data.get("type")
-    color, halo = TICKETS.get(kind, (GOLD, (128, 52, 22)))
-    layer = glow(blank(), lambda g: g.ellipse((60, 36, 316, 292), fill=halo + (255,)), 34)
-    layer.alpha_composite(emblem(kind, color + (255,)), (93, 66))
-    d = ImageDraw.Draw(layer)
-    x, right = 346, W - 62
-    small, tag = base.font(SANS, 17), " ".join("DESCHIDE UN TICHET")
-    d.text((x, 82), tag, font=small, fill=color, anchor="lm")
-    d.line((x + d.textlength(tag, font=small) + 18, 82, right, 82), fill=tuple(c // 2 for c in color), width=2)
-    title, big = base.fitted(d, label(data.get("title"), "Tichete"), SERIF, 62, 28, right - x)
-    layer = glow(layer, lambda g: g.text((x, 159), title, font=big, fill=halo + (255,), anchor="lm"), 12)
-    d = ImageDraw.Draw(layer)
-    d.text((x, 156), title, font=big, fill=(255, 240, 214), anchor="lm")
-    line, fnt = base.fitted(d, label(data.get("note")), SANS, 24, 15, right - x)
-    d.text((x, 226), line, font=fnt, fill=(224, 208, 186), anchor="lm")
-    return base.animate(base.background(), layer)
-
-
 def theme(data):
     """Culorile pergamentului. Cerneala care nu s-ar citi pe hârtia aleasă e schimbată."""
     given = {**skin.SCROLL, **(data.get("theme") or skin.REALM)}
@@ -920,7 +861,7 @@ def home(data):
     return base.animate(base.background(), layer)
 
 
-KINDS = {"treasure": treasure, "treasure-found": treasure_found, "home": home, "penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
+KINDS = {"treasure": treasure, "treasure-found": treasure_found, "home": home, "penalties": penalties, "rulebook": rulebook, "ticket-verdict": ticket_verdict, "ticket-panel": hall.ticket_panel, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
 
 
 def main():
