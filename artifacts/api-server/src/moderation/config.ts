@@ -367,6 +367,11 @@ export const ModerationConfigSchema = z.object({
     channelId: snowflake.nullable().default(null),
     pingRoleId: snowflake.nullable().default(null),
   }).prefault({}),
+  // Membrii ținuți sub observație de staff.
+  memberWatch: z.object({
+    /** Unde vin alertele; null = canalul raportărilor. */
+    channelId: snowflake.nullable().default(null),
+  }).prefault({}),
   // Răspunsuri cu AI la întrebările despre server, doar pe canalele alese.
   serverAnswers: z.object({
     enabled: z.boolean().default(false),

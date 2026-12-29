@@ -1,0 +1,10 @@
+.pn .wl { margin-top: 14px; }
+.pn .wl ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pn .wl li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--pn-line); background: rgba(0, 0, 0, .22); }
+.pn .wl img, .pn .wl-face { width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
+.pn .wl li p { margin: 0; color: var(--pn-ink-2); font-size: 14.5px; overflow-wrap: anywhere; }
+.pn .wl li b { color: var(--pn-ink); font-size: 15.5px; }
+.pn .wl li p span { margin-left: 6px; color: var(--pn-gold-2); font-size: 13.5px; }
+.pn .wl li .wl-sub, .pn .wl-none { color: var(--pn-ink-3); font-size: 13.5px; }
+.pn .wl-none { display: flex; align-items: center; gap: 8px; margin: 0; }
+@media (max-width: 560px) { .pn .wl li { grid-template-columns: 40px minmax(0, 1fr); } .pn .wl li button { grid-column: 2; justify-self: start; } }

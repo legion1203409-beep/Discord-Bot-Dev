@@ -64,7 +64,7 @@ export const HUB_HALLS: readonly HubHall[] = [
       { id: "judge", title: "Judecător AI", text: "AI-ul citește mesajele și propune sancțiuni.", href: "/ai", icon: "scale", keywords: "ai judecator moderare" },
       { id: "guard", title: "Garda Regatului", text: "Oprește un cont din staff care strică serverul și reface totul.", href: "/garda", icon: "lock", keywords: "garda anti nuke carantina atac backup copie siguranta refacere incident aprobare", flag: cfg((c) => Boolean(c.guard?.enabled)) },
       { id: "chat-heat", title: "Termometrul chatului", text: "Anunță staff-ul când se încinge o ceartă.", href: "/termometru", icon: "info", keywords: "termometru cearta conflict chat tensiune alerta slowmode", flag: cfg((c) => Boolean(c.chatHeat?.enabled)) },
-      { id: "reports", title: "Raportări", text: "Membrii raportează un mesaj cu click dreapta.", href: "/raportari", icon: "alert", keywords: "raportari raport report mesaj click dreapta warn mute", flag: cfg((c) => Boolean(c.messageReports?.enabled)) },
+      { id: "reports", title: "Raportări și observație", text: "Raportează, Sancționează și Sub observație, din click dreapta.", href: "/raportari", icon: "alert", keywords: "observatie urmarire supraveghere sanctioneaza raportari raport report mesaj click dreapta warn mute", flag: cfg((c) => Boolean(c.messageReports?.enabled)) },
       { id: "verification", title: "Verificare", text: "Poarta de la intrare și rolurile primite.", href: "/verificare", icon: "verified",
         links: [{ label: "Mesajele verificării", href: "/verificare/mesaje" }, { label: "Membri verificați", href: "/verificare/membri" }], keywords: "verificare roluri membri poarta", flag: bot((b) => Boolean(b.verification?.enabled)) },
     ],

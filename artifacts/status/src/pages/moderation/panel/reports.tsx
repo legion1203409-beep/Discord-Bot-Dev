@@ -6,8 +6,9 @@ import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, SectionCard, SwitchField, roleOptions } from "./fields";
 import { PageReset } from "./reset";
+import { WatchList } from "./watch-list";
 
-const SECTIONS = [{ key: "messageReports", label: "Raportări" }] as const;
+const SECTIONS = [{ key: "messageReports", label: "Raportări" }, { key: "memberWatch", label: "Sub observație" }] as const;
 type Settings = { enabled?: boolean; channelId?: string | null; pingRoleId?: string | null };
 
 export function reportsProblem(settings: Settings | undefined): string {
@@ -53,6 +54,31 @@ function Module() {
   );
 }
 
+function Tools() {
+  const { config, set, channels } = usePanel();
+  const own: string | null = config?.memberWatch?.channelId ?? null;
+  const place = own ?? config?.messageReports?.channelId ?? null;
+  return (
+    <>
+      <SectionCard title="Sancționează din click dreapta" testId="sanction-main">
+        <p className="pn-fh">Staff-ul apasă click dreapta pe un mesaj, apoi Aplicații și <b>Sancționează</b>. Alege regula, botul propune pedeapsa din <a href="/moderare/regulament">regulament</a> după câte abateri are omul, iar sancțiunea se dă abia după confirmare.</p>
+        <Note tone="plain">Mesajul și poza lui rămân ca dovadă pe canalul staff-ului de mai sus. Fără canal ales, rămâne doar textul, în Cazuri.</Note>
+      </SectionCard>
+      <SectionCard title="Sub observație" testId="watch-main">
+        <p className="pn-fh">Click dreapta pe un membru, apoi Aplicații și <b>Ține sub observație</b>. Alegi câte zile și la ce să fie atent botul. El citește mesajele noi și anunță doar ce pare suspect. Nu sancționează, iar membrul nu află.</p>
+        <Fields>
+          <ChannelField
+            label="Unde vin alertele" hint="Fără canal ales, vin pe canalul raportărilor. Alege unul pe care nu-l văd membrii."
+            value={own} channels={channels} onChange={(next) => set(["memberWatch", "channelId"], next || null)}
+          />
+        </Fields>
+        {place ? null : <Note tone="warn">Nu e ales niciun canal pentru staff, deci observația nu poate porni.</Note>}
+        <WatchList />
+      </SectionCard>
+    </>
+  );
+}
+
 export function ReportsPage() {
   const draft = useConfigDraft({ sections: SECTIONS, validate: (value) => reportsProblem(value?.messageReports) || null });
   const { api, config } = draft;
@@ -63,11 +89,12 @@ export function ReportsPage() {
     <PanelContext.Provider value={api}>
       <div className="pn" data-testid="reports-page" style={{ "--tc": "#4FB6FF" } as React.CSSProperties}>
         <PageHead
-          icon={<Ico name="alert" />} guildName={draft.guildName} title="Raportări"
+          icon={<Ico name="alert" />} guildName={draft.guildName} title="Raportări și sancțiuni"
           lede={config.messageReports?.enabled ? "Pornite: membrii pot raporta un mesaj direct din chat." : "Oprite. Alege canalul staff-ului, pornește-le și salvează."}
         />
         <Module />
-        <PageReset name="Raportări" api={api} source="config" paths={["messageReports"]} />
+        <Tools />
+        <PageReset name="Raportări" api={api} source="config" paths={["messageReports", "memberWatch"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="reports" />
       </div>
     </PanelContext.Provider>

@@ -12,6 +12,7 @@ import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
 import { registerBotHealthRoutes } from "./bot-health-routes";
 import { LOOK_IDS, LookError, bannerFor, changeLook, faceFor, lookSettingsSchema, lookView, type LookId } from "../bot/bot-look";
+import { stopWatch, watchList } from "../bot/member-watch";
 import { changeMemory, findIssues, loadMemory, readable, repair } from "../bot/self-check";
 import { pool } from "@workspace/db";
 import { registerStaffBoardRoutes } from "./staff-board-routes";
@@ -3866,6 +3867,19 @@ router.post("/guilds/:guildId/kingdom-map/post", asyncRoute(async (req, res) => 
     if (error instanceof MapPostError) throw new ModerationAuthError(error.status, error.message);
     throw error;
   }
+}));
+
+/** Membrii sub observație: aceleași drepturi ca la Raportări. */
+router.get("/guilds/:guildId/member-watch", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  res.set("Cache-Control", "no-store").json({ items: await watchList(postedGuild(guildId).guild) });
+}));
+router.delete("/guilds/:guildId/member-watch/:userId", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId), userId = parse(snowflake, req.params.userId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  await stopWatch(guildId, userId, session.userId);
+  res.set("Cache-Control", "no-store").json({ items: await watchList(postedGuild(guildId).guild) });
 }));
 
 /** Hainele de sezon ale botului: doar proprietarul, doar pe Regatul Cenușii. */

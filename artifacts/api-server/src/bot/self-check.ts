@@ -54,6 +54,7 @@ export function watchedChannels(guildId: string, c: ModerationConfig): Watched[]
   add(c.guard.enabled, "Garda Regatului", "/garda", c.guard.alertChannelId);
   add(c.chatHeat.enabled, "Termometrul chatului", "/termometru", c.chatHeat.channelId);
   add(c.messageReports.enabled, "Raportări", "/raportari", c.messageReports.channelId);
+  add(Boolean(c.memberWatch.channelId), "Alertele de observație", "/raportari", c.memberWatch.channelId);
   add(c.fazan.enabled, "Fazan", "/fazan", c.fazan.channelId);
   add(c.voiceRooms.enabled, "Camera ta", "/camere", c.voiceRooms.hubChannelId, true);
   add(c.voiceRooms.enabled, "Caut coechipieri", "/camere", c.voiceRooms.lfgChannelId);

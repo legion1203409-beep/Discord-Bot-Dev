@@ -83,6 +83,8 @@ import { handleSuggestionButton, handleSuggestionCommand, handleSuggestionModal 
 import { recordInviteLeave } from "./invite-sources";
 import { handleChatHeat, handleChatHeatButton } from "./chat-heat";
 import { REPORT_COMMAND, handleReportButton, handleReportCommand, handleReportModal } from "./message-reports";
+import { SANCTION_COMMAND, handleSanctionCommand, handleSanctionInteraction } from "./quick-sanction";
+import { WATCH_COMMAND, handleWatchCommand, handleWatchInteraction, handleWatchedMessage, startMemberWatch } from "./member-watch";
 import { handleServerAnswer } from "./server-answers";
 import { noteMapMessage } from "./kingdom-map";
 import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
@@ -678,6 +680,14 @@ const slashCommands = [
   new ContextMenuCommandBuilder()
     .setName(REPORT_COMMAND)
     .setType(ApplicationCommandType.Message),
+  new ContextMenuCommandBuilder()
+    .setName(SANCTION_COMMAND)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .setType(ApplicationCommandType.Message),
+  new ContextMenuCommandBuilder()
+    .setName(WATCH_COMMAND)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .setType(ApplicationCommandType.User),
   new SlashCommandBuilder()
     .setName("traducere")
     .setDescription("🌐 [Admin] Configurează traducerea automată publică în română.")
@@ -4762,6 +4772,8 @@ async function handleButton(interaction: ButtonInteraction) {
   if (id.startsWith("report_")) {
     return handleReportButton(interaction);
   }
+  if (id.startsWith("sanct_")) return handleSanctionInteraction(interaction);
+  if (id.startsWith("watch_")) return handleWatchInteraction(interaction);
 
   if (id.startsWith("heat_")) {
     return handleChatHeatButton(interaction);
@@ -5217,6 +5229,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
     startBotLook(client);
     startSelfCheck(client);
+    startMemberWatch(client);
     if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     void botErrorManager.markComponentRecovered("discord-gateway");
@@ -5419,6 +5432,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
     noteMapMessage(message);
+    void handleWatchedMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Watched member handling failed"),
+    );
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );
@@ -5757,6 +5773,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
         dispatch(handleTranslateMessageContext(interaction));
       }
       if (interaction.commandName === REPORT_COMMAND) dispatch(handleReportCommand(interaction));
+      if (interaction.commandName === SANCTION_COMMAND) dispatch(handleSanctionCommand(interaction));
+    } else if (interaction.isUserContextMenuCommand()) {
+      if (interaction.commandName === WATCH_COMMAND) dispatch(handleWatchCommand(interaction));
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
       if (customId.startsWith("selffix_")) {
@@ -5787,6 +5806,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("heat_") ||
         customId.startsWith("falsealarm_") ||
         customId.startsWith("report_") ||
+        customId.startsWith("sanct_") ||
+        customId.startsWith("watch_") ||
         customId.startsWith("rules_") ||
         customId.startsWith("guard_") ||
         customId === RECRUITMENT_PANEL_BUTTON_ID ||
@@ -5806,6 +5827,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("ticket_questions_")) {
         handled = true;
         dispatch(handleTicketQuestionSelect(interaction as StringSelectMenuInteraction));
+      }
+      if (interaction.customId.startsWith("sanct_")) {
+        handled = true;
+        dispatch(handleSanctionInteraction(interaction as StringSelectMenuInteraction));
       }
       if (interaction.customId.startsWith("ranktheme_")) {
         handled = true;
@@ -5830,6 +5855,14 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("sugg_")) {
         handled = true;
         dispatch(handleSuggestionModal(interaction));
+      }
+      if (interaction.customId.startsWith("sanct_")) {
+        handled = true;
+        dispatch(handleSanctionInteraction(interaction));
+      }
+      if (interaction.customId.startsWith("watch_")) {
+        handled = true;
+        dispatch(handleWatchInteraction(interaction));
       }
       if (interaction.customId.startsWith("report_")) {
         handled = true;
@@ -6040,6 +6073,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
     startBotLook(client);
     startSelfCheck(client);
+    startMemberWatch(client);
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     botClient = client;
     setModerationClient(client);
@@ -6180,6 +6214,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
     noteMapMessage(message);
+    void handleWatchedMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Watched member handling failed"),
+    );
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );
@@ -6436,6 +6473,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("selffix_") ||
           interaction.customId.startsWith("falsealarm_") ||
           interaction.customId.startsWith("report_") ||
+          interaction.customId.startsWith("sanct_") ||
+          interaction.customId.startsWith("watch_") ||
           interaction.customId.startsWith("rules_") ||
           interaction.customId.startsWith("guard_") ||
           interaction.customId.startsWith("sugg_") ||
@@ -6514,6 +6553,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
         handled = true;
         dispatch(handleTicketQuestionSelect(interaction as StringSelectMenuInteraction));
       }
+      if (interaction.customId.startsWith("sanct_")) {
+        handled = true;
+        dispatch(handleSanctionInteraction(interaction as StringSelectMenuInteraction));
+      }
       if (interaction.customId.startsWith("ranktheme_")) {
         handled = true;
         dispatch(handleRankThemeSelect(interaction as StringSelectMenuInteraction));
@@ -6537,6 +6580,14 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.customId.startsWith("sugg_")) {
         handled = true;
         dispatch(handleSuggestionModal(interaction));
+      }
+      if (interaction.customId.startsWith("sanct_")) {
+        handled = true;
+        dispatch(handleSanctionInteraction(interaction));
+      }
+      if (interaction.customId.startsWith("watch_")) {
+        handled = true;
+        dispatch(handleWatchInteraction(interaction));
       }
       if (interaction.customId.startsWith("report_")) {
         handled = true;
