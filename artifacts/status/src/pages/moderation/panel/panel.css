@@ -1153,3 +1153,7 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn-auto p { margin: 4px 0 0; color: #b5b0aa; font-size: 13px; line-height: 1.5; }
 .pn-auto .pn-auto-ok { color: #8fe0b0; }
 .pn-auto .pn-auto-err { color: #ecb38d; }
+
+/* „Revino la setările de început”, sus în dreapta, pe fiecare pagină cu setări. */
+.pn.pn-reset { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; margin: 0 0 12px; padding: 0; min-height: 0; font-size: 14px; }
+.pn-reset .pn-btn-sm { min-height: 40px; }

@@ -15,6 +15,7 @@ import {
   ticketsModuleForRoute, type FlowKind,
 } from "./tickets-model";
 import { TICKET_ICONS, TICKET_VIEWS } from "./tickets";
+import { PageReset } from "./reset";
 
 export function TicketsGroupPage() {
   const [location] = useLocation();
@@ -75,6 +76,7 @@ export function TicketsGroupPage() {
             </div>
           </div>
 
+          <PageReset name={active.title} api={api} source="bot" paths={active.paths} />
           <SaveBar
             changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="tickets"
             blocked={Boolean(draft.panelRecovery?.requiresManualReconciliation)}

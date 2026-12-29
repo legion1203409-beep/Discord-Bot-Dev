@@ -14,6 +14,7 @@ import {
   CONTROL_MODULES, changedControlParts, controlDraftError, controlModuleForRoute, controlModuleSummary, isControlModuleChanged, isControlModuleOn,
 } from "./control-model";
 import { CONTROL_ICONS, CONTROL_VIEWS } from "./control";
+import { PageReset } from "./reset";
 
 export function ControlGroupPage() {
   const [location] = useLocation();
@@ -76,6 +77,7 @@ export function ControlGroupPage() {
             </div>
           </div>
 
+          <PageReset name={active.title} api={api} source="bot" paths={active.paths} />
           <SaveBar
             changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="control"
             blocked={Boolean(draft.panelRecovery?.requiresManualReconciliation)}

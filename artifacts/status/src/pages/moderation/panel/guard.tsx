@@ -14,6 +14,7 @@ import { GuardAuditCards } from "./guard-audit";
 import {
   GUARD_LIMITS, KIND_LABEL, STATUS_LABEL, defaultPicks, guardProblem, nothingToRestore, picksToBody, type Diff, type DiffItem, type GuardData, type GuardSettings,
 } from "./guard-model";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "guard", label: "Garda Regatului" }] as const;
 const when = (value: string | number) => new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
@@ -247,6 +248,7 @@ export function GuardPage() {
         <PageHead icon={<Ico name="shield" />} guildName={draft.guildName} title="Garda Regatului"
           lede={savedOn ? "Pornită: dacă un cont din staff strică serverul, botul îl oprește." : "Oprită. Te apără de un cont din staff furat sau care o ia razna."} />
         <Module key={guildId} guildId={guildId} savedOn={savedOn} />
+        <PageReset name="Garda Regatului" api={api} source="config" paths={["guard"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="guard" />
       </div>
     </PanelContext.Provider>

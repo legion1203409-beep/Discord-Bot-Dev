@@ -16,6 +16,7 @@ import {
 } from "./logs-model";
 import { LOGS_VIEWS } from "./logs";
 import { NotificationChannelIssues } from "./NotificationChannelIssues";
+import { PageReset } from "./reset";
 
 const MODULE_ICONS: Record<LogsModuleId, IconName> = { cases: "folder", audit: "scroll", activity: "list" };
 
@@ -115,6 +116,7 @@ export function LogsGroupPage() {
           </div>
         </div>
 
+        <PageReset name={active.title} api={api} source="config" paths={active.paths} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="logs" />
       </div>
     </PanelContext.Provider>

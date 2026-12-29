@@ -15,6 +15,7 @@ import {
   verificationDraftError, verificationModuleForRoute, type VerificationModuleId,
 } from "./verification-model";
 import { VERIFICATION_VIEWS } from "./verification";
+import { PageReset } from "./reset";
 
 const MODULE_ICONS: Record<VerificationModuleId, IconName> = { settings: "verified", messages: "message", members: "userCheck" };
 
@@ -92,6 +93,7 @@ export function VerificationGroupPage() {
             </div>
           </div>
 
+          <PageReset name={active.title} api={api} source="bot" paths={active.paths.filter((path) => path !== "verification.panelMessageId")} />
           <SaveBar
             changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="verification"
             blocked={Boolean(draft.panelRecovery?.requiresManualReconciliation)}

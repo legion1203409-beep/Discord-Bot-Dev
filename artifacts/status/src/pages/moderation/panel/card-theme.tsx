@@ -12,6 +12,7 @@ import { PageHead } from "./draft";
 import { Fields, Fld, Ico, Note, SectionCard, Seg, Spinner } from "./fields";
 import { useReportUnsaved } from "./unsaved";
 import { deepEqual } from "./model";
+import { PageReset } from "./reset";
 
 /** Poza desenată de bot, aceeași ca pe Discord; ce primește ca `children` ține locul cât se desenează sau dacă nu merge. */
 export function Drawn({ src: wanted, alt, children }: { src: string; alt: string; children: React.ReactNode }) {
@@ -97,6 +98,7 @@ export function CardThemePage() {
   const dirty = saved !== null && !deepEqual(saved, theme);
   return (
     <div className="pn rb" data-testid="card-theme-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
+      {saved ? <PageReset name="Tema pozelor" onReset={() => { setNote(null); setTheme(SCROLL_THEMES[0]!); }} /> : null}
       <PageHead icon={<Ico name="star" />} guildName={metadata?.guild.name ?? "Serverul meu"} title="Tema pozelor" lede="O singură temă pentru toate pozele botului: bun venit, topuri, tichete, camere, anunțuri și regulament." />
       {!saved ? busy === "load" ? <p className="pn-fh"><Spinner /> Se încarcă tema…</p> : <button type="button" className="pn-btn pn-btn-sm" onClick={() => void load()}>Încearcă din nou</button> : (
         <div className="rb-grid">

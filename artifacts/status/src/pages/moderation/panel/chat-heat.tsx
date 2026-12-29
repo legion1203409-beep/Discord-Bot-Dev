@@ -8,6 +8,7 @@ import React from "react";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, IdPicker, Note, SectionCard, Seg, SwitchField, roleOptions } from "./fields";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "chatHeat", label: "Termometrul chatului" }] as const;
 type Settings = { enabled?: boolean; channelId?: string | null; pingRoleId?: string | null; sensitivity?: string; ignoredChannelIds?: string[] };
@@ -81,6 +82,7 @@ export function ChatHeatPage() {
           lede={config.chatHeat?.enabled ? "Pornit: staff-ul află când se încinge o ceartă." : "Oprit. Alege canalul staff-ului, pornește-l și salvează."}
         />
         <Module />
+        <PageReset name="Termometrul chatului" api={api} source="config" paths={["chatHeat"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="chat-heat" />
       </div>
     </PanelContext.Provider>

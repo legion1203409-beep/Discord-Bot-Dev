@@ -17,6 +17,7 @@ import {
 import { describeTicks, readTicks, withTickFields, type ModuleHeadDef } from "./model";
 import { ChannelRow, MessagesCard, ModuleNotes, ModuleView, StaffAlertNote } from "./rules";
 import { NotificationChannelIssues } from "./NotificationChannelIssues";
+import { PageReset } from "./reset";
 
 const JUDGE_MODULE: ModuleHeadDef = {
   id: "judge",
@@ -192,6 +193,7 @@ export function JudgePage() {
           summary={<CountSummary on={aiEnabledCategoryCount(config.ai)} total={AI_CATEGORIES.length} label={<>categorii<br />pornite</>} testId="judge-summary" />}
         />
         <JudgeModule />
+        <PageReset name="Oracolul Judecător" api={api} source="config" paths={["ai"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="judge" />
       </div>
     </PanelContext.Provider>

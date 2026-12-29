@@ -23,6 +23,7 @@ import { useUnsaved } from "./panel/unsaved";
 import "./fantasy.css";
 import "./console.css";
 import { CONTROL_ROUTE, isWidePanelRoute, panelGroupRoute, PROTECTION_ROUTE, RECORDS_ROUTE, SANCTIONS_ROUTE, SETTINGS_ROUTE, TICKETS_ROUTE } from "./panel/model";
+import { RESET_SLOT } from "./panel/reset";
 
 type Preferences = { accent: string; motion: boolean };
 type ConfigRecord = Record<string, unknown>;
@@ -437,6 +438,7 @@ export function ModerationChrome({ children }: { children: ReactNode }) {
         <div className={`oracle-page-view mod-page${FLAT_GROUPS.has(panelGroupRoute(navLocation) ?? "") ? " cx-flat" : ""}`} key={`${guildId}:${panelGroupRoute(navLocation) ?? navLocation}`}>
           <div ref={pageRef} className={`${isWidePanelRoute(navLocation) ? "max-w-none" : "max-w-5xl"} mx-auto w-full`}>
             <SectionJump key={navLocation.split("?")[0]} root={pageRef} disabled={navLocation.split("?")[0] === "/"} />
+            <div id={RESET_SLOT} />
             {children}
           </div>
         </div>

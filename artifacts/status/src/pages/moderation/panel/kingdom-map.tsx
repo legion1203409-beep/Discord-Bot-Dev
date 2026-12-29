@@ -12,6 +12,7 @@ import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ownerOnMain } from "./hub-model";
 import { ChannelField, Fields, Fld, Ico, Note, SectionCard, Spinner, SwitchField } from "./fields";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "kingdomMap", label: "Harta Regatului" }] as const;
 type Settings = { enabled?: boolean; homes?: boolean; homesChannelId?: string | null; treasure?: boolean; places?: Record<string, string> };
@@ -124,6 +125,7 @@ function MapSettings() {
       <div className="pn" data-testid="map-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
         <PageHead icon={<Ico name="star" />} guildName={draft.guildName} title="Harta Regatului" lede={config.kingdomMap?.enabled === false ? "Închisă. Pornește-o și salvează." : "Deschisă pentru oricine, la codelinked.app/harta."} />
         <Module key={guildId} guildId={guildId} />
+        <PageReset name="Harta Regatului" api={api} source="config" paths={["kingdomMap"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="map" />
       </div>
     </PanelContext.Provider>

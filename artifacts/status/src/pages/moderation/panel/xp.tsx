@@ -19,6 +19,7 @@ import {
   XP_VOICE_PER_MINUTE, boldParts, changedXpParts, effortFor, formatXp, nextRewardLevel, normalizeXpConfig, renderRankUpMessage,
   rewardRoleUsable, xpDraftError, xpForStep, type XpConfig, type XpRole,
 } from "./xp-model";
+import { PageReset } from "./reset";
 
 type BotAccess = { channelId: string; channelName: string; canManageChannels: boolean; viewChannel: boolean; sendMessages: boolean };
 
@@ -403,6 +404,7 @@ export function XpPage() {
 
   return (
     <div className="pn xp" data-testid="xp-page" style={css({ "--tc": "#C8372D" })}>
+      <PageReset name="Niveluri și XP" onReset={() => { setSaveState(null); setDraft(structuredClone(DEFAULT_XP_CONFIG)); }} />
       <PageHead
         icon={<Ico name="stairs" />} guildName={guildName} title="Niveluri și XP"
         lede="Membrii strâng XP când scriu și când stau pe voce, urcă în nivel și primesc roluri. Aici vezi temele cardului /rank și alegi unde apare anunțul și ce roluri se dau."

@@ -13,6 +13,7 @@ import {
   STATE_LABEL, VOICES, VOICE_LIMITS, minutesBetween, newKnowledge, voiceProblem,
   type VoiceOverview, type VoiceSessionDetail, type VoiceSettings,
 } from "./voice-ai-model";
+import { PageReset } from "./reset";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const when = (iso: string) => new Date(iso).toLocaleString("ro-RO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -175,6 +176,7 @@ export function VoiceAiPage() {
         </div>
       </div>
 
+      <PageReset name="AI Voice Assistant" onReset={(defaults) => { setNote(null); setDraft(defaults.voiceAi); }} />
       <SaveBar changed={dirty ? [{ key: "voice", label: "AI Voice Assistant" }] : []} saving={saving} blocked={Boolean(problem)} onSave={() => void save()} onDiscard={() => { setDraft(overview.settings); setNote(null); }} testId="voice-ai" />
       {dirty && problem ? <Note tone="warn">{problem}</Note> : null}
     </div>

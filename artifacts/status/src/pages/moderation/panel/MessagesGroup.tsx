@@ -17,6 +17,7 @@ import {
   messageCatalog, messagesDraftError, messagesModuleForRoute, DEFAULT_ALLIANCE,
 } from "./messages-model";
 import { AllianceModule, CatalogModule, LogsModule, MESSAGES_ICONS } from "./messages";
+import { PageReset } from "./reset";
 
 export function MessagesGroupPage() {
   const [location] = useLocation();
@@ -109,6 +110,8 @@ export function MessagesGroupPage() {
         </nav>
         <div className="pn-main">{view}</div>
       </div>
+      {active.id === "logs" ? <PageReset name={active.title} api={moderation.api} source="config" paths={MESSAGES_SECTIONS.map((section) => section.key)} /> : null}
+      {active.id === "alliance" && botReady ? <PageReset name={active.title} api={botReady.api!} source="bot" paths={["tickets.allianceAnnouncementTemplate"]} /> : null}
       <SaveBar
         changed={changed} saving={moderation.saving || bot.saving} onSave={() => void save()} onDiscard={discard} testId="messages"
         blocked={bot.changed.length > 0 && Boolean(bot.panelRecovery?.requiresManualReconciliation)}

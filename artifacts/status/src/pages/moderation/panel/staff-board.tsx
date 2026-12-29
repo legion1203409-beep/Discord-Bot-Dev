@@ -12,6 +12,7 @@ import {
   STAFF_LIMITS, STATUS_COLOR, assignRoles, draftOf, draftProblem, moveCategory, newCategory,
   type BoardMember, type StaffBoardDraft, type StaffBoardInfo, type StaffBoardPreview,
 } from "./staff-board-model";
+import { PageReset } from "./reset";
 
 type Notice = { tone: "plain" | "bad"; text: string } | null;
 type Busy = "" | "save" | "preview" | "publish" | "refresh" | "recreate" | "disable";
@@ -175,6 +176,7 @@ export function StaffBoardPage() {
           </div>
         </aside>
       </div>
+      <PageReset name="Staff Hall" onReset={(defaults) => { setNote(null); setDraft(draftOf(defaults.staffBoard)); }} />
       <SaveBar changed={dirty ? [{ key: "staff", label: "Staff Hall" }] : []} saving={busy === "save"} blocked={Boolean(problem)} onSave={() => void save()} onDiscard={() => { setDraft(saved); setNote(null); }} testId="staff-board" />
       {dirty && problem ? <Note tone="warn">{problem}</Note> : null}
     </div>

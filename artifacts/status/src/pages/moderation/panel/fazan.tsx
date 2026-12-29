@@ -9,6 +9,7 @@ import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { Fields, Ico, Note, NumField, SectionCard, SwitchField } from "./fields";
 import { ChannelRow } from "./rules";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "fazan", label: "Fazan" }] as const;
 
@@ -114,6 +115,7 @@ export function FazanPage() {
           lede={config.fazan?.enabled ? "Jocul de cuvinte pe chat, cu arbitru botul." : "Oprit. Alege canalul, pornește-l și salvează."}
         />
         <Module />
+        <PageReset name="Fazan" api={api} source="config" paths={["fazan"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="fazan" />
       </div>
     </PanelContext.Provider>

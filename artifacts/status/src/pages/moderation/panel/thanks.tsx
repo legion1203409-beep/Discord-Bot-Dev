@@ -8,6 +8,7 @@ import React from "react";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { Fields, Ico, Note, NumField, SectionCard, SwitchField } from "./fields";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "thanks", label: "Mulțumiri" }] as const;
 type Settings = { enabled?: boolean; perDay?: number; samePersonHours?: number; xp?: number };
@@ -60,6 +61,7 @@ export function ThanksPage() {
           lede={config.thanks?.enabled !== false ? "Cine ajută primește respect, cu /multumesc." : "Oprite. Pornește-le și salvează."}
         />
         <Module />
+        <PageReset name="Mulțumiri" api={api} source="config" paths={["thanks"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="thanks" />
       </div>
     </PanelContext.Provider>

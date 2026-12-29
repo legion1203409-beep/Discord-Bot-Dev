@@ -15,6 +15,7 @@ import {
   customImages, duplicateRoles, isAchievementImage, rolesSet, type AchievementDef,
 } from "./achievements-model";
 import { usePanel } from "./context";
+import { PageReset } from "./reset";
 
 function AchievementRow({ item, duplicated }: { item: AchievementDef; duplicated: boolean }) {
   const { config, set, roles } = usePanel();
@@ -215,6 +216,7 @@ export function AchievementsPage() {
           summary={<CountSummary on={rolesSet(config.achievements?.roles)} total={ACHIEVEMENTS.length} label={<>realizări<br />cu rol</>} testId="achievements-summary" />}
         />
         <AchievementsModule guildName={draft.guildName} />
+        <PageReset name="Realizări" api={api} source="config" paths={["achievements"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="achievements" />
       </div>
     </PanelContext.Provider>

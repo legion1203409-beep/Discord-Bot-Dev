@@ -14,6 +14,7 @@ import {
   ORACLE_MODULES, changedOracleParts, isOracleModuleChanged, isOracleModuleOn, oracleDraftError, oracleModuleForRoute, oracleModuleSummary, oracleOf,
 } from "./oracle-model";
 import { ORACLE_ICONS, ORACLE_VIEWS } from "./oracle";
+import { PageReset } from "./reset";
 
 export function OracleGroupPage() {
   const [location] = useLocation();
@@ -78,6 +79,7 @@ export function OracleGroupPage() {
             </div>
           </div>
 
+          <PageReset name={active.title} api={api} source="bot" paths={active.paths} />
           <SaveBar
             changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="oracle"
             blocked={Boolean(draft.panelRecovery?.requiresManualReconciliation)}

@@ -9,6 +9,7 @@ import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, IdPicker, Note, SectionCard, Spinner, SwitchField } from "./fields";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "serverAnswers", label: "Răspunsuri cu AI" }] as const;
 const MAX_NOTES = 6_000;
@@ -139,6 +140,7 @@ export function AnswersPage() {
           lede={config.serverAnswers?.enabled ? "Pornite: botul răspunde la întrebările despre server." : "Oprite. Alege canalele, scrie ce trebuie să știe botul și pornește-le."}
         />
         <Module key={guildId} guildId={guildId} />
+        <PageReset name="Răspunsuri cu AI" api={api} source="config" paths={["serverAnswers"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="answers" />
       </div>
     </PanelContext.Provider>

@@ -16,6 +16,7 @@ import { boldParts } from "./xp-model";
 import { Drawn } from "./card-theme";
 import type { ScrollTheme } from "./card-theme-model";
 import { decoratedTitle } from "./rulebook-look";
+import { PageReset } from "./reset";
 
 type Chapter = { title: string; rules: string[]; sanction: string };
 type PenaltyAction = "warn" | "mute" | "kick" | "ban";
@@ -192,6 +193,7 @@ export function RulebookPage() {
 
   return (
     <div className="pn rb" data-testid="rulebook-page" style={{ "--tc": "#C8372D" } as React.CSSProperties}>
+      {saved ? <PageReset name="Regulament (cu tot cu reguli)" onReset={() => edit(structuredClone(EMPTY))} /> : null}
       <PageHead icon={<Ico name="scroll" />} guildName={guildName} title="Regulament" lede="Regulile serverului pe capitole, frumos aranjate, și ce primești dacă le încalci. Le poți schimba oricând." />
       {busy === "load" ? <p className="pn-fh"><Spinner /> Se încarcă regulamentul…</p> : !saved ? (
         <button type="button" className="pn-btn pn-btn-sm" onClick={() => void load()}>Încearcă din nou</button>

@@ -11,6 +11,7 @@ import { PanelContext, usePanel } from "./context";
 import { isValidInteger } from "./model";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, NumField, SectionCard, Spinner, SwitchField, roleOptions, type ChannelOption } from "./fields";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "voiceRooms", label: "Camera ta" }] as const;
 type Settings = { enabled?: boolean; hubChannelId?: string | null; lfgChannelId?: string | null; lfgRoleId?: string | null; defaultLimit?: number; maxRooms?: number; cooldownSeconds?: number };
@@ -147,6 +148,7 @@ export function VoiceRoomsPage() {
           lede={config.voiceRooms?.enabled ? "Pornit: fiecare membru își poate face camera lui vocală." : "Oprit. Creează canalul, pornește camerele și salvează."}
         />
         <Module />
+        <PageReset name="Camere de voce" api={api} source="config" paths={["voiceRooms"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="voice-rooms" />
       </div>
     </PanelContext.Provider>

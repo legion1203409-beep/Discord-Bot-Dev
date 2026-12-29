@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { apiFetchWithMeta } from "../../../hooks/use-moderation-api";
 import { Fields, Fld, Ico, Note, NumField, Spinner, SwitchField, cx } from "./fields";
 import { useReportUnsaved } from "./unsaved";
+import { PageReset } from "./reset";
 
 export interface DailyXpConfig {
   enabled: boolean;
@@ -136,6 +137,7 @@ export function DailyXpSection({ guildId, channels }: { guildId: string; channel
 
   return (
     <section className="pn-card xp-set dxp" aria-labelledby="dxp-t" data-testid="daily-xp">
+      <PageReset name="Daily XP" testId="daily-xp-reset" label="Daily XP ca la început" onReset={(defaults) => { setNote(null); setDraft(draftOf(defaults.dailyXp)); }} />
       <h3 className="pn-card-t" id="dxp-t">
         <span className="xp-set-t"><span className="xp-set-ic" aria-hidden="true"><Ico name="star" /></span>Daily XP</span>
         <small>{saved.enabled ? "pornit" : "oprit"}</small>

@@ -14,6 +14,7 @@ import {
   STAFF_ACTIVITY_SECTIONS, DEMOTE_TEXTS, PROMOTE_TEXTS, STANDING_LABEL, actionText, agoText, deltaText, missingText, nextText, promotions, whenText, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
   staffRanksProblem, staffSummary, voiceText, type ActivityRow, type LastSeen, type Promotion, type Proposal, type StaffActivityData, type StaffRank, type StaffRanksSettings,
 } from "./staff-activity-model";
+import { PageReset } from "./reset";
 
 const fmt = (value: number) => value.toLocaleString("ro-RO");
 
@@ -468,6 +469,7 @@ export function StaffActivityPage() {
             ))}
           </Note>
         ) : null}
+        <PageReset name="Activitatea staffului" api={api} source="config" paths={["staffRanks"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="staff-activity" />
       </div>
     </PanelContext.Provider>

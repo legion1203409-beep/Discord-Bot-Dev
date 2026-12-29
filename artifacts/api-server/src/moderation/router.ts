@@ -3631,6 +3631,25 @@ router.get("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
   });
 }));
 
+/* Valorile de început ale paginilor din panou; panoul le pune în formular, nu se salvează nimic aici. */
+router.get("/guilds/:guildId/defaults", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await sessionAndGuild(req, guildId, "config");
+  const [{ defaultModerationConfig }, { DEFAULT_GAMEPLAY_CONFIG }, { normalizeSupportTicketsConfig }, { DEFAULT_VOICE_SETTINGS }, { normalizeStaffBoardConfig }, { normalizeDailyXpConfig }] = await Promise.all([
+    import("./config"), import("../bot/gameplay-config"), import("../bot/support-tickets"), import("../bot/voice-ai-core"), import("../bot/staff-board-core"), import("../bot/daily-xp-core"),
+  ]);
+  res.set("Cache-Control", "no-store").json({
+    config: defaultModerationConfig,
+    bot: {
+      channels: {}, allianceRecruitmentText: "", provisioningPermissions: {},
+      oracle: normalizeOracleSettings(null), tickets: normalizeTicketConfig(null), gameplayConfig: DEFAULT_GAMEPLAY_CONFIG,
+      verification: DEFAULT_VERIFICATION_CONFIG, dailyStats: DEFAULT_DAILY_STATS_EMBED_CONFIG, supportTickets: normalizeSupportTicketsConfig(null),
+      activeTop: normalizeActiveTopConfig(null), inviteTracking: DEFAULT_INVITE_TRACKING_CONFIG,
+    },
+    dailyXp: normalizeDailyXpConfig(null, guildId), voiceAi: DEFAULT_VOICE_SETTINGS, staffBoard: normalizeStaffBoardConfig(null),
+  });
+}));
+
 router.get("/guilds/:guildId/translation", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");

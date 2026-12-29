@@ -16,6 +16,7 @@ import {
   settingsDraftError, settingsModuleForRoute, settingsModuleSummary, welcomeDraftError,
 } from "./settings-model";
 import { GuildNameContext, SETTINGS_ICONS, SETTINGS_VIEWS } from "./settings";
+import { PageReset } from "./reset";
 
 export function SettingsGroupPage() {
   const [location] = useLocation();
@@ -101,6 +102,7 @@ export function SettingsGroupPage() {
           <div className="pn-main">{view}</div>
         </div>
 
+        {active.source === "config" || botReady ? <PageReset name={active.title} api={active.source === "config" ? moderation.api : botReady!.api!} source={active.source} paths={[active.path]} /> : null}
         <SaveBar
           changed={changed} saving={saving} onSave={() => void save()} onDiscard={discard} testId="settings"
           blocked={bot.changed.length > 0 && Boolean(bot.panelRecovery?.requiresManualReconciliation)}

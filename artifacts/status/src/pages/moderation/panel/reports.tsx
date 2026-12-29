@@ -5,6 +5,7 @@ import React from "react";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChannelField, Fields, Fld, Ico, Note, SectionCard, SwitchField, roleOptions } from "./fields";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "messageReports", label: "Raportări" }] as const;
 type Settings = { enabled?: boolean; channelId?: string | null; pingRoleId?: string | null };
@@ -66,6 +67,7 @@ export function ReportsPage() {
           lede={config.messageReports?.enabled ? "Pornite: membrii pot raporta un mesaj direct din chat." : "Oprite. Alege canalul staff-ului, pornește-le și salvează."}
         />
         <Module />
+        <PageReset name="Raportări" api={api} source="config" paths={["messageReports"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="reports" />
       </div>
     </PanelContext.Provider>

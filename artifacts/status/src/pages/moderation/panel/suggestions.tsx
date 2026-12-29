@@ -9,6 +9,7 @@ import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { Fields, Fld, Ico, Note, NumField, SectionCard, Spinner, SwitchField } from "./fields";
 import { ChannelRow } from "./rules";
+import { PageReset } from "./reset";
 
 const SECTIONS = [{ key: "suggestions", label: "Sugestii" }] as const;
 
@@ -152,6 +153,7 @@ export function SuggestionsPage() {
           lede={on ? "Membrii propun idei, ceilalți votează, iar staff-ul hotărăște." : "Oprite. Creează canalul, pornește-le și salvează."}
         />
         <Module />
+        <PageReset name="Sugestii" api={api} source="config" paths={["suggestions"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="suggestions" />
       </div>
     </PanelContext.Provider>

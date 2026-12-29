@@ -20,6 +20,7 @@ import {
   policyList, appealsSummary, appealSettings, evasionSettings, evasionSummary, type SanctionsModuleId,
 } from "./sanctions-model";
 import { SANCTIONS_VIEWS } from "./sanctions";
+import { PageReset } from "./reset";
 
 const MODULE_ICONS: Record<SanctionsModuleId, IconName> = {
   escalation: "stairs",
@@ -122,6 +123,7 @@ export function SanctionsGroupPage() {
           </div>
         </div>
 
+        <PageReset name={active.title} api={api} source="config" paths={active.paths} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="sanctions" />
       </div>
     </PanelContext.Provider>

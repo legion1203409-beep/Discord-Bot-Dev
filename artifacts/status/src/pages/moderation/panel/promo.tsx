@@ -29,6 +29,7 @@ import {
   type PromoPurgeProgress,
   type PromoOverview,
 } from "./promo-model";
+import { PageReset } from "./reset";
 
 const PAGE_SIZE = 20;
 const errorText = (error: unknown, fallback: string) =>
@@ -122,6 +123,7 @@ export function PromoPage() {
 
   return (
     <div className="pn" data-testid="promo-panel">
+      <PageReset name="Promovare" onReset={() => { setSaveState(null); setDraft(structuredClone(DEFAULT_PROMO_CONFIG)); }} />
       <PageHead
         icon={<Ico name="mega" />}
         guildName={metadata?.guild.name ?? "Serverul meu"}

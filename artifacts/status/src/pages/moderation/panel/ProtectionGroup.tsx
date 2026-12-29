@@ -19,6 +19,7 @@ import {
 } from "./model";
 import { MODULE_VIEWS } from "./modules";
 import { NotificationChannelIssues } from "./NotificationChannelIssues";
+import { PageReset } from "./reset";
 
 const MODULE_ICONS: Record<ModuleId, IconName> = {
   automod: "filter",
@@ -105,6 +106,7 @@ export function ProtectionGroupPage() {
           </div>
         </div>
 
+        <PageReset name={active.title} api={api} source="config" paths={active.id === "automod" ? [active.configKey, "protection.shield"] : [active.configKey]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="protection" />
       </div>
     </PanelContext.Provider>
