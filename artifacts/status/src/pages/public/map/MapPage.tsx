@@ -10,16 +10,19 @@ import { useHomes, type PublicHome } from "../../../hooks/public/use-homes";
 import { HOME_LOGIN_URL, useMyHome, type Gift, type HomePart, type HomeStyle } from "../../../hooks/public/use-my-home";
 import { TREASURE_LOGIN_URL, useTreasure } from "../../../hooks/public/use-treasure";
 import { useMap } from "../../../hooks/public/use-map";
+import { QUEST_LOGIN_URL, useQuests } from "../../../hooks/public/use-quests";
 import { DISCORD_INVITE } from "../../../lib/public-constants";
 import { DragonCard } from "./DragonCard";
 import { armorFor, builtFor, dateLook, dragonState } from "./growth";
 import { HomeCard } from "./HomeCard";
 import { findHomes, homeText, mapHome, mapHomes, residentsOf } from "./homes";
 import { agoText, boostText, fullness, growthText, nowText } from "./map-text";
+import { HINTS, PlayPanel, ResultCard, TOUCH, TodoList, type Result } from "./Play";
 import { KINGDOM, PLACE_NAMES } from "./places";
+import { RING_COUNT, SPARKS, timeText } from "./quests";
 import { TREASURE_AT } from "./treasure";
 import { ISLAND_NAMES } from "./village";
-import { createWorld, type KingdomWorld } from "./world";
+import { createWorld, type KingdomWorld, type MapMode, type RideNews } from "./world";
 
 const NONE: never[] = [];
 
@@ -60,9 +63,35 @@ export function MapPage() {
   const built = builtFor(map?.members ?? 0), armor = armorFor(map?.boosts ?? 0);
   const wyrm = dragonState(map?.boosts ?? 0), wyrmTag = map ? `nivel ${wyrm.level} · ${boostText(map.boosts)}` : null;
   const growth = map?.enabled ? growthText(map.members) : null;
-  const latest = useRef({ places, chosen, hour, spot, shown, chestAt, takeChest, wyrmTag });
-  latest.current = { places, chosen, hour, spot, shown, chestAt, takeChest, wyrmTag };
+  // Jocurile: plimbarea cu scântei și zborul pe dragon.
+  const quests = useQuests(Boolean(map?.quests), minute * 60_000);
+  const [mode, setMode] = useState<MapMode>("map");
+  const [near, setNear] = useState<string | null>(null);
+  const [tab, setTab] = useState<"todo" | "places">("todo");
+  const [result, setResult] = useState<Result | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const clock = useRef<HTMLParagraphElement>(null), power = useRef<HTMLElement>(null);
+  const latest = useRef({ places, chosen, hour, spot, shown, chestAt, takeChest, wyrmTag, quests, mode, closed });
+  latest.current = { places, chosen, hour, spot, shown, chestAt, takeChest, wyrmTag, quests, mode, closed };
+  const onSpark = (index: number) => {
+    if (latest.current.quests.spark(index) < SPARKS) return;
+    setResult({ kind: "scantei" });
+    latest.current.quests.finish("scantei");
+  };
+  /** Ceasul zborului se scrie direct în pagină: de zece ori pe secundă ar fi prea des pentru React. */
+  const onRide = (news: RideNews) => {
+    if (clock.current) clock.current.textContent = news.at === "wait" ? "Treci prin inelul aprins ca să pornească ceasul." : `Inelul ${Math.min(RING_COUNT, news.ring + 1)} din ${RING_COUNT}, ${timeText(news.ms)}`;
+    power.current?.style.setProperty("--w", `${Math.round(news.power * 100)}%`);
+    if (news.at !== "done") return;
+    setResult({ kind: "zbor", ms: news.ms, best: news.ms <= (latest.current.quests.progress.flight ?? Infinity) });
+    latest.current.quests.finish("zbor", news.ms);
+  };
   const here = chosen ? live.get(chosen) : undefined;
+  // Când se schimbă ceva din ele, harta se desenează din nou; cât te plimbi sau zbori, așteaptă să termini.
+  const newest = useMemo(() => ({ season, holiday, built, armor, homes, closed }), [season, holiday, built, armor, homes, closed]);
+  const drawn = useRef(newest);
+  if (mode === "map") drawn.current = newest;
+  const scene = drawn.current;
 
   useEffect(() => {
     const before = document.title;
@@ -75,8 +104,9 @@ export function MapPage() {
       world.current = createWorld(host.current!, pins.current!, {
         onChoose: (id) => { setChosen(id); if (id) setSpot(null); }, onFollow: (on) => { setFollow(on); if (on) setSpot(null); },
         onTreasure: () => void latest.current.takeChest(),
+        onMode: (next) => { setMode(next); setNear(null); if (next !== "ride") setResult(null); }, onNear: setNear, onSpark, onRide,
         onHome: (home, isle) => { setQuery(""); setChosen(null); setSpot((old) => ({ isle, home: old?.home === home ? null : home })); },
-      }, { season, holiday, hour: latest.current.hour, built, armor, homes: mapHomes(closed ? [] : latest.current.shown) });
+      }, { season: scene.season, holiday: scene.holiday, hour: latest.current.hour, built: scene.built, armor: scene.armor, homes: mapHomes(scene.closed ? [] : latest.current.shown) });
       world.current.update(latest.current.places);
       world.current.treasure(latest.current.chestAt);
       world.current.dragonTag(latest.current.wyrmTag);
@@ -84,7 +114,24 @@ export function MapPage() {
       if (latest.current.spot) world.current.visit(true, latest.current.spot.home, latest.current.spot.isle);
     } catch { setFlat(true); }
     return () => { world.current?.destroy(); world.current = null; setFollow(false); };
-  }, [known, season, holiday, built, armor, homes, closed]);
+  }, [known, scene]);
+  // Scânteile se pun puțin mai târziu, ca harta să apară repede.
+  const { day, progress } = quests;
+  useEffect(() => {
+    if (!known) return;
+    const timer = window.setTimeout(() => world.current?.quest(day, latest.current.closed ? null : progress.got), latest.current.mode === "walk" ? 0 : 1_500);
+    return () => window.clearTimeout(timer);
+  }, [known, scene, day, progress.got]);
+  const start = (what: "walk" | "ride") => { setChosen(null); setSpot(null); setQuery(""); setNote(null); setResult(null); quests.seen(); world.current?.[what](true); };
+  const stop = () => { setResult(null); world.current?.walk(false); world.current?.ride(false); };
+  // Cum te miști: la început o dată, apoi la fiecare plimbare și zbor.
+  useEffect(() => {
+    if (!known || flat) return;
+    if (mode === "map") { try { if (localStorage.getItem("harta-miscare")) return; localStorage.setItem("harta-miscare", "1"); } catch { return; } }
+    setHint(HINTS[mode]);
+    const timer = window.setTimeout(() => setHint(null), mode === "map" ? 9_000 : 7_000);
+    return () => { window.clearTimeout(timer); setHint(null); };
+  }, [mode, known, flat]);
   useEffect(() => { world.current?.setHour(hour); }, [hour]);
   useEffect(() => { world.current?.update(places); }, [places]);
   useEffect(() => { world.current?.treasure(chestAt); }, [chestAt]);
@@ -154,7 +201,7 @@ export function MapPage() {
   useEffect(() => { if (chosen && map && !live.has(chosen)) setChosen(null); }, [chosen, live, map]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setChosen(null); setSpot(null); setQuery(""); world.current?.follow(false); world.current?.zoom(0); } };
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") { setChosen(null); setSpot(null); setQuery(""); setResult(null); world.current?.walk(false); world.current?.ride(false); world.current?.follow(false); world.current?.zoom(0); } };
     window.addEventListener("keydown", close);
     return () => { window.clearInterval(timer); window.removeEventListener("keydown", close); };
   }, []);
@@ -173,7 +220,7 @@ export function MapPage() {
   const pick = (id: string) => { setSpot(null); setChosen((old) => (old === id ? null : id)); };
   const home = spot && spot.home !== null ? residents.find((item) => item.index === spot.home) : undefined;
   return (
-    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}${(spot && spot.home !== null) || follow ? " is-house" : ""}${follow ? " is-wyrm" : ""}`} data-testid="kingdom-map">
+    <div className={`kmap${chosen ? " is-open" : ""}${flat ? " is-flat" : ""}${spot ? " is-visit" : ""}${(spot && spot.home !== null) || follow ? " is-house" : ""}${follow ? " is-wyrm" : ""}${mode === "map" ? "" : ` is-play is-${mode}`}`} data-testid="kingdom-map">
       <div className="kmap-world" ref={host}><div className="kmap-pins" ref={pins} /></div>
       <header>
         <Link href="/server" className="kmap-back">Înapoi la server</Link>
@@ -185,6 +232,13 @@ export function MapPage() {
             <strong>{hunt.said ? "Comoara" : "O comoară e ascunsă pe insulă"}</strong>
             <span role="status">{hunt.said ?? map?.treasure?.hint}</span>
             {hunt.login === "out" && map?.treasure ? <a href={TREASURE_LOGIN_URL}>Conectează-te ca s-o poți vedea</a> : null}
+          </div>
+        ) : null}
+        {quests.news && !result && !spot && mode === "map" ? (
+          <div className="kmap-hunt" data-testid="map-prize">
+            <strong>{quests.news.kind === "scantei" ? "Scânteile pierdute" : "Zbor pe dragon"}</strong>
+            <span role="status">{quests.news.login ? "Ai terminat, dar premiul încă te așteaptă." : quests.news.text}</span>
+            {quests.news.login ? <a href={QUEST_LOGIN_URL}>Conectează-te cu Discord ca să-l iei</a> : null}
           </div>
         ) : null}
         {flat ? <p>Browserul tău nu poate desena harta 3D, dar locurile din listă te duc pe canale.</p> : null}
@@ -208,18 +262,30 @@ export function MapPage() {
           </div>
         </nav>
       ) : places.length ? (
-        <nav className="kmap-list" aria-label="Locurile de pe hartă">
-          <h2>Unde se vorbește</h2>
-          <div className="kmap-rows">
-            {KINGDOM.filter((item) => live.has(item.id)).map((item) => {
-              const at = live.get(item.id)!;
-              return (
-                <button key={item.id} type="button" aria-pressed={chosen === item.id} onClick={() => pick(item.id)} data-testid={`map-row-${item.id}`}>
-                  <span>{item.name}</span><em>{item.voice ? `${at.people} pe voce` : at.messages}</em>
-                  <i style={{ "--w": `${fullness(at, item.voice)}%` } as React.CSSProperties} />
-                </button>
-              );
-            })}
+        <nav className="kmap-list" aria-label="Ce poți face și unde se vorbește">
+          {flat ? <h2>Unde se vorbește</h2> : (
+            <div className="kmap-pick" role="group" aria-label="Ce arată lista">
+              <button type="button" aria-pressed={tab === "todo"} onClick={() => setTab("todo")} data-testid="map-tab-todo">De făcut</button>
+              <button type="button" aria-pressed={tab === "places"} onClick={() => setTab("places")} data-testid="map-tab-places">Unde se vorbește</button>
+            </div>
+          )}
+          <div className="kmap-shelf">
+            {flat ? null : (
+              <div className={`kmap-rows kmap-todo${tab === "todo" ? "" : " is-away"}`}>
+                <TodoList map={map} progress={progress} isles={isles} onWalk={() => start("walk")} onRide={() => start("ride")} onHome={() => void openMine()} onHomes={() => { setChosen(null); setSpot({ isle: 0, home: null }); }} />
+              </div>
+            )}
+            <div className={`kmap-rows${tab === "places" || flat ? "" : " is-away"}`}>
+              {KINGDOM.filter((item) => live.has(item.id)).map((item) => {
+                const at = live.get(item.id)!;
+                return (
+                  <button key={item.id} type="button" aria-pressed={chosen === item.id} onClick={() => pick(item.id)} data-testid={`map-row-${item.id}`}>
+                    <span>{item.name}</span><em>{item.voice ? `${at.people} pe voce` : at.messages}</em>
+                    <i style={{ "--w": `${fullness(at, item.voice)}%` } as React.CSSProperties} />
+                  </button>
+                );
+              })}
+            </div>
           </div>
           {growth ? (
             <section className="kmap-grow" data-testid="map-growth">
@@ -231,6 +297,22 @@ export function MapPage() {
           ) : null}
         </nav>
       ) : null}
+      {mode !== "map" ? (
+        <PlayPanel mode={mode} got={progress.got.length} clock={clock} power={power} onStop={stop}>
+          {hunt.said ?? (map?.treasure ? <>Comoara zilei: „{map.treasure.hint}”{hunt.login === "out" ? <> <a href={TREASURE_LOGIN_URL}>Conectează-te ca să vezi cufărul</a></> : null}</> : null)}
+        </PlayPanel>
+      ) : null}
+      {mode === "walk" && near && live.has(near) && !result ? (
+        <div className="kmap-near" data-testid="map-near"><b>{PLACE_NAMES[near]}</b><span>{live.get(near)!.channel}</span><a href={live.get(near)!.url} target="_blank" rel="noopener noreferrer">Deschide canalul</a></div>
+      ) : null}
+      {mode === "ride" && TOUCH && !result ? (
+        <div className="kmap-pads">
+          <button type="button" onPointerDown={() => world.current?.fire()}>Foc</button>
+          <button type="button" className="is-main" onContextMenu={(event) => event.preventDefault()} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); world.current?.boost(true); }} onPointerUp={() => world.current?.boost(false)} onPointerCancel={() => world.current?.boost(false)}>Avânt</button>
+        </div>
+      ) : null}
+      {result ? <ResultCard result={result} news={quests.news} busy={quests.busy} paying={Boolean(map?.quests)} onAgain={() => start("ride")} onClose={() => { quests.seen(); if (result.kind === "zbor") stop(); else setResult(null); }} /> : null}
+      {hint && !result && !(mode === "map" && (spot || place || follow)) ? <p className="kmap-hint" role="status">{hint}</p> : null}
       {place && here ? (
         <section className="kmap-card" aria-label={place.name} data-testid="map-card">
           <h2>{place.name}</h2>
@@ -254,19 +336,25 @@ export function MapPage() {
       ) : null}
       {follow && map ? <DragonCard boosts={map.boosts} onClose={() => world.current?.follow(false)} /> : null}
       {spot && home ? <HomeCard key={home.id} home={home} me={me} now={now} onClose={() => setSpot({ isle: home.isle, home: null })} onDecorate={(style) => void decorate(home, style)} onBuild={(id) => void build(home, id)} onVisit={(gift) => void leaveGift(home, gift)} /> : null}
+      <a className="kmap-join-top" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe server</a>
       <div className="kmap-bar">
-        <a className="kmap-cta" href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe server</a>
-        {flat ? null : (
+        {flat || closed || mode !== "map" ? null : (
           <>
-            {isles ? <button type="button" className="kmap-cartier" onClick={() => (spot ? leave() : (setChosen(null), setSpot({ isle: 0, home: null })))} data-testid="map-cartier">{spot ? "Înapoi la regat" : "Casele membrilor"}</button> : null}
-            {map && !closed ? <button type="button" className="kmap-mine" disabled={me.busy} onClick={() => void openMine()} data-testid="map-mine">Casa mea</button> : null}
-            <button type="button" className="kmap-dragon" aria-pressed={follow} onClick={() => world.current?.follow(!follow)} data-testid="map-dragon">Dragonul</button>
-            <div className="kmap-zoom">
-              <button type="button" aria-label="Apropie" onClick={() => world.current?.zoom(1)}>+</button>
-              <button type="button" aria-label="Depărtează" onClick={() => world.current?.zoom(-1)}>−</button>
-              <button type="button" onClick={() => { setChosen(null); leave(); }}>Tot regatul</button>
-            </div>
+            <button type="button" className="kmap-cta kmap-game" disabled={!known} onClick={() => start("walk")} data-testid="map-walk">Plimbă-te</button>
+            <button type="button" className="kmap-btn kmap-game" disabled={!known} onClick={() => start("ride")} data-testid="map-ride">Zboară pe dragon</button>
+            {isles ? <button type="button" className="kmap-btn kmap-cartier" onClick={() => (spot ? leave() : (setChosen(null), setSpot({ isle: 0, home: null })))} data-testid="map-cartier">{spot ? "Înapoi la regat" : "Casele membrilor"}</button> : null}
+            {map ? <button type="button" className="kmap-btn kmap-mine" disabled={me.busy} onClick={() => void openMine()} data-testid="map-mine">Casa mea</button> : null}
           </>
+        )}
+        {mode === "map" ? <a className={flat || closed ? "kmap-cta" : "kmap-btn kmap-join-bar"} href={DISCORD_INVITE} target="_blank" rel="noopener noreferrer">Intră pe server</a> : null}
+        {flat || mode === "ride" ? null : (
+          <div className="kmap-zoom">
+            <button type="button" aria-label="Învârte spre stânga" onClick={() => world.current?.turn(-1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.4-5.3M5 4v4.2h4.2" /></svg></button>
+            <button type="button" aria-label="Învârte spre dreapta" onClick={() => world.current?.turn(1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.4-5.3M19 4v4.2h-4.2" /></svg></button>
+            <button type="button" aria-label="Apropie" onClick={() => world.current?.zoom(1)}>+</button>
+            <button type="button" aria-label="Depărtează" onClick={() => world.current?.zoom(-1)}>−</button>
+            {mode === "map" ? <button type="button" onClick={() => { setChosen(null); leave(); }}>Tot regatul</button> : null}
+          </div>
         )}
       </div>
     </div>

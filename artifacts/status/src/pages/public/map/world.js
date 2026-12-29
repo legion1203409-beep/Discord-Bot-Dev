@@ -7,6 +7,15 @@ import { createDragon } from './dragon';
 import { HOMES_MAX, ISLANDS_MAX, buildIsland, islandSpots } from './village';
 import { BUILDINGS } from './growth';
 import { KINGDOM } from './places';
+import { createSky } from './sky';
+import { createCourse } from './course';
+import { createHero, createSparks } from './hero';
+import { cutBox, cutCircle, keepReachable, makeGrid, nearest, sparkSpots } from './paths';
+import { RING_COUNT, SPARKS } from './quests';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 /* Culorile fiecărui anotimp: pământul (trei nuanțe), drumul, copacii și ce cade din cer. */
 const SEASONS = {
@@ -18,11 +27,26 @@ const SEASONS = {
 /* Când răsare și apune soarele. */
 const SUN = { iarna: [7.7, 17.2], primavara: [6.6, 19.8], vara: [5.7, 21.2], toamna: [7, 18.6] };
 
+/** Unghiul camerei; distanțele sunt gândite la 26 de grade, deci `NEAR` le potrivește. */
+const LENS = 40, NEAR = Math.tan(13 * Math.PI / 180) / Math.tan(LENS / 2 * Math.PI / 180);
+
+/* Zidurile locurilor: dreptunghiuri (mijloc, jumătate de lățime, de adâncime) și stâlpi (mijloc, rază), față de mijlocul locului; apoi unde e ușa. */
+const WALLS = { castel: [[0, 0, 3.95, 3.4]], taverna: [[.6, .1, 2.45, 1.5]], galeria: [[0, 0, 1.75, 1.35]], hanul: [[.4, .1, 2.2, 1.45]], solia: [[.3, -.1, 1.6, 1.2]], poarta: [[-2.7, 0, 1.45, .45], [2.7, 0, 1.45, .45]] };
+const POSTS = {
+  piata: [[0, 0, .95], ...Array.from({ length: 6 }, (_, i) => [Math.cos(i / 6 * 6.2832 + .3) * 1.9, Math.sin(i / 6 * 6.2832 + .3) * 1.9, .72])], turnul: [[0, 0, 1.55]], sfatul: [[0, 0, 1.95]], poarta: [[-1.25, 0, .86], [1.25, 0, .86]],
+  arena: Array.from({ length: 18 }, (_, i) => i).filter((i) => i !== 4 && i !== 5).map((i) => [Math.cos(i / 18 * 6.2832) * 2.4, Math.sin(i / 18 * 6.2832) * 2.4, .66]),
+};
+const DOORS = { castel: [0, 4.1], taverna: [0, 2.2], piata: [0, 3.1], galeria: [0, 2], arena: [0, 1], hanul: [-.4, 2.1], poarta: [0, -1.7], turnul: [0, 2.2], sfatul: [0, 2.6], solia: [0, 1.8] };
+const TURNS = { castel: .12, taverna: .35, piata: .2, galeria: -.25, arena: 0, hanul: .5, poarta: .35, turnul: .3, sfatul: 0, solia: .45 };
+/* Plimbarea pornește de lângă Poartă, dintr-un loc deschis; apoi de unde te-ai oprit ultima dată. */
+const START = [12.8, 9.2];
+let leftAt = null;
+
 /** Pornește harta în `host`; aruncă o eroare dacă browserul nu are WebGL. */
-export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreasure }, look) {
+export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreasure, onMode, onNear, onSpark, onRide }, look) {
   const S = SEASONS[look.season], xmas = look.holiday === 'craciun', spooky = look.holiday === 'halloween', has = (id) => BUILDINGS.findIndex((item) => item.id === id) < look.built;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const gl = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const gl = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   const stop = new AbortController(), on = (target, type, fn, options) => target.addEventListener(type, fn, { ...options, signal: stop.signal });
   const PLACES = KINGDOM.map((p) => ({ ...p, open: false, n: 0, people: 0, last: null, heat: 0, pulse: 0 }));
   const heatOf = (p) => !p.open ? 0 : 1 - Math.exp(-(p.voice ? p.people / 4.5 : p.n / 42));
@@ -30,7 +54,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const pins = PLACES.map((p) => {
     const el = document.createElement('button'), name = document.createElement('b'), channel = document.createElement('span');
     el.type = 'button'; el.className = 'kmap-pin'; el.tabIndex = -1; el.dataset.off = '1'; name.textContent = p.name; el.append(name, channel);
-    on(el, 'click', () => onChoose(p.id)); pinHost.append(el); return el;
+    on(el, 'click', () => (walking ? goTo(p.id) : onChoose(p.id))); pinHost.append(el); return el;
   });
   let dead = false;
   let seed = 7;
@@ -44,12 +68,12 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   host.prepend(gl.domElement);
   gl.domElement.setAttribute('role', 'img'); gl.domElement.setAttribute('aria-label', 'Harta 3D a regatului; locurile sunt și în listă');
   const scene = new T.Scene();
-  const cam = new T.PerspectiveCamera(26, 1, 1, 260);
+  const cam = new T.PerspectiveCamera(LENS, 1, 1.5, 900);
   const hemi = new T.HemisphereLight(0xa99be0, 0x4a2a30, 1.15); scene.add(hemi);
   const moon = new T.DirectionalLight(0xc3c4ff, 2.3);
   moon.position.set(-24, 34, 8); moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 5, far: 90 });
-  moon.shadow.bias = -.0012; moon.shadow.normalBias = .14; scene.add(moon);
+  moon.shadow.bias = -.0016; moon.shadow.normalBias = .32; scene.add(moon);
 
   /* Drumuri și râul de lavă */
   const at = (id) => { const p = PLACES.find((q) => q.id === id); return [p.x, p.z]; };
@@ -124,7 +148,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       if (i) tri(grid[i][j], grid[i][k], grid[i + 1][j]);
       tri(grid[i][k], grid[i + 1][k], grid[i + 1][j]);
     }
-    const cliff = [col('#4a3a4c'), col('#3a2c40'), col('#2a1f33'), col('#1e1628')];
+    const cliff = [col('#8d7484'), col('#77607a'), col('#5f4a68'), col('#4a3858')];
     let up = grid[R];
     [[-1.6, .97], [-4.6, .86], [-8.4, .62], [-13, .2]].forEach(([y, k], q) => {
       const low = up.map(([, , ], j) => { const a = j / A * Math.PI * 2, r = edge(a) * k * (1 + Math.sin(j * 1.7 + q) * .035 + rnd(-.03, .03)); return [Math.cos(a) * r, y + rnd(-.6, .6), Math.sin(a) * r]; });
@@ -147,7 +171,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       void main(){vec2 p=vec2(u.x*3.,u.y*2.-t*.55);float a=n(p*2.+n(p*3.+t*.2)*1.6),c=smoothstep(.35,.75,a);
       float e=1.-pow(abs(u.x*2.-1.),4.);vec3 k=mix(vec3(.55,.07,.02),mix(vec3(1.,.32,.05),vec3(1.,.82,.36),smoothstep(.6,1.,a)),c);
-      gl_FragColor=vec4(k*(.45+.75*e),1.);}`,
+      k*=.45+.75*e;gl_FragColor=vec4(k*k*(1.+1.5*c),1.);}`,
   });
   {
     const v = [], u = [], N = 110, pts = RIVER.getSpacedPoints(N), row = [];
@@ -247,7 +271,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
   const glowMat = (c, o) => ({ map: blob, color: c, opacity: o, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
   for (const p of PLACES) {
-    const win = bag(), turn = { castel: .12, taverna: .35, piata: .2, galeria: -.25, arena: 0, hanul: .5, poarta: .35, turnul: .3, sfatul: 0, solia: .45 }[p.id];
+    const win = bag(), turn = TURNS[p.id];
     DRAW[p.id](kit(p.x, p.y - .06, p.z, turn, still, win));
     p.glass = new T.MeshBasicMaterial({ color: 0xffffff }); const w = mesh(win, p.glass); w.geometry.deleteAttribute('color'); scene.add(w);
     p.light = new T.PointLight(0xff9a50, 0, p.r * 4.4, 1.6); p.light.position.set(p.x + .9, p.y + 2.1, p.z + p.r * .85); scene.add(p.light);
@@ -267,11 +291,11 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     k.house(1.05 * s, .85 * s, 1.1 * s, 0, 0, [PLASTER, '#a68f8f', '#b59a86'][i % 3], [RED, SLATE, '#7a4a3c', '#5d5a86'][i % 4]); k.win(-.2 * s, .45 * s, .57 * s, .2, .24); if (i % 2) k.win(.24 * s, .45 * s, .57 * s, .2, .24); k.box(.16, .5, .16, .3 * s, 1.1 * s, -.2, STONE2);
   }
   const homeGlass = new T.MeshBasicMaterial(); { const w = mesh(homeWin, homeGlass); w.geometry.deleteAttribute('color'); scene.add(w); }
-  const bulbs = []; let trees = 0;
+  const bulbs = [], grove = []; let trees = 0;
   for (let i = 0; i < 4000 && trees < 330; i++) {
     const a = rnd(0, Math.PI * 2), r = 19 * Math.sqrt(rnd(.02, 1)), x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (!free(x, z, .5) || roadGap(x, z) < .95 || homes.some(([h, q]) => Math.hypot(h - x, q - z) < 1.1) || noise(x * 1.2, z * 1.2) < -.12) continue;
-    trees++; const s = rnd(.65, 1.25), y = ground(x, z), c = S.pines[i % S.pines.length], k = kit(x, y - .1, z, rnd(0, 6), town, null);
+    trees++; const s = rnd(.65, 1.25); grove.push([x, z, .36 * s + .1]); const y = ground(x, z), c = S.pines[i % S.pines.length], k = kit(x, y - .1, z, rnd(0, 6), town, null);
     if (S.leafy && rnd() < S.share) { const f = S.leafy[Math.floor(rnd(0, 4))]; k.tube(.09 * s, .8 * s, 0, 0, 0, WOOD2, .07 * s, 5); for (const [q, h, dx, dz] of [[.5, 1.1, 0, 0], [.36, .9, .3, .12], [.34, 1, -.27, -.14]]) add(town, new T.IcosahedronGeometry(q * s, 0), f, new T.Matrix4().makeRotationY(i).setPosition(x + dx * s, y + h * s, z + dz * s), .1); continue; }
     if (xmas && trees % 3 === 0) for (let q = 0; q < 6; q++) { const t = q / 6, w = ((1 - t) * .62 + .07) * s; bulbs.push([x + Math.cos(q * 2.4) * w, y + (.45 + t * 1.05) * s, z + Math.sin(q * 2.4) * w]); }
     k.tube(.08 * s, .4 * s, 0, 0, 0, WOOD2, .07 * s, 5); k.cone(.55 * s, .95 * s, 0, .3 * s, 0, c, 6); k.cone(.4 * s, .85 * s, 0, .85 * s, 0, c, 6);
@@ -368,13 +392,13 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const approach = (i) => { if (close?.i === i) return; if (close) { far[close.i].group.visible = true; drop(close.group); close = null; } if (i !== null) { close = { i, ...settle(i, false) }; far[i].group.visible = false; } shadeAt(i === null ? null : isles[i]); };
   for (const b of [still, town]) { const m = mesh(b, new T.MeshLambertMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = true; scene.add(m); }
 
-  /* Lumina vulcanului, ceața de sub insulă, stelele */
+  /* Felinarul omulețului stă stins până pleci la plimbare */
+  const heroLight = new T.PointLight(0xffa04a, 0, 9.5, 1.6); scene.add(heroLight);
+  /* Lumina vulcanului */
   const volcano = new T.PointLight(0xff5a24, 90, 17, 1.7); volcano.position.set(-12.4, 8.4, -10.6); scene.add(volcano);
-  const plume = new T.Sprite(new T.SpriteMaterial(glowMat(0xff5a2a, .55))); plume.position.set(-12.4, 7, -10.6); plume.scale.setScalar(9); scene.add(plume);
+  const plume = new T.Sprite(new T.SpriteMaterial(glowMat(0xff5a2a, .55))); plume.position.set(-12.4, 7, -10.6); plume.scale.setScalar(11); scene.add(plume);
   for (let i = 0; i < 7; i++) { const l = new T.PointLight(0xff5320, 9, 5.5, 1.8), p = RIVER.getPointAt(.16 + i * .115); l.position.set(p.x, ground(p.x, p.z) + 1, p.z); if (i % 2) scene.add(l); const s = new T.Sprite(new T.SpriteMaterial(glowMat(0xff4a1c, .2))); s.position.copy(l.position); s.scale.setScalar(4.6); scene.add(s); }
-  const mist = Array.from({ length: 16 }, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({ map: blob, color: i % 3 ? 0x8a6a94 : 0xb0707c, opacity: .34, transparent: true, depthWrite: false })); const a = i / 16 * 6.283; s.userData = { a, r: rnd(15, 27), y: rnd(-13, -6.5) }; s.scale.set(rnd(20, 32), rnd(6, 10), 1); scene.add(s); return s; });
   const cloud = (n, size, color, opacity) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); const m = new T.Points(g, new T.PointsMaterial({ size, map: blob, color, opacity, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); m.frustumCulled = false; scene.add(m); return m; };
-  let stars; { const s = stars = cloud(420, .9, 0xe8dcff, .85), a = s.geometry.attributes.position; for (let i = 0; i < 420; i++) { const t = rnd(0, 6.283), r = rnd(70, 110); a.setXYZ(i, Math.cos(t) * r, rnd(-34, 50), Math.sin(t) * r); } }
 
   /* Beculețele de Crăciun, în două rânduri care clipesc pe rând */
   const strings = [0, 1].map((half) => {
@@ -406,6 +430,21 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   bodies.frustumCulled = heads.frustumCulled = false; for (let i = 0; i < MAXW; i++) bodies.setColorAt(i, col(['#b5483f', '#6d74b8', '#c99a55', '#5f9488', '#9a6bb0', '#d8c7bd'][i % 6]));
   scene.add(bodies, heads); const lamps = cloud(MAXW, 1.15, 0xffb765, .9);
   const deckY = (x, z) => { const [a, b] = BRIDGE; return x < a[0] + .3 && x > b[0] - .3 && Math.abs(z - (a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]))) < 1 ? Math.max(1, ground(x, z)) : ground(x, z); };
+  const onDeck = (x, z, wide) => { const [a, b] = BRIDGE, dx = b[0] - a[0], dz = b[1] - a[1], far = Math.hypot(dx, dz), k = ((x - a[0]) * dx + (z - a[1]) * dz) / far; return k > -.3 && k < far + .3 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / far < wide; };
+  const footing = (x, z) => (onDeck(x, z, .62) ? Math.max(.98, ground(x, z)) : ground(x, z));
+  /** Un punct de lângă un loc, dat față de clădirea lui. */
+  const beside = (p, x, z) => { const c = Math.cos(TURNS[p.id]), s = Math.sin(TURNS[p.id]); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
+  /** Pe unde poate merge omulețul: nu prin lavă, ziduri și copaci, nu pe pante prea mari. Se socotește o dată, când e nevoie. */
+  let paths = null;
+  const walkable = () => paths ??= (() => {
+    const g = makeGrid(.36, 112, (x, z) => {
+      if (Math.hypot(x, z) > edge(Math.atan2(z, x)) - .7) return false; if (onDeck(x, z, .47)) return true; if (near(riverPts, x, z) < 1.2) return false;
+      const y = ground(x, z); return Math.hypot(ground(x + .4, z) - y, ground(x, z + .4) - y) < .5;
+    });
+    for (const p of PLACES) { for (const [x, z, w, d] of WALLS[p.id] ?? []) cutBox(g, ...beside(p, x, z), TURNS[p.id], w, d); for (const [x, z, q] of POSTS[p.id] ?? []) cutCircle(g, ...beside(p, x, z), q); }
+    for (const [x, z] of homes) cutCircle(g, x, z, .82); for (const [x, z, q] of grove) cutCircle(g, x, z, q); for (const [x, z, q] of TAKEN) cutCircle(g, x, z, x === TREE[0] ? 1.35 : q * .9);
+    return keepReachable(g, ...beside(PLACES.find((p) => p.id === 'poarta'), 0, -1.7));
+  })();
   const nextRoad = (node, not) => {
     const open = ROADS.filter((r) => r !== not && (r.a === node || r.b === node)); if (!open.length) return not;
     const pull = open.map((r) => { const p = PLACES.find((q) => q.id === (r.a === node ? r.b : r.a)); return .25 + (p ? p.heat : .5); });
@@ -440,8 +479,8 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     const hit = new T.Raycaster(cam.position.clone(), to.sub(cam.position).normalize(), 0, far - .7).intersectObjects(solid, false); return !hit.length;
   };
   /* Camera: tragi, apropii, zbori la un loc */
-  const wideView = villagers.length ? { d: Math.min(150, (has('cetatea') ? 116 : 110) + (isles.length - 1) * 9), x: has('cetatea') ? 2.4 : 6.4, y: -.6, z: has('cetatea') ? 1.6 : -.6 } : {}, HOME = { a: .62, p: .62, d: has('cetatea') ? 92 : 80, x: has('cetatea') ? -3.7 : 0, y: has('cetatea') ? .1 : .9, z: has('cetatea') ? 2.7 : 0, ...wideView }, goal = { ...HOME }, eye = { ...HOME, a: calm ? .62 : .95, d: calm ? HOME.d : 112 };
-  let W = 1, H = 1, fit = 1, shift = 0, idle = 0;
+  const wideView = villagers.length ? { d: Math.min(150, (has('cetatea') ? 116 : 110) + (isles.length - 1) * 9), x: has('cetatea') ? 2.4 : 6.4, y: -.6, z: has('cetatea') ? 1.6 : -.6 } : {}, HOME = { a: .62, p: .3, d: (has('cetatea') ? 92 : 80) * (look.hello ? 1.1 : 1), x: has('cetatea') ? -3.7 : 0, y: has('cetatea') ? .1 : .9, z: has('cetatea') ? 2.7 : 0, ...wideView }, goal = { ...HOME }, eye = { ...HOME, a: calm ? .62 : 1.9, p: calm ? HOME.p : .1, d: calm ? HOME.d : 190 };
+  let W = 1, H = 1, fit = 1, idle = 0;
   let quarter = false, visited = null;
   /* Etichetele caselor: 36 de butoane, refolosite pe fiecare insulă */
   let resident = [];
@@ -449,6 +488,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const enter = (i) => { approach(i); resident = i === null ? [] : close.homes; tags.forEach((el, k) => { const q = resident[k]; el.dataset.off = 1; tagSize[k][0] = 0; if (q) { el.firstChild.textContent = q.star ? `★ ${q.name}` : q.name; el.lastChild.textContent = `nivel ${q.level}`; el.dataset.mine = q.mine ? 1 : 0; } }); };
   const near2 = (a) => a + Math.round((goal.a - a) / 6.28319) * 6.28319; // drumul scurt al camerei
   const visit = (go, i = null, isle = 0) => {
+    if (playing()) { stopPlay(); onMode?.('map'); }
     quarter = go; visited = null; idle = 0; if (!go || !isles.length) return; if (follow) { follow = false; onFollow(false); } chosen = null;
     const who = i === null ? null : villagers.find((q) => q.index === i), at = Math.min(who?.isle ?? isle, isles.length - 1), spot = isles[at], tall = W / H < .8; enter(at); visited = who ? resident.find((q) => q.index === i) : null;
     Object.assign(goal, visited ? { x: visited.x, y: visited.y + visited.top * .4, z: visited.z, d: 19, p: .66, a: near2(Math.atan2(visited.x - spot.x, visited.z - spot.z)) } : { x: spot.x, y: spot.y, z: spot.z, d: tall ? 58 : 50, p: tall ? .95 : .74 }); wake();
@@ -460,6 +500,14 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const dragon = createDragon({
     scene, armor: look.armor, big: true, bag, add, mesh, col, clamp, smooth, cloud,
     path: [[16, 9.6, 1], [11, 10.6, 11], [0, 9, 14.5], [-11, 9.4, 10.5], [-17, 11, -1], [-17, 12.6, -11], [-9, 13.6, -18], [2, 15.6, -19], [12, 13.6, -13]],
+    keep: (q, dt) => { // nu intră în pământ, în turnuri sau în nori și nu pleacă prea departe
+      const { p } = q, far = Math.hypot(p.x, p.z), over = far < edge(Math.atan2(p.z, p.x)) + 1; let low = over ? ground(p.x, p.z) + 2.7 * dragon.size : -8;
+      if (over) { for (const c of PLACES) if (Math.hypot(p.x - c.x, p.z - c.z) < c.r + 1.6) low = Math.max(low, c.y + c.top + 1.4); if (Math.hypot(p.x + 12.4, p.z + 10.6) < 4.5) low = Math.max(low, 11.5); }
+      for (const c of isles) if (Math.hypot(p.x - c.x, p.z - c.z) < 16.5) low = Math.max(low, c.y + 6);
+      if (walking) low = 24 + dragon.size * 4; // cât te plimbi, stă deasupra camerei
+      if (p.y < low) { p.y += (low - p.y) * Math.min(1, dt * 4); q.pitch += Math.max(0, .15 - q.pitch) * Math.min(1, dt * 7); } if (p.y > 29 && !walking) { p.y += (29 - p.y) * Math.min(1, dt * 4); q.pitch = Math.min(q.pitch, 0); }
+      const end = Math.max(42, LIMIT + 4); if (far > end) q.yaw += clamp(wrap(Math.atan2(-p.x, -p.z) - q.yaw), -1, 1) * dt * Math.min(2.4, (far - end) * .4);
+    },
     moved: ({ x, z }) => { const over = Math.hypot(x, z) < edge(Math.atan2(z, x) + (z < 0 ? Math.PI * 2 : 0)) - 1.5; shade.visible = over; if (over) shade.position.set(x + 2, Math.max(ground(x + 2, z), .4) + .5, z); },
   });
   /* Statuia: dragonul de acum, încremenit în aur */
@@ -480,84 +528,228 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   /* Eticheta care zboară cu dragonul; apăsată, îl urmărești */
   const wyrm = document.createElement('button'), wyrmName = document.createElement('b'), wyrmText = document.createElement('span'); let wyrmSize = [0, 0];
   wyrm.type = 'button'; wyrm.className = 'kmap-pin kmap-wyrm-tag'; wyrm.tabIndex = -1; wyrm.dataset.off = '1'; wyrmName.textContent = 'Dragonul'; wyrm.append(wyrmName, wyrmText); on(wyrm, 'click', () => track(true)); pinHost.append(wyrm);
-  const track = (go) => { leave(); follow = go; onFollow(go); if (go) { if (chosen) { onChoose(null); follow = true; onFollow(true); } dragon.next = Math.min(dragon.next, 1.2); Object.assign(goal, { d: (W / H < .8 ? 40 : 29) * Math.max(1, dragon.size * .92), p: .26 }); wake(); } else Object.assign(goal, HOME, { a: goal.a }); };
+  const track = (go) => { if (playing()) { stopPlay(); onMode?.('map'); } leave(); follow = go; onFollow(go); if (go) { if (chosen) { onChoose(null); follow = true; onFollow(true); } dragon.next = Math.min(dragon.next, 1.2); Object.assign(goal, { d: (W / H < .8 ? 40 : 29) * Math.max(1, dragon.size * .92), p: .26 }); wake(); } else Object.assign(goal, HOME, { a: goal.a }); };
 
-  const zoom = (k) => { goal.d = clamp(goal.d * k, 13, isles.length > 3 ? 260 : 170); idle = 0; wake(); };
-  const cv = gl.domElement, touch = new Map(); let moved = 0, pinch = 0;
-  on(cv, 'pointerdown', (e) => { cv.setPointerCapture(e.pointerId); touch.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; pinch = 0; });
+  /* Mișcarea: cu un deget muți harta (sau conduci), cu două o învârți și o apropii; la fel cu mouse-ul, rotița și tastele */
+  const cv = gl.domElement, touch = new Map(), held = new Set(), lens = { x: 0, y: 0 }, stick = { x: 0, y: 0, ox: 0, oy: 0, id: null }; let moved = 0, pinch = null, sweep = [0, 0], spin = true, lastTap = [0, 0, 0];
+  const playing = () => walking || riding, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const stickEl = document.createElement('div'); stickEl.className = 'kmap-stick'; stickEl.dataset.off = '1'; stickEl.append(document.createElement('i')); pinHost.append(stickEl);
+  const LIMIT = isles.length ? Math.max(...isles.map((q) => Math.hypot(q.x, q.z))) + 8 : 20;
+  /** Mută privirea; `now` = pe loc, altfel alunecă până acolo. */
+  const roam = (X, Z, now) => {
+    const c = quarter && close ? isles[close.i] : { x: 0, z: 0 }, lim = quarter ? 13 : LIMIT, k = Math.min(1, lim / Math.max(1e-3, Math.hypot(goal.x + X - c.x, goal.z + Z - c.z))), x = c.x + (goal.x + X - c.x) * k, z = c.z + (goal.z + Z - c.z) * k;
+    if (now) { eye.x += x - goal.x; eye.z += z - goal.z; } goal.x = x; goal.z = z; visited = null;
+    if (!quarter) { const low = smooth(66, 28, goal.d), over = Math.hypot(x, z) < 18.5; goal.y = HOME.y + ((over ? ground(x, z) : 0) - HOME.y) * low; }
+  };
+  /** Locul de pe planul hărții care se vede într-un punct al ecranului; `null` = e cer acolo. */
+  const under = (px, py) => { const o = cam.position; V.set(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(o).normalize(); return V.y > -.1 ? null : [o.x - V.x * (o.y - eye.y) / V.y, o.z - V.z * (o.y - eye.y) / V.y]; };
+  const reach = (d) => d * (1 + (fit - 1) * smooth(20, 80, d));
+  /** Trage harta cu atâția pixeli, până în (px, py); ce era sub deget rămâne sub deget. */
+  const pan = (dx, dy, now, px = W / 2, py = H / 2) => { let a = under(px - dx, py - dy), b = under(px, py); if (!a || !b) { a = under(W / 2 - lens.x - dx, H / 2 - lens.y - dy); b = under(W / 2 - lens.x, H / 2 - lens.y); } if (a && b) roam(a[0] - b[0], a[1] - b[1], now); idle = 0; wake(); };
+  const twist = (dx, dy) => { goal.a -= dx * .0055; if (Math.abs(dy) > 1) byHand = true; if (!riding) goal.p = clamp(goal.p + dy * .003, .12, 1.15); idle = 0; wake(); };
+  /** Apropie de `k` ori și învârte cu `turn` în jurul punctului (px, py); ce era în `from` ajunge acolo. */
+  const zoom = (k, px, py, turn = 0, from = [px, py]) => {
+    goal.d = walking ? clamp(goal.d * k, 15, 60) : clamp(goal.d * k, 13, isles.length > 3 ? 260 : 170); goal.a += turn; idle = 0; spin = false; wake(); if (px === undefined || playing() || follow || look.hello) return;
+    const a = under(...from), b = under(px, py), t = reach(goal.d) / reach(eye.d), c = Math.cos(turn) * t, n = Math.sin(turn) * t; if (a && b) roam(a[0] - (b[0] - eye.x) * c - (b[1] - eye.z) * n - goal.x, a[1] - (b[1] - eye.z) * c + (b[0] - eye.x) * n - goal.z, false);
+  };
+  const stickTo = (x, y) => { const dx = x - stick.ox, dy = y - stick.oy, far = Math.hypot(dx, dy), k = far > 58 ? 58 / far : 1; stick.x = far < 7 ? 0 : dx * k / 58; stick.y = far < 7 ? 0 : -dy * k / 58; stick.ox += dx * (1 - k); stick.oy += dy * (1 - k); const q = cv.getBoundingClientRect(); stickEl.dataset.off = 0; stickEl.style.transform = `translate(${stick.ox - q.left}px,${stick.oy - q.top}px)`; stickEl.firstChild.style.transform = `translate(${stick.x * 40}px,${-stick.y * 40}px)`; wake(); };
+  const freeStick = () => { stick.id = null; stick.x = stick.y = 0; stickEl.dataset.off = 1; };
+  /** Două degete: dacă merg împreună în sus sau în jos, înclină; altfel apropie și învârte. Se hotărăște din primii pixeli. */
+  const fingers = () => {
+    const [a, b] = [...touch.values()], box = cv.getBoundingClientRect(), now = { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), a: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2 - box.left, y: (a.y + b.y) / 2 - box.top };
+    if (!pinch) { pinch = { ...now, how: null }; for (const k of ['x', 'z', 'a', 'd']) goal[k] = eye[k]; return; }
+    const up = now.y - pinch.y, turn = wrap(now.a - pinch.a), open = Math.abs(now.d - pinch.d) + Math.abs(turn) * now.d;
+    if (!pinch.how) { if (Math.max(Math.abs(up), open) < 14) return; pinch.how = Math.abs(up) > open * 1.4 ? 'tilt' : 'zoom'; }
+    if (pinch.how === 'tilt') { byHand = true; goal.p = clamp(goal.p + up * .005, .12, 1.15); idle = 0; wake(); }
+    else { zoom(pinch.d / now.d, now.x, now.y, turn, [pinch.x, pinch.y]); for (const k of ['x', 'z', 'a', 'd']) eye[k] = goal[k]; place(); }
+    Object.assign(pinch, now);
+  };
+  on(cv, 'contextmenu', (e) => e.preventDefault());
+  on(cv, 'pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId); touch.set(e.pointerId, { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey }); pinch = null; sweep = [0, 0]; spin = false; entry = 0;
+    if (touch.size === 1) { moved = 0; Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY }); } else { moved = 99; if (!riding) freeStick(); }
+  });
   on(cv, 'pointermove', (e) => {
     const was = touch.get(e.pointerId); if (!was) return;
-    const dx = e.clientX - was[0], dy = e.clientY - was[1]; touch.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy); idle = 0;
-    if (touch.size > 1) { const [a, b] = [...touch.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(pinch / d); pinch = d; return; }
-    goal.a -= dx * .0055; goal.p = clamp(goal.p + dy * .003, .3, 1.15); wake();
+    const dx = e.clientX - was.x, dy = e.clientY - was.y; was.x = e.clientX; was.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); idle = 0;
+    if (touch.size > 1 && !riding) return void fingers();
+    if (moved < 6) return; if (was.turn) return twist(dx, dy); if (playing()) return void (e.pointerId === stick.id && stickTo(e.clientX, e.clientY));
+    if (follow || look.hello) return twist(dx, dy); sweep = [sweep[0] * .6 + dx * .4, sweep[1] * .6 + dy * .4]; pan(dx, dy, true, ...inside(e));
   });
+  const inside = (e) => { const q = cv.getBoundingClientRect(); return [e.clientX - q.left, e.clientY - q.top]; };
+  const onScreen = (x, y, z) => { V.set(x, y, z).project(cam); return [(V.x * .5 + .5) * W, (-V.y * .5 + .5) * H]; };
+  /** Locul de pe pământ de sub deget. */
+  const groundAt = (px, py) => {
+    const from = cam.position, dir = new T.Vector3(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(cam).sub(from).normalize(), q = new T.Vector3();
+    for (let s = 2; s < 170; s += .25) { q.copy(from).addScaledVector(dir, s); if (q.y < -4) return null; if (Math.hypot(q.x, q.z) < 19.6 && q.y < footing(q.x, q.z)) return [q.x, q.z]; } return null;
+  };
   const lift = (e) => {
-    if (!touch.delete(e.pointerId) || e.type !== 'pointerup' || moved > 8) return;
-    const r = cv.getBoundingClientRect(); let best = null, d = 64;
-    if (chest && !quarter) { V.copy(chest.position).setY(chest.position.y + .35).project(cam); if (Math.hypot((V.x * .5 + .5) * r.width - e.clientX + r.left, (-V.y * .5 + .5) * r.height - e.clientY + r.top) < Math.max(20, 900 / eye.d) && chestInSight()) return onTreasure?.(); }
-    for (const p of quarter ? [] : PLACES) { if (!p.open) continue; V.set(p.x, p.y + p.top * .3, p.z).project(cam); const q = Math.hypot((V.x * .5 + .5) * r.width - e.clientX + r.left, (-V.y * .5 + .5) * r.height - e.clientY + r.top); if (q < d) { d = q; best = p; } }
+    const was = touch.get(e.pointerId); if (!touch.delete(e.pointerId)) return; pinch = null; if (e.pointerId === stick.id) freeStick();
+    if (e.type !== 'pointerup') return; if (moved > 8) { if (!touch.size && !playing() && !follow && !look.hello && !was.turn && Math.hypot(...sweep) > 1.5) pan(sweep[0] * 8, sweep[1] * 8, false, ...inside(e)); return; }
+    const [px, py] = inside(e), gap = (x, y, z) => { const [a, b] = onScreen(x, y, z); return Math.hypot(a - px, b - py); };
+    if (riding) { dragon.fire = 1; return; }
+    if (walking) {
+      if (chest && gap(chest.position.x, chest.position.y + .35, chest.position.z) < 34) return void hero.goTo(chest.position.x, chest.position.z);
+      const to = groundAt(px, py), p = PLACES.map((q) => [gap(q.x, q.y + q.top * .3, q.z), q]).filter(([, q]) => q.open).sort((a, b) => a[0] - b[0])[0]; if (to && !(p && p[0] < 26)) hero.goTo(...to); else if (p && p[0] < 60) goTo(p[1].id); return wake();
+    }
+    if (performance.now() - lastTap[0] < 330 && Math.hypot(px - lastTap[1], py - lastTap[2]) < 34) { lastTap = [0, 0, 0]; return zoom(.55, px, py); } lastTap = [performance.now(), px, py];
+    let best = null, d = 64;
+    if (chest && !quarter && gap(chest.position.x, chest.position.y + .35, chest.position.z) < Math.max(20, 900 / eye.d) && chestInSight()) return onTreasure?.();
+    for (const p of quarter ? [] : PLACES) { if (!p.open) continue; const q = gap(p.x, p.y + p.top * .3, p.z); if (q < d) { d = q; best = p; } }
     if (isles.length && (quarter || !best)) {
-      const gap = (x, y, z) => { V.set(x, y, z).project(cam); return Math.hypot((V.x * .5 + .5) * r.width - e.clientX + r.left, (-V.y * .5 + .5) * r.height - e.clientY + r.top); };
       if (quarter) { const [w, q] = resident.map((q) => [gap(q.x, q.y + q.top * .4, q.z), q]).sort((a, b) => a[0] - b[0])[0]; if (w < 46) return onHome?.(q.index, close.i); }
       const [w, i] = isles.map((q, i) => [gap(q.x, q.y, q.z), i]).sort((a, b) => a[0] - b[0])[0]; if (!(quarter && i === close.i) && w < 7800 / eye.d) return onHome?.(null, i);
     }
-    V.copy(dragon.pos).project(cam); const dx = (V.x * .5 + .5) * r.width - e.clientX + r.left, dy = (-V.y * .5 + .5) * r.height - e.clientY + r.top;
-    if (Math.hypot(dx, dy) < (follow ? 150 : 46)) { dragon.fire = 1; if (!follow) track(true); return; }
+    if (gap(dragon.pos.x, dragon.pos.y, dragon.pos.z) < (follow ? 150 : 46)) { dragon.fire = 1; if (!follow) track(true); return; }
     if (follow && !best) return track(false);
+    if (!best) { const lamp = sky.touch(cam, px, py, W, H); if (lamp) burst(...lamp, 46, 3.2); else if (gap(-12.4, 6.6, -10.6) < 50) sky.erupt(); }
     onChoose(best?.id ?? null);
   };
   on(cv, 'pointerup', lift); on(cv, 'pointercancel', lift);
-  on(cv, 'wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0016)); }, { passive: false });
-  const sizer = new ResizeObserver(() => { W = host.clientWidth || 1; H = host.clientHeight || 1; gl.setSize(W, H, false); fit = Math.max(1, (W / H < .8 ? 1.16 : 1.42) / (W / H)); const tall = W / H < .8; if (goal.p === HOME.p) goal.p = tall ? .95 : .62; HOME.p = tall ? .95 : .62; if (villagers.length && !look.hello) { const was = HOME.d, d = tall ? Math.max(150, wideView.d) : wideView.d; HOME.x = tall ? 9.5 : wideView.x; HOME.d = d; if (goal.d === was) Object.assign(goal, { d, x: HOME.x }); } shift = W > 820 && !look.hello ? 130 : 0; wake(); }); sizer.observe(host);
+  on(cv, 'wheel', (e) => { e.preventDefault(); entry = 0; zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0016), ...inside(e)); }, { passive: false });
+  /* Tastele, după locul lor pe tastatură: merg la fel și pe cele franțuzești */
+  const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', KeyQ: 'turnLeft', KeyE: 'turnRight', ShiftLeft: 'fast', ShiftRight: 'fast', Space: 'fire' };
+  if (!look.hello) {
+    on(window, 'keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('input, textarea, select, [contenteditable]')) return; const key = KEYS[e.code];
+      if (!riding && (e.key === '+' || e.key === '=' || e.key === '-')) return zoom(e.key === '-' ? 1.2 : 1 / 1.2); if (!key || (key === 'fire' && !riding) || (key === 'fast' && !playing())) return;
+      if (key !== 'fast') e.preventDefault(); if (key === 'fire') { dragon.fire ||= 1; return; } held.add(key); spin = false; entry = 0; wake();
+    });
+    on(window, 'keyup', (e) => held.delete(KEYS[e.code])); on(window, 'blur', () => { held.clear(); boost = false; });
+  }
+  /** Încotro împinge omul: dreapta și în sus sunt cu plus. */
+  const axis = () => { const x = held.has('right') - held.has('left') + stick.x, y = held.has('up') - held.has('down') + stick.y, k = Math.max(1, Math.hypot(x, y)); return [x / k, y / k]; };
 
+  /* Scântei aruncate în jur: la o scânteie luată, la un inel, la un felinar atins */
+  const SPRAY = 240, spray = cloud(SPRAY, .5, 0xffb055, 1), drops = Array.from({ length: SPRAY }, () => ({ life: 1, x: 0, y: 0, z: 0, v: new T.Vector3() })); let spilt = 0;
+  const burst = (x, y, z, count, force) => { for (let i = 0; i < count; i++) { const q = drops[spilt++ % SPRAY], a = Math.random() * 6.283, h = Math.random() * 2 - .6; Object.assign(q, { life: 0, x, y, z }); q.v.set(Math.cos(a), h, Math.sin(a)).multiplyScalar(force * (.4 + Math.random() * .8)); } };
+  const splash = (dt) => { const a = spray.geometry.attributes.position; drops.forEach((q, i) => { if (q.life < 1) { q.life += dt * 1.1; q.v.y -= dt * 4; q.v.multiplyScalar(1 - dt * 1.4); q.x += q.v.x * dt; q.y += q.v.y * dt; q.z += q.v.z * dt; } a.setXYZ(i, q.x, q.life < 1 ? q.y : -900, q.z); }); a.needsUpdate = true; };
+
+  /* Plimbarea */
+  const hero = look.hello ? null : createHero({ scene, bag, add, mesh, blob, glowMat, light: heroLight, footing, snow: S.snow }), tagged = (name, text) => { const el = document.createElement('div'); el.className = name; el.dataset.off = '1'; if (text) el.textContent = text; pinHost.append(el); return el; };
+  const me = tagged('kmap-me', 'Tu'), arrow = tagged('kmap-arrow'); let walking = false, nearby = null, sparks = null, today = null, tried = false, dig = null;
+  /* Clădirile înalte, ca niște cilindri: mijloc, rază, vârf. Dacă îl ascund pe omuleț, camera se ridică singură. */
+  const TALL = { castel: [3.9, 5.4], taverna: [2.2, 3.4], piata: [1.9, 1.5], galeria: [1.8, 3], arena: [2.8, 1.8], hanul: [2.1, 3.7], poarta: [2.3, 3.6], turnul: [1.4, 8.6], sfatul: [2, 3.3], solia: [1.6, 3] };
+  const bulk = [...PLACES.map((p) => [p.x, p.z, TALL[p.id][0], p.y + TALL[p.id][1]]), ...(has('moara') ? [[...MILL, 1.4, 4.6]] : []), ...(has('farul') ? [[...LIGHT, 1, 7]] : []), ...(has('ferma') ? [[...FARM, 1.9, 3]] : [])]; let tilt = .6, tiltAge = 0, byHand = false;
+  const covered = (p) => bulk.some(([x, z, r, top]) => { const dx = x - hero.pos.x, dz = z - hero.pos.z, n = Math.sin(goal.a), c = Math.cos(goal.a), on = dx * n + dz * c, off = Math.abs(dx * c - dz * n); return on > 0 && off < r && Math.hypot(dx, dz) > r && hero.pos.y + .6 + (on - Math.sqrt(r * r - off * off)) * Math.tan(p) < top; });
+  const lookOver = (dt) => { if (byHand) return; const want = [.6, .72, .84, .96, 1.08].find((p) => !covered(p)) ?? 1.08; tiltAge = want < tilt ? tiltAge + dt : 0; if (want > tilt || tiltAge > .7) { tilt = want; tiltAge = 0; } goal.p = tilt; };
+  const goTo = (id) => { const p = PLACES.find((q) => q.id === id); if (p && walking) { hero.goTo(...beside(p, ...DOORS[id])); wake(); } };
+  const stopPlay = () => {
+    freeStick(); held.clear(); boost = false; arrow.dataset.off = me.dataset.off = 1;
+    if (walking) { walking = false; leftAt = [hero.pos.x, hero.pos.z]; hero.leave(); sparks?.rays(false); if (nearby) { nearby = null; onNear?.(null); } }
+    if (riding) { riding = null; dragon.dismount(); course.show(false); }
+  };
+  const begin = () => { if (follow) { follow = false; onFollow(false); } leave(); chosen = null; spin = false; entry = 0; idle = 0; document.activeElement?.blur?.(); };
+  const back = () => Object.assign(goal, HOME, { a: near2(HOME.a) });
+  const goWalking = (go) => {
+    if (!hero || go === walking) return; stopPlay(); if (go) { begin(); walking = true; hero.enter(walkable(), ...(leftAt ?? START)); sparks?.rays(true); goal.a = near2(Math.atan2(hero.pos.x, hero.pos.z)); goal.d = W / H < .8 ? 31 : 27; byHand = false; tilt = goal.p = .6; } else back();
+    onMode?.(go ? 'walk' : 'map'); wake();
+  };
+  const stroll = (dt, ix, iy) => {
+    if (ix || iy) { const c = Math.cos(eye.a), n = Math.sin(eye.a); hero.push(c * ix - n * iy, -n * ix - c * iy, dt); goal.a -= ix * dt * .8; }
+    hero.step(dt, clock); const { x, y, z } = hero.pos; Object.assign(goal, { x, y: y + .8, z }); lookOver(dt);
+    const got = sparks?.at(x, z) ?? -1; if (got >= 0) { const q = sparks.list[got]; burst(q.x, q.y + .6, q.z, 60, 3.4); onSpark?.(got); if (!sparks.left()) { dragon.party = 2; dragon.fire = 1; sky.erupt(); } }
+    let best = null, gap = 1.3; for (const p of PLACES) { const d = Math.hypot(p.x - x, p.z - z) - p.r; if (p.open && d < gap) { gap = d; best = p; } } if (best !== nearby) { nearby = best; onNear?.(best?.id ?? null); }
+    // O singură încercare de fiecare dată când ajungi la cufăr.
+    if (chest) dig ??= nearest(walkable(), chest.position.x, chest.position.z) ?? [chest.position.x, chest.position.z]; // cel mai aproape de cufăr se poate ajunge aici
+    const far = chest ? Math.hypot(dig[0] - x, dig[1] - z) : 9; if (far > 2.5) tried = false; else if (far < 1.25 && !tried) { tried = true; onTreasure?.(); }
+  };
+  /** Scânteile zilei; `got` = cele adunate deja, `null` = fără joc. */
+  const quest = (day, got) => {
+    if (!hero) return; if (!got) { sparks?.show(false); sparks?.rays(false); return; }
+    if (!sparks || today !== day) { if (sparks) sparks.mark(sparks.list.map((_, i) => i)); today = day; sparks = createSparks({ scene, blob, footing, spots: sparkSpots(walkable(), day, SPARKS) }); }
+    sparks.mark(got); sparks.show(true); sparks.rays(walking); wake();
+  };
+
+  /* Zborul pe dragon */
+  const course = look.hello ? null : createCourse({ scene, glowMat }); let riding = null, boost = false, power = 1, told = 0;
+  const goRiding = (go) => {
+    if (!course || (!go && !riding)) return; stopPlay();
+    if (go) { begin(); const r = dragon.mount(); riding = { next: course.first(r.p, r.dir), done: -1, ms: 0, was: r.p.clone(), over: false }; power = 1; course.show(true); told = 0; } else back();
+    onMode?.(go ? 'ride' : 'map'); wake();
+  };
+  const tell = (at) => onRide?.({ at, ring: Math.max(0, riding.done), ms: riding.ms, power });
+  const steer = (dt, ix, iy) => { const r = dragon.ride; if (!r) return; r.turn = ix; r.climb = iy; r.fast = (boost || held.has('fast')) && power > .02; power = clamp(power + dt * (r.fast ? -.34 : .06), 0, 1); };
+  const race = (dt) => {
+    const q = riding, r = dragon.ride;
+    if (r && !q.over) {
+      if (q.done >= 0) q.ms += dt * 1000;
+      if (course.passed(q.next, q.was, r.p)) { const c = course.place(q.next); burst(c.x, c.y, c.z, 80, 11); power = Math.min(1, power + .3); q.next++; q.done++; if (q.done === RING_COUNT) { q.over = true; dragon.party = 2; dragon.fire = 1; course.show(false); dragon.dismount(); tell('done'); } else told = 0; }
+      q.was.copy(r.p); if (!q.over && (told -= dt) < 0) { told = .09; tell(q.done < 0 ? 'wait' : 'race'); }
+    }
+    course.step(dt, clock, q.next, q.done === RING_COUNT - 1, day);
+    const f = dragon.heading, far = Math.hypot(f.x, f.z) || 1; Object.assign(goal, { x: dragon.pos.x + f.x * 7, y: dragon.pos.y + 1.6 + f.y * 5, z: dragon.pos.z + f.z * 7, a: near2(Math.atan2(-f.x / far, -f.z / far)), p: clamp(.3 - f.y * .4, .08, .62), d: (W / H < .8 ? 52 : 40) * Math.max(1, dragon.size * .85) });
+  };
+  /** Săgeata de la marginea ecranului, când ce cauți nu se vede. */
+  const point = (x, y, z, edge) => {
+    V.set(x, y, z).project(cam); const behind = V.z > 1 ? -1 : 1, a = V.x * behind, b = -V.y * behind, px = (a * .5 + .5) * W, py = (b * .5 + .5) * H; if (behind > 0 && px > edge && px < W - edge && py > edge && py < H - edge) { arrow.dataset.off = 1; return; }
+    const w = Math.atan2(b * H, a * W), m = W > 820 ? 90 : 44; arrow.dataset.off = 0; arrow.style.transform = `translate(${W / 2 + Math.cos(w) * (W / 2 - m)}px,${H / 2 + Math.sin(w) * (H / 2 - (W > 820 ? 100 : 150))}px) rotate(${w}rad)`;
+  };
+
+  const size = () => { gl.setSize(W, H, false); composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(W, H); };
+  const sizer = new ResizeObserver(() => { W = host.clientWidth || 1; H = host.clientHeight || 1; size(); fit = Math.max(1, (W / H < .8 ? 1.16 : 1.42) / (W / H)); sizes.forEach((s) => { s[0] = 0; }); const tall = W / H < .8; if (goal.p === HOME.p) goal.p = tall ? .37 : .3; HOME.p = tall ? .37 : .3; if (villagers.length && !look.hello) { const was = HOME.d, d = tall ? Math.max(150, wideView.d) : wideView.d; HOME.x = tall ? 9.5 : wideView.x; HOME.d = d; if (goal.d === was) Object.assign(goal, { d, x: HOME.x }); } wake(); }); sizer.observe(host);
+
+  /** Cât se dă imaginea la o parte, ca lista, cardul și butoanele să nu acopere ce te interesează. */
+  const aside = () => [W > 820 && !look.hello && !playing() ? (follow ? -46 : 130) : 0, look.hello ? H * (W > 820 ? .19 : .17) : riding ? -H * (W > 820 ? .1 : .03) : walking ? H * (W > 820 ? 0 : .04) : W > 820 ? (quarter || chosen || follow ? -14 : -H * .13) : quarter ? H * (visited ? .2 : .1) : follow ? H * .2 : 18];
   function place() {
-    const d = eye.d * (1 + (fit - 1) * smooth(20, 80, eye.d)), q = Math.cos(eye.p) * d;
+    const d = NEAR * eye.d * (1 + (fit - 1) * smooth(20, 80, eye.d)), q = Math.cos(eye.p) * d;
     cam.position.set(eye.x + Math.sin(eye.a) * q, eye.y + Math.sin(eye.p) * d, eye.z + Math.cos(eye.a) * q); cam.lookAt(eye.x, eye.y, eye.z);
-    cam.aspect = W / H; cam.far = d + 190; cam.setViewOffset(W, H, follow ? 0 : shift, look.hello ? H * (W > 820 ? .21 : .17) : W > 820 ? -14 : quarter ? H * (visited ? .2 : .1) : follow ? H * .2 : 18, W, H); cam.updateMatrixWorld();
+    cam.aspect = W / H; cam.setViewOffset(W, H, lens.x, lens.y, W, H); cam.updateMatrixWorld();
   }
   const sizes = pins.map(() => [0, 0]);
   function label() {
-    const boxes = [], order = PLACES.map((p, i) => i).sort((a, b) => (PLACES[b] === chosen) - (PLACES[a] === chosen) || PLACES[b].n - PLACES[a].n);
+    const side = W > 820 && !playing() ? 292 : 4, boxes = [], order = PLACES.map((p, i) => i).sort((a, b) => (PLACES[b] === chosen) - (PLACES[a] === chosen) || PLACES[b].n - PLACES[a].n);
     const pass = [dragon.mouth, dragon.pos, dragon.tail].map((p) => { V.copy(p).project(cam); return [(V.x * .5 + .5) * W, (-V.y * .5 + .5) * H]; }), wide = Math.max(28, 2300 / eye.d * H / 760 / fit * 1.1);
     for (const i of order) {
-      const p = PLACES[i], el = pins[i]; if (!p.open || quarter) { el.dataset.off = 1; continue; } if (!sizes[i][0]) sizes[i] = [el.offsetWidth, el.offsetHeight];
+      const p = PLACES[i], el = pins[i]; if (!p.open || quarter || riding) { el.dataset.off = 1; continue; } if (!sizes[i][0]) sizes[i] = [el.offsetWidth, el.offsetHeight];
       const [w, h] = sizes[i]; V.set(p.x, p.y + p.top + .5, p.z).project(cam);
       const x = Math.round((V.x * .5 + .5) * W - w / 2), top = Math.round((-V.y * .5 + .5) * H - h), y = top < 14 && top > -h * 1.6 ? 14 : top;
-      const hit = boxes.some(([a, b, c, e]) => x < a + c + 6 && x + w + 6 > a && y < b + e + 4 && y + h + 4 > b), out = (p !== chosen && pass.some(([a, b]) => a > x - wide && a < x + w + wide && b > y - wide && b < y + h + wide)) || x < 4 || y < 4 || x + w > W - (W > 820 ? 292 : 4) || y + h > H - (W > 820 ? 70 : 130) || (y < 134 && !chosen && x < Math.min(W, 470)) || follow || (chosen && x < 390 && y + h > H - (W > 820 ? 366 : 380));
+      const hit = boxes.some(([a, b, c, e]) => x < a + c + 6 && x + w + 6 > a && y < b + e + 4 && y + h + 4 > b), out = (p !== chosen && pass.some(([a, b]) => a > x - wide && a < x + w + wide && b > y - wide && b < y + h + wide)) || x < 4 || y < 4 || x + w > W - side || y + h > H - (W > 820 ? 70 : 130) || (y < 134 && !chosen && x < Math.min(W, 470)) || follow || (chosen && x < 390 && y + h > H - (W > 820 ? 366 : 380));
       el.dataset.off = hit || out ? 1 : 0; if (!hit && !out) { boxes.push([x, y, w, h]); el.style.transform = `translate(${x}px,${y}px)`; }
     }
     { if (!wyrmSize[0]) wyrmSize = [wyrm.offsetWidth, wyrm.offsetHeight]; const [w, h] = wyrmSize; V.copy(dragon.pos).setY(dragon.pos.y + 2.6 * dragon.size).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
-      const off = !wyrmText.textContent || quarter || follow || look.hello || chosen || x < 4 || y < 4 || x + w > W - (W > 820 ? 292 : 4) || y + h > H - 130 || (y < 190 && x < Math.min(W, 470)); wyrm.dataset.off = off ? 1 : 0; if (!off) wyrm.style.transform = `translate(${x}px,${y}px)`; }
+      const off = !wyrmText.textContent || quarter || follow || playing() || look.hello || chosen || x < 4 || y < 4 || x + w > W - side || y + h > H - 130 || (y < 190 && x < Math.min(W, 470)); wyrm.dataset.off = off ? 1 : 0; if (!off) wyrm.style.transform = `translate(${x}px,${y}px)`; }
+    if (walking) { const [x, y] = onScreen(hero.pos.x, hero.pos.y + 1.55, hero.pos.z); me.dataset.off = 0; me.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`; const q = sparks?.nearestTo(hero.pos.x, hero.pos.z); if (q) point(q.x, q.y + 1, q.z, 40); else arrow.dataset.off = 1; }
+    if (riding) { const c = course.place(riding.next); if (riding.over) arrow.dataset.off = 1; else point(c.x, c.y, c.z, -30); }
     for (const i of tags.map((_, k) => k).sort((a, b) => (resident[b] === visited) - (resident[a] === visited))) {
       const el = tags[i], q = resident[i]; if (!q) { el.dataset.off = 1; continue; } if (!quarter || eye.d > 76) { el.dataset.off = 1; continue; } if (!tagSize[i][0]) tagSize[i] = [el.offsetWidth, el.offsetHeight];
       const [w, h] = tagSize[i]; V.set(q.x, q.y + q.top + .15, q.z).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
-      const hit = boxes.some(([a, b, c, e]) => x < a + c + 3 && x + w + 3 > a && y < b + e + 2 && y + h + 2 > b) || x < 4 || y < 4 || x + w > W - (W > 820 ? 292 : 4) || y + h > H - 80 || (visited && q !== visited);
+      const hit = boxes.some(([a, b, c, e]) => x < a + c + 3 && x + w + 3 > a && y < b + e + 2 && y + h + 2 > b) || x < 4 || y < 4 || x + w > W - side || y + h > H - 80 || (visited && q !== visited);
       el.dataset.off = hit ? 1 : 0; if (!hit) { boxes.push([x, y, w, h]); el.style.transform = `translate(${x}px,${y}px)`; }
     }
   }
   if (document.fonts) document.fonts.ready.then(() => { [...sizes, ...tagSize, wyrmSize].forEach((s) => { s[0] = 0; }); wake(); });
 
+  const keep = seed; seed = 4711;
+  const small = Math.min(innerWidth, innerHeight) < 620, sky = createSky({ scene, blob, rnd, winter: S.snow, small, crater: [-12.4, 5.6, -10.6], fall: [-4.6, -13, 21], clear: (x, z) => isles.every((q) => Math.hypot(q.x - x, q.z - z) > q.r + 3) && Math.hypot(x + 4.6, z - 21) > 4 && (!has('portul') || Math.hypot(x - 6, z - 22) > 7) }); seed = keep;
+  const composer = new EffectComposer(gl, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: small ? 2 : 4 })), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .4, .75, .8), bright = bloom.materialHighPassFilter;
+  // Un singur pixel stricat (NaN sau infinit) ar fi întins de strălucire într-un pătrat negru; aici e lăsat afară.
+  bright.fragmentShader = bright.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv );if(any(isnan(texel))||any(isinf(texel)))texel=vec4(0.);texel=clamp(texel,0.,24.);');
+  composer.addPass(new RenderPass(scene, cam)); composer.addPass(bloom); composer.addPass(new OutputPass());
+
   /* Ora: cerul, soarele sau luna, stelele și cât de tare se văd luminile */
-  const SKY3 = { night: ['#6b3a45', '#3f2946', '#211730', '#17111f'], day: ['#f0d2b0', '#a9c6d2', '#5c90b6', '#356592'], dusk: ['#ff9f5e', '#c65f5c', '#643a66', '#2c1f42'] };
+  const SKY3 = { night: ['#6b3a45', '#3f2946', '#211730', '#17111f'], day: ['#e3e6e4', '#9fcbe8', '#5399d6', '#2c6cb8'], dusk: ['#ff9f5e', '#c65f5c', '#643a66', '#2c1f42'] };
   let day = 0;
   function setHour(h) {
     const [rise, set] = SUN[look.season], bump = (c, w) => Math.exp(-(((h - c) / w) ** 2)); day = smooth(rise - .7, rise + 1.3, h) * (1 - smooth(set - 1.4, set + .7, h));
     const dusk = clamp(bump(rise + .2, .95) + bump(set - .15, 1), 0, 1), mixed = (n, d, k) => col(n).lerp(col(d), day).lerp(col(k), dusk * .82);
-    SKY3.night.forEach((n, i) => host.style.setProperty(`--sky${i}`, '#' + mixed(n, SKY3.day[i], SKY3.dusk[i]).getHexString()));
-    moon.color.copy(mixed('#c3c4ff', '#fff1d6', '#ff9d62')); moon.intensity = 2.3 + day * .75 - (S.snow ? .45 : 0) * day; hemi.color.copy(mixed('#a99be0', '#cfe6ff', '#c98a9c')); hemi.groundColor.copy(mixed('#4a2a30', '#8a7a62', '#5a3038')); hemi.intensity = 1.15 + day * (S.snow ? .35 : .7);
-    gl.toneMappingExposure = 1.25 - day * .22 - (S.snow ? .14 : 0); stars.material.opacity = .85 * (1 - day) * (1 - dusk * .6); for (const [i, m] of mist.entries()) { m.material.color.copy(mixed(i % 3 ? '#8a6a94' : '#b0707c', '#ffffff', '#ffb08a')); m.material.opacity = .34 + day * .2; }
-    if (flakes) flakes.material.opacity = .95; host.dataset.day = day > .5 ? 1 : 0; wake();
+    const tones = SKY3.night.map((n, i) => mixed(n, SKY3.day[i], SKY3.dusk[i])); tones.forEach((tone, i) => host.style.setProperty(`--sky${i}`, '#' + tone.getHexString())); sky.set(tones, day, dusk);
+    moon.color.copy(mixed('#c3c4ff', '#fff1d6', '#ff9d62')); moon.intensity = 2.3 + day * .75 - (S.snow ? .45 : 0) * day; hemi.color.copy(mixed('#a99be0', '#cfe6ff', '#c98a9c')); hemi.groundColor.copy(mixed('#4a2a30', '#b3aebd', '#5a3038')); hemi.intensity = 1.15 + day * (S.snow ? .35 : .7);
+    gl.toneMappingExposure = 1.25 - day * .22 - (S.snow ? .14 : 0);
+    dragon.daylight(day > .5); if (flakes) flakes.material.opacity = .95; host.dataset.day = day > .5 ? 1 : 0; wake();
   }
 
-  let last = 0, raf = 0, clock = 0, slow = 0; const tint = new T.Color();
+  let last = 0, raf = 0, clock = 0, slow = 0, entry = calm ? 0 : 5; const tint = new T.Color();
   const wake = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
   function frame(now) {
-    raf = 0; if (dead) return; if (last && now - last < 400) { slow += now - last > 38 ? 1 : -1; slow = Math.max(0, slow); if (slow > 45 && gl.getPixelRatio() > 1) { gl.setPixelRatio(1); gl.setSize(W, H, false); slow = 0; } } const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; clock += dt; idle += dt;
-    const ease = calm ? 1 : 1 - Math.exp(-dt * 3.2);
-    dragon.step(calm ? 0 : dt); dragon.blaze(calm ? 0 : dt);
+    raf = 0; if (dead) return; if (last && now - last < 400) { slow += now - last > 38 ? 1 : -1; slow = Math.max(0, slow); if (slow > 45) { if (gl.getPixelRatio() > 1) { gl.setPixelRatio(1); size(); } else if (bloom.enabled) bloom.enabled = false; else sky.lite(); slow = 0; } } const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; clock += dt; idle += dt;
+    // Intrarea: camera vine lin din zare; orice atingere o scurtează.
+    if (chosen || quarter || follow) entry = 0; entry = Math.max(0, entry - dt); const ease = calm ? 1 : 1 - Math.exp(-dt * (entry ? .95 : 3.2));
+    const [ix, iy] = axis(); if (walking) stroll(dt, ix, iy); else if (riding) steer(dt, ix, iy); else if (ix || iy) pan(-ix * 620 * dt, iy * 620 * dt, true); if (held.has('turnLeft') || held.has('turnRight')) goal.a += (held.has('turnRight') - held.has('turnLeft')) * dt * 1.5;
+    dragon.step(calm && !riding ? 0 : dt); dragon.blaze(calm && !riding ? 0 : dt); if (riding) race(dt); if (sparks) sparks.step(calm ? 1 : clock); splash(dt);
     if (follow) Object.assign(goal, { x: dragon.pos.x, y: dragon.pos.y, z: dragon.pos.z });
-    if (!calm && !chosen && idle > 3) goal.a += dt * (follow ? .12 : .022);
-    for (const k in eye) eye[k] += (goal[k] - eye[k]) * ease;
+    if (!calm && !chosen && idle > 3 && (follow || (spin && !playing()))) goal.a += dt * (follow ? .12 : .022);
+    for (const k in eye) eye[k] += (goal[k] - eye[k]) * ease; { const [x, y] = aside(), k = lens.set ? ease : 1; lens.x += (x - lens.x) * k; lens.y += (y - lens.y) * k; lens.set = true; }
     place();
     let all = 0;
     for (const p of PLACES) {
@@ -570,7 +762,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       p.ring.material.opacity = calm ? 0 : p.pulse * .32; p.ring.scale.setScalar(p.r * (.7 + (1 - p.pulse) * .9));
     }
     if (chest) { const t = calm ? .5 : (clock * .4) % 1; glint.material.opacity = .25 + .75 * Math.max(0, 1 - Math.abs(t - .5) * 7); glint.scale.setScalar(1 + glint.material.opacity * 1.5); }
-    all /= PLACES.length; dragon.speed = 3.6 + all * 2.6; homeGlass.color.copy(COLD).lerp(WARM, clamp(.15 + all * 1.5, 0, 1) * (1 - day * .6)); growGlass.color.copy(WARM).lerp(COLD, day * .5); isleGlass.color.setScalar(1 - day * .35); lamps.material.opacity = .9 * (1 - day * .85); plume.material.opacity = .55 * (1 - day * .5);
+    all /= PLACES.length; dragon.speed = 3.6 + all * 2.6; homeGlass.color.copy(COLD).lerp(WARM, clamp(.15 + all * 1.5, 0, 1) * (1 - day * .6)); growGlass.color.copy(WARM).lerp(COLD, day * .5); isleGlass.color.setScalar(1 - day * .35); lamps.material.opacity = .9 * (1 - day * .85); plume.material.opacity = (.26 + sky.power * .3) * (1 - day * .5); dragon.lift += ((walking ? 15 + dragon.size * 4 : 0) - dragon.lift) * Math.min(1, dt * (walking ? 1.8 : .8)); if (flakes) flakes.material.size = S.fall[1] * (walking ? .5 : 1);
     const T0 = calm ? 1 : clock; if (twin) { const h = dragon.parts[1]; twin.position.copy(h.position); twin.quaternion.copy(h.quaternion); } if (swirl) swirl.uniforms.t.value = T0; if (beam) for (const c of beam.children) c.material.uniforms.o.value = 1 - day;
     fleet.forEach((g, i) => { const a = T0 * (i ? .05 : .065) + i * 2.6 + 1, w = 23.5 + i * 2.5; g.position.set(Math.cos(a) * w, 6 + i * 3.5 + Math.sin(T0 * .6 + i) * .5, Math.sin(a) * w); g.rotation.y = -a; });
     for (const [m, axis, v] of turning) m.rotation[axis] = T0 * v; for (const [g, y, a, ph] of floating) { g.position.y = y + Math.sin(T0 * .9 + ph) * a; g.rotation.z = Math.sin(T0 * .7) * .025; }
@@ -578,12 +770,11 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     if (flakes) { const a = flakes.geometry.attributes.position, [, , v, sway] = S.fall; drift.forEach(([x, y, z, k, ph], i) => a.setXYZ(i, x + Math.sin(T0 * .8 + ph) * sway, 21 - ((21 - y + T0 * v * k) % 30), z + Math.cos(T0 * .6 + ph) * sway * .7)); a.needsUpdate = true; }
     if (flies) { flies.material.opacity = 1 - day; const a = flies.geometry.attributes.position; home.forEach(([x, y, z, ph], i) => { const on = Math.sin(T0 * 1.6 + ph * 3) > -.1; a.setXYZ(i, x + Math.sin(T0 * .5 + ph) * .7, on ? y + Math.sin(T0 * .9 + ph) * .25 : -900, z + Math.cos(T0 * .4 + ph) * .7); }); a.needsUpdate = true; }
     if (bats) { for (let i = 0; i < 18; i++) { const w = T0 * (.5 + i % 5 * .06) + i * 1.7, r = 3.4 + i % 4 * 1.1, c = i % 2 ? [1, 10.5, -12] : [-12.6, 9, 3]; M.compose(V.set(c[0] + Math.cos(w) * r, c[1] + Math.sin(w * 2.3) * .9, c[2] + Math.sin(w) * r), new T.Quaternion().setFromEuler(new T.Euler(0, -w, Math.sin(T0 * 13 + i) * .25)), new T.Vector3(1, .35 + Math.sin(T0 * 14 + i) * 1.6, 1).multiplyScalar(1.15)); bats.setMatrixAt(i, M); } bats.instanceMatrix.needsUpdate = true; }
-    volcano.intensity = 90 + Math.sin(clock * 2.1) * 12; lava.uniforms.t.value = calm ? 1 : clock;
-    for (const s of mist) { const u = s.userData, a = u.a + (calm ? 0 : clock * .012); s.position.set(Math.cos(a) * u.r, u.y, Math.sin(a) * u.r); }
+    volcano.intensity = 90 + Math.sin(clock * 2.1) * 12 + sky.power * 260; lava.uniforms.t.value = calm ? 1 : clock;
     const q = embers.geometry.attributes.position;
     em.forEach((e, i) => { if ((e.life += dt * e.speed) > 1) born(e); q.setXYZ(i, e.x + Math.sin(e.life * 6 + e.s) * .5, e.y + e.life * 5.5, e.z + Math.cos(e.life * 5 + e.s) * .4); }); q.needsUpdate = true;
-    walk(calm ? 0 : dt); gl.render(scene, cam); label();
-    if (!calm) wake();
+    walk(calm ? 0 : dt); sky.step(calm ? 0 : dt, calm ? 1 : clock, cam, ground); composer.render(dt); label();
+    if (!calm || playing() || held.size) wake();
   }
   gl.shadowMap.needsUpdate = true; setHour(look.hour); wake();
   on(document, 'visibilitychange', () => { last = performance.now(); });
@@ -600,27 +791,30 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       }
       wake();
     },
-    choose(id) { chosen = PLACES.find((p) => p.id === id) ?? null; if (chosen || !follow) fly(chosen); },
+    /** Plimbă-te pe jos, zboară pe dragon; la schimbare vine `onMode`. */
+    walk: goWalking, ride: goRiding, goTo, quest, boost(go) { boost = go; wake(); }, fire() { dragon.fire ||= 1; },
+    turn(step) { goal.a += step * .55; idle = 0; spin = false; wake(); },
+    choose(id) { if (playing()) { if (!id) return; stopPlay(); onMode?.('map'); } chosen = PLACES.find((p) => p.id === id) ?? null; if (chosen || !follow) fly(chosen); },
     follow: track,
     /** Cartierul membrilor; cu un număr, casa aceea de aproape. Al treilea număr e insula. */
     isles: isles.length,
     /** Mergi acolo. */
     visit,
     dragonTag(text) { wyrmText.textContent = text ?? ''; wyrmSize = [0, 0]; wake(); },
-    treasure(at, won) { if (won) { dragon.party = 2; dragon.fire = 1; } putChest(at); },
+    treasure(at, won) { if (won) { dragon.party = 2; dragon.fire = 1; } dig = null; tried = false; putChest(at); },
     /** Schimbă decorul sau darurile unei case, fără să refacă toată harta. */
     restyle(index, patch) {
       const at = settled.findIndex((q) => q.index === index), i = Math.floor(at / HOMES_MAX); if (at < 0) return; Object.assign(settled[at], patch);
       drop(far[i].group); far[i] = { ...settle(i, true) };
       if (close?.i === i) { drop(close.group); close = null; const was = visited?.index; enter(i); visited = resident.find((q) => q.index === was) ?? null; } gl.shadowMap.needsUpdate = true; wake();
     },
-    zoom(step) { if (step) zoom(step > 0 ? .8 : 1.25); else { leave(); if (follow) track(false); Object.assign(goal, HOME); idle = 0; wake(); } },
+    zoom(step) { if (step) zoom(step > 0 ? .75 : 1.33); else { leave(); if (follow) track(false); back(); spin = true; idle = 0; wake(); } },
     setHour,
     /** Trei jeturi de foc, când cineva dă boost. */
     celebrate() { dragon.party = 2; dragon.fire = 1; wake(); },
     destroy() {
-      dead = true; cancelAnimationFrame(raf); stop.abort(); sizer.disconnect(); pinHost.replaceChildren();
-      scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); }); blob.dispose(); gl.dispose(); gl.domElement.remove();
+      if (walking) leftAt = [hero.pos.x, hero.pos.z]; dead = true; cancelAnimationFrame(raf); stop.abort(); sizer.disconnect(); pinHost.replaceChildren();
+      scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); }); sky.destroy(); composer.dispose(); bloom.dispose(); blob.dispose(); gl.dispose(); gl.domElement.remove();
     },
   };
 }

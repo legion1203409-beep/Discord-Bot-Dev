@@ -30,6 +30,8 @@ export type PublicHome = { id: string; name: string; level: number; theme: strin
 const STARS = 3, STAR_FROM = 3;
 
 const hiddenKey = (guildId: string, userId: string) => `home_hidden:${guildId}:${userId}`;
+/** Cine și-a ascuns casa nu vrea să-i apară numele pe hartă, nici altundeva. */
+export const isHomeHidden = async (guildId: string, userId: string): Promise<boolean> => Boolean((await pool.query("SELECT 1 FROM bot_state WHERE key = $1", [hiddenKey(guildId, userId)])).rowCount);
 /** Un nume public pentru casă, din care nu se poate afla contul. */
 export const homeId = (guildId: string, userId: string) => createHmac("sha256", process.env.SESSION_SECRET ?? "harta").update(`home:${guildId}:${userId}`).digest("base64url").slice(0, 12);
 

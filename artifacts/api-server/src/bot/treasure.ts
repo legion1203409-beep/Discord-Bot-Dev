@@ -131,6 +131,8 @@ type Award = (guildId: string, userId: string, amount: number, member: GuildMemb
 let award: Award = async () => undefined;
 /** Pus de bot la pornire: XP-ul merge în XP-ul de activitate. */
 export function setTreasureXp(next: Award): void { award = next; }
+/** XP-ul câștigat pe site, la comoară și la jocurile de pe hartă. */
+export const giveSiteXp: Award = (...prize) => award(...prize);
 
 export async function claimTreasure(guild: Guild, userId: string, spot: unknown): Promise<{ xp: number; bricks: number }> {
   const { kingdomMap, permissions } = await getConfigCached(guild.id);

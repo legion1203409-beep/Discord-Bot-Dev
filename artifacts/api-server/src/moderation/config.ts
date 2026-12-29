@@ -351,6 +351,8 @@ export const ModerationConfigSchema = z.object({
     homes: z.boolean().default(true),
     /** Comoara ascunsă, o dată pe zi. */
     treasure: z.boolean().default(true),
+    /** Premii pentru scânteile zilei și zborul pe dragon; oprit, jocurile rămân, dar fără premii. */
+    quests: z.boolean().default(true),
     /** Unde scrie botul despre case și comoară; null = chatul general (canalul Tavernei). */
     homesChannelId: snowflake.nullable().default(null),
     /** Locul → canalul lui; „auto” îl potrivește după nume, „none” lasă locul stins. */

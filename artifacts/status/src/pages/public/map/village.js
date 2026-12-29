@@ -42,7 +42,7 @@ export function buildIsland({ T, scene, kit, out, win, S, rnd, col, bridgeFrom, 
     const j = (i + 1) % N; tri([cx, cy, cz], tops[0][0][j], tops[0][0][i], path, .03);
     for (let q = 1; q < tops.length; q++) { const [a, c] = tops[q], b = tops[q - 1][0]; tri(b[i], b[j], a[i], c, .035); tri(b[j], a[j], a[i], c, .035); }
   }
-  let up = tops.at(-1)[0]; for (const [r, y, c] of [[R * .97, -1.1, '#4a3a4c'], [R * .74, -4.2, '#3a2c40'], [R * .42, -7.6, '#2a1f33'], [R * .12, -11, '#2a1f33']]) { const down = ring(r, y, 2); for (let i = 0; i < N; i++) { const j = (i + 1) % N; tri(up[i], up[j], down[i], c); tri(up[j], down[j], down[i], c); } up = down; }
+  let up = tops.at(-1)[0]; for (const [r, y, c] of [[R * .97, -1.1, '#8d7484'], [R * .74, -4.2, '#77607a'], [R * .42, -7.6, '#5f4a68'], [R * .12, -11, '#4a3858']]) { const down = ring(r, y, 2); for (let i = 0; i < N; i++) { const j = (i + 1) % N; tri(up[i], up[j], down[i], c); tri(up[j], down[j], down[i], c); } up = down; }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
   const land = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); land.receiveShadow = true; scene.add(land);
   /* Piața cu fântâna și felinarele */

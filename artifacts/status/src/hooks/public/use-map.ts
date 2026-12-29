@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { API_BASE } from "../../lib/public-constants";
 
 export interface PublicPlace { id: string; channel: string; url: string; messages: number; people: number; lastAt: number | null }
-export interface PublicMap { enabled: boolean; places: PublicPlace[]; boostAt: number | null; members: number; boosts: number; treasure?: { id: string; hint: string } | null }
+/** Premiul pentru fiecare joc de pe hartă și cel mai rapid zbor de azi. */
+export interface PublicQuests { xp: number; bricks: number; record: { name: string; ms: number } | null }
+export interface PublicMap { enabled: boolean; places: PublicPlace[]; boostAt: number | null; members: number; boosts: number; treasure?: { id: string; hint: string } | null; quests?: PublicQuests | null }
 
 /** Ce se întâmplă acum pe hartă; întreabă din nou doar cât pagina e la vedere. */
 export function useMap(everyMs = 8_000): { map: PublicMap | null; failed: boolean } {

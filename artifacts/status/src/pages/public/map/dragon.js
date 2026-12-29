@@ -18,12 +18,15 @@ const LOOKS = {
   legendar: { back: '#1a0d1c', side: '#3a1220', belly: '#ffcf62', web: '#6e0c1c', tip: '#ff8a22', rim: '#ffb45a', fire: ['#ff2a4a', '#ff8a1a', '#fff2b8'], eye: '#ffffff' },
 };
 
-export function createDragon({ scene, path, armor, big = false, col, clamp, smooth, cloud, moved }) {
+/* Cât de repede zboară când îl conduci: normal și cu avânt. */
+const CRUISE = 9.5, FAST = 14.5;
+
+export function createDragon({ scene, path, armor, big = false, col, clamp, smooth, cloud, moved, keep }) {
   const has = (id) => armor > RANKS.indexOf(id), SZ = big ? SIZES[Math.min(armor, 10)] : 1;
   const L = LOOKS[has('legendar') ? 'legendar' : has('negru') ? 'negru' : has('albastru') ? 'safir' : has('aripi') ? 'aur' : 'rosu'];
   const V = new T.Vector3(), v3 = () => new T.Vector3(), GOLD = '#ffc64a', BONE = has('coarne') ? GOLD : '#f0dcc0';
   const SKY = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)), true, 'centripetal'), SKYLEN = SKY.getLength();
-  const dragon = { size: SZ, u: .05, t: 0, fire: 0, next: 5, speed: 4, party: 0, pos: v3(), mouth: v3(), tail: v3(), tips: [], dir: v3() };
+  const dragon = { size: SZ, u: .05, t: 0, fire: 0, next: 5, speed: 4, party: 0, pos: v3(), mouth: v3(), tail: v3(), tips: [], dir: v3(), /** Cu cât zboară mai sus decât drumul lui. */ lift: 0 };
 
   /* Materialul: solzi, plăci pe burtă, vinișoare în aripi, crăpături care pulsează și contur luminat */
   const uniforms = { uT: { value: 0 }, uRim: { value: col(L.rim) }, uRimK: { value: has('legendar') ? .8 : has('albastru') ? 1.1 : has('platosa') ? .85 : .6 }, uHeat: { value: has('legendar') ? 1.5 : has('negru') ? 1.25 : has('albastru') ? .45 : 0 }, uHot: { value: col(has('negru') ? '#ff6a1c' : '#6ae0ff') }, uEdge: { value: has('legendar') ? 1.1 : has('flacari') ? 1.7 : has('albastru') ? .7 : has('aripi') ? .4 : .12 }, uTip: { value: col(L.tip) }, uSit: { value: has('platosa') ? 1 : 0 } };
@@ -166,17 +169,51 @@ export function createDragon({ scene, path, armor, big = false, col, clamp, smoo
     const g = B.done(); if (!body) { body = new T.Mesh(g, skin); body.frustumCulled = false; scene.add(body); dragon.parts = [body, head]; }
   }
 
+  /* Condus de om: capul merge unde îl duci, iar corpul vine pe urma lui, la fiecare GAP. După zbor își caută singur drumul obișnuit. */
+  const GAP = .3, trail = []; let ride = null, wing = 0;
+  const onTrail = (far, p, f) => {
+    if (far < ride.lead) { p.lerpVectors(ride.p, trail[0], far / ride.lead); f.subVectors(trail[0], trail[1]).normalize(); return; }
+    const q = (far - ride.lead) / GAP, i = Math.min(trail.length - 2, Math.floor(q)); p.lerpVectors(trail[i], trail[i + 1], Math.min(1, q - i)); f.subVectors(trail[i], trail[i + 1]).normalize();
+  };
+  const homeward = () => {
+    for (let k = 0; k < 60; k++) { SKY.getPointAt(ride.at, ahead); if (ahead.distanceTo(ride.p) > 9) break; ride.at = (ride.at + .004) % 1; }
+    const off = Math.atan2(ahead.x - ride.p.x, ahead.z - ride.p.z) - ride.yaw; ride.turn = clamp(-Math.atan2(Math.sin(off), Math.cos(off)) * 1.5, -1, 1); ride.climb = clamp((ahead.y + dragon.lift - ride.p.y) * .22, -1, 1);
+  };
+  const glide = (dt) => {
+    if (ride.home) homeward();
+    ride.speed += ((ride.home ? dragon.speed * 1.15 : ride.fast ? FAST : CRUISE) - ride.speed) * Math.min(1, dt * 1.8);
+    ride.spin += (ride.turn * 1.4 - ride.spin) * Math.min(1, dt * 4); ride.yaw -= ride.spin * dt; ride.pitch += (ride.climb * .72 - ride.pitch) * Math.min(1, dt * 2.6);
+    ride.dir.set(Math.sin(ride.yaw) * Math.cos(ride.pitch), Math.sin(ride.pitch), Math.cos(ride.yaw) * Math.cos(ride.pitch)); ride.p.addScaledVector(ride.dir, ride.speed * dt); keep?.(ride, dt);
+    for (ride.lead += ride.speed * dt; ride.lead >= GAP;) { ride.lead -= GAP; trail.unshift(trail.pop().copy(ride.p).addScaledVector(ride.dir, -ride.lead)); }
+  };
+  /** Urci pe el: întoarce ce poți schimba, `turn` și `climb` între -1 și 1 și `fast`. */
+  dragon.mount = () => {
+    if (!ride) {
+      for (let i = 0; i <= Math.ceil((LEN + 1) / GAP); i++) { const p = SKY.getPointAt((dragon.u - i * GAP / SKYLEN + 1) % 1, v3()); p.y += dragon.lift; trail.push(p); }
+      const f = SKY.getTangentAt(dragon.u, v3()); ride = { p: trail[0].clone(), dir: f, lead: 0, yaw: Math.atan2(f.x, f.z), pitch: Math.asin(clamp(f.y, -1, 1)), spin: 0, speed: dragon.speed, at: dragon.u };
+    }
+    return dragon.ride = Object.assign(ride, { turn: 0, climb: 0, fast: false, home: false });
+  };
+  dragon.dismount = () => {
+    if (!ride) return; let gap = 1e9; dragon.ride = null; Object.assign(ride, { home: true, fast: false });
+    for (let i = 0; i < 100; i++) { const d = SKY.getPointAt(i / 100, ahead).distanceTo(ride.p); if (d < gap) { gap = d; ride.at = i / 100; } }
+  };
+
+  /** Încotro merge corpul, nu capul. */
+  Object.defineProperty(dragon, 'heading', { get: () => (ride ? ride.dir : dragon.dir) });
+
   dragon.step = (dt) => {
-    dragon.u = (dragon.u + dt * dragon.speed / SKYLEN) % 1; dragon.t += dt; uniforms.uT.value = dragon.t;
-    const t = dragon.t, power = .66 + .34 * Math.sin(t * .55), beat = t * (4.5 / Math.sqrt(SZ));
-    SKY.getPointAt((dragon.u + .035) % 1, ahead);
+    dragon.t += dt; uniforms.uT.value = dragon.t; if (ride) glide(dt); else dragon.u = (dragon.u + dt * dragon.speed / SKYLEN) % 1;
+    const pace = 4.5 / Math.sqrt(SZ); wing += dragon.ride ? dt * pace * (ride.fast ? .9 : .25 + Math.max(0, ride.climb) * .4) : 0;
+    const t = dragon.t, power = .66 + .34 * Math.sin(t * .55), beat = t * pace + wing;
+    if (!ride) { SKY.getPointAt((dragon.u + .035) % 1, ahead); ahead.y += dragon.lift; }
     for (const b of spine) {
-      const w = (dragon.u - b.w * LEN / SKYLEN + 1) % 1; SKY.getPointAt(w, b.p); SKY.getTangentAt(w, b.f); b.s.crossVectors(b.f, UP).normalize();
+      if (ride) onTrail(b.w * LEN, b.p, b.f); else { const w = (dragon.u - b.w * LEN / SKYLEN + 1) % 1; SKY.getPointAt(w, b.p); b.p.y += dragon.lift; SKY.getTangentAt(w, b.f); } b.s.crossVectors(b.f, UP).normalize();
       const i = b.w * 33, tail = smooth(16, 33, i), neck = 1 - smooth(0, 9, i);
       b.p.y += (Math.sin(beat) * -.2 * (1 - tail) + neck * .95 + Math.sin(t * 1.7 - i * .3) * .55 * tail) * SZ; b.p.addScaledVector(b.s, Math.sin(t * 1.35 - i * .28) * (.6 * tail + .18 * neck) * SZ);
     }
     /* Se înclină în viraje */
-    const bank = clamp(V.subVectors(ahead, spine[0].p).normalize().dot(spine[12].s) * 1.5, -.75, .75);
+    const bank = ride ? clamp(ride.spin * .6, -.85, .85) : clamp(V.subVectors(ahead, spine[0].p).normalize().dot(spine[12].s) * 1.5, -.75, .75);
     spine.forEach((b, i) => { b.f.subVectors(spine[Math.max(0, i - 1)].p, spine[Math.min(BONES - 1, i + 1)].p).normalize(); b.s.crossVectors(b.f, UP).normalize().applyAxisAngle(b.f, bank * (1 - smooth(16, 30, b.w * 33) * .7) * smooth(0, 6, b.w * 33)); b.u.crossVectors(b.s, b.f); });
     sculpt(t, beat, power);
     const h = spine[0], gaze = v3().copy(h.f).addScaledVector(UP, -.24 - dragon.fire * .2).normalize(), sx = v3().crossVectors(UP, gaze).normalize(), uy = v3().crossVectors(gaze, sx);
@@ -205,6 +242,9 @@ export function createDragon({ scene, path, armor, big = false, col, clamp, smoo
     for (const m of aura) { m.geometry.attributes.position.setXYZ(0, dragon.pos.x, dragon.pos.y, dragon.pos.z); m.geometry.attributes.position.needsUpdate = true; }
     shine?.position.copy(dragon.pos); rings.forEach((m, i) => { m.position.copy(dragon.pos); m.rotation.set(1.35 + Math.sin(dragon.t * .9 + i * 2) * .5, 0, dragon.t * (i ? -.8 : 1.1)); });
   };
+  /** Ziua focul se vede ca focul, nu ca o pată de lumină peste cer. */
+  for (const { m } of [...jets, ...trails]) m.userData.full = m.material.opacity;
+  dragon.daylight = (on) => { for (const { m } of [...jets, ...trails]) { m.material.blending = on ? T.NormalBlending : T.AdditiveBlending; m.material.opacity = m.userData.full * (on ? .55 : 1); m.material.needsUpdate = true; } for (const m of aura) m.visible = !on; };
   dragon.blaze = (dt) => {
     follow(dt);
     dragon.next -= dt; if (dragon.next < 0 && !dragon.fire) dragon.fire = 1;

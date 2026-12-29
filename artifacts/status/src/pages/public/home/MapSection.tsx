@@ -30,7 +30,7 @@ export function MapSection() {
         <div className="isle-copy">
           <Eyebrow>Harta Regatului</Eyebrow>
           <SectionTitle id="h-harta" first="Vezi regatul" second="de sus." />
-          <Lede>Fiecare loc e un canal de pe Discord și se luminează când se vorbește acolo. Apeși pe el și ajungi direct în discuție. Ai grijă la dragon.</Lede>
+          <Lede>Fiecare loc e un canal de pe Discord și se luminează când se vorbește acolo. Te plimbi prin el pe jos, aduni scânteile zilei și zbori pe dragon.</Lede>
           {map?.enabled || (!map && !failed) ? <span className="isle-now">{nowText(map, failed, PLACE_NAMES)}</span> : null}
           <span className="isle-go">Intră pe hartă</span>
         </div>

@@ -210,6 +210,7 @@ import { loadActiveTopSettings, saveActiveTopSettings } from "../bot/db";
 import { MAX_PEOPLE_PER_REQUEST, resolvePeople } from "./people";
 import { buildHome, decorateHome, siteHome, visitHome } from "../bot/homes";
 import { HomeError } from "../bot/home-style";
+import { finishQuest } from "../bot/map-quests";
 import { claimTreasure, treasureFor } from "../bot/treasure";
 import { clearProfileCookie, profileIdentityFromRequest, setProfileCookie } from "./profile-auth";
 import { buildMemberProfile, buildOtherMemberProfile, isGuildMember, searchProfiles, topProfiles } from "./member-profile";
@@ -2236,6 +2237,7 @@ router.get("/profile/home", homeRoute(async () => undefined));
 router.put("/profile/home", homeRoute(({ guild, userId }, req) => decorateHome(guild, userId, req.body)));
 router.get("/profile/treasure", homeRoute(({ guild }) => treasureFor(guild), (_who, found) => found));
 router.post("/profile/treasure", homeRoute(({ guild, userId }, req) => claimTreasure(guild, userId, req.body?.spot), (_who, prize) => prize));
+router.post("/profile/quests", homeRoute(({ guild, userId }, req) => finishQuest(guild, userId, req.body), (_who, prize) => prize));
 router.post("/profile/home/build", homeRoute(({ guild, userId }, req) => buildHome(guild, userId, req.body?.id)));
 router.post("/profile/home/visit", homeRoute(({ guild, userId }, req) => visitHome(guild, userId, req.body?.id, req.body?.gift)));
 
