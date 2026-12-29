@@ -118,8 +118,17 @@ def relight(glow, own):
     """Altă temă pe server: focul, zidurile și steagurile iau culoarea ei; `own` = nuanța unei săli care și-o păstrează."""
     hue, depth, _ = hue_of(glow)
 
+    def around(h):
+        return (h + 128) % 256 - 128
+    near = around(int(hue * 256))
+    if -24 <= near <= 46:
+        # Temă caldă, vecină cu a regatului: se mută doar roșul. Aurul, hainele și luminile rămân cum sunt.
+        move = near - around(int(hue_of(rgb(REALM["glow"]))[0] * 256))
+        moved = [round(h + move * max(0, 1 - abs(h) / 25)) % 256 for h in map(around, range(256))]
+        return moved, [int(s * min(1, 0.1 + depth)) for s in range(256)], None
+
     def turn(h):
-        warm = (h + 128) % 256 - 128
+        warm = around(h)
         if -24 <= warm <= 46:
             return int(hue * 256 + (warm - 10) * 0.3) % 256
         # Unde se amesteca focul cu lumina sălii rămâne doar lumina sălii.
@@ -163,7 +172,7 @@ def draw(scene, title, number, theme):
     if scene != "penalty" and theme["glow"] != REALM["glow"]:
         warm, raw = scene in WARM, shot_at
         hues, depths, lit = relight(rgb(theme["glow"]), None if warm else int(hue_of(tone)[0] * 256))
-        tone = lit if warm else tone
+        tone = lit if warm and lit else tone
 
         def shot_at(k):
             h, s, v = raw(k).convert("HSV").split()
