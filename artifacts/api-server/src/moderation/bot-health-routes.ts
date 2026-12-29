@@ -16,13 +16,15 @@ export interface BotHealthRouteDeps {
   getClient: () => Client | null;
   /** Durata unui „SELECT 1”, în ms; aruncă dacă baza de date nu răspunde. */
   pingDatabase: () => Promise<number>;
+  /** Baza din afara Replit: când s-a făcut ultima copie. null când baza e la Replit. */
+  databaseStatus?: () => Promise<{ lastBackup: { at: string; bytes: number } | null } | null>;
   oracleMode: () => { mode: string; reason?: string | null };
 }
 
 const HOUR = 60 * 60 * 1_000;
 
 export function registerBotHealthRoutes(router: Router, deps: BotHealthRouteDeps): void {
-  const { asyncRoute, ownerSession, getClient, pingDatabase, oracleMode } = deps;
+  const { asyncRoute, ownerSession, getClient, pingDatabase, oracleMode, databaseStatus } = deps;
 
   router.get("/bot-health", asyncRoute(async (req, res) => {
     await ownerSession(req, false);
@@ -34,6 +36,7 @@ export function registerBotHealthRoutes(router: Router, deps: BotHealthRouteDeps
     } catch {
       db = { ok: false, ms: null };
     }
+    const outside = databaseStatus ? await databaseStatus().catch(() => null) : null;
     const now = Date.now();
     const memory = process.memoryUsage();
     const ping = ready ? client!.ws.ping : null;
@@ -53,7 +56,7 @@ export function registerBotHealthRoutes(router: Router, deps: BotHealthRouteDeps
         memoryMb: Math.round(memory.rss / 1_048_576),
         node: process.version,
       },
-      db,
+      db: { ...db, outside: Boolean(outside), lastBackupAt: outside?.lastBackup?.at ?? null },
       oracle: oracleMode(),
       counts: { lastHour: journalCounts(now - HOUR), lastDay: journalCounts(now - 24 * HOUR) },
       entries: journalEntries().map(({ key, ...entry }) => ({

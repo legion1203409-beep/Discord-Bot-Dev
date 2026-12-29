@@ -21,7 +21,7 @@ export type BotHealth = {
   now: string;
   bot: { online: boolean; tag: string | null; readyAt: string | null; pingMs: number | null; guilds: number | null; autoModRules?: number | null };
   process: { startedAt: string; uptimeSeconds: number; memoryMb: number; node: string };
-  db: { ok: boolean; ms: number | null };
+  db: { ok: boolean; ms: number | null; outside?: boolean; lastBackupAt?: string | null };
   oracle: { mode: string; reason?: string | null };
   counts: { lastHour: HealthCounts; lastDay: HealthCounts };
   entries: HealthEntry[];

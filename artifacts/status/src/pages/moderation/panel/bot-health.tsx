@@ -116,6 +116,10 @@ export function BotHealthPage() {
             <Vital testId="vital-db" label="Baza de date" tone={data.db.ok ? (data.db.ms !== null && data.db.ms > 400 ? "warn" : "good") : "bad"}
               value={data.db.ok ? `${data.db.ms} ms` : "Nu răspunde"}
               sub={data.db.ok ? "Răspunde" : "Verifică DATABASE_URL pe Replit"} />
+            {data.db.outside ? (
+              <Vital testId="vital-backup" label="Copia de siguranță" tone={data.db.lastBackupAt && Date.now() - Date.parse(data.db.lastBackupAt) < 48 * 3_600_000 ? "good" : "warn"}
+                value={data.db.lastBackupAt ? clock(data.db.lastBackupAt) : "Încă niciuna"} sub="Se face singură, o dată pe zi" />
+            ) : null}
             <Vital testId="vital-oracle" label="Oracolul" tone={data.oracle.mode === "full" ? "good" : "warn"}
               value={oracleLabel(data.oracle)} />
             {typeof data.bot.autoModRules === "number" ? (

@@ -1,21 +1,13 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import { databaseTarget } from "./connection";
 import * as schema from "./schema";
 
 const { Pool } = pg;
 
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
-}
-
-export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
-});
+export const pool = new Pool({ ...databaseTarget().config, idleTimeoutMillis: 30000 });
+// O legătură liniștită închisă de server nu e o cădere: următoarea cerere deschide alta.
+pool.on("error", (error) => console.warn(`Database connection closed while idle: ${error.message}`));
 export const db = drizzle(pool, { schema });
 
 export * from "./schema";

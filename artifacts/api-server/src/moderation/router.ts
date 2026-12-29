@@ -6138,6 +6138,7 @@ registerBotHealthRoutes(router, {
     return session;
   },
   getClient: getModerationClient,
+  databaseStatus: async () => (await import("../db-backup")).databaseStatus(),
   pingDatabase: async () => {
     const started = performance.now();
     await pool.query("SELECT 1");
