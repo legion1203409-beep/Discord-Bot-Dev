@@ -145,13 +145,13 @@ export function createGate(host, look) {
     pts.forEach(([x, y, z], i) => { if (i % 2) glow(tones[i % 5], .3, x, y, z, 1); }); }
 
   /* Camera */
-  let goal = 0, now = 0, opening = 0, W = 1, H = 1, px = 0, py = 0, lx = 0, ly = 0, dead = false, raf = 0, last = 0, clock = 0, opened = null, lit = false, cheered = false, was = 0;
+  let goal = 0, now = 0, opening = 0, W = 1, H = 1, px = 0, py = 0, lx = 0, ly = 0, limit = 1, dead = false, raf = 0, last = 0, clock = 0, opened = null, lit = false, cheered = false, was = 0;
   const stop = new AbortController(); addEventListener('pointermove', (e) => { px = e.clientX / innerWidth - .5; py = e.clientY / innerHeight - .5; }, { signal: stop.signal, passive: true });
   const sizer = new ResizeObserver(() => { W = host.clientWidth || 1; H = host.clientHeight || 1; gl.setSize(W, H, false); composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(W, H); wake(); }); 
   const wake = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
   function frame(ts) {
     raf = 0; if (dead) return; const dt = Math.min(.05, (ts - last) / 1000 || .016); last = ts; clock += dt;
-    now += (goal - now) * (calm ? 1 : Math.min(1, dt * 5)); if (opening) opening = Math.min(1, opening + dt / (calm ? .01 : 3.3)); lx += (px - lx) * Math.min(1, dt * 2.5); ly += (py - ly) * Math.min(1, dt * 2.5);
+    now += (goal - now) * (calm ? 1 : Math.min(1, dt * 5)); if (opening) opening = Math.min(limit, opening + dt / (calm ? .01 : 3.3)); lx += (px - lx) * Math.min(1, dt * 2.5); ly += (py - ly) * Math.min(1, dt * 2.5);
     const tall = clamp((1.15 - W / H) / .6, 0, 1), swing = ease(clamp(opening / .5, 0, 1)), go = clamp((opening - .28) / .72, 0, 1) ** 2.1, z0 = 34 + tall * 17 - now * 3.4;
     cam.fov = 44 + tall * 6 + go * 14; cam.aspect = W / H; cam.position.set((calm ? 0 : lx * 2.2) * (1 - go), 4.6 - go * .6 - ly * .8 * (1 - go), z0 + (-3 - z0) * go); cam.lookAt(lx * .8 * (1 - go), 7.4 - go * 2.6, -10 * go); cam.setViewOffset(W, H, 0, H * (.17 + tall * .05) * (1 - go), W, H);
     fires.forEach((f, i) => {
@@ -183,6 +183,8 @@ export function createGate(host, look) {
   return {
     progress(value) { goal = clamp(value, 0, 1); wake(); },
     /** Deschide poarta și trece prin ea; `done` vine când lumina umple ecranul. */
+    /** Poarta se deschide, dar privirea rămâne pe pod (pagina de contestație acceptată). */
+    ajar() { limit = .5; this.open(null); },
     open(done) { if (opening) return; goal = 1; now = Math.max(now, .99); opening = .0001; opened = done; wake(); },
     destroy() { dead = true; cancelAnimationFrame(raf); stop.abort(); sizer.disconnect(); scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); scene.background?.dispose(); composer.dispose(); bloom.dispose(); blob.dispose(); gl.dispose(); gl.domElement.remove(); },
   };

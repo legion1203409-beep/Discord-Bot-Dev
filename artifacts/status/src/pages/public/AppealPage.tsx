@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Flame, LoaderCircle, LogOut, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Flame, LoaderCircle } from "lucide-react";
 import {
-  APPEAL_ERRORS, APPEAL_MAX, APPEAL_MIN, appealAvatarUrl, appealScreen, formatAppealDate,
-  type AppealSession, type AppealView,
+  APPEAL_ERRORS, APPEAL_MAX, APPEAL_MIN, appealAvatarUrl, appealScreen, appealSteps, appealTorches, formatAppealDate,
+  type AppealScreen, type AppealSession, type AppealView,
 } from "./appeal-model";
+import { canDrawGate } from "./gate/GateView";
+import type { GateScene } from "./gate/gate-scene";
+import { dateLook } from "./map/growth";
 import "./appeal-page.css";
 
 const BASE = "/api/moderation/appeals";
@@ -19,6 +22,46 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+const REFRESH_MS = 45_000;
+const draftKey = (guildId: string | undefined) => `contestatie:${guildId ?? "server"}`;
+const readDraft = (guildId: string | undefined) => { try { return localStorage.getItem(draftKey(guildId)) ?? ""; } catch { return ""; } };
+const saveDraft = (guildId: string | undefined, text: string) => { try { if (text) localStorage.setItem(draftKey(guildId), text); else localStorage.removeItem(draftKey(guildId)); } catch { /* ciorna e doar o comoditate */ } };
+
+/** Poarta castelului, deschisă doar când banul e scos; torțele spun cât de departe a ajuns contestația. Fără placă video rămâne poza. */
+function Gate({ torches, open }: { torches: number; open: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const gate = useRef<GateScene | null>(null);
+  const latest = useRef({ torches, open });
+  latest.current = { torches, open };
+  useEffect(() => {
+    let alive = true;
+    if (!canDrawGate()) return;
+    void import("./gate/gate-scene").then(({ createGate }) => {
+      if (!alive) return;
+      gate.current = createGate(host.current!, dateLook(new Date()));
+      gate.current.progress(latest.current.torches);
+      if (latest.current.open) gate.current.ajar();
+    }).catch(() => undefined);
+    return () => { alive = false; gate.current?.destroy(); gate.current = null; };
+  }, []);
+  useEffect(() => { gate.current?.progress(torches); if (open) gate.current?.ajar(); }, [torches, open]);
+  return <div className="ap-scene" ref={host} aria-hidden="true" />;
+}
+
+function Steps({ screen }: { screen: AppealScreen }) {
+  return (
+    <ol className="ap-steps">
+      {appealSteps(screen).map((step) => (
+        <li key={step.label} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>{step.label}</li>
+      ))}
+    </ol>
+  );
+}
+
+const Quote = ({ from, children }: { from: string; children: ReactNode }) => (
+  <figure className="ap-quote"><figcaption>{from}</figcaption><blockquote>{children}</blockquote></figure>
+);
+
 export function AppealPage() {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const guildId = params.get("guildId") ?? undefined;
@@ -26,8 +69,10 @@ export function AppealPage() {
   const query = guildId ? `?guildId=${encodeURIComponent(guildId)}` : "";
   const [session, setSession] = useState<AppealSession | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => readDraft(guildId));
+  const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sealed, setSealed] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -39,14 +84,15 @@ export function AppealPage() {
     }
   }, [query]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { document.title = "Contestă banul"; }, []);
 
-  const send = async (path: string, body: Record<string, unknown>) => {
+  const send = async (path: string, body: Record<string, unknown>, done: () => void) => {
     setBusy(true);
     setFormError(null);
     try {
       const result = await call<{ status: AppealView }>(path, { method: "POST", body: JSON.stringify({ guildId, ...body }) });
       setSession((current) => current && current.authenticated ? { ...current, status: result.status } : current);
-      setText("");
+      done();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Nu am putut trimite.");
     } finally {
@@ -60,103 +106,124 @@ export function AppealPage() {
   };
 
   const login = `/api/moderation/oauth/discord?appeal=1${guildId ? `&guildId=${encodeURIComponent(guildId)}` : ""}`;
+  const user = session?.authenticated ? session.user : null;
   const status = session?.authenticated ? session.status : null;
   const screen = status ? appealScreen(status) : null;
-  const tooShort = text.trim().length < APPEAL_MIN;
+  const length = text.trim().length;
+  const appeal = status?.appeal ?? null;
+  const writing = screen === "form" || screen === "rejected-open";
+  const waiting = screen === "pending" || screen === "question";
+
+  // Cât așteaptă, răspunsul staff-ului apare singur.
+  useEffect(() => {
+    if (!waiting) return;
+    const check = () => { if (!document.hidden) void load(); };
+    const timer = window.setInterval(check, REFRESH_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  }, [waiting, load]);
+
+  const title = screen === "accepted" ? "Poarta e deschisă" : screen === "rejected-wait" ? "Contestația a fost respinsă"
+    : screen === "question" ? "Staff-ul are o întrebare" : screen === "pending" ? "Contestația ta e la staff"
+      : screen === "not-banned" ? "Nu ai niciun ban" : "Contestă banul";
 
   return (
-    <div className="ap-page">
-      <main className="ap-card" aria-live="polite">
-        <div className="ap-flame" aria-hidden="true"><Flame size={30} /></div>
-        <h1>Contestă banul</h1>
-        <p className="ap-sub">{status?.guild.name ?? (session && !session.authenticated ? session.guildName : null) ?? "Discord"}</p>
+    <div className="ap" data-screen={screen ?? "guest"}>
+      <Gate torches={appealTorches(screen, length)} open={screen === "accepted"} />
+      <p className="ap-brand">{status?.guild.name ?? (session && !session.authenticated ? session.guildName : null) ?? "Oracolul Cenușii"}</p>
+      <svg className="ap-defs" aria-hidden="true"><filter id="ap-burn" x="-3%" y="-3%" width="106%" height="106%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="7" /><feDisplacementMap in="SourceGraphic" scale="17" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
+      <main className="ap-letter" aria-live="polite">
+        {user ? (
+          <div className="ap-user">
+            <img src={appealAvatarUrl(user)} alt="" width={34} height={34} />
+            <span>{user.name}</span>
+            <button type="button" className="ap-link" onClick={() => void logout()}>Alt cont</button>
+          </div>
+        ) : null}
+        <h1>{title}</h1>
 
         {(urlError || loadError) && <p className="ap-error" role="alert">{urlError ?? loadError}</p>}
         {!session && !loadError && <p className="ap-muted"><LoaderCircle className="ap-spin" size={16} /> Se încarcă…</p>}
 
         {session && !session.authenticated && (
           <>
-            <p>Dacă ai primit ban pe server, nu mai poți deschide un tichet acolo. Conectează-te cu contul Discord al banului și spune-ne ce s-a întâmplat. Staff-ul citește fiecare contestație.</p>
-            {!session.enabled && <p className="ap-muted">Contestațiile de pe site sunt oprite acum.</p>}
-            <a className="ap-btn" href={login}>Conectează-te cu Discord</a>
-            <p className="ap-muted">Cerem doar numele și poza contului. Nu putem citi mesaje și nu intrăm în contul tău.</p>
+            <p>Ai primit ban și nu mai poți deschide un tichet pe server. Scrie-ne de aici, iar staff-ul citește fiecare contestație.</p>
+            <ol className="ap-how">
+              <li>Te conectezi cu contul Discord care are banul.</li>
+              <li>Ne spui ce s-a întâmplat.</li>
+              <li>Revii pe pagina asta și vezi răspunsul.</li>
+            </ol>
+            {session.enabled
+              ? <a className="ap-btn" href={login}>Conectează-te cu Discord</a>
+              : <p className="ap-error">Contestațiile de pe site sunt oprite acum.</p>}
+            <p className="ap-muted">Vedem doar numele și poza contului. Nu putem citi mesaje.</p>
           </>
         )}
 
-        {status && session?.authenticated && (
+        {status && screen ? (
           <>
-            <div className="ap-user">
-              <img src={appealAvatarUrl(session.user)} alt="" width={36} height={36} />
-              <span>{session.user.name}</span>
-              <button type="button" className="ap-link" onClick={() => void logout()}><LogOut size={14} /> Ieși</button>
-            </div>
-
-            {status.ban && screen !== "accepted" && screen !== "not-banned" && screen !== "disabled" && (
-              <div className="ap-ban">
-                <ShieldAlert size={16} />
-                <div><strong>Banul tău</strong><span>{status.ban.reason || "Fără motiv trecut."}</span></div>
-              </div>
-            )}
+            {writing || waiting || screen === "rejected-wait" || screen === "accepted" ? <Steps screen={screen} /> : null}
+            {status.ban && screen !== "accepted" && screen !== "not-banned" && screen !== "disabled" ? (
+              <p className="ap-ban"><b>Motivul banului{status.ban.at ? `, din ${formatAppealDate(status.ban.at)}` : ""}</b>{status.ban.reason || "Fără motiv trecut."}</p>
+            ) : null}
 
             {screen === "disabled" && <p>Contestațiile de pe site sunt oprite pe acest server. Scrie unui staff dacă îl cunoști.</p>}
-            {screen === "not-banned" && <p>Nu ai ban pe acest server, deci nu ai ce contesta.</p>}
+            {screen === "not-banned" && <p>Contul {user!.name} nu are ban aici, deci nu ai ce contesta. Dacă banul e pe alt cont, apasă „Alt cont”.</p>}
 
-            {(screen === "form" || screen === "rejected-open") && (
+            {writing && (
               <>
-                {screen === "rejected-open" && status.appeal && (
-                  <p className="ap-muted">Contestația de dinainte a fost respinsă{status.appeal.decisionNote ? `: ${status.appeal.decisionNote}` : "."} Poți încerca din nou.</p>
-                )}
-                <label htmlFor="ap-text">Ce s-a întâmplat și de ce să fie scos banul?</label>
-                <textarea
-                  id="ap-text" value={text} maxLength={APPEAL_MAX} rows={7}
-                  onChange={(event) => setText(event.target.value)}
-                  placeholder="Spune-ne pe scurt, sincer, fără scuze lungi."
-                />
-                <p className="ap-muted">{text.trim().length}/{APPEAL_MAX}{tooShort ? ` · minim ${APPEAL_MIN} de caractere` : ""}</p>
+                {screen === "rejected-open" && appeal ? (
+                  <Quote from="Contestația de dinainte a fost respinsă">{appeal.decisionNote || "Fără explicație trecută."}</Quote>
+                ) : null}
+                <label htmlFor="ap-text">Ce s-a întâmplat?</label>
+                <p className="ap-tips" id="ap-tips">Spune ce ai făcut, ce crezi acum despre asta și de ce să fie scos banul. Sincer și pe scurt ajunge.</p>
+                <textarea id="ap-text" aria-describedby="ap-tips ap-count" value={text} maxLength={APPEAL_MAX} rows={7} data-testid="appeal-text"
+                  onChange={(event) => { setText(event.target.value); saveDraft(guildId, event.target.value); }} />
+                <p className="ap-muted" id="ap-count">{length < APPEAL_MIN ? `Încă ${APPEAL_MIN - length} ${APPEAL_MIN - length === 1 ? "caracter" : "caractere"} până poți trimite` : `${length} din ${APPEAL_MAX}`}</p>
                 {formError && <p className="ap-error" role="alert">{formError}</p>}
-                <button type="button" className="ap-btn" disabled={busy || tooShort} onClick={() => void send("", { text })}>
+                <button type="button" className="ap-btn" data-testid="appeal-send" disabled={busy || length < APPEAL_MIN}
+                  onClick={() => void send("", { text }, () => { setText(""); saveDraft(guildId, ""); setSealed(true); })}>
                   {busy ? "Se trimite…" : "Trimite contestația"}
                 </button>
               </>
             )}
 
-            {screen === "pending" && status.appeal && (
+            {screen === "pending" && appeal && (
               <>
-                <p><strong>Contestația ta a ajuns la staff.</strong> Trimisă pe {formatAppealDate(status.appeal.createdAt)}. Revino pe această pagină ca să vezi răspunsul.</p>
-                <blockquote>{status.appeal.body}</blockquote>
+                <p>Trimisă pe {formatAppealDate(appeal.createdAt)}. Răspunsul apare aici singur, poți închide pagina și reveni oricând.</p>
+                <Quote from="Ce ai scris">{appeal.body}</Quote>
+                <span className={`ap-seal${sealed ? " is-new" : ""}`} aria-hidden="true"><Flame size={30} /></span>
               </>
             )}
 
-            {screen === "question" && status.appeal?.question && (
+            {screen === "question" && appeal?.question && (
               <>
-                <p><strong>Staff-ul îți cere o clarificare:</strong></p>
-                <blockquote>{status.appeal.question.text}</blockquote>
-                <textarea value={text} maxLength={1500} rows={5} onChange={(event) => setText(event.target.value)} aria-label="Răspunsul tău" />
+                <Quote from="Întrebarea staff-ului">{appeal.question.text}</Quote>
+                <label htmlFor="ap-answer">Răspunsul tău</label>
+                <textarea id="ap-answer" value={answer} maxLength={1500} rows={5} onChange={(event) => setAnswer(event.target.value)} />
                 {formError && <p className="ap-error" role="alert">{formError}</p>}
-                <button
-                  type="button" className="ap-btn" disabled={busy || text.trim().length < 2}
-                  onClick={() => void send("/answer", { clarificationId: status.appeal!.question!.id, text })}
+                <button type="button" className="ap-btn" disabled={busy || answer.trim().length < 2}
+                  onClick={() => void send("/answer", { clarificationId: appeal.question!.id, text: answer }, () => { setAnswer(""); setSealed(true); })}
                 >{busy ? "Se trimite…" : "Trimite răspunsul"}</button>
               </>
             )}
 
-            {screen === "rejected-wait" && status.appeal && (
+            {screen === "rejected-wait" && appeal && (
               <>
-                <p><strong>Contestația a fost respinsă.</strong></p>
-                {status.appeal.decisionNote && <blockquote>{status.appeal.decisionNote}</blockquote>}
-                {status.nextAllowedAt && <p className="ap-muted">Poți face o contestație nouă după {formatAppealDate(status.nextAllowedAt)}.</p>}
+                {appeal.decisionNote ? <Quote from="Răspunsul staff-ului">{appeal.decisionNote}</Quote> : <p>Staff-ul nu a lăsat o explicație.</p>}
+                {status.nextAllowedAt && <p>Poți scrie o contestație nouă după {formatAppealDate(status.nextAllowedAt)}.</p>}
               </>
             )}
 
             {screen === "accepted" && (
               <>
-                <p><strong>Contestația a fost acceptată.</strong> Banul a fost scos, te poți întoarce.</p>
-                {status.appeal?.decisionNote && <blockquote>{status.appeal.decisionNote}</blockquote>}
+                <p>Contestația ta a fost acceptată și banul a fost scos. Te poți întoarce pe server.</p>
+                {appeal?.decisionNote && <Quote from="Mesajul staff-ului">{appeal.decisionNote}</Quote>}
                 {status.inviteUrl && <a className="ap-btn" href={status.inviteUrl}>{status.inviteLabel || "Intră în regat"}</a>}
               </>
             )}
           </>
-        )}
+        ) : null}
       </main>
     </div>
   );
