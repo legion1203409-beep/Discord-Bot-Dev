@@ -24,7 +24,7 @@ import {
   resumeTicketDeletions,
   type ExternalTicketKind,
 } from "./support-tickets";
-import { avatarOf, canAttach, quickCard, renderCard, type CardFile, type TicketVerdict } from "./cards";
+import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, type CardFile, type TicketVerdict } from "./cards";
 import { getTicketConfig } from "./ticket-config";
 import { botTicketOpener, isTicketLobbyTopic, ticketOwnerFromTopic } from "./ticket-lobby";
 
@@ -208,8 +208,8 @@ const LOBBY_CARDS: Record<ExternalTicketKind, { title: string; note: string }> =
 /** Bannerul panoului din canalul public; în tichete stă biletul. */
 export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel;
-  if (!isTicketLobbyTopic(target.topic) || !canAttach(target)) return null;
-  return quickCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }, target.guild.id), 8_000);
+  if (!isTicketLobbyTopic(target.topic) || !await ensureAttach(target)) return null;
+  return quickCard(() => renderCard({ kind: "ticket-panel", type: kind, ...LOBBY_CARDS[kind] }, target.guild.id), 20_000);
 }
 
 /** Biletul cu ștampilă: formular complet, apoi hotărârea staff-ului. */

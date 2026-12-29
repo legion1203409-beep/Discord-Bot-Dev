@@ -486,11 +486,13 @@ function ticketStartRow(kind: OracleTicketKind, label?: string): ActionRowBuilde
   );
 }
 
+const LOBBY_STEPS = "> **1.** Apeși butonul de mai jos\n> **2.** Se deschide tichetul tău\n> **3.** Răspunzi pe rând la întrebări\n-# 🔒 Tichetul îl vedeți doar tu și staff-ul.";
+
 const LOBBY_PANELS: Record<OracleTicketKind, { label: string; style: ButtonStyle; text: string }> = {
-  staff: { label: "Aplică acum", style: ButtonStyle.Success, text: "Vrei să ajuți serverul? Completează aplicația, iar staff-ul îți citește răspunsurile." },
-  partnership: { label: "Propune un parteneriat", style: ButtonStyle.Primary, text: "Ai un server și vrei o alianță? Spune-ne despre el, iar noi pregătim anunțul." },
-  help_report: { label: "Cere ajutor", style: ButtonStyle.Success, text: "Ai o problemă sau cineva încalcă regulile? Scrie-ne și te ajutăm." },
-  appeal: { label: "Contestă sancțiunea", style: ButtonStyle.Danger, text: "Crezi că ai fost sancționat greșit? Trimite contestația și o analizează staff-ul." },
+  staff: { label: "Aplică acum", style: ButtonStyle.Success, text: "**Vrei să ajuți serverul?**\nCompletează aplicația, iar staff-ul îți citește răspunsurile." },
+  partnership: { label: "Propune un parteneriat", style: ButtonStyle.Primary, text: "**Ai un server și vrei o alianță?**\nSpune-ne despre el, iar noi pregătim anunțul." },
+  help_report: { label: "Cere ajutor", style: ButtonStyle.Success, text: "**Ai o problemă sau cineva încalcă regulile?**\nScrie-ne și te ajutăm." },
+  appeal: { label: "Contestă sancțiunea", style: ButtonStyle.Danger, text: "**Crezi că ai fost sancționat greșit?**\nTrimite contestația și o analizează staff-ul." },
 };
 
 /** The ticket's single absolute deadline is anchored to channel creation. */
@@ -800,8 +802,8 @@ function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTick
   if (ticketFlow(guildId, kind).mode !== "custom") {
     // Fără texte proprii din panou: unul scurt, pe înțelesul oricui.
     const embed = new EmbedBuilder().setColor(TICKET_COLORS[kind]).setTitle(`${TICKET_ICONS[kind]} ${TICKET_LABELS[kind]}`).setDescription(lobby.text)
-      .addFields({ name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide tichetul tău.\n**3.** Răspunzi la întrebări și primești răspunsul acolo.", inline: false });
-    if (kind === "staff") embed.addFields({ name: "⚠️ Condiție obligatorie", value: "Trebuie să porți tag-ul serverului. Fără el, aplicația e respinsă automat.", inline: false });
+      .addFields({ name: "📌 Cum merge", value: LOBBY_STEPS, inline: false });
+    if (kind === "staff") embed.addFields({ name: "⚠️ Condiție obligatorie", value: "> Trebuie să porți **tag-ul serverului**. Fără el, aplicația e respinsă automat.", inline: false });
     payload.components[0]?.components[0]?.setLabel(lobby.label);
     return { ...payload, embeds: [embed] };
   }
@@ -809,7 +811,7 @@ function channelTicketPanelPayload(channel: Message["channel"], kind: OracleTick
     const fields = embed.data.fields ?? [];
     embed.setFields(
       ...fields.filter((field) => !field.name.startsWith("⏳")),
-      { name: "🕯️ Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide tichetul tău, văzut doar de tine și de staff.\n**3.** Răspunzi pe rând și primești răspunsul acolo.", inline: false },
+      { name: "📌 Cum merge", value: LOBBY_STEPS, inline: false },
     );
   }
   return payload;

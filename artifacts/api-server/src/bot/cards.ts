@@ -69,6 +69,15 @@ export function canAttach(channel: Channel | { guild?: Guild } | null | undefine
   return Boolean(me && channel.permissionsFor(me)?.has(PermissionFlagsBits.AttachFiles));
 }
 
+/** Pentru canalele cu panouri: dacă îi lipsește doar dreptul de a atașa, botul și-l dă în canalul acela. */
+export async function ensureAttach(channel: Channel | { guild?: Guild } | null | undefined): Promise<boolean> {
+  if (canAttach(channel)) return true;
+  const target = channel as { guild?: Guild; permissionOverwrites?: { edit?: (id: string, allow: { AttachFiles: true }, options: { reason: string }) => Promise<unknown> } } | null | undefined;
+  const id = target?.guild?.members?.me?.id;
+  if (!id || !target?.permissionOverwrites?.edit) return false;
+  return target.permissionOverwrites.edit(id, { AttachFiles: true }, { reason: "Poza de pe panoul de tichete" }).then(() => true, () => false);
+}
+
 export async function avatarOf(who: GuildMember | User | null | undefined): Promise<Buffer | null> {
   const { smallImage } = await import("./staff-ranks");
   return smallImage(who?.displayAvatarURL?.({ extension: "png", forceStatic: true, size: 256 }));

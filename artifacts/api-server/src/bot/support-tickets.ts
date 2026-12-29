@@ -19,7 +19,7 @@ import {
 } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
-import { avatarOf, canAttach, quickCard, renderCard, type CardFile } from "./cards";
+import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, type CardFile } from "./cards";
 import { getTicketConfig } from "./ticket-config";
 import { botTicketTopic } from "./ticket-lobby";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
@@ -233,7 +233,7 @@ export function buildTicketPanel(config: SupportTicketsConfig) {
     .setTitle(config.panelTitle)
     .setDescription(config.panelDescription)
     .addFields(config.categories.slice(0, 10).map((category) => ({
-      name: `${category.emoji} ${category.label}`, value: category.description || "​", inline: true,
+      name: `${category.emoji} ${category.label}`, value: category.description ? `> ${category.description.replace(/\s*\n\s*/g, "\n> ")}`.slice(0, 1_024) : "​", inline: false,
     })));
   const menu = new StringSelectMenuBuilder()
     .setCustomId("tichet_open")
@@ -280,12 +280,12 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   const payload = buildTicketPanel(view);
   if (single) {
     payload.embeds[0]!.setDescription(single.description || "Apasă butonul de mai jos.").setFields({
-      name: "Cum merge", value: "**1.** Apeși butonul de mai jos.\n**2.** Se deschide tichetul tău.\n**3.** Vorbiți acolo până e gata.",
+      name: "📌 Cum merge", value: "> **1.** Apeși butonul de mai jos\n> **2.** Se deschide tichetul tău\n> **3.** Vorbiți acolo până e gata\n-# 🔒 Tichetul îl vedeți doar tu și staff-ul.",
     });
   }
-  const card = canAttach(channel) ? await quickCard(() => renderCard({
+  const card = await ensureAttach(channel) ? await quickCard(() => renderCard({
     kind: "ticket-panel", type: (single && formKindOf(guildId, single.parentId)) ?? "", title: single?.label ?? config.panelTitle, note: single?.description || "Alege mai jos ce te aduce aici",
-  }, guildId), 8_000) : null;
+  }, guildId), 20_000) : null;
   if (messageId && "messages" in channel) {
     const existing = await channel.messages.fetch(messageId).catch(() => null);
     if (existing) {
