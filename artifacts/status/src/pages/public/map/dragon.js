@@ -40,11 +40,13 @@ export function createDragon({ scene, path, armor, big = false, col, clamp, smoo
       if(vK.z<.5){vec2 g=vec2(vK.x*74.,vK.y*18.);g.x+=.5*mod(floor(g.y),2.);vec2 f=fract(g)-.5;float d=length(f-vec2(-.12,0.));float c=smoothstep(.68,.12,d);diffuseColor.rgb*=.5+.78*c;sheen=c*c;}
       else if(vK.z<1.5){float b=fract(vK.x*46.);diffuseColor.rgb*=.55+.6*smoothstep(0.,.35,b)*smoothstep(1.,.75,b);sheen=smoothstep(.2,.6,b)*uSit;}
       else if(vK.z<2.5){float w=nn(vec2(vK.x*9.,vK.y*26.)),v=smoothstep(.1,.0,abs(nn(vec2(vK.x*7.+3.,vK.y*17.))-.5));diffuseColor.rgb*=.78+.4*w;diffuseColor.rgb*=1.-.4*v;}`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif(!(dot(normal,normal)>.5))normal=vec3(0.,0.,1.);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float fr=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.6);
+      // max(0): pe telefoane rotunjirea trece puțin sub zero, iar pow() dă atunci un pixel „imposibil”, pe care strălucirea îl face pătrat negru.
+      float fr=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.6);
       totalEmissiveRadiance+=diffuseColor.rgb*(vK.z>1.5&&vK.z<2.5?.34:.13)+uRim*fr*uRimK*(vK.z>1.5&&vK.z<2.5?.35:1.);
-      if(vK.z<.5&&uHeat>0.){vec2 q=vec2(vK.x*30.,vK.y*7.);float n=nn(q)*.65+nn(q*2.3+7.)*.35;float c=smoothstep(.07,.0,abs(n-.5));float run=.55+.75*pow(.5+.5*sin(vK.x*26.-uT*4.2),3.);totalEmissiveRadiance+=uHot*c*run*uHeat*2.4;}
-      if(vK.z>1.5&&vK.z<2.5){float e=pow(vK.x,2.4),n=nn(vec2(vK.x*8.-uT*1.6,vK.y*20.));totalEmissiveRadiance+=uTip*e*uEdge*(.45+1.2*n);}`);
+      if(vK.z<.5&&uHeat>0.){vec2 q=vec2(vK.x*30.,vK.y*7.);float n=nn(q)*.65+nn(q*2.3+7.)*.35;float c=smoothstep(.07,.0,abs(n-.5));float run=.55+.75*pow(max(0.,.5+.5*sin(vK.x*26.-uT*4.2)),3.);totalEmissiveRadiance+=uHot*c*run*uHeat*2.4;}
+      if(vK.z>1.5&&vK.z<2.5){float e=pow(max(0.,vK.x),2.4),n=nn(vec2(vK.x*8.-uT*1.6,vK.y*20.));totalEmissiveRadiance+=uTip*e*uEdge*(.45+1.2*n);}`);
   };
 
   /* Constructorul plasei: la primul cadru scrie și culorile, și triunghiurile; apoi doar pozițiile */

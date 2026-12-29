@@ -175,6 +175,9 @@ export function createGate(host, look) {
     if (!calm || opening) wake();
   }
   const composer = new EffectComposer(gl, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .42, .7, .86);
+  // Un singur pixel stricat (NaN sau infinit) ar fi întins de strălucire într-un pătrat negru; aici e lăsat afară.
+  const bright = bloom.materialHighPassFilter;
+  bright.fragmentShader = bright.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv );if(any(isnan(texel))||any(isinf(texel)))texel=vec4(0.);texel=clamp(texel,0.,64.);');
   composer.addPass(new RenderPass(scene, cam)); composer.addPass(bloom); composer.addPass(new OutputPass()); let slow = 0, fancy = true;
   sizer.observe(host); wake();
   return {
