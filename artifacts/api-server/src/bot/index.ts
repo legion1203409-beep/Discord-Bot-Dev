@@ -39,7 +39,9 @@ import {
   type GuildMember,
   type Interaction,
 } from "discord.js";
-import { RECRUITMENT_PANEL_BUTTON_ID } from "./recruitment-panel";
+import { RECRUITMENT_BUTTON_PREFIX, RECRUITMENT_PANEL_BUTTON_ID, RECRUITMENT_STATUS_BUTTON_ID, handleRecruitmentStatus } from "./recruitment-panel";
+import { RECRUITMENT_COLOR, recruitmentReply } from "./recruitment-text";
+import { panelView } from "./panel-view";
 import { handleBanEvasionButton } from "./moderation/ban-evasion";
 import { randomUUID } from "node:crypto";
 import { logger } from "../lib/logger";
@@ -885,12 +887,8 @@ async function handleRecruitmentInvite(interaction: ChatInputCommandInteraction 
       expiresAt: createdInvite.expiresAt,
     });
 
-    await interaction.editReply(
-      `Invitația ta personală:\n${createdInvite.url}\n\n` +
-      `Expiră în ${recruitment.maxAgeDays} zile sau după ${recruitment.maxUses} utilizări. ` +
-      `Poți crea cel mult ${recruitment.dailyInviteLimit} invitații în 24 de ore. ` +
-      `Primești ${recruitment.rewardPoints} puncte de recrutare când un membru invitat se verifică.`,
-    );
+    const ends = createdInvite.expiresTimestamp ?? Date.now() + maxAgeSeconds * 1_000;
+    await interaction.editReply(panelView({ color: Number.parseInt(RECRUITMENT_COLOR.slice(1), 16), image: null, ...recruitmentReply(recruitment, createdInvite.url, `<t:${Math.floor(ends / 1_000)}:R>`) }));
   } catch (error) {
     if (reservationId !== null) {
       await failRecruitmentInviteCreation(reservationId).catch((cleanupError) =>
@@ -4755,6 +4753,7 @@ async function handleButton(interaction: ButtonInteraction) {
   if (id === RECRUITMENT_PANEL_BUTTON_ID) {
     return handleRecruitmentInvite(interaction);
   }
+  if (id === RECRUITMENT_STATUS_BUTTON_ID) return handleRecruitmentStatus(interaction);
 
   if (id.startsWith("tichet_")) {
     return handleSupportTicketInteraction(interaction);
@@ -5810,7 +5809,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
         customId.startsWith("watch_") ||
         customId.startsWith("rules_") ||
         customId.startsWith("guard_") ||
-        customId === RECRUITMENT_PANEL_BUTTON_ID ||
+        customId.startsWith(RECRUITMENT_BUTTON_PREFIX) ||
         customId === DAILY_XP_CLAIM_BUTTON_ID ||
         customId === DAILY_XP_TOP_BUTTON_ID ||
         customId.startsWith(DAILY_XP_ME_PREFIX)
@@ -6479,7 +6478,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("guard_") ||
           interaction.customId.startsWith("sugg_") ||
           interaction.customId.startsWith("verification_") ||
-          interaction.customId === RECRUITMENT_PANEL_BUTTON_ID;
+          interaction.customId.startsWith(RECRUITMENT_BUTTON_PREFIX);
       } else if (interaction.isStringSelectMenu()) {
         allowedWhileStopped = interaction.customId.startsWith("ticket_questions_") || interaction.customId === "tichet_open";
       } else if (interaction.isModalSubmit()) {

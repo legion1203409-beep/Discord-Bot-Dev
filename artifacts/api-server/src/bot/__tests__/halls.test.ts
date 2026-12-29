@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { RECRUITMENT_HALL } from "../recruitment-text";
 import { HALLS } from "../rulebook-text";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -10,7 +11,7 @@ const names = (source: string, before: string, after: string) => {
 
 describe("sălile 3D", () => {
   const hall = read("../announce/hall.py");
-  const scenes = [...new Set([...HALLS, "verify", "general", "staff", "partnership", "help_report", "appeal"])];
+  const scenes = [...new Set([...HALLS, "verify", "general", "staff", "partnership", "help_report", "appeal", RECRUITMENT_HALL.scene])];
 
   it("fiecare sală are film pentru Discord, copie mică pentru panou și culoarea titlului", () => {
     const tones = names(hall, "TONES = {", "}");

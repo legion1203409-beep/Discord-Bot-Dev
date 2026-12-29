@@ -1,6 +1,6 @@
 import { ChannelType, Collection } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, isTicketLobby, ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, ticketOwnerFromTopic } from "../ticket-lobby";
+import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, isTicketLobby, ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic, ownedTicketTopic, privateTicketName, seenByEveryone, ticketOwnerFromTopic } from "../ticket-lobby";
 
 describe("tichetele deschise de Oracol", () => {
   it("recunoaște canalul public cu panoul", () => {
@@ -13,6 +13,14 @@ describe("tichetele deschise de Oracol", () => {
     expect(isTicketLobby(null)).toBe(false);
     expect(isTicketLobbyTopic("altceva")).toBe(false);
     expect(isTicketLobbyTopic(null)).toBe(false);
+  });
+
+  it("un canal pe care îl vede tot serverul nu e tichet", () => {
+    const channel = (sees: boolean) => ({ topic: "", guild: { roles: { everyone: { id: "e" } } }, permissionsFor: () => ({ has: () => sees }) });
+    expect(seenByEveryone(channel(true))).toBe(true);
+    expect(seenByEveryone(channel(false))).toBe(false);
+    expect(seenByEveryone({ topic: TICKET_LOBBY_TOPIC })).toBe(true);
+    expect(seenByEveryone(undefined)).toBe(false);
   });
 
   it("leagă ticketul privat de proprietarul lui, pentru fiecare fel", () => {

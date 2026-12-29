@@ -13,7 +13,7 @@ import { reason, updateItem, type PostedItem } from "./update-all";
 export function touchedBy(endpoint: string, page: string): string[] {
   const what = endpoint.split("?")[0]!.replace(/^\/guilds\/\d+\//, "");
   if (what === "rulebook") return ["rulebook"];
-  if (what === "card-theme") return ["rulebook", "tickets", "forms", "daily-xp"];
+  if (what === "card-theme") return ["rulebook", "tickets", "forms", "verification", "recruitment", "daily-xp"];
   if (what === "recruitment-panel") return ["recruitment"];
   if (what === "daily-xp" || what === "staff-board") return [what];
   if (what === "config") return page.startsWith("/sugestii") ? ["suggestions"] : page.startsWith("/harta") ? ["map"] : [];

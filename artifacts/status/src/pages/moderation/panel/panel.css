@@ -592,7 +592,6 @@
 .pn .pn-ctl-links a { color: var(--tc); text-decoration: none; }
 .pn .pn-ctl-links code { font: 500 13px var(--pn-mono); }
 .pn .pn-ctl-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pn-ink-2); }
-.pn .pn-ctl-link { color: #00a8fc; }
 .pn .pn-ctl-metric { display: block; }
 
 .pn .pn-ctl-steps { display: grid; gap: 8px; margin: 2px 0 12px; padding: 0; list-style: none; }
@@ -1058,8 +1057,6 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 
 /* Control bot → Recrutare: panoul cu buton */
 .pn .pn-rec-prev { margin: 4px 0 16px; }
-.pn .pn-rec-prev .pn-dc-embed { border-left: 4px solid #d7c5a9; }
-.pn .pn-rec-btn { background: #248046; }
 /* Verificare → Mesaje: pagina de pe site, în mic */
 .pn .pn-vxp { margin-top: 14px; padding: 14px; border-radius: 18px; border: 1px solid var(--pn-line-2); background: radial-gradient(120% 80% at 50% 0%, rgba(207, 69, 57, .16), transparent 60%), #100e0d; }
 .pn .pn-vxp .pn-dc-k { color: #b8ab98; }

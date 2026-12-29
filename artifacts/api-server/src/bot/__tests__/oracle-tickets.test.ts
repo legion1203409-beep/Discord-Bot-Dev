@@ -479,6 +479,31 @@ describe("Oracle ticket categories", () => {
     }
   });
 
+  it("nu șterge niciodată un canal care nu e tichetul cuiva", async () => {
+    vi.useFakeTimers();
+    try {
+      const applicant = { id: "applicant-123", type: 1, allow: { has: () => true } };
+      const place = (id: string, overwrites: object[]) => ({
+        id, sees: false, createdTimestamp: Date.now() - 3 * 24 * 60 * 60 * 1000, delete: vi.fn(), send: vi.fn(async () => undefined), guild: { roles: { everyone: { id: "e" } } },
+        permissionsFor() { return { has: () => this.sees }; }, permissionOverwrites: { cache: overwrites }, messages: { fetch: vi.fn(async () => new Map()) },
+      });
+      const open = Object.assign(place("general", [applicant]), { sees: true });
+      const staffOnly = place("staff-chat", [{ id: "role-1", type: 0, allow: { has: () => true } }]);
+      const madePublic = Object.assign(place("made-public", [applicant]), { createdTimestamp: Date.now() });
+      const old = place("old-ticket", [applicant]);
+      for (const channel of [open, staffOnly, madePublic, old]) scheduleIncompleteTicketDeletion(channel);
+      madePublic.sees = true;
+      await vi.advanceTimersByTimeAsync(2 * INCOMPLETE_TICKET_TIMEOUT_MS);
+      for (const channel of [open, staffOnly, madePublic]) {
+        expect(channel.delete).not.toHaveBeenCalled();
+        expect(channel.send).not.toHaveBeenCalled();
+      }
+      expect(old.delete).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts help and report contracts directly from their first question", () => {
     const panel = ticketPanelPayload("help_report");
     const button = panel.components[0]!.toJSON().components[0];

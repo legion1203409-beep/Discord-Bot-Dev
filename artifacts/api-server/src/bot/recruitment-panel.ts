@@ -1,21 +1,32 @@
 /**
- * Panoul de recrutare: un mesaj al botului, într-un canal ales pe site, cu un
- * buton „Generează invitația mea”. Butonul face exact ce face /invita: o
- * invitație personală, arătată doar celui care a apăsat.
+ * Panoul de recrutare: un mesaj al botului, într-un canal ales pe site, cu sala
+ * 3D a castelului și două butoane. „Generează invitația mea” face exact ce face
+ * /invita, iar „Cum stau?” arată prietenii aduși și topul; amândouă răspund
+ * doar celui care a apăsat.
  */
 import { BRAND_HEX, brandColor } from "./brand";
 import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
+  MessageFlags,
   PermissionFlagsBits,
+  type ButtonInteraction,
   type Client,
   type TextChannel,
 } from "discord.js";
-import { loadRecruitmentPanelSetting, saveRecruitmentPanelSetting, type InviteRecruitmentConfig } from "./db";
+import { logger } from "../lib/logger";
+import { hallColor } from "./card-theme";
+import { ensureAttach, renderCard, steadyCard } from "./cards";
+import { loadInviteTrackingConfig, loadRecruitmentPanelSetting, saveRecruitmentPanelSetting, type InviteRecruitmentConfig } from "./db";
+import { getRecruitmentDashboardData } from "./invite-recruitment";
+import { editPanel, panelView } from "./panel-view";
+import { RECRUITMENT_COLOR, RECRUITMENT_FOOT, RECRUITMENT_HALL, RECRUITMENT_STATUS_LABEL, RECRUITMENT_TEXTS, friends, points, recruitmentBlocks } from "./recruitment-text";
 
+/** Toate butoanele panoului încep așa (index.ts). */
+export const RECRUITMENT_BUTTON_PREFIX = "recrutare_";
 export const RECRUITMENT_PANEL_BUTTON_ID = "recrutare_invita";
+export const RECRUITMENT_STATUS_BUTTON_ID = "recrutare_status";
 
 export interface RecruitmentPanelConfig {
   channelId: string;
@@ -29,9 +40,7 @@ export interface RecruitmentPanelConfig {
 
 export const DEFAULT_RECRUITMENT_PANEL: RecruitmentPanelConfig = {
   channelId: "",
-  title: "🔗 Adu-ți prietenii în regat",
-  description: "Apasă butonul de mai jos și botul îți face o **invitație personală**. Doar tu o vezi.\nTrimite-o prietenilor: pentru fiecare care intră și se verifică primești puncte de recrutare și, la praguri, roluri.",
-  buttonLabel: "Generează invitația mea",
+  ...RECRUITMENT_TEXTS,
   color: BRAND_HEX,
   imageUrl: "",
   messageId: "",
@@ -39,8 +48,13 @@ export const DEFAULT_RECRUITMENT_PANEL: RecruitmentPanelConfig = {
 
 export const RECRUITMENT_PANEL_LIMITS = { title: 256, description: 2_000, buttonLabel: 80 } as const;
 
+/** Textele din start de dinainte: cine le-a păstrat le primește singur pe cele noi. */
+const OLD_TEXTS = new Set([
+  "🔗 Adu-ți prietenii în regat",
+  "Apasă butonul de mai jos și botul îți face o **invitație personală**. Doar tu o vezi.\nTrimite-o prietenilor: pentru fiecare care intră și se verifică primești puncte de recrutare și, la praguri, roluri.",
+]);
 const text = (value: unknown, fallback: string, max: number) =>
-  typeof value === "string" && value.trim() ? value.trim().slice(0, max) : fallback;
+  typeof value === "string" && value.trim() && !OLD_TEXTS.has(value.trim()) ? value.trim().slice(0, max) : fallback;
 
 export function normalizeRecruitmentPanel(value: unknown): RecruitmentPanelConfig {
   const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -67,35 +81,53 @@ export async function saveRecruitmentPanel(guildId: string, value: unknown): Pro
   return config;
 }
 
-/** The rules under the text, taken from the recruitment settings so they are always true. */
-export function recruitmentRulesLine(recruitment: Pick<InviteRecruitmentConfig, "maxAgeDays" | "maxUses" | "dailyInviteLimit" | "rewardPoints">): string {
-  return [
-    `⏳ ține ${recruitment.maxAgeDays} ${recruitment.maxAgeDays === 1 ? "zi" : "zile"}`,
-    `👥 până la ${recruitment.maxUses} ${recruitment.maxUses === 1 ? "membru" : "membri"}`,
-    `🎟️ ${recruitment.dailyInviteLimit} pe zi`,
-    `⭐ ${recruitment.rewardPoints} puncte pe fiecare verificat`,
-  ].join(" · ");
+/** Panoul; `hall` = sala 3D, când serverul nu a pus o poză a lui. */
+export function buildRecruitmentPanel(config: RecruitmentPanelConfig, recruitment: InviteRecruitmentConfig, { hall = null, color = null }: { hall?: string | null; color?: string | null } = {}) {
+  const chosen = config.color.toLowerCase() === BRAND_HEX ? color ?? RECRUITMENT_COLOR : config.color;
+  return panelView({
+    color: Number.parseInt(chosen.slice(1), 16), image: config.imageUrl || hall, alt: RECRUITMENT_HALL.title,
+    title: config.title, body: config.description, blocks: recruitmentBlocks(recruitment), foot: RECRUITMENT_FOOT,
+    actions: new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(RECRUITMENT_PANEL_BUTTON_ID).setStyle(ButtonStyle.Success).setEmoji("🔗").setLabel(config.buttonLabel.slice(0, 80)),
+      new ButtonBuilder().setCustomId(RECRUITMENT_STATUS_BUTTON_ID).setStyle(ButtonStyle.Secondary).setEmoji("🏆").setLabel(RECRUITMENT_STATUS_LABEL),
+    ),
+  });
 }
 
-export function buildRecruitmentPanel(config: RecruitmentPanelConfig, recruitment: InviteRecruitmentConfig) {
-  const embed = new EmbedBuilder()
-    .setColor(Number.parseInt(config.color.slice(1), 16))
-    .setTitle(config.title)
-    .setDescription(config.description)
-    .addFields({ name: "Cum merge invitația", value: recruitmentRulesLine(recruitment) });
-  const milestones = recruitment.milestones.filter((milestone) => milestone.roleId);
-  if (milestones.length) {
-    embed.addFields({
-      name: "🏅 Roluri de recrutor",
-      value: milestones.map((milestone) => `**${milestone.requiredInvites}** ${milestone.requiredInvites === 1 ? "membru verificat" : "membri verificați"} → <@&${milestone.roleId}>`).join("\n"),
-    });
+const MEDALS = ["🥇", "🥈", "🥉", "🏅", "🏅"];
+const plainName = (value: string) => value.replace(/[`*_~|<>\[\]()#\r\n]/g, "").trim().slice(0, 40) || "Un membru";
+
+/** Ce vede cine apasă „Cum stau?”: prietenii aduși, cât mai are până la următorul rol și topul. */
+export function recruitmentStatusView(data: Awaited<ReturnType<typeof getRecruitmentDashboardData>>, recruitment: Pick<InviteRecruitmentConfig, "milestones">) {
+  const { viewer, leaderboard } = data, count = viewer.verifiedInviteCount;
+  const place = count ? leaderboard.find((row) => row.displayName === viewer.displayName && row.verifiedInviteCount === count && row.points === viewer.points)?.rank : undefined;
+  const next = recruitment.milestones.filter((milestone) => milestone.roleId && milestone.requiredInvites > count).sort((a, b) => a.requiredInvites - b.requiredInvites)[0];
+  const latest = viewer.invitees.slice(0, 5).map((friend) => plainName(friend.displayName)), more = viewer.invitees.length - latest.length;
+  return panelView({
+    color: Number.parseInt(RECRUITMENT_COLOR.slice(1), 16), image: null, title: "🏆 Cum stai la invitații",
+    body: count
+      ? `Ai adus **${friends(count)}** și ai **${points(viewer.points)}**.${place ? ` Ești pe **locul ${place}** în regat!` : ""}`
+      : "Încă nu ai adus pe nimeni. Fă-ți invitația din **butonul verde** și trimite-o primului prieten.",
+    blocks: [
+      [next ? `> 🎯 Mai ai **${friends(next.requiredInvites - count)}** până la <@&${next.roleId}>` : "", latest.length ? `> 👥 Aduși de tine: ${latest.join(", ")}${more > 0 ? ` și încă ${more}` : ""}` : ""].filter(Boolean).join("\n"),
+      leaderboard.length ? `### 👑 Topul regatului\n${leaderboard.slice(0, 5).map((row, index) => `> ${MEDALS[index]} **${plainName(row.displayName)}** · ${friends(row.verifiedInviteCount)} · ${points(row.points)}`).join("\n")}` : "",
+    ],
+    foot: "🔒 Doar tu vezi asta. Se numără prietenii care s-au verificat.",
+  });
+}
+
+export async function handleRecruitmentStatus(interaction: ButtonInteraction): Promise<void> {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const { guildId } = interaction, member = interaction.member;
+  if (!guildId) return void await interaction.editReply("Butonul merge doar pe server.");
+  try {
+    const name = member && "displayName" in member ? member.displayName : interaction.user.globalName ?? interaction.user.username;
+    const [data, { recruitment }] = await Promise.all([getRecruitmentDashboardData(guildId, interaction.user.id, name), loadInviteTrackingConfig(guildId)]);
+    await interaction.editReply(recruitmentStatusView(data, recruitment));
+  } catch (err) {
+    logger.warn({ err, guildId }, "Recruitment status could not be shown");
+    await interaction.editReply("Nu am putut citi topul acum. Încearcă din nou în câteva momente.");
   }
-  if (config.imageUrl) embed.setImage(config.imageUrl);
-  embed.setFooter({ text: "Invitația e doar a ta · vezi cine a adus cei mai mulți cu /topinvitatii" });
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(RECRUITMENT_PANEL_BUTTON_ID).setStyle(ButtonStyle.Success).setEmoji("🔗").setLabel(config.buttonLabel.slice(0, 80)),
-  );
-  return { embeds: [embed], components: [row], allowedMentions: { parse: [] as never[] } };
 }
 
 export type PublishRecruitmentResult = { ok: true; config: RecruitmentPanelConfig; edited: boolean } | { ok: false; error: string };
@@ -113,13 +145,14 @@ export async function publishRecruitmentPanel(client: Client, guildId: string, r
   if (!perms?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
     return { ok: false, error: "Botul nu poate scrie în canalul ales (îi trebuie View Channel, Send Messages și Embed Links)." };
   }
-  const payload = buildRecruitmentPanel(config, recruitment);
   const text = channel as TextChannel;
+  const card = !config.imageUrl && await ensureAttach(text) ? await steadyCard(() => renderCard({ kind: "hall", ...RECRUITMENT_HALL }, guildId), [1_000]) : null;
+  const payload = { ...buildRecruitmentPanel(config, recruitment, { hall: card ? `attachment://${card.name}` : null, color: await hallColor(guildId, RECRUITMENT_HALL.scene) }), files: card ? [card] : [] };
   if (config.messageId) {
     const existing = await text.messages.fetch(config.messageId).catch(() => null);
     if (existing && existing.author.id === client.user?.id) {
-      await existing.edit(payload);
-      return { ok: true, config, edited: true };
+      const messageId = await editPanel(existing, payload);
+      return { ok: true, config: messageId === config.messageId ? config : await saveRecruitmentPanel(guildId, { ...config, messageId }), edited: true };
     }
   }
   const sent = await text.send(payload);

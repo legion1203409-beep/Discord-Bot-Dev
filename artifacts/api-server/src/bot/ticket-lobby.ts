@@ -34,6 +34,13 @@ export function isTicketLobby(channel: unknown): boolean {
   return rule?.allow?.has?.(PermissionFlagsBits.ViewChannel) === true && rule.deny?.has?.(PermissionFlagsBits.SendMessages) === true;
 }
 
+/** Un canal pe care îl vede tot serverul nu e tichetul nimănui, oriunde ar sta. */
+export function seenByEveryone(channel: unknown): boolean {
+  const target = channel as { guild?: { roles?: { everyone?: unknown } }; permissionsFor?: (who: unknown) => { has(bit: bigint): boolean } | null } | null | undefined;
+  const everyone = target?.guild?.roles?.everyone;
+  return isTicketLobby(channel) || Boolean(everyone && target?.permissionsFor?.(everyone)?.has(PermissionFlagsBits.ViewChannel));
+}
+
 /** Topicul unui ticket privat; contestațiile își păstrează formatul vechi. */
 export function ownedTicketTopic(kind: OracleTicketKind, userId: string): string {
   return kind === "appeal" ? `moderation-appeal:v1:${userId}` : `oracle-ticket:v1:${kind}:${userId}`;

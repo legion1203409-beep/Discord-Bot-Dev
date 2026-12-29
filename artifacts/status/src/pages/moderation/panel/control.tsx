@@ -10,6 +10,7 @@ import { apiFetchWithMeta, useActiveGuild, useChannelNames, useInviteStats, useS
 import { useToast } from "../../../hooks/use-toast";
 import { useBotDraft } from "./bot-draft";
 import { usePanel } from "./context";
+import { DiscordPanel } from "./discord-panel";
 import {
   ChannelField, Fields, Fld, Ico, Note, NoteRow, NumField, Pill, SectionCard, Seg, Spinner, Switch, SwitchField, cx, type IconName,
 } from "./fields";
@@ -23,6 +24,7 @@ import {
   recruitmentProblem, renderDailyText, roleAccessOf, withRole, withRoleAccess, type ControlModuleId, type ProvisionKey, type RoleAccess,
 } from "./control-model";
 import { InviteSourcesCard } from "./invite-sources";
+import { RECRUITMENT_COLOR, RECRUITMENT_FOOT, RECRUITMENT_HALL, RECRUITMENT_STATUS_LABEL, howMany, recruitmentBlocks, recruitmentReply } from "./recruitment-text";
 import { ModuleNotes, ModuleView } from "./rules";
 import { isMessageImageUrl } from "./verification-model";
 
@@ -213,25 +215,15 @@ function InvitesModule() {
 /* Recrutare                                                           */
 /* ------------------------------------------------------------------ */
 
+/** Răspunsul pe care îl vede doar cine cere invitația, din panou sau cu /invita. */
 function RecruitmentPreview() {
   const { config } = usePanel();
   const recruitment = config.inviteTracking.recruitment;
+  const link = "discord.gg/aB3cD9";
   return (
     <div className="pn-dc" data-testid="control-recruitment-preview">
-      <p className="pn-dc-k">Ce primește membrul la /invita</p>
-      <p className="pn-orc-cmd"><Ico name="slash" /><span>Membru a folosit <b>/invita</b></span></p>
-      <div className="pn-dc-msg">
-        <span className="pn-dc-av pn-orc-av" aria-hidden="true"><Ico name="eye" /></span>
-        <div className="pn-dc-body">
-          <p className="pn-dc-name"><b>Oracolul Cenușii</b><span>BOT</span></p>
-          <p className="pn-dc-text pn-orc-plain">
-            Invitația ta personală:{"\n"}<span className="pn-ctl-link">https://discord.gg/aB3cD9</span>{"\n\n"}
-            Expiră în {recruitment.maxAgeDays} zile sau după {recruitment.maxUses} utilizări. Poți crea cel mult {recruitment.dailyInviteLimit} invitații în 24 de ore.
-            Primești {recruitment.rewardPoints} puncte de recrutare când un membru invitat se verifică.
-          </p>
-          <small className="pn-orc-eph">Doar tu poți vedea acest mesaj</small>
-        </div>
-      </div>
+      <p className="pn-dc-k">Ce primește membrul la buton sau la /invita</p>
+      <DiscordPanel color={RECRUITMENT_COLOR} {...recruitmentReply(recruitment, `[https://${link}](https://${link})`, recruitment.maxAgeDays === 1 ? "mâine" : `peste ${howMany(recruitment.maxAgeDays, "o zi", "zile")}`)} />
     </div>
   );
 }
@@ -287,7 +279,7 @@ function recruitmentPanelProblem(panel: RecruitmentPanel): string | null {
 
 /** The bot's message with the "make my invite" button: its texts, a preview and „Salvează și publică”. */
 function RecruitmentPanelCard() {
-  const { channels, config } = usePanel();
+  const { channels, config, roles } = usePanel();
   const draft = useBotDraft();
   const { guildId } = useActiveGuild();
   const { toast } = useToast();
@@ -331,7 +323,7 @@ function RecruitmentPanelCard() {
   return (
     <SectionCard title="Panoul cu buton" small={panel.messageId ? "publicat" : "nepublicat"} testId="control-recruitment-panel">
       <Fields>
-        <NoteRow tone="plain">Botul postează un mesaj cu butonul „{panel.buttonLabel || "Generează invitația mea"}”. Cine apasă primește invitația personală, la fel ca la /invita, vizibilă doar pentru el.</NoteRow>
+        <NoteRow tone="plain">„{panel.buttonLabel || "Generează invitația mea"}” dă invitația personală, la fel ca /invita. „{RECRUITMENT_STATUS_LABEL}” arată prietenii aduși și topul. Răspunsul îl vede doar cine apasă.</NoteRow>
         <ChannelField
           label="Canalul panoului" selectLabel="Canalul panoului de recrutare" value={panel.channelId || null} channels={channels} wide
           hint="Un canal în care membrii pot vedea mesajele botului, de exemplu #recrutare."
@@ -340,7 +332,7 @@ function RecruitmentPanelCard() {
         <EmojiTextField label="Titlul" value={panel.title} onChange={(next) => edit("title", next)} max={PANEL_LIMITS.title} testId="control-recruitment-panel-title" />
         <EmojiTextField label="Textul" value={panel.description} onChange={(next) => edit("description", next)} max={PANEL_LIMITS.description} multiline rows={4} testId="control-recruitment-panel-description" />
         <EmojiTextField label="Textul butonului" value={panel.buttonLabel} onChange={(next) => edit("buttonLabel", next)} max={PANEL_LIMITS.buttonLabel} testId="control-recruitment-panel-button" />
-        <Fld label="Culoarea">
+        <Fld label="Culoarea" hint="Cât rămâne roșul din start, panoul ia culoarea animației.">
           <div className="pn-set-colors">
             <label className="pn-set-picker" aria-label="Culoarea panoului de recrutare">
               <input type="color" value={panel.color} onChange={(event) => edit("color", event.target.value)} />
@@ -348,7 +340,7 @@ function RecruitmentPanelCard() {
             <span className="pn-inp pn-inp-mono pn-set-hex">{panel.color.toUpperCase()}</span>
           </div>
         </Fld>
-        <ImageUrlField label="Imaginea" hint="Opțional: apare mare, sub text." value={panel.imageUrl} onChange={(next) => edit("imageUrl", next)} testId="control-recruitment-panel-image" />
+        <ImageUrlField label="Imaginea" hint="Apare sus, în locul animației. Goală înseamnă animația." value={panel.imageUrl} onChange={(next) => edit("imageUrl", next)} testId="control-recruitment-panel-image" />
         {!savedOn ? <NoteRow tone="warn">Pornește programul de recrutare și salvează, apoi publică panoul.</NoteRow> : null}
         {problem ? <NoteRow tone="bad" testId="control-recruitment-panel-problem">{problem}</NoteRow> : null}
         <div className="pn-fld pn-wide">
@@ -359,19 +351,12 @@ function RecruitmentPanelCard() {
       </Fields>
       <div className="pn-dc pn-rec-prev" data-testid="control-recruitment-panel-preview">
         <p className="pn-dc-k">Așa apare în Discord</p>
-        <div className="pn-dc-msg">
-          <span className="pn-dc-av pn-orc-av" aria-hidden="true"><Ico name="eye" /></span>
-          <div className="pn-dc-body">
-            <p className="pn-dc-name"><b>Oracolul Cenușii</b><span>BOT</span></p>
-            <div className="pn-dc-embed" style={{ borderLeftColor: panel.color }}>
-              <p className="pn-dc-title"><DiscordEmojiText>{panel.title || "Titlul panoului"}</DiscordEmojiText></p>
-              <p className="pn-dc-text"><DiscordEmojiText>{panel.description || "Textul panoului"}</DiscordEmojiText></p>
-              <p className="pn-dc-text"><b>Cum merge invitația</b>{"\n"}⏳ ține {recruitment.maxAgeDays} {recruitment.maxAgeDays === 1 ? "zi" : "zile"} · 👥 până la {recruitment.maxUses} {recruitment.maxUses === 1 ? "membru" : "membri"} · 🎟️ {recruitment.dailyInviteLimit} pe zi · ⭐ {recruitment.rewardPoints} puncte pe fiecare verificat</p>
-              {panel.imageUrl && /^https:\/\//.test(panel.imageUrl) ? <img src={panel.imageUrl} alt="" className="pn-dc-image" /> : null}
-            </div>
-            <span className="pn-dc-btn pn-rec-btn">🔗 {panel.buttonLabel || "Generează invitația mea"}</span>
-          </div>
-        </div>
+        <DiscordPanel
+          color={panel.color.toLowerCase() === "#b3261e" ? RECRUITMENT_COLOR : panel.color} hall={{ film: RECRUITMENT_HALL.scene, title: RECRUITMENT_HALL.title }}
+          image={isMessageImageUrl(panel.imageUrl.trim()) ? panel.imageUrl.trim() : undefined} title={panel.title || "Titlul panoului"} body={panel.description || "Textul panoului"}
+          blocks={recruitmentBlocks(recruitment, (id) => `**@${roles?.find((role) => role.id === id)?.name ?? "rol"}**`)} foot={RECRUITMENT_FOOT}
+          actions={[{ label: `🔗 ${panel.buttonLabel || "Generează invitația mea"}`, tone: "good" }, { label: `🏆 ${RECRUITMENT_STATUS_LABEL}`, tone: "plain" }]}
+        />
       </div>
     </SectionCard>
   );

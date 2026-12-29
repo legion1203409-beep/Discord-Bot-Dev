@@ -1,4 +1,4 @@
-"""Sala regatului: bannerul panourilor de tichete, al verificării și al regulamentului.
+"""Sala regatului: bannerul panourilor de tichete, al verificării, al regulamentului și al invitațiilor.
 
 Filmele (sala și obiectul ei) sunt desenate dinainte, în 3D (scripts/sali); aici
 se pune doar titlul cu litere de aur peste care trece lumina, pe partea
@@ -19,7 +19,7 @@ TITLE, SERIF = "sali-font.ttf", "announce-font-serif.ttf"
 # Culoarea titlului în fiecare sală.
 TONES = {
     "general": (255, 160, 100), "staff": (255, 196, 92), "partnership": (128, 188, 255), "help_report": (116, 232, 170), "appeal": (198, 160, 255),
-    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92),
+    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92), "invite": (132, 228, 238),
     "respect": (255, 176, 120), "chat": (134, 192, 255), "voice": (202, 164, 255), "ads": (255, 200, 98), "safety": (122, 236, 178), "crown": (255, 208, 100),
     "ticket": (255, 160, 100), "partner": (128, 188, 255), "profile": (255, 152, 188), "eye": (255, 140, 96), "dice": (186, 240, 126),
     "scroll": (255, 188, 120), "hourglass": (246, 210, 116), "lantern": (116, 232, 170),
@@ -138,6 +138,17 @@ def grain(height):
     return Image.merge("RGB", (out,) * 3)
 
 
+def colors_of(sheet):
+    """192 de culori pentru ce e mult și încă 56 pentru ce ar ieși greșit: lucrurile mici își țin culoarea."""
+    common = sheet.quantize(192, method=Image.Quantize.MEDIANCUT)
+    red, green, blue = ImageChops.difference(sheet, common.convert("RGB")).split()
+    wrong = ImageChops.lighter(ImageChops.lighter(red, green), blue).point([0] * 25 + [255] * 231)
+    rare = Image.composite(sheet, Image.new("RGB", sheet.size), wrong).quantize(56, method=Image.Quantize.MEDIANCUT)
+    palette = Image.new("P", (1, 1))
+    palette.putpalette((common.getpalette() + [0] * 576)[:576] + (rare.getpalette() + [0] * 168)[:168])
+    return palette
+
+
 def draw(scene, title, number, theme):
     reel, tone = film(scene), TONES[scene]
     height, count = reel.height, reel.n_frames
@@ -180,7 +191,7 @@ def draw(scene, title, number, theme):
     sheet = Image.new("RGB", (W // 3, height // 3 * len(picks)))
     for i, k in enumerate(picks):
         sheet.paste(finish(shot_at(k), k).resize((W // 3, height // 3)), (0, height // 3 * i))
-    palette = sheet.quantize(240, method=Image.Quantize.MEDIANCUT)
+    palette = colors_of(sheet)
     frames, last = [], None
     for k in range(count):
         shot = shot_at(k)

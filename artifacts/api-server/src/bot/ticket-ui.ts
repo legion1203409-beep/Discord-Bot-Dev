@@ -42,7 +42,7 @@ import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./s
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
 import { giveAcceptRoles } from "./accept-roles";
 import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
-import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, botTicketOpener, isTicketLobby, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
+import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, botTicketOpener, isTicketLobby, ownedTicketTopic, privateTicketName, privateTicketOverwrites, seenByEveryone, ticketOwnerFromTopic } from "./ticket-lobby";
 
 const TICKET_COLORS: Record<OracleTicketKind, number> = {
   staff: CRIMSON,
@@ -1046,8 +1046,10 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
 
   const existingTimer = ticketDeletionTimers.get(candidate.id);
   if (existingTimer) clearTimeout(existingTimer);
-  // Canalul public cu panoul nu e un ticket: nu primește avertismente și nu se șterge.
-  if (isTicketLobby(channel)) {
+  // Un tichet e privat și al cuiva. Panoul public, un canal de staff sau unul mutat din greșeală
+  // în categorie nu e tichet: nu primește avertismente și nu se șterge niciodată singur.
+  const isTicket = () => !seenByEveryone(channel) && ticketMemberOverwrites(candidate).length > 0;
+  if (!isTicket()) {
     for (const timer of ticketWarningTimers.get(candidate.id) ?? []) clearTimeout(timer);
     ticketWarningTimers.delete(candidate.id);
     ticketDeletionTimers.delete(candidate.id);
@@ -1064,7 +1066,7 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
   const ticketConfig = getTicketConfig(candidate.guildId);
   const sendWarning = async (warningNumber: 1 | 2): Promise<void> => {
     const channelId = candidate.id!;
-    if (await ticketHasFinishedStatus(candidate)) return;
+    if (!isTicket() || await ticketHasFinishedStatus(candidate)) return;
     if (typeof candidate.send !== "function") return;
     let applicants: Awaited<ReturnType<typeof loadTicketProgressForChannel>>;
     try {
@@ -1112,7 +1114,7 @@ export function scheduleIncompleteTicketDeletion(channel: unknown): void {
   const timer = setTimeout(async () => {
     ticketDeletionTimers.delete(candidate.id!);
     const channelId = candidate.id!;
-    if (await ticketHasFinishedStatus(candidate)) return;
+    if (!isTicket() || await ticketHasFinishedStatus(candidate)) return;
     try {
       const applicants = await loadTicketProgressForChannel(channelId);
       if (applicants.some(({ progress }) => progress.status)) return;
