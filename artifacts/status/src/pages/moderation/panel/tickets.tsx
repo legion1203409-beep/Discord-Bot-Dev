@@ -17,7 +17,7 @@ import {
   DEADLINES, FLOW_NAMES, MAX_QUESTIONS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryOf, deadlinesProblem,
   duplicateKeys, editFlow, flowOf, isFlowOn, isLockedQuestion, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
   removeQuestion, setQuestion, type FlowKind, type TicketFlow, type TicketQuestion, type TicketsModuleId,
-  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, formCategories, hasTicketForm, supportTicketsProblem, ticketPanels, type SupportCategory, type SupportTickets,
+  EXTERNAL_KINDS, MAX_SUPPORT_CATEGORIES, RATING_WHERE, newSupportCategory, supportTicketsOf, describeTicketPlaces, formCategories, hasTicketForm, missingTicketPlaces, supportTicketsProblem, ticketPanels, type SupportCategory, type SupportTickets,
 } from "./tickets-model";
 
 const MODULE: Record<TicketsModuleId, (typeof TICKETS_MODULES)[number]> = Object.fromEntries(
@@ -618,11 +618,13 @@ function SupportCategoryCard({ category, index, count, onChange, onMove, onRemov
 const NEW_PLACE = "nou";
 
 /** Un tabel cu tot: pe ce canal e butonul fiecărui tichet și în ce categorie din Discord se deschide. */
-function TicketPlaces({ tickets, onChange }: { tickets: SupportTickets; onChange: (id: string, change: Partial<SupportCategory>) => void }) {
+function TicketPlaces({ tickets, onChange, onLog }: { tickets: SupportTickets; onChange: (id: string, change: Partial<SupportCategory>) => void; onLog: (id: string) => void }) {
   const { config, channels } = usePanel();
   const { guildId } = useBotDraft();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const jobs = missingTicketPlaces(tickets);
   // Locurile făcute acum nu sunt încă în lista de canale a paginii.
   const [made, setMade] = useState<Array<{ id: string; name: string; type: number }>>([]);
   const all = [...(channels ?? []), ...made.filter((item) => !(channels ?? []).some((channel) => channel.id === item.id))];
@@ -644,6 +646,27 @@ function TicketPlaces({ tickets, onChange }: { tickets: SupportTickets; onChange
       setBusy("");
     }
   };
+  // Pe rând, ca Discord să nu refuze; ce s-a făcut rămâne ales chiar dacă următorul pică.
+  const makeAll = async () => {
+    if (!guildId) return;
+    const total = jobs.length;
+    setError("");
+    setDone("");
+    try {
+      for (const [index, job] of jobs.entries()) {
+        setBusy(`Se face ${index + 1} din ${total}…`);
+        const place = await createTicketPlace(guildId, { kind: job.kind, id: job.category?.id ?? "jurnal", label: job.category?.label ?? "Jurnal", emoji: job.category?.emoji ?? "📜" });
+        setMade((current) => [...current.filter((item) => item.id !== place.id), place]);
+        if (job.category) onChange(job.category.id, job.kind === "category" ? { parentId: place.id } : { panelChannelId: place.id });
+        else onLog(place.id);
+      }
+      setDone("Canalele sunt făcute. Apasă „Salvează” (bara de jos), apoi „Publică panoul”, ca botul să pună butoanele în ele.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Canalele nu s-au putut face.");
+    } finally {
+      setBusy("");
+    }
+  };
   const list = (category: SupportCategory, kind: "category" | "channel", label: string, value: string, options: Array<{ id: string; name: string }>, empty: string, create: string, locked = false) => (
     <label className="pn-tpl-f">
       <span>{label}</span>
@@ -658,7 +681,16 @@ function TicketPlaces({ tickets, onChange }: { tickets: SupportTickets; onChange
   );
   return (
     <SectionCard title="Unde stă fiecare tichet" testId="ticket-places">
-      <p className="pn-tpl-lede">Pentru fiecare tichet alegi canalul cu butonul și locul în care se deschide. După ce salvezi, apasă „Publică panoul”.</p>
+      {jobs.length ? (
+        <div className="pn-tpl-auto" data-testid="ticket-places-auto">
+          <div><b>Lasă botul să facă totul</b><p>Face pe Discord {describeTicketPlaces(jobs)}. Ce ai ales deja rămâne.</p></div>
+          <button type="button" className="pn-btn pn-btn-sm" data-testid="ticket-places-make" disabled={Boolean(busy)} onClick={() => void makeAll()}>
+            <Ico name="plus" />{busy.startsWith("Se face") ? busy : "Creează canalele"}
+          </button>
+        </div>
+      ) : null}
+      {done ? <NoteRow tone="info">{done}</NoteRow> : null}
+      <p className="pn-tpl-lede">{jobs.length ? "Sau alegi tu, pentru" : "Pentru"} fiecare tichet: canalul cu butonul și locul în care se deschide.</p>
       <div className="pn-tpl">
         {tickets.categories.map((category) => {
           const form = hasTicketForm(config, category);
@@ -684,8 +716,8 @@ function SupportTicketsPreview({ tickets: all }: { tickets: SupportTickets }) {
   const color = /^#[0-9a-f]{6}$/i.test(tickets.color) ? tickets.color : "#b3261e";
   return (
     <div className="pn-dc" data-testid="tickets-bot-preview">
-      <p className="pn-dc-k">Panoul, în Discord</p>
-      <div className="pn-dc-msg">
+      <p className="pn-dc-k">{tickets.categories.length || !apart.length ? "Panoul, în Discord" : "Fiecare tichet are canalul lui"}</p>
+      <div className="pn-dc-msg" hidden={!tickets.categories.length && apart.length > 0}>
         <span className="pn-dc-av pn-orc-av" aria-hidden="true"><Ico name="eye" /></span>
         <div className="pn-dc-body">
           <p className="pn-dc-name"><b>Oracolul Cenușii</b><span>BOT</span></p>
@@ -802,7 +834,7 @@ function BotTicketsModule() {
               {published ? <NoteRow tone={published.tone} role={published.tone === "bad" ? "alert" : undefined}>{published.text}</NoteRow> : null}
             </Fields>
           </SectionCard>
-          <TicketPlaces tickets={tickets} onChange={(target, change) => update(["supportTickets"], (current: Partial<SupportTickets> | undefined) => {
+          <TicketPlaces tickets={tickets} onLog={(logChannelId) => update(["supportTickets"], (current: Partial<SupportTickets> | undefined) => ({ ...supportTicketsOf({ supportTickets: current }), logChannelId }))} onChange={(target, change) => update(["supportTickets"], (current: Partial<SupportTickets> | undefined) => {
             const now = supportTicketsOf({ supportTickets: current });
             return { ...now, categories: now.categories.map((item) => (item.id === target ? { ...item, ...change } : item)) };
           })} />

@@ -1072,6 +1072,9 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 .pn .pn-vxp-sep { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--pn-line); color: var(--pn-ink-2); font-weight: 600; font-size: 14px; }
 /* Tichetele botului și reputația staff-ului */
 .pn .pn-tpl-lede { margin: 0 0 12px; color: var(--pn-ink-2); font-size: 13.5px; }
+.pn .pn-tpl-auto { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--pn-line-2); border-radius: 12px; }
+.pn .pn-tpl-auto > div { flex: 1 1 260px; }
+.pn .pn-tpl-auto p { margin: 3px 0 0; color: var(--pn-ink-2); font-size: 13.5px; }
 .pn .pn-tpl { display: grid; }
 .pn .pn-tpl-row { display: grid; grid-template-columns: minmax(130px, .8fr) 1fr 1fr; gap: 6px 12px; align-items: end; padding: 12px 0; border-top: 1px solid var(--pn-line, rgba(255,255,255,.08)); }
 .pn .pn-tpl-row > b { align-self: center; overflow-wrap: anywhere; }

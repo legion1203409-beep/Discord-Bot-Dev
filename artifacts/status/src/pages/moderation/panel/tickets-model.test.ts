@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isWidePanelRoute, panelGroupRoute } from "./model";
 import {
-  TICKETS_MODULES, addQuestion, alliancePublishingOn, changedTicketParts, deadlinesProblem, deadlinesSummary, duplicateKeys, editFlow,
-  flowSummary, isFlowOn, isTicketsModuleChanged, isTicketsRoute, moveQuestion, notifiesStaff, partnershipFieldsByQuestion, questionKey,
-  removeQuestion, setQuestion, ticketsDraftError, ticketsModuleForRoute, type TicketFlow,
-  DEFAULT_SUPPORT_TICKETS, categoryIdFor, newSupportCategory, supportTicketsOf, supportTicketsProblem, supportTicketsSummary,
+  DEFAULT_SUPPORT_TICKETS, TICKETS_MODULES, addQuestion, alliancePublishingOn, categoryIdFor, changedTicketParts, deadlinesProblem, deadlinesSummary, describeTicketPlaces, duplicateKeys, editFlow, flowSummary, isFlowOn, isTicketsModuleChanged, isTicketsRoute, missingTicketPlaces, moveQuestion, newSupportCategory, notifiesStaff, partnershipFieldsByQuestion, questionKey, removeQuestion, setQuestion, supportTicketsOf, supportTicketsProblem, supportTicketsSummary, ticketsDraftError, ticketsModuleForRoute, type SupportTickets, type TicketFlow,
 } from "./tickets-model";
 
 const question = (key: string) => ({ key, label: `Întrebarea ${key}`, description: "Răspunde clar.", placeholder: "Răspuns", multiline: false, required: true });
@@ -159,5 +156,18 @@ describe("tichetele botului", () => {
     expect(categoryIdFor("Cerere de rol", [])).toBe("cerere-de-rol");
     expect(categoryIdFor("Cerere de rol", ["cerere-de-rol"])).toBe("cerere-de-rol-2");
     expect(newSupportCategory(["categorie-noua"]).id).toBe("categorie-noua-2");
+  });
+});
+
+describe("canalele făcute de bot pentru tichete", () => {
+  const tickets = (over: Partial<SupportTickets> = {}) => ({ ...DEFAULT_SUPPORT_TICKETS, panelChannelId: "5", ...over });
+  it("face doar ce lipsește", () => {
+    const [first, second] = DEFAULT_SUPPORT_TICKETS.categories;
+    const jobs = missingTicketPlaces(tickets({ categories: [{ ...first!, parentId: "9", panelChannelId: "5" }, { ...second!, panelChannelId: "7" }] }));
+    expect(jobs.map((job) => [job.kind, job.category?.id ?? null])).toEqual([["channel", first!.id], ["category", second!.id], ["log", null]]);
+    expect(describeTicketPlaces(jobs)).toBe("1 canal cu buton, 1 categorie privată și jurnalul pentru staff");
+  });
+  it("nu mai are nimic de făcut după aceea", () => {
+    expect(missingTicketPlaces(tickets({ logChannelId: "8", categories: DEFAULT_SUPPORT_TICKETS.categories.map((category, index) => ({ ...category, parentId: `1${index}`, panelChannelId: `2${index}` })) }))).toEqual([]);
   });
 });

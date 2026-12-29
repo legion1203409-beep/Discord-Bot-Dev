@@ -1073,7 +1073,7 @@ export async function publishSupportTicketPanel(guildId: string): Promise<{ mess
 }
 
 /** Botul face pe Discord un loc nou pentru un fel de tichet: categorie privată sau canal pentru buton. */
-export async function createTicketPlace(guildId: string, place: { kind: "category" | "channel"; id: string; label: string; emoji: string }): Promise<{ id: string; name: string; type: number; created: boolean }> {
+export async function createTicketPlace(guildId: string, place: { kind: "category" | "channel" | "panel" | "log"; id: string; label: string; emoji: string }): Promise<{ id: string; name: string; type: number; created: boolean }> {
   return apiFetch(`/guilds/${guildId}/support-tickets/place`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(place) });
 }
 

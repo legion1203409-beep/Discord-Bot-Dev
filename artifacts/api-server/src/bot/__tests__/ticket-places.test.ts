@@ -48,4 +48,20 @@ describe("locuri noi pentru tichete", () => {
     const split = { ...config, categories: config.categories.map((category) => ({ ...category, panelChannelId: category.id === "raport" ? "883000000000000011" : PANEL })) };
     expect(panelGroups(split).map((group) => [group.channelId, group.own, group.categories.length])).toEqual([[PANEL, false, 1], ["883000000000000011", true, 1]]);
   });
+  it("jurnalul îl vede doar staff-ul", async () => {
+    const { guild: server, create } = guild();
+    const made = await createTicketPlace(server, config, "log", { id: "jurnal", label: "Jurnal", emoji: "📜" });
+    expect(made.name).toBe("📜・jurnal-tichete");
+    const rules = create.mock.calls[0]![0].permissionOverwrites;
+    expect(rules[0]).toEqual({ id: G, deny: [P.ViewChannel] });
+    expect(rules.map((rule: any) => rule.id)).toEqual([G, BOT, STAFF]);
+  });
+  it("fără panou mare, canalele cu butoane stau într-o singură categorie nouă", async () => {
+    const { guild: server, create } = guild();
+    const bare = { ...config, panelChannelId: "" };
+    await createTicketPlace(server, bare, "channel", { id: "ajutor", label: "Ajutor", emoji: "🙋" });
+    await createTicketPlace(server, bare, "channel", { id: "raport", label: "Raport", emoji: "🚨" });
+    expect(create.mock.calls.map(([options]) => options.name)).toEqual(["🎫 Tichete", "🙋・ajutor", "🚨・raport"]);
+    expect(create.mock.calls[2]![0].parent).toBe(create.mock.calls[1]![0].parent);
+  });
 });

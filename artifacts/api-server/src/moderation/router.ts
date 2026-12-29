@@ -3410,7 +3410,7 @@ router.post("/guilds/:guildId/support-tickets/place", asyncRoute(async (req, res
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config", true);
   const { kind, ...want } = z.object({
-    kind: z.enum(["category", "channel"]), id: z.string().trim().max(40),
+    kind: z.enum(["category", "channel", "panel", "log"]), id: z.string().trim().max(40),
     label: z.string().trim().min(1, "Dă întâi un nume categoriei.").max(80), emoji: z.string().trim().max(32),
   }).strict().parse(req.body);
   const client = getModerationClient();

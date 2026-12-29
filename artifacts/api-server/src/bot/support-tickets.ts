@@ -296,13 +296,17 @@ async function publishOnePanel(client: Client, guildId: string, config: SupportT
   return (await channel.send({ ...payload, ...(card ? { files: [card] } : {}) })).id;
 }
 
+export type TicketPlaceKind = "category" | "channel" | "panel" | "log";
+/** Unde stau canalele cu butoane când nu există încă un panou mare lângă care să fie puse. */
+const PLACES_HOME = "🎫 Tichete";
+
 /**
  * Un loc nou pentru un fel de tichet, făcut din panou: o categorie Discord privată (acolo se deschid
  * tichetele) sau un canal pentru buton, cu aceleași drepturi ca panoul mare, în care membrii doar citesc.
  */
-export async function createTicketPlace(guild: Guild, config: SupportTicketsConfig, kind: "category" | "channel", want: { id: string; label: string; emoji: string }): Promise<{ id: string; name: string; type: number; created: boolean }> {
+export async function createTicketPlace(guild: Guild, config: SupportTicketsConfig, kind: TicketPlaceKind, want: { id: string; label: string; emoji: string }): Promise<{ id: string; name: string; type: number; created: boolean }> {
   const type = kind === "category" ? ChannelType.GuildCategory : ChannelType.GuildText;
-  const name = kind === "category" ? `${want.emoji} ${want.label}`.trim().slice(0, 100) : `${want.emoji}・${categorySlug(want.label) || "tichete"}`.slice(0, 100);
+  const name = kind === "panel" ? "🎫・deschide-tichet" : kind === "log" ? "📜・jurnal-tichete" : kind === "category" ? `${want.emoji} ${want.label}`.trim().slice(0, 100) : `${want.emoji}・${categorySlug(want.label) || "tichete"}`.slice(0, 100);
   // Apăsat de două ori, nu face două.
   const existing = guild.channels.cache.find((channel) => channel.type === type && channel.name === name);
   if (existing) return { id: existing.id, name: existing.name, type, created: false };
@@ -321,6 +325,20 @@ export async function createTicketPlace(guild: Guild, config: SupportTicketsConf
     return { id: made.id, name: made.name, type, created: true };
   }
   const main = guild.channels.cache.get(config.panelChannelId) as TextChannel | undefined;
+  const parent = main ? main.parentId : (guild.channels.cache.find((channel) => channel.type === ChannelType.GuildCategory && channel.name === PLACES_HOME)
+    ?? await guild.channels.create({ name: PLACES_HOME, type: ChannelType.GuildCategory, reason })).id;
+  if (kind === "log") {
+    const staff = config.staffRoleIds.filter((roleId) => guild.roles.cache.has(roleId));
+    const made = await guild.channels.create({
+      name, type: ChannelType.GuildText, reason: "Jurnalul tichetelor", ...(parent ? { parent } : {}),
+      permissionOverwrites: [
+        { id: everyone, deny: [PermissionFlagsBits.ViewChannel] },
+        { id: bot, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory] },
+        ...staff.map((id) => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] })),
+      ],
+    });
+    return { id: made.id, name: made.name, type, created: true };
+  }
   // De la panoul mare se ia doar cine vede canalul; de scris nu scrie nimeni, ca panoul să rămână curat.
   const seen = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory];
   const copied = [...main?.permissionOverwrites?.cache.values() ?? []].filter((rule) => rule.id !== bot && rule.id !== everyone)
@@ -328,7 +346,7 @@ export async function createTicketPlace(guild: Guild, config: SupportTicketsConf
     .filter((rule) => rule.allow.length || rule.deny.length);
   const base = main?.permissionOverwrites?.cache.get(everyone);
   const made = await guild.channels.create({
-    name, type: ChannelType.GuildText, reason, ...(main?.parentId ? { parent: main.parentId } : {}),
+    name, type: ChannelType.GuildText, reason, ...(parent ? { parent } : {}),
     permissionOverwrites: [
       { id: everyone, allow: seen.filter((bit) => base?.allow.has(bit)), deny: [PermissionFlagsBits.SendMessages, ...seen.filter((bit) => base?.deny.has(bit))] },
       { id: bot, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory] },
@@ -355,6 +373,12 @@ export async function publishSupportTicketPanels(client: Client, guildId: string
       error ??= caught instanceof Error ? caught.message : "Panoul nu s-a putut publica.";
       if (group.own && known) extraPanels.push({ channelId: group.channelId, messageId: known });
     }
+  }
+  // Dacă fiecare tichet are canalul lui, pe panoul mare nu mai e nimic de apăsat.
+  if (panelMessageId && groups.length && groups.every((group) => group.own) && !error) {
+    const channel = await client.channels.fetch(config.panelChannelId).catch(() => null);
+    if (channel?.isTextBased() && "messages" in channel) await channel.messages.delete(panelMessageId).catch(() => undefined);
+    panelMessageId = "";
   }
   // Panourile mutate în alt canal nu rămân în urmă.
   for (const old of config.extraPanels.filter((panel) => !groups.some((group) => group.own && group.channelId === panel.channelId))) {

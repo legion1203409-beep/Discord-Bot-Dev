@@ -391,6 +391,31 @@ export function ticketPanels(tickets: SupportTickets): Array<{ channelId: string
   return [...groups].map(([key, categories]) => ({ channelId: key || tickets.panelChannelId, own: Boolean(key), categories }));
 }
 
+export type TicketPlaceJob = { kind: "category" | "channel" | "log"; category: SupportCategory | null };
+
+/** Ce mai lipsește ca fiecare tichet să aibă canalul lui cu buton și locul lui, plus jurnalul. */
+export function missingTicketPlaces(tickets: SupportTickets): TicketPlaceJob[] {
+  const jobs: TicketPlaceJob[] = [];
+  for (const category of tickets.categories.filter((item) => item.label.trim())) {
+    if (!category.panelChannelId || category.panelChannelId === tickets.panelChannelId) jobs.push({ kind: "channel", category });
+    if (!category.parentId) jobs.push({ kind: "category", category });
+  }
+  if (!tickets.logChannelId) jobs.push({ kind: "log", category: null });
+  return jobs;
+}
+
+/** „4 canale cu buton, 3 categorii private și jurnalul”. */
+export function describeTicketPlaces(jobs: readonly TicketPlaceJob[]): string {
+  const count = (kind: TicketPlaceJob["kind"]) => jobs.filter((job) => job.kind === kind).length;
+  const channels = count("channel"), folders = count("category");
+  const parts = [
+    channels ? `${channels} ${channels === 1 ? "canal cu buton" : "canale cu buton"}` : "",
+    folders ? `${folders} ${folders === 1 ? "categorie privată" : "categorii private"}` : "",
+    count("log") ? "jurnalul pentru staff" : "",
+  ].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} și ${parts.at(-1)}` : parts[0] ?? "";
+}
+
 export function categoryIdFor(label: string, taken: string[]): string {
   const base = label.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "categorie";
   let id = base;
