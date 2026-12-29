@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Flame, LoaderCircle } from "lucide-react";
 import {
   APPEAL_ERRORS, APPEAL_MAX, APPEAL_MIN, appealAvatarUrl, appealScreen, appealSteps, formatAppealDate,
@@ -33,6 +33,11 @@ function Steps({ screen }: { screen: AppealScreen }) {
     </ol>
   );
 }
+
+/** Câteva scântei care urcă încet în spatele scrisorii. */
+const SPARKS: CSSProperties[] = Array.from({ length: 16 }, (_, index) => ({
+  left: `${(index * 61.8 + 4) % 100}%`, animationDuration: `${9 + (index * 7) % 9}s`, animationDelay: `${-((index * 5) % 17)}s`, scale: `${.6 + (index % 4) * .3}`,
+}));
 
 const Quote = ({ from, children }: { from: string; children: ReactNode }) => (
   <figure className="ap-quote"><figcaption>{from}</figcaption><blockquote>{children}</blockquote></figure>
@@ -105,16 +110,21 @@ export function AppealPage() {
 
   return (
     <div className="ap" data-screen={screen ?? "guest"}>
-      <p className="ap-brand">{status?.guild.name ?? (session && !session.authenticated ? session.guildName : null) ?? "Oracolul Cenușii"}</p>
+      <div className="ap-sparks" aria-hidden="true">{SPARKS.map((style, index) => <i key={index} style={style} />)}</div>
+      <header className="ap-top">
+        <img className="ap-crest" src="/dragon-mark.webp" alt="" width={230} height={230} />
+        <p className="ap-brand">{status?.guild.name ?? (session && !session.authenticated ? session.guildName : null) ?? "Oracolul Cenușii"}</p>
+      </header>
       <svg className="ap-defs" aria-hidden="true"><filter id="ap-burn" x="-3%" y="-3%" width="106%" height="106%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="4" seed="7" /><feDisplacementMap in="SourceGraphic" scale="17" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
       <main className="ap-letter" aria-live="polite">
         {user ? (
           <div className="ap-user">
-            <img src={appealAvatarUrl(user)} alt="" width={34} height={34} />
+            <img src={appealAvatarUrl(user)} alt="" width={40} height={40} onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} />
             <span>{user.name}</span>
             <button type="button" className="ap-link" onClick={() => void logout()}>Alt cont</button>
           </div>
         ) : null}
+        <i className="ap-corners" aria-hidden="true" />
         <h1>{title}</h1>
 
         {(urlError || loadError) && <p className="ap-error" role="alert">{urlError ?? loadError}</p>}

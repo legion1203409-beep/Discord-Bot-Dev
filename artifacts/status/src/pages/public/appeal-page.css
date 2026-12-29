@@ -1,26 +1,38 @@
 .ap {
   --ink: #2a1510; --ink-2: #6a4433; --paper: #dfc59b; --wax: #a5231a; --wax-2: #7a130f; --serif: "Cormorant Garamond", Georgia, serif;
-  position: relative; min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 16px 76px;
-  background: radial-gradient(90% 70% at 50% 0, #3a0f0d, transparent 75%), #120608; color: var(--ink); font: 16px/1.55 "DM Sans", system-ui, sans-serif; overflow: hidden;
+  position: relative; min-height: 100dvh; display: grid; align-content: center; justify-items: center; padding: 22px 16px 76px;
+  background: radial-gradient(46% 340px at 50% 120px, rgba(196, 52, 26, .42), transparent 100%), radial-gradient(90% 70% at 50% 0, #3f100d, transparent 78%), #120608; color: var(--ink); font: 16px/1.55 "DM Sans", system-ui, sans-serif; overflow: hidden;
 }
 .ap *, .ap *::before, .ap *::after { box-sizing: border-box; min-width: 0; }
 .ap p, .ap h1, .ap figure, .ap blockquote, .ap ol { margin: 0; }
 .ap-defs { position: absolute; width: 0; height: 0; }
-.ap .ap-brand { color: #f8ead6; font: 600 28px/1.2 var(--serif); text-align: center; }
+.ap-top { position: relative; z-index: 2; display: grid; justify-items: center; margin-bottom: -27px; }
+.ap .ap-crest { width: 230px; height: 230px; max-width: none; margin: -14px 0 -26px; clip-path: circle(46%); -webkit-mask: radial-gradient(circle, #000 60%, transparent 66%); mask: radial-gradient(circle, #000 60%, transparent 66%); filter: brightness(1.25) saturate(1.1); }
+/* Panglica roșie cu numele serverului, prinsă peste marginea scrisorii. */
+.ap .ap-brand { position: relative; padding: 10px 46px 11px; color: #ffe9c9; font: 700 27px/1.2 var(--serif); text-align: center; text-shadow: 0 2px 3px rgba(40, 4, 2, .7); background: linear-gradient(180deg, #c43324, var(--wax-2)); clip-path: polygon(0 0, 100% 0, calc(100% - 17px) 50%, 100% 100%, 0 100%, 17px 50%); }
+.ap .ap-brand::after { content: ""; position: absolute; inset: 4px 26px; border-block: 1px solid rgba(255, 214, 150, .5); }
+.ap-sparks { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.ap-sparks i { position: absolute; bottom: -10px; width: 5px; height: 5px; border-radius: 50%; background: #ff9a4d; box-shadow: 0 0 9px 2px rgba(255, 98, 32, .6); opacity: 0; animation: ap-rise linear infinite; }
+@keyframes ap-rise { 12% { opacity: .85; } 70% { opacity: .4; } 100% { opacity: 0; transform: translate(34px, -92vh); } }
 
-.ap-letter { position: relative; z-index: 0; width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 14px; padding: 40px 42px 38px; }
+.ap-letter { position: relative; z-index: 0; width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 14px; padding: 58px 54px 50px; }
 .ap-letter::before {
   content: ""; position: absolute; inset: 0; z-index: -1; filter: url(#ap-burn) drop-shadow(0 22px 34px rgba(0, 0, 0, .6));
   background: radial-gradient(90% 70% at 28% 18%, #f0dcb6 0, transparent 70%), radial-gradient(60% 50% at 84% 82%, #c9a877 0, transparent 75%), var(--paper);
   box-shadow: inset 0 0 26px 7px #7b4a25, inset 0 0 7px 5px #2b100a;
 }
-.ap h1 { font: 700 clamp(34px, 3.4vw, 46px)/1.04 var(--serif); letter-spacing: 0; text-wrap: balance; color: var(--ink); }
+/* Chenarul scris cu cerneală, cu flori de colț. */
+.ap-corners { position: absolute; inset: 21px; z-index: -1; border: 1.5px solid rgba(122, 19, 15, .5); outline: 1px solid rgba(122, 19, 15, .28); outline-offset: -6px; pointer-events: none; }
+.ap-corners::before, .ap-corners::after { content: ""; position: absolute; inset: -6px; background: linear-gradient(var(--wax-2) 0 0) 0 0, linear-gradient(var(--wax-2) 0 0) 100% 0; background-size: 13px 13px; background-repeat: no-repeat; }
+.ap-corners::before { bottom: auto; height: 13px; }
+.ap-corners::after { top: auto; height: 13px; }
+.ap h1 { text-align: center; font: 700 clamp(34px, 3.4vw, 46px)/1.04 var(--serif); letter-spacing: 0; text-wrap: balance; color: var(--ink); }
 .ap-letter > p { max-width: 58ch; }
 .ap .ap-muted { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14.5px; }
 .ap .ap-error { padding: 10px 14px; border: 1px solid var(--wax); background: rgba(165, 35, 26, .13); color: #6d0f0a; font-weight: 600; }
 
 .ap-user { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(106, 68, 51, .4); }
-.ap-user img { border-radius: 50%; }
+.ap-user img { border-radius: 50%; border: 2px solid var(--wax); }
 .ap-user span { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap .ap-link { min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ap .ap-link:hover { color: var(--ink); }
@@ -29,12 +41,18 @@
 .ap-how li { display: grid; grid-template-columns: 30px 1fr; align-items: baseline; counter-increment: pas; }
 .ap-how li::before { content: counter(pas) "."; font: 700 24px/1 var(--serif); color: var(--wax); }
 
-.ap-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0; list-style: none; font-size: 14px; }
-.ap-steps li { padding-top: 9px; border-top: 3px solid rgba(106, 68, 51, .32); color: var(--ink-2); }
-.ap-steps li[data-state="done"] { border-color: var(--wax-2); color: var(--ink); }
-.ap-steps li[data-state="now"] { border-color: var(--wax); color: var(--ink); font-weight: 700; }
+.ap-steps { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px 0 4px; list-style: none; font-size: 14px; line-height: 1.3; counter-reset: pas; }
+.ap-steps li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; padding: 0 4px; text-align: center; color: var(--ink-2); counter-increment: pas; }
+.ap-steps li::before { content: counter(pas); z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 48% 52% 50% 50% / 52% 48% 53% 47%; font: 700 20px/1 var(--serif); color: var(--ink-2); background: #d3b587; border: 2px solid rgba(106, 68, 51, .45); }
+.ap-steps li + li::after { content: ""; position: absolute; top: 17px; right: calc(50% + 23px); width: calc(100% - 46px); height: 2px; background: rgba(106, 68, 51, .4); }
+.ap-steps li:is([data-state="done"], [data-state="now"])::before { color: #ffe3c4; border-color: var(--wax-2); background: radial-gradient(circle at 38% 32%, #d4483a, var(--wax) 50%, var(--wax-2)); }
+.ap-steps li[data-state="done"]::before { content: "✓"; font-size: 17px; }
+.ap-steps li[data-state="now"]::before { box-shadow: 0 0 0 4px rgba(165, 35, 26, .22); }
+.ap-steps li:is([data-state="done"], [data-state="now"]) + li:not([data-state="todo"])::after { background: var(--wax-2); }
+.ap-steps li:not([data-state="todo"]) { color: var(--ink); }
+.ap-steps li[data-state="now"] { font-weight: 700; }
 
-.ap .ap-ban { padding: 10px 0 10px 14px; border-left: 3px solid var(--wax); overflow-wrap: anywhere; }
+.ap .ap-ban { padding: 12px 16px; background: rgba(122, 60, 30, .13); border-left: 3px solid var(--wax); overflow-wrap: anywhere; }
 .ap-ban b { display: block; font-size: 14px; color: var(--ink-2); }
 .ap label { margin-bottom: -10px; font: 700 26px/1.2 var(--serif); }
 .ap .ap-tips { color: var(--ink-2); font-size: 15px; }
@@ -64,9 +82,12 @@
 @keyframes ap-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 640px) {
-  .ap { align-content: start; padding: 20px 10px 80px; }
-  .ap-letter { padding: 30px 26px 34px; }
+  .ap { align-content: start; padding: 12px 8px 80px; }
+  .ap .ap-crest { width: 190px; height: 190px; }
+  .ap .ap-brand { font-size: 24px; }
+  .ap-letter { padding: 52px 34px 42px; }
+  .ap-corners { inset: 15px; }
   /* Butonul de sunet stă sus, ca să nu acopere scrisoarea. */
   body:has(.ap) .ambient-sound { position: absolute; left: auto; right: 12px; top: 14px; bottom: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .ap-spin, .ap-seal.is-new { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ap-spin, .ap-seal.is-new, .ap-sparks i { animation: none; } }
