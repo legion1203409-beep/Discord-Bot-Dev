@@ -129,6 +129,22 @@ export async function listPosted(guild: Guild, owner: boolean): Promise<Array<{ 
   return found.flat();
 }
 
+/** Unde ar trebui să fie fiecare panou; cele care își caută singure mesajele nu intră. */
+export async function postedPlaces(guild: Guild, owner: boolean): Promise<Array<Place & { id: string; title: string; href: string }>> {
+  const found = await Promise.all(mine(guild.id, owner).filter((item) => !item.finds).map(async (item) => {
+    const places = await item.places(guild).catch(() => []);
+    return places.filter(({ channelId }) => channelId).map((place) => ({ ...place, id: item.id, title: item.title, href: item.href }));
+  }));
+  return found.flat();
+}
+
+/** Publicarea obișnuită: ce lipsește se postează din nou, restul se actualizează. */
+export async function repostMissing(client: Client, guild: Guild, id: string): Promise<void> {
+  const item = mine(guild.id, true).find((entry) => entry.id === id && !entry.finds);
+  if (!item) throw new PostedError(404, "Mesajul ăsta nu există.");
+  await item.update(client, guild, "");
+}
+
 /** Fiecare mesaj trebuie să mai fie la locul lui; altfel publicarea ar posta altul. */
 async function stillThere(guild: Guild, places: Place[]): Promise<boolean> {
   const found = await Promise.all(places.map(async ({ channelId, messageId }) => {

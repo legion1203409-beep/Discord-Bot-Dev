@@ -7,9 +7,11 @@ import "./panel.css";
 import "./bot-health.css";
 import React, { useCallback, useEffect, useState } from "react";
 import { Redirect } from "wouter";
-import { apiFetchWithMeta, useSession } from "../../../hooks/use-moderation-api";
+import { apiFetchWithMeta, useActiveGuild, useSession } from "../../../hooks/use-moderation-api";
 import { PageHead } from "./draft";
 import { Ico, Note, Spinner, cx } from "./fields";
+import { ownerOnMain } from "./hub-model";
+import { SelfCheck } from "./self-check";
 import {
   LEVEL_LABEL, filterEntries, formatDuration, oracleLabel, overallTone, timeAgo,
   type BotHealth, type HealthFilter,
@@ -31,6 +33,7 @@ function Vital({ label, value, sub, tone, testId }: { label: string; value: Reac
 
 export function BotHealthPage() {
   const { session } = useSession();
+  const { guildId } = useActiveGuild();
   const [data, setData] = useState<BotHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -129,6 +132,8 @@ export function BotHealthPage() {
             <Vital testId="vital-memory" label="Memorie" tone={data.process.memoryMb > 900 ? "warn" : "plain"}
               value={`${data.process.memoryMb} MB`} sub={`Node ${data.process.node}`} />
           </div>
+
+          {data.bot.online && guildId && ownerOnMain(Boolean(session?.isBotOwner), guildId) ? <SelfCheck guildId={guildId} /> : null}
 
           <section className="pn-card bh-log" aria-labelledby="bh-log-t">
             <div className="bh-log-head">

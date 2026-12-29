@@ -105,6 +105,7 @@ export const HUB_HALLS: readonly HubHall[] = [
       { id: "question", title: "Întrebarea zilei", text: "O întrebare nouă pentru chat, în fiecare zi.", href: "/oracol/comunitate", icon: "calendar", keywords: "intrebarea zilei comunitate", flag: bot((b) => Boolean(b.oracle?.community?.dailyQuestion?.enabled)) },
       { id: "voice-rooms", title: "Camera ta", text: "Camere vocale proprii și „Caut coechipieri”.", href: "/camere", icon: "lock", keywords: "camera camere voce voice vocal canal temporar coechipieri lfg", flag: cfg((c) => Boolean(c.voiceRooms?.enabled)) },
       { id: "kingdom-map", title: "Harta Regatului", text: "Harta 3D de pe site și casele membrilor.", href: "/harta", icon: "folder", keywords: "harta regat canale dragon site 3d case insule", flag: cfg((c) => c.kingdomMap?.enabled !== false) },
+      { id: "bot-look", title: "Hainele botului", text: "Poza, bannerul și statusul botului, după sezon.", href: "/hainele-botului", icon: "moon", keywords: "haine infatisare poza avatar banner status bot sezon craciun halloween paste vara", ...own },
       { id: "season", title: "Teme de sezon", text: "Canalele decorate de sărbători, puse la loc după.", href: "/teme-sezon", icon: "moon", keywords: "teme sezon craciun halloween paste sarbatori decor canale ai", ...own },
     ],
   },
@@ -235,7 +236,7 @@ export const OWNER_HEALTH_CARD: HubCard = {
 /** Serverul principal: Regatul Cenușii. */
 export const MAIN_GUILD_ID = "1382035307607883816";
 /** Module disponibile numai proprietarului pe serverul principal. */
-export const OWNER_MAIN_CARD_IDS: readonly string[] = ["promo", "director", "kingdom-map"];
+export const OWNER_MAIN_CARD_IDS: readonly string[] = ["promo", "director", "kingdom-map", "bot-look"];
 
 export const ownerOnMain = (isOwner: boolean, guildId: string | null | undefined) =>
   isOwner && guildId === MAIN_GUILD_ID;

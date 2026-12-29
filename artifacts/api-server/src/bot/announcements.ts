@@ -86,7 +86,7 @@ export function renderRankCard(input: RankCardInput, guildId?: string): Promise<
 /** Discord primește până la 10 MB de la un bot; poarta de la boost are în jur de 4. */
 const MAX_BANNER_BYTES = 8_000_000;
 
-export async function renderBanner(card: object, script: "render.py" | "cards.py" = "render.py", guildId?: string | null): Promise<Buffer | null> {
+export async function renderBanner(card: object, script: "render.py" | "cards.py" | "look.py" = "render.py", guildId?: string | null): Promise<Buffer | null> {
   const input = guildId && !("theme" in card && card.theme) ? { ...card, theme: await loadCardTheme(guildId) } : card;
   return new Promise((resolve) => {
     const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", script)], { stdio: ["pipe", "pipe", "pipe"] });

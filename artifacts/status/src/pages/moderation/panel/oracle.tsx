@@ -270,6 +270,11 @@ function WhenCard() {
           hint="Un membru dă reply la un mesaj al Oracolului, fără să-l mai menționeze, și conversația continuă."
           onChange={(next) => setOracle(["chat", "replyToReplies"], next)}
         />
+        <SwitchField
+          label="Face ce i se cere" testId="oracle-tasks-switch" checked={oracle.chat.tasks !== false}
+          hint="„Cât mai am până la 30?”, „arată-mi casa lui Vlad”, „cine a scris cel mai mult azi?”. Răspunde cu cardul sau topul adevărat. Doar arată, nu schimbă nimic."
+          onChange={(next) => setOracle(["chat", "tasks"], next)}
+        />
         {capabilities?.messageContent === false ? (
           <NoteRow tone="warn">Botul nu are „Message Content Intent”, deci nu poate citi întrebările. Pornește-l din Discord Developer Portal.</NoteRow>
         ) : null}

@@ -11,6 +11,8 @@ import { registerPromoAdminRoutes } from "../promo/admin-routes";
 import { registerDirectoryAdminRoutes } from "../directory/admin-routes";
 import { registerLicenseRoutes } from "./license-routes";
 import { registerBotHealthRoutes } from "./bot-health-routes";
+import { LOOK_IDS, LookError, bannerFor, changeLook, faceFor, lookSettingsSchema, lookView, type LookId } from "../bot/bot-look";
+import { changeMemory, findIssues, loadMemory, readable, repair } from "../bot/self-check";
 import { pool } from "@workspace/db";
 import { registerStaffBoardRoutes } from "./staff-board-routes";
 import { registerVoiceAiRoutes } from "./voice-ai-routes";
@@ -787,6 +789,7 @@ export const oracleSettingsSchema = z.object({
   chat: z.object({
     channelIds: z.array(snowflake).max(MAX_ORACLE_CHANNELS),
     replyToReplies: z.boolean(),
+    tasks: z.boolean().default(true),
     tone: z.enum(ORACLE_TONES),
     length: z.enum(ORACLE_LENGTHS),
     cooldownSeconds: z.number().int().min(0).max(3_600),
@@ -3863,6 +3866,52 @@ router.post("/guilds/:guildId/kingdom-map/post", asyncRoute(async (req, res) => 
     if (error instanceof MapPostError) throw new ModerationAuthError(error.status, error.message);
     throw error;
   }
+}));
+
+/** Hainele de sezon ale botului: doar proprietarul, doar pe Regatul Cenușii. */
+router.get("/guilds/:guildId/bot-look", asyncRoute(async (req, res) => {
+  await ownerMainSessionAndGuild(req, parse(snowflake, req.params.guildId), "config");
+  res.set("Cache-Control", "no-store").json(await lookView());
+}));
+router.get("/guilds/:guildId/bot-look/:season/:part", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId), season = parse(z.enum(LOOK_IDS as [LookId, ...LookId[]]), req.params.season), part = parse(z.enum(["avatar", "banner"]), req.params.part);
+  await ownerMainSessionAndGuild(req, guildId, "config");
+  const image = part === "banner" ? await bannerFor(season) : await faceFor(postedGuild(guildId).client, season);
+  if (!image) throw new ModerationAuthError(502, "Poza nu a putut fi făcută acum.");
+  res.set("Cache-Control", "private, max-age=600").type(part === "banner" ? "image/jpeg" : "image/png").send(image);
+}));
+router.put("/guilds/:guildId/bot-look", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await ownerMainSessionAndGuild(req, guildId, "config", true);
+  const change = parse(z.union([z.object({ settings: lookSettingsSchema }).strict(), z.object({ pinned: z.enum(LOOK_IDS as [LookId, ...LookId[]]).nullable() }).strict()]), req.body);
+  const { client, guild } = postedGuild(guildId);
+  try { await changeLook(client, guild, change); } catch (error) {
+    if (error instanceof LookError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  }
+  await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "bot_look.changed", targetType: "guild", targetId: guildId, detail: change }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(await lookView());
+}));
+
+/** „Ce s-a stricat” din „Starea botului”: doar proprietarul, pe serverul lui. */
+router.get("/guilds/:guildId/self-check", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  await ownerMainSessionAndGuild(req, guildId, "config");
+  const [issues, memory] = await Promise.all([findIssues(postedGuild(guildId).guild), loadMemory(guildId)]);
+  res.set("Cache-Control", "no-store").json({ enabled: memory.enabled, issues: issues.map(({ id, title, href, text, fix }) => ({ id, title, href, text: readable(postedGuild(guildId).guild, text), canFix: Boolean(fix), ignored: memory.ignored.includes(id) })) });
+}));
+router.post("/guilds/:guildId/self-check", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await ownerMainSessionAndGuild(req, guildId, "config", true);
+  const body = parse(z.union([z.object({ enabled: z.boolean() }).strict(), z.object({ repair: z.array(z.string().regex(/^[0-9a-f]{8}$/)).min(1).max(100) }).strict()]), req.body);
+  if ("enabled" in body) { await changeMemory(guildId, (old) => ({ ...old, enabled: body.enabled })); res.json({ enabled: body.enabled }); return; }
+  const { client, guild } = postedGuild(guildId);
+  const done = await repair(client, guild, body.repair).catch((error: unknown) => {
+    if (error instanceof PostedError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  });
+  await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "bot.self_repair", targetType: "guild", targetId: guildId, detail: { done } }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json({ done });
 }));
 
 /** „Actualizează tot”: mesajele postate de bot. Site-ul le cere pe rând, ca să arate cum merge și să nu aștepte un singur răspuns lung. */

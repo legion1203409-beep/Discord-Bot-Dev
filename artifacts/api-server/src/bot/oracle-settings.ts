@@ -19,6 +19,8 @@ export interface OracleSettings {
     channelIds: string[];
     /** Also answer a reply to one of its messages, without a mention. */
     replyToReplies: boolean;
+    /** Face singur ce i se cere în cuvinte obișnuite: arată nivelul, casa, topurile. */
+    tasks: boolean;
     tone: OracleTone;
     length: OracleLength;
     /** Pause between two answers for the same member. */
@@ -51,7 +53,7 @@ function defaultCooldownSeconds(): number {
 
 export const DEFAULT_ORACLE_SETTINGS: OracleSettings = {
   enabled: true,
-  chat: { channelIds: [], replyToReplies: true, tone: "implicit", length: "mediu", cooldownSeconds: defaultCooldownSeconds() },
+  chat: { channelIds: [], replyToReplies: true, tasks: true, tone: "implicit", length: "mediu", cooldownSeconds: defaultCooldownSeconds() },
   prophecy: { commandEnabled: true, dailyLimit: 10, daily: { enabled: false, channelId: "", hour: 9, timeZone: "Europe/Bucharest" } },
   community: { dailyQuestion: { enabled: false, channelId: "", hour: 18, timeZone: "Europe/Bucharest", useOwnQuestions: false, ownQuestions: [] } },
 };
@@ -85,6 +87,7 @@ export function normalizeOracleSettings(value: unknown): OracleSettings {
     chat: {
       channelIds: Array.isArray(chat.channelIds) ? [...new Set(chat.channelIds.filter(isSnowflake))].slice(0, MAX_ORACLE_CHANNELS) : [],
       replyToReplies: chat.replyToReplies !== false,
+      tasks: chat.tasks !== false,
       tone: ORACLE_TONES.includes(chat.tone as OracleTone) ? chat.tone as OracleTone : defaults.chat.tone,
       length: ORACLE_LENGTHS.includes(chat.length as OracleLength) ? chat.length as OracleLength : defaults.chat.length,
       cooldownSeconds: integer(chat.cooldownSeconds, defaults.chat.cooldownSeconds, 0, 3_600),

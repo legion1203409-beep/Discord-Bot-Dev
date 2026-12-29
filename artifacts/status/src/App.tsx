@@ -52,6 +52,7 @@ const OfflineAssistant = lazy(() => import("./pages/moderation/OfflineAssistant"
 const TranslatorPage = lazy(() => import("./pages/moderation/TranslatorPage").then((module) => ({ default: module.TranslatorPage })));
 const HomePage = lazy(() => import("./pages/public/home/HomePage").then((module) => ({ default: module.HomePage })));
 const MapPage = lazy(() => import("./pages/public/map/MapPage").then((module) => ({ default: module.MapPage })));
+const BotLookPage = lazy(() => import("./pages/moderation/panel/bot-look").then((module) => ({ default: module.BotLookPage })));
 const KingdomMapPage = lazy(() => import("./pages/moderation/panel/kingdom-map").then((module) => ({ default: module.KingdomMapPage })));
 const OperatorHealthPage = lazy(() => import("./pages/public/OperatorHealthPage").then((module) => ({ default: module.OperatorHealthPage })));
 const VerificationPage = lazy(() => import("./pages/public/VerificationPage").then((module) => ({ default: module.VerificationPage })));
@@ -204,6 +205,7 @@ function ModerationApp() {
           <Route path="/sugestii" component={SuggestionsPage} />
           <Route path="/termometru" component={ChatHeatPage} />
           <Route path="/harta" component={KingdomMapPage} />
+          <Route path="/hainele-botului" component={BotLookPage} />
           <Route path="/raportari" component={ReportsPage} />
           <Route path="/raspunsuri" component={AnswersPage} />
           <Route path="/garda" component={GuardPage} />

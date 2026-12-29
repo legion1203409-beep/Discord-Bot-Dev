@@ -276,6 +276,7 @@ export interface OracleSettings {
     /** Channels or categories where the Oracle answers; empty means every channel. */
     channelIds: string[];
     replyToReplies: boolean;
+    tasks: boolean;
     tone: "implicit" | "mistic" | "prietenos" | "sobru" | "jucaus";
     length: "scurt" | "mediu" | "lung";
     cooldownSeconds: number;

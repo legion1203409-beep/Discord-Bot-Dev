@@ -177,6 +177,8 @@ import {
   isEligibleActivityMessage,
 } from "./activity-ranks-core";
 import { canAttach } from "./cards";
+import { startBotLook } from "./bot-look";
+import { handleSelfFixButton, startSelfCheck } from "./self-check";
 import { announceHome, handleHomeButton } from "./homes";
 import { setTreasureXp, startTreasure, stopTreasure } from "./treasure";
 import { HOME_LEVEL } from "./home-style";
@@ -5213,6 +5215,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.once(Events.ClientReady, async (c) => {
     void import("./season-themes").then(({ startSeasonThemeScheduler }) => startSeasonThemeScheduler(client))
       .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
+    startBotLook(client);
+    startSelfCheck(client);
     if (yieldedLeadership) return;
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     void botErrorManager.markComponentRecovered("discord-gateway");
@@ -5755,6 +5759,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === REPORT_COMMAND) dispatch(handleReportCommand(interaction));
     } else if (interaction.isButton()) {
       const customId = interaction.customId;
+      if (customId.startsWith("selffix_")) {
+        dispatch(handleSelfFixButton(interaction as ButtonInteraction));
+        return;
+      }
       if (customId.startsWith("home_")) {
         dispatch(handleHomeButton(interaction as ButtonInteraction));
         return;
@@ -6030,6 +6038,8 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.once(Events.ClientReady, async (c) => {
     void import("./season-themes").then(({ startSeasonThemeScheduler }) => startSeasonThemeScheduler(client))
       .catch((err) => logger.warn({ err }, "Season theme scheduler could not start"));
+    startBotLook(client);
+    startSelfCheck(client);
     logger.info({ tag: c.user.tag }, "✅ Discord bot online and ready");
     botClient = client;
     setModerationClient(client);
@@ -6423,6 +6433,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("heat_") ||
+          interaction.customId.startsWith("selffix_") ||
           interaction.customId.startsWith("falsealarm_") ||
           interaction.customId.startsWith("report_") ||
           interaction.customId.startsWith("rules_") ||
@@ -6492,7 +6503,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "stopai") dispatch(handleStopAI(interaction));
       if (interaction.commandName === "startai") dispatch(handleStartAI(interaction));
     } else if (interaction.isButton()) {
-      dispatch(interaction.customId.startsWith("home_") ? handleHomeButton(interaction as ButtonInteraction) : handleButton(interaction as ButtonInteraction));
+      dispatch(interaction.customId.startsWith("selffix_") ? handleSelfFixButton(interaction as ButtonInteraction) : interaction.customId.startsWith("home_") ? handleHomeButton(interaction as ButtonInteraction) : handleButton(interaction as ButtonInteraction));
     } else if (interaction.isStringSelectMenu()) {
       let handled = false;
       if (interaction.customId === "leaderboard_profile_select") {

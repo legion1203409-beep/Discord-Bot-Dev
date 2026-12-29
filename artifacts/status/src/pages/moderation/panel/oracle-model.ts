@@ -26,7 +26,7 @@ export const MAX_PAUSED_MESSAGE = 2_000;
 /** The bot's defaults (DEFAULT_ORACLE_SETTINGS): a server that never chose keeps the previous behaviour. */
 export const DEFAULT_ORACLE: OracleSettings = {
   enabled: true,
-  chat: { channelIds: [], replyToReplies: true, tone: "implicit", length: "mediu", cooldownSeconds: 12 },
+  chat: { channelIds: [], replyToReplies: true, tasks: true, tone: "implicit", length: "mediu", cooldownSeconds: 12 },
   prophecy: { commandEnabled: true, dailyLimit: 10, daily: { enabled: false, channelId: "", hour: 9, timeZone: "Europe/Bucharest" } },
   community: { dailyQuestion: { enabled: false, channelId: "", hour: 18, timeZone: "Europe/Bucharest", useOwnQuestions: false, ownQuestions: [] } },
 };
@@ -94,7 +94,7 @@ export const ORACLE_MODULES: readonly OracleModuleDef[] = [
   {
     id: "chat", route: ORACLE_MODULE_ROUTES.chat, short: "Conversație", title: "Conversație",
     description: "Unde răspunde Oracolul când e menționat, dacă răspunde și la reply-uri și cât așteaptă un membru între două răspunsuri.",
-    paths: ["oracle.chat.channelIds", "oracle.chat.replyToReplies", "oracle.chat.cooldownSeconds"],
+    paths: ["oracle.chat.channelIds", "oracle.chat.replyToReplies", "oracle.chat.tasks", "oracle.chat.cooldownSeconds"],
   },
   {
     id: "style", route: ORACLE_MODULE_ROUTES.style, short: "Ton și lungime", title: "Ton și lungime",

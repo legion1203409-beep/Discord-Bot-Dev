@@ -1219,6 +1219,12 @@ export async function maybeReplyAsOracle(discordClient: Client, message: Message
       if (pardonHandled) return;
     }
 
+    // „Arată-mi casa lui Vlad”: o face direct, cu cifre adevărate, în loc să povestească despre ea.
+    if (settings.chat.tasks && message.guild) {
+      const { handleOracleTask } = await import("./oracle-tasks");
+      if (await handleOracleTask(message as Message<true>, raw)) return;
+    }
+
     const mood = getCurrentMood(message.guildId ?? undefined);
     const facts = await import("./server-answers").then(({ oracleFacts }) => oracleFacts(message)).catch((err: unknown) => {
       logger.warn({ err, guildId: message.guildId }, "Server facts could not be read for the Oracle");

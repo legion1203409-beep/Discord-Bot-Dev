@@ -2,6 +2,7 @@ import express from "express";
 import type { Server } from "node:http";
 import { PermissionFlagsBits, TextChannel } from "discord.js";
 import { SUPER_ADMIN_ID } from "../../bot/constants";
+import { MAIN_GUILD_ID } from "../../bot/license-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -1648,10 +1649,24 @@ describe("moderation HTTP authorization and mutation boundaries", () => {
     });
   });
 
+  it("keeps the bot's look and self-repair to its owner, on the main server only", async () => {
+    const json = { "content-type": "application/json", "x-csrf-token": "csrf" };
+    for (const userId of ["123456789012345678", SUPER_ADMIN_ID]) {
+      mocks.session.mockResolvedValue({ userId, csrfToken: "csrf" });
+      const where = userId === SUPER_ADMIN_ID ? base : base.replace(guildId, MAIN_GUILD_ID);
+      const answers = await Promise.all([
+        fetch(`${where}/bot-look`), fetch(`${where}/bot-look/craciun/banner`), fetch(`${where}/self-check`),
+        fetch(`${where}/bot-look`, { method: "PUT", headers: json, body: JSON.stringify({ pinned: "craciun" }) }),
+        fetch(`${where}/self-check`, { method: "POST", headers: json, body: JSON.stringify({ enabled: false }) }),
+      ]);
+      expect(answers.map((answer) => answer.status)).toEqual([404, 404, 404, 404, 404]);
+    }
+  });
+
   describe("the Oracle's settings", () => {
     const oracle = {
       enabled: true,
-      chat: { channelIds: ["777777777"], replyToReplies: false, tone: "sobru", length: "scurt", cooldownSeconds: 30 },
+      chat: { channelIds: ["777777777"], replyToReplies: false, tasks: false, tone: "sobru", length: "scurt", cooldownSeconds: 30 },
       prophecy: { commandEnabled: false, dailyLimit: 2, daily: { enabled: false, channelId: "", hour: 8, timeZone: "Europe/Paris" } },
       community: { dailyQuestion: { enabled: false, channelId: "", hour: 20, timeZone: "Europe/Paris", useOwnQuestions: true, ownQuestions: ["Ce faci azi?"] } },
     };
