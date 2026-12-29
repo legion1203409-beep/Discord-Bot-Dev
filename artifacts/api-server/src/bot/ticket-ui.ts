@@ -1758,12 +1758,14 @@ export function allianceAnnouncementText(
   applicantId?: string,
   template = DEFAULT_TICKET_CONFIG.allianceAnnouncementTemplate,
   stats?: AllianceInviteStats,
+  /** Când a fost publicat; la o editare rămâne data veche. */
+  publishedAt = Date.now(),
 ): string {
   const applicantMention = applicantId && /^\d+$/.test(applicantId)
     ? `<@${applicantId}>`
     : safeAnswer(applicantUsername, "Reprezentant");
   const manualStats = manualAllianceStats(answers.members);
-  const timestamp = Math.floor(Date.now() / 1_000);
+  const timestamp = Math.floor(publishedAt / 1_000);
   const values: Record<string, string> = {
     server_name: safeAnswer(answers.server_name, "Comunitatea parteneră", 200),
     representative: safeAnswer(answers.representative, "Reprezentant"),

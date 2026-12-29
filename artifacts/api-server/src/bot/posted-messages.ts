@@ -5,13 +5,17 @@
  */
 import type { Client, Guild } from "discord.js";
 import { logger } from "../lib/logger";
+import { getConfigCached } from "./config-cache";
 import { loadDailyXpConfig } from "./daily-xp";
 import { publishDailyXpPanel } from "./daily-xp-panel";
 import { loadInviteTrackingConfig, loadVerificationConfig } from "./db";
 import { MapPostError, postMap, postedMap } from "./kingdom-map";
 import { MAIN_GUILD_ID } from "./license-core";
+import { postedAlliances, updateAlliances } from "./posted-alliances";
 import { loadRecruitmentPanel, publishRecruitmentPanel } from "./recruitment-panel";
 import { RulebookError, loadRulebook, publishRulebook } from "./rulebook";
+import { staffBoard } from "./staff-board";
+import { findSuggestionsIntro, suggestionsIntro } from "./suggestions";
 import { loadSupportTicketsConfig, panelGroups, publishSupportTicketPanels, saveSupportTicketsConfig } from "./support-tickets";
 import { ticketLobbies, updateTicketLobbies } from "./ticket-ui";
 import { normalizeVerificationConfig, publishVerificationPanel } from "./verification";
@@ -30,7 +34,10 @@ type Item = {
   ownerOnly?: true;
   /** Mesajele știute; gol = nu e postat sau e oprit. */
   places: (guild: Guild) => Promise<Place[]>;
-  update: (client: Client, guild: Guild) => Promise<void>;
+  /** Întoarce de unde continuă, dacă n-a terminat dintr-o dată. */
+  update: (client: Client, guild: Guild, after: string) => Promise<string | null | void>;
+  /** Își caută singur mesajele. */
+  finds?: true;
 };
 const at = (on: boolean, channelId: string | null | undefined, messageId: string | null | undefined): Place[] => (on && channelId && messageId ? [{ channelId, messageId }] : []);
 const need = (result: { ok: true } | { ok: false; error: string }) => { if (!result.ok) throw new PostedError(400, result.error); };
@@ -64,13 +71,32 @@ const ITEMS: readonly Item[] = [
     },
   },
   {
-    id: "forms", title: "Formularele de tichete", href: "/tichete/aplicatii",
+    id: "forms", title: "Formularele de tichete", href: "/tichete/aplicatii", finds: true,
     places: async (guild) => ticketLobbies(guild).map(({ id }) => ({ channelId: id, messageId: "" })),
     update: async (_client, guild) => {
       const { updated, missing, failed } = await updateTicketLobbies(guild);
       if (failed) throw new PostedError(502, "Discord nu a lăsat botul să schimbe toate panourile. Verifică dacă are voie să scrie și să pună poze în canalele lor.");
       if (!updated && missing) throw new PostedError(404, "Nu găsesc panourile în canalele lor.");
     },
+  },
+  {
+    id: "alliances", title: "Anunțurile alianțelor", href: "/config/mesaje/alianta", finds: true,
+    places: async (guild) => (await postedAlliances(guild)).map(({ state }) => ({ channelId: state.alliancePublicChannelId, messageId: state.alliancePublicMessageId })),
+    update: async (client, guild, after) => {
+      const { next, failed } = await updateAlliances(client, guild, after);
+      if (failed) throw new PostedError(502, "Discord nu a lăsat botul să schimbe toate anunțurile. Verifică ce drepturi are pe canalul alianțelor.");
+      return next;
+    },
+  },
+  {
+    id: "suggestions", title: "Cutia cu sugestii", href: "/sugestii", finds: true,
+    places: async (guild) => { const found = await findSuggestionsIntro(guild, (await getConfigCached(guild.id)).suggestions); return found ? [{ channelId: found.channelId, messageId: found.id }] : []; },
+    update: async (_client, guild) => { const { suggestions } = await getConfigCached(guild.id); await (await findSuggestionsIntro(guild, suggestions))?.edit(suggestionsIntro(suggestions)); },
+  },
+  {
+    id: "staff-board", title: "Staff Hall", href: "/staff",
+    places: async (guild) => { const c = await staffBoard.getConfig(guild.id); return at(c.enabled, c.channelId, c.messageId); },
+    update: async (_client, guild) => need(await staffBoard.update(guild.id, { force: true })),
   },
   {
     id: "daily-xp", title: "Panoul Daily XP", href: "/ranguri-activitate",
@@ -118,13 +144,13 @@ async function stillThere(guild: Guild, places: Place[]): Promise<boolean> {
   return found.every(Boolean);
 }
 
-export async function updatePosted(client: Client, guild: Guild, id: string, owner: boolean): Promise<void> {
+export async function updatePosted(client: Client, guild: Guild, id: string, owner: boolean, after = ""): Promise<{ next: string | null }> {
   const item = mine(guild.id, owner).find((entry) => entry.id === id);
   if (!item) throw new PostedError(404, "Mesajul ăsta nu există. Reîncarcă pagina.");
   const places = await item.places(guild);
   if (!places.length) throw new PostedError(409, "Nu mai e postat. Reîncarcă pagina.");
-  if (item.id !== "forms" && !(await stillThere(guild, places))) throw new PostedError(409, "Un mesaj a fost șters, mutat sau încă nepublicat. Publică-l din pagina lui.");
-  try { await item.update(client, guild); } catch (error) {
+  if (!item.finds && !(await stillThere(guild, places))) throw new PostedError(409, "Un mesaj a fost șters, mutat sau încă nepublicat. Publică-l din pagina lui.");
+  try { return { next: await item.update(client, guild, after) || null }; } catch (error) {
     if (error instanceof PostedError) throw error;
     if (error instanceof RulebookError || error instanceof MapPostError) throw new PostedError(error.status, error.message);
     logger.warn({ err: error, guildId: guild.id, item: id }, "Posted message could not be updated");

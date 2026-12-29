@@ -11,6 +11,15 @@ export type PostedItem = { id: string; title: string; href: string };
 type State = { at: "work" | "done" | "fail"; text: string };
 export const reason = (error: unknown) => (error instanceof Error ? error.message : "Încearcă din nou.");
 
+/** Actualizează un mesaj; cele multe (alianțele) vin pe bucăți. */
+export async function updateItem(guildId: string, id: string): Promise<void> {
+  let after = "";
+  do {
+    const { data } = await apiFetchWithMeta<{ next?: string | null }>(`/guilds/${guildId}/posted/${id}`, { method: "POST", body: JSON.stringify({ after }) });
+    after = data.next ?? "";
+  } while (after);
+}
+
 /** Ce scrie la final. */
 export function updateSummary(total: number, failed: number): string {
   if (!failed) return total === 1 ? "Gata, mesajul e actualizat pe Discord." : "Gata, toate mesajele sunt actualizate pe Discord.";
@@ -44,7 +53,7 @@ function UpdateCard({ guildId }: { guildId: string }) {
       if (!alive.current) return;
       setStates((old) => ({ ...old, [id]: { at: "work", text: "Se actualizează…" } }));
       let next: State = { at: "done", text: "Actualizat" };
-      try { await apiFetchWithMeta(`/guilds/${guildId}/posted/${id}`, { method: "POST", body: "{}" }); }
+      try { await updateItem(guildId, id); }
       catch (caught) { failed++; next = { at: "fail", text: reason(caught) }; }
       if (!alive.current) return;
       setStates((old) => ({ ...old, [id]: next }));

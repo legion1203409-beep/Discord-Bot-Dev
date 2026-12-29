@@ -3868,12 +3868,14 @@ router.post("/guilds/:guildId/posted/:item", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId), item = parse(z.string().max(40), req.params.item);
   const session = await sessionAndGuild(req, guildId, "config", true);
   const { client, guild } = postedGuild(guildId);
-  try { await updatePosted(client, guild, item, session.userId === SUPER_ADMIN_ID); } catch (error) {
+  const { after } = parse(z.object({ after: z.string().max(120).default("") }), req.body ?? {});
+  let done: { next: string | null };
+  try { done = await updatePosted(client, guild, item, session.userId === SUPER_ADMIN_ID, after); } catch (error) {
     if (error instanceof PostedError) throw new ModerationAuthError(error.status, error.message);
     throw error;
   }
   await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "posted.updated", targetType: "guild", targetId: guildId, detail: { item } }).catch(() => undefined);
-  res.set("Cache-Control", "no-store").json({ ok: true });
+  res.set("Cache-Control", "no-store").json(done);
 }));
 
 /** Animația cu toți boosterii, pe canalul ales. */

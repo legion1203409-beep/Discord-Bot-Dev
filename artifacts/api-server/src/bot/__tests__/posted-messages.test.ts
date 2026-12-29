@@ -13,6 +13,10 @@ vi.mock("../rulebook", () => ({ RulebookError: class extends Error {}, loadRuleb
 vi.mock("../verification", () => ({ normalizeVerificationConfig: (value: unknown) => value, publishVerificationPanel: vi.fn() }));
 vi.mock("../support-tickets", () => ({ loadSupportTicketsConfig: async () => state.tickets, saveSupportTicketsConfig: vi.fn(), publishSupportTicketPanels: publish.tickets, panelGroups: (config: any) => config.groups }));
 vi.mock("../ticket-ui", () => ({ ticketLobbies: () => [{ id: "50" }], updateTicketLobbies: async () => state.lobbies }));
+vi.mock("../config-cache", () => ({ getConfigCached: async () => ({ suggestions: {} }) }));
+vi.mock("../suggestions", () => ({ findSuggestionsIntro: async () => null, suggestionsIntro: vi.fn() }));
+vi.mock("../staff-board", () => ({ staffBoard: { getConfig: async () => ({ enabled: false }), update: vi.fn() } }));
+vi.mock("../posted-alliances", () => ({ postedAlliances: async () => [{ state: { alliancePublicChannelId: "70", alliancePublicMessageId: "71" } }], updateAlliances: async (_c: unknown, _g: unknown, after: string) => ({ next: after ? null : "a", failed: 0 }) }));
 import { listPosted, updatePosted } from "../posted-messages";
 
 const alive = new Set<string>();
@@ -29,7 +33,7 @@ beforeEach(() => {
 
 describe("actualizează tot ce e postat", () => {
   it("arată doar ce e postat, chiar dacă o parte nu se poate citi; harta doar proprietarului", async () => {
-    expect((await listPosted(guild, true)).map((item) => item.id)).toEqual(["tickets", "forms", "daily-xp", "recruitment", "map"]);
+    expect((await listPosted(guild, true)).map((item) => item.id)).toEqual(["tickets", "forms", "alliances", "daily-xp", "recruitment", "map"]);
     expect((await listPosted(guild, false)).map((item) => item.id)).not.toContain("map");
     await expect(updatePosted(client, guild, "map", false)).rejects.toMatchObject({ status: 404 });
     expect(publish.map).not.toHaveBeenCalled();
@@ -47,6 +51,10 @@ describe("actualizează tot ce e postat", () => {
     await expect(updatePosted(client, guild, "tickets", false)).rejects.toMatchObject({ status: 409 });
     expect(publish.daily).not.toHaveBeenCalled();
     expect(publish.tickets).not.toHaveBeenCalled();
+  });
+  it("ia anunțurile alianțelor pe bucăți", async () => {
+    expect(await updatePosted(client, guild, "alliances", false)).toEqual({ next: "a" });
+    expect(await updatePosted(client, guild, "alliances", false, "a")).toEqual({ next: null });
   });
   it("spune de ce n-a mers", async () => {
     publish.recruitment.mockResolvedValue({ ok: false, error: "Botul nu poate scrie." });

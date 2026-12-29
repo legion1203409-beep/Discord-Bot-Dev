@@ -30,8 +30,7 @@ import {
   type ModalSubmitInteraction,
   type OverwriteResolvable,
   type TextChannel,
-  type User,
-} from "discord.js";
+  type User, type Message } from "discord.js";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
@@ -244,6 +243,16 @@ export function suggestionsIntro(config: ModerationConfig["suggestions"]) {
       new ButtonBuilder().setCustomId(`${SUGGESTION_PREFIX}new`).setLabel("Propune o idee").setEmoji("💡").setStyle(ButtonStyle.Primary),
     )],
   };
+}
+
+/** Mesajul cu „Propune o idee” din canal: întâi între cele fixate, apoi între ultimele. */
+export async function findSuggestionsIntro(guild: Guild, config: ModerationConfig["suggestions"]) {
+  if (!config.enabled || !config.channelId) return null;
+  const channel = await guild.channels.fetch(config.channelId).catch(() => null);
+  if (!channel?.isTextBased()) return null;
+  const mine = (message: Message) => message.author.id === guild.client.user.id && JSON.stringify(message.components).includes(`"${SUGGESTION_PREFIX}new"`);
+  const pinned = await channel.messages.fetchPins().catch(() => null);
+  return pinned?.items.find(({ message }) => mine(message))?.message ?? (await channel.messages.fetch({ limit: 100 }).catch(() => null))?.find(mine) ?? null;
 }
 
 function suggestionModal() {
