@@ -40,6 +40,7 @@ import type { CardFile, TicketVerdict } from "./cards";
 import type { OracleTicketKind } from "./oracle-chat";
 import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./staff-test";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, type TicketFlowConfig } from "./ticket-config";
+import { giveAcceptRoles } from "./accept-roles";
 import { canAnalyzeMembers, memberAnalysisEmbedFor } from "./member-analysis";
 import { OLD_TICKET_LOBBY_TOPIC, TICKET_LOBBY_TOPIC, botTicketOpener, isTicketLobby, ownedTicketTopic, privateTicketName, privateTicketOverwrites, ticketOwnerFromTopic } from "./ticket-lobby";
 
@@ -634,6 +635,11 @@ async function applyTicketDecision(
     .setDescription(`${accepted ? text.acceptedLine : text.rejectedLine}\n\nDecizia a fost luată de <@${interaction.user.id}>.`)
     .setTimestamp();
   if (trimmed) embed.addFields({ name: "📝 Motivul", value: trimmed, inline: false });
+  const roles = accepted && kind === "staff" && interaction.guild
+    ? await giveAcceptRoles(interaction.guild, applicantId, getTicketConfig(interaction.guildId).staffAcceptRoleIds, interaction.user.id)
+      .catch((err: unknown) => { logger.warn({ err, channelId: interaction.channelId }, "Accepted staff roles could not be given"); return { given: [], failed: ["Rolurile nu s-au putut da. Dă-le de mână."] }; })
+    : { given: [], failed: [] };
+  if (roles.given.length) embed.addFields({ name: "🎖️ Roluri primite", value: roles.given.map((id) => `<@&${id}>`).join(" "), inline: false });
 
   const channel = interaction.channel;
   const card = await verdictFiles(channel, kind, applicantId, !accepted ? "rejected" : kind === "staff" ? "accepted" : "solved");
@@ -658,7 +664,7 @@ async function applyTicketDecision(
   }
 
   await interaction.editReply({
-    content: accepted ? "✅ Decizia a fost trimisă." : "⛔ Ticketul a fost respins și membrul a fost anunțat.",
+    content: accepted ? `✅ Decizia a fost trimisă.${roles.failed.length ? `\n⚠️ Nu am putut da:\n${roles.failed.map((line) => `• ${line}`).join("\n")}`.slice(0, 1_800) : ""}` : "⛔ Ticketul a fost respins și membrul a fost anunțat.",
   });
 }
 
@@ -2597,7 +2603,8 @@ export async function handleTicketButton(interaction: ButtonInteraction): Promis
       await interaction.reply({ content: "❌ Butonul merge doar pe server.", flags: MessageFlags.Ephemeral });
       return true;
     }
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    // O văd toți din tichet, ca staff-ul să n-o ceară fiecare.
+    await interaction.deferReply();
     try {
       const embed = await memberAnalysisEmbedFor(interaction.guild, subjectId);
       if (!embed) {

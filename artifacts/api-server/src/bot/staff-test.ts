@@ -12,6 +12,7 @@ import {
 import { pool } from "@workspace/db";
 import { z } from "zod";
 import { logger } from "../lib/logger";
+import { componentIds } from "./panel-view";
 import { resilientOpenAI } from "../lib/openai-resilient";
 import { ensureBotStateTable } from "./db";
 import type { StaffTestConfig } from "./staff-test-config";
@@ -171,7 +172,7 @@ function duration(seconds: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
-/** Ce vede staff-ul: rezumatul, apoi răspunsurile, împărțite ca să încapă în limitele Discord. */
+/** Ce apare în tichet: rezumatul, apoi răspunsurile, împărțite ca să încapă în limitele Discord. */
 export function reviewMessages(state: StaffTestState, summary: StaffTestSummary | null): EmbedBuilder[] {
   const head = new EmbedBuilder().setColor(GOLD).setTitle("🎓 Testul de staff")
     .setDescription(`Candidat: <@${state.applicantId}>\n\n${clip(summary?.overall ?? "Rezumatul AI nu e disponibil acum. Apasă din nou mai târziu; răspunsurile sunt mai jos.", 1_500)}`)
@@ -194,6 +195,8 @@ export function reviewMessages(state: StaffTestState, summary: StaffTestSummary 
   return pages;
 }
 
+const showing = new Set<string>();
+
 /** Butoanele testului: ale candidatului și cel al staff-ului. */
 export async function handleStaffTestButton(interaction: ButtonInteraction, isStaff: () => boolean): Promise<boolean> {
   const answer = interaction.customId.match(/^ticket_stest_answer_(\d)_(\d{5,25})$/);
@@ -215,15 +218,28 @@ export async function handleStaffTestButton(interaction: ButtonInteraction, isSt
     await interaction.reply({ content: "🛡️ Rezultatul testului îl vede doar staff-ul.", flags: MessageFlags.Ephemeral });
     return true;
   }
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const result = await summaryFor(interaction.channelId);
-  if (!result) {
-    await interaction.editReply({ content: "❌ Nu am găsit testul acestui tichet." });
+  // Rezultatul apare pentru toți din tichet, deci o singură dată, chiar dacă apasă doi deodată.
+  if (showing.has(interaction.channelId)) {
+    await interaction.reply({ content: "🎓 Rezultatul apare imediat în tichet.", flags: MessageFlags.Ephemeral });
     return true;
   }
-  const [head, ...pages] = reviewMessages(result.state, result.summary);
-  await interaction.editReply({ embeds: [head!], allowedMentions: { parse: [] } });
-  for (const page of pages) await interaction.followUp({ embeds: [page], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+  showing.add(interaction.channelId);
+  try {
+    await interaction.deferReply();
+    const result = await summaryFor(interaction.channelId);
+    if (!result) {
+      await interaction.editReply({ content: "❌ Nu am găsit testul acestui tichet." });
+      return true;
+    }
+    const [head, ...pages] = reviewMessages(result.state, result.summary);
+    await interaction.editReply({ embeds: [head!], allowedMentions: { parse: [] } });
+    for (const page of pages) await interaction.followUp({ embeds: [page], allowedMentions: { parse: [] } });
+    // Fără rezumat AI butonul rămâne, ca să se poată încerca din nou.
+    if (result.summary) {
+      const rows = interaction.message.components.filter((row) => !componentIds([row]).includes(interaction.customId));
+      await interaction.message.edit({ components: rows }).catch(() => undefined);
+    }
+  } finally { showing.delete(interaction.channelId); }
   return true;
 }
 
@@ -264,7 +280,7 @@ export async function handleStaffTestModal(interaction: ModalSubmitInteraction, 
   const channel = interaction.channel;
   if (channel?.isTextBased() && "send" in channel) {
     await channel.send({
-      content: `${options.staffRoleId ? `<@&${options.staffRoleId}> ` : ""}🎓 Testul lui <@${next.applicantId}> e gata. Butonul merge doar pentru staff și vă răspunde în privat.`,
+      content: `${options.staffRoleId ? `<@&${options.staffRoleId}> ` : ""}🎓 Testul lui <@${next.applicantId}> e gata. Staff: apăsați butonul și rezultatul apare aici, pentru toți din tichet.`,
       components: next.withDecision ? [view, options.decisionRow(next.applicantId)] : [view],
       allowedMentions: { parse: [], roles: options.staffRoleId ? [options.staffRoleId] : [] },
     });

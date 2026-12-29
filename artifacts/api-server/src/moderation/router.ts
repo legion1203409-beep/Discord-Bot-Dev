@@ -4,6 +4,7 @@ import { missingReasonText } from "../bot/moderation/commands";
 import { SUPER_ADMIN_ID } from "../bot/constants";
 import { MAX_TICKET_STYLE, TicketAiError, suggestTicket } from "../bot/ticket-ai";
 import { cleanChannelName } from "../bot/channel-provisioning";
+import { MAX_ACCEPT_ROLES, acceptRoleProblem } from "../bot/accept-roles";
 import { ensureTicketCategory, ensureTicketLobby, isTicketLobbyTopic } from "../bot/ticket-lobby";
 import { MAIN_GUILD_ID } from "../bot/license-core";
 import { GUILD_ID, getOracleReplyMode } from "../bot/index";
@@ -990,6 +991,7 @@ export const botControlSchema = z.object(
       count: z.number().int().min(3).max(8),
       scenarios: z.array(z.string().trim().min(1).max(400)).max(30),
     }).strict().optional(),
+    staffAcceptRoleIds: z.array(snowflake).max(MAX_ACCEPT_ROLES).optional(),
     incompleteTimeoutMinutes: z.number().int().min(10).max(240),
     firstWarningMinutes: z.number().int().min(1).max(180),
     secondWarningMinutes: z.number().int().min(2).max(239),
@@ -1852,6 +1854,16 @@ async function validateVerificationExtraRoles(guildId: string, extraRoleIds: rea
     if (problem) {
       throw new ModerationAuthError(400, `Rolurile verificării: ${role ? `@${role.name}` : roleId} nu poate fi dat. ${problem}`);
     }
+  }
+}
+
+async function validateAcceptRoles(guildId: string, added: readonly string[]): Promise<void> {
+  const guild = added.length ? getModerationClient()?.guilds.cache?.get(guildId) : null;
+  if (!guild) return;
+  const me = guild.members.me ?? await guild.members.fetchMe();
+  for (const id of added) {
+    const role = await guild.roles.fetch(id).catch(() => null), problem = acceptRoleProblem(role, guild, me);
+    if (problem) throw new ModerationAuthError(400, `Rolurile la acceptare: ${role ? `@${role.name}` : id} nu poate fi dat. ${problem}`);
   }
 }
 
@@ -4723,6 +4735,10 @@ router.put("/guilds/:guildId/bot-control", asyncRoute(async (req, res) => {
     await validateDailyStatsChannelTarget(guildId, value.activeTop.channelId, "topul membrilor activi");
   }
   const tickets = normalizeTicketConfig(value.tickets);
+  const knownAcceptRoles = normalizeTicketConfig(await loadTicketConfig(guildId)).staffAcceptRoleIds;
+  // O pagină mai veche nu trimite rolurile: rămân cele salvate.
+  if (!value.tickets?.staffAcceptRoleIds) tickets.staffAcceptRoleIds = knownAcceptRoles;
+  await validateAcceptRoles(guildId, tickets.staffAcceptRoleIds.filter((id) => !knownAcceptRoles.includes(id)));
   const channels: ChannelConfig = Object.fromEntries(
     Object.entries(value.channels).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
   ) as ChannelConfig;

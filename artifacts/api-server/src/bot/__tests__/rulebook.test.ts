@@ -189,6 +189,9 @@ describe("postarea", () => {
     const cover = written(channels[CH].stored.get(ids[0]).payload);
     expect(cover).toContain("## 👋 Bine ai venit pe Regatul!");
     ids.slice(1).forEach((id) => expect(cover).toContain(`https://discord.com/channels/${G}/${CH}/${id}`));
+    // Un emoji în textul legăturii o strică pe Discord.
+    for (const label of cover.matchAll(/\[([^\]]+)\]\(/g)) expect(label[1]).not.toMatch(/\p{Extended_Pictographic}/u);
+    expect(cover).toContain("🎙️ [Voce](");
     // La actualizare, legăturile sunt deja bune: o singură editare de fiecare mesaj.
     const messages = ids.map((id) => channels[CH].stored.get(id)), before = messages.map((message) => message.edit.mock.calls.length);
     await publishRulebook(client, G);

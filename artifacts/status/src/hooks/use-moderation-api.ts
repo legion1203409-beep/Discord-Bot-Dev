@@ -167,6 +167,7 @@ export interface BotControlConfig {
     allianceMention?: string;
     allianceRules?: { minMembers: number; minOnline: number; permanentInvite: boolean; noNsfw: boolean; community: boolean; notDuplicate: boolean };
     staffTest?: { enabled: boolean; count: number; scenarios: string[] };
+    staffAcceptRoleIds?: string[];
     incompleteTimeoutMinutes: number;
     firstWarningMinutes: number;
     secondWarningMinutes: number;

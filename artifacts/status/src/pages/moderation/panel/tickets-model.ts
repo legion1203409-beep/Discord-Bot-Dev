@@ -36,7 +36,7 @@ export type TicketsModuleDef = {
 const ALLIANCE_PATHS = [
   "tickets.alliancePublicChannelId", "tickets.allianceOwnerGuildId", "tickets.allianceAnnouncementMode",
   "tickets.allianceAnnouncementImageUrl", "tickets.allianceAnnouncementThumbnailUrl", "tickets.allianceAnnouncementImageMode",
-  "allianceRecruitmentText",
+  "tickets.allianceAnnouncementTemplate", "tickets.allianceMention", "tickets.allianceRules", "allianceRecruitmentText",
 ];
 const COMMON_PATHS = ["tickets.staffReviewRoleId", "tickets.firstWarningMinutes", "tickets.secondWarningMinutes", "tickets.incompleteTimeoutMinutes"];
 const flowPaths = (kind: FlowKind) => [`tickets.categories.${kind}`, `tickets.flows.${kind}`];
@@ -45,7 +45,7 @@ export const TICKETS_MODULES: readonly TicketsModuleDef[] = [
   {
     id: "staff", route: TICKETS_MODULE_ROUTES.staff, short: "Aplicații staff", title: "Aplicații de staff",
     description: "Cine vrea în echipă răspunde pe rând la întrebări, iar staff-ul primește răspunsurile în ticket.",
-    paths: flowPaths("staff"),
+    paths: [...flowPaths("staff"), "tickets.staffTest", "tickets.staffAcceptRoleIds"],
   },
   {
     id: "partnership", route: TICKETS_MODULE_ROUTES.partnership, short: "Parteneriate", title: "Cereri de parteneriat",

@@ -31,6 +31,8 @@ const SPARE_HALLS = [["scroll", "#ff9a4a"], ["hourglass", "#e8b04a"], ["lantern"
 export const HALLS = ["rules", "penalty", ...CHAPTER_LOOK.map(([, , scene]) => scene), ...SPARE_HALLS.map(([scene]) => scene)];
 
 const lookOf = (title: string) => { const key = plain(title); return CHAPTER_LOOK.find(([pattern]) => pattern.test(key)); };
+/** Un emoji întreg, cu tot cu variantele lui, sau unul propriu al serverului. */
+const EMOJI = /<a?:\w+:\d+>|\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]*(?:\u200d\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]*)*/gu;
 /** Titlul cu emoji: al omului dacă a pus unul, altfel unul potrivit. */
 export const decoratedTitle = (title: string): string => (/^\p{Extended_Pictographic}/u.test(title) ? title : `${lookOf(title)?.[1] ?? "📖"} ${title}`);
 /** Fiecare capitol cu sala lui, fără să se repete cât timp mai sunt săli libere. */
@@ -93,7 +95,11 @@ export function rulePages({ server, chapters, penalties, accept = null, link = (
       blocks: penalties.note.trim() ? [penalties.note.trim().split(/\s*\n\s*/).map(noteRow).join("\n")] : [], foot: "",
     });
   }
-  const entry = (page: number, mark: string, title: string) => { const url = link(page); return `> \`${mark.padStart(4)}\` ${url ? `[${title.replace(/[[\]]/g, "")}](${url})` : title}`; };
+  // Discord nu face legătură dintr-un text cu emoji: emoji-ul stă în fața ei.
+  const entry = (page: number, mark: string, title: string) => {
+    const url = link(page), name = title.replace(EMOJI, "").replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
+    return `> \`${mark.padStart(4)}\` ${url && name ? `${title.match(EMOJI)?.[0] ?? "📖"} [${name}](${url})` : title}`;
+  };
   const contents = [
     ...chapters.map((chapter, index) => entry(first[index]!, roman(index + 1), decoratedTitle(chapter.title))),
     ...(penalties ? [entry(pages.length, "!", "⚖️ Ce primești dacă încalci")] : []),

@@ -326,6 +326,24 @@ const DEFAULT_ALLIANCE_RULES = { minMembers: 50, minOnline: 0, permanentInvite: 
 
 const MAX_SCENARIOS = 30;
 
+/** Ce roluri primește candidatul când staff-ul apasă „Acceptă aplicația”. */
+function AcceptRolesCard() {
+  const { config, set } = usePanel();
+  const roles = useBotDraft().metadata?.roles, selected = config.tickets.staffAcceptRoleIds ?? [];
+  return (
+    <SectionCard title="Rolurile la acceptare" small={selected.length ? `${selected.length} ${selected.length === 1 ? "rol" : "roluri"}` : "niciun rol"} testId="tickets-staff-accept">
+      <Fields>
+        <IdPicker
+          label="Rolurile primite" kind="role" testId="tickets-staff-accept-roles" options={roleOptions(roles?.filter((role) => role.assignable !== false || selected.includes(role.id)))} max={10}
+          hint="Când staff-ul apasă „Acceptă aplicația”, botul le dă pe loc. Fără niciunul, rolurile se dau de mână."
+          selected={selected} onChange={(next) => set(["tickets", "staffAcceptRoleIds"], next)}
+        />
+        <NoteRow tone="plain">Un rol cu Administrator, Manage Server, Manage Roles, Manage Channels sau Manage Webhooks nu e acceptat aici: pe acela îl dai tu.</NoteRow>
+      </Fields>
+    </SectionCard>
+  );
+}
+
 /** Testul cu situații, pus de bot în tichet după formularul de aplicare. */
 function StaffTestCard() {
   const { config, set } = usePanel();
@@ -354,7 +372,7 @@ function StaffTestCard() {
         ))}
         <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="tickets-staff-test-add" disabled={test.scenarios.length >= MAX_SCENARIOS} onClick={() => change({ scenarios: [...test.scenarios, ""] })}><Ico name="plus" />Adaugă o situație</button>
         <NoteRow tone="plain">
-          La final, staff-ul apasă <b>🎓 Vezi răspunsurile și rezumatul</b> și le vede în privat, cu ce a făcut bine, ce e de urmărit și ce să-l întrebați. AI-ul nu dă note și nu hotărăște.
+          La final, staff-ul apasă <b>🎓 Vezi răspunsurile și rezumatul</b>, iar totul apare în tichet, pentru staff și pentru candidat: ce a făcut bine, ce e de urmărit și ce să-l întrebați. AI-ul nu dă note și nu hotărăște.
         </NoteRow>
       </Fields>
     </SectionCard>
@@ -550,7 +568,7 @@ function FlowModule({ kind }: { kind: FlowKind }) {
       <PanelTextsCard kind={kind} />
       <QuestionsCard kind={kind} />
       <FinishCard kind={kind} />
-      {kind === "staff" ? <StaffTestCard /> : null}
+      {kind === "staff" ? <><AcceptRolesCard /><StaffTestCard /></> : null}
       {kind === "partnership" ? <AlliancesCard /> : null}
       <TryFlow key={kind} kind={kind} />
     </ModuleView>

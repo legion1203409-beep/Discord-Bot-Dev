@@ -49,13 +49,16 @@ describe("testul de staff", () => {
     expect((await loadStaffTest(CHANNEL))!.state.finishedAt).toBeTypeOf("number");
     expect(ids(target.sent[1]!)).toEqual([`ticket_stest_view_${APPLICANT}`, `ticket_decide_accept_staff_${APPLICANT}`, `ticket_decide_reject_staff_${APPLICANT}`, `ticket_analyze_${APPLICANT}`]);
 
-    const view = (staff: boolean) => ({ customId: `ticket_stest_view_${APPLICANT}`, user: { id: APPLICANT }, channelId: CHANNEL, reply: vi.fn(), deferReply: vi.fn(), editReply: vi.fn(), followUp: vi.fn(), staff });
+    const view = (staff: boolean) => ({ customId: `ticket_stest_view_${APPLICANT}`, user: { id: APPLICANT }, channelId: CHANNEL, reply: vi.fn(), deferReply: vi.fn(), editReply: vi.fn(), followUp: vi.fn(), message: { components: [], edit: vi.fn(async () => undefined) }, staff });
     const refused = view(false);
     await handleStaffTestButton(refused as never, () => false);
     expect(refused.deferReply).not.toHaveBeenCalled();
     const shown = view(true);
     await handleStaffTestButton(shown as never, () => true);
     expect(JSON.stringify(shown.followUp.mock.calls)).toContain("Cer dovezi.");
+    // Se vede pentru toți; fără rezumat AI, butonul rămâne pentru altă încercare.
+    expect(JSON.stringify([shown.deferReply.mock.calls, shown.followUp.mock.calls])).not.toContain("flags");
+    expect(shown.message.edit).not.toHaveBeenCalled();
   });
 
   it("alege situații diferite și ține setările în limite", () => {
