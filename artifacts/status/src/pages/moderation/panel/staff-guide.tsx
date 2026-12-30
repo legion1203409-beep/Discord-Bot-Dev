@@ -30,6 +30,10 @@ function Module() {
     const { [id]: _old, ...rest } = settings.duties ?? {};
     set(["staffGuide", "duties"], next === (GUIDE_DUTIES[id] ?? "") ? rest : { ...rest, [id]: next });
   };
+  const climb = (id: string, how: string, next: string) => {
+    const { [id]: _old, ...rest } = settings.climb ?? {};
+    set(["staffGuide", "climb"], next === how ? rest : { ...rest, [id]: next });
+  };
   const off = kept.info?.disabled === null ? GUIDE_COMMANDS.map(([name]) => name) : kept.info?.disabled ?? [];
   return (
     <>
@@ -59,12 +63,22 @@ function Module() {
           ) : <Note tone="warn">Niciun grad nu are roluri. Alege-le în Staff Hall, apoi revino aici.</Note>}
         <Note tone="plain">Ce comenzi are fiecare se schimbă la Sancțiuni → Comenzi. Ghidul postat se actualizează singur după aceea.</Note>
       </SectionCard>
+      {ranks.length ? (
+        <SectionCard title="Cum urci în grad" small="la sfârșitul ghidului" testId="staff-guide-climb">
+          <Fields>{ranks.slice().reverse().map((rank) => (
+            <Fld key={rank.id} wide label={`${rank.icon} ${rank.name}`} htmlFor={`climb-${rank.id}`}>
+              <input id={`climb-${rank.id}`} className="pn-inp" maxLength={200} value={settings.climb?.[rank.id] ?? rank.how ?? ""} onChange={(event) => climb(rank.id, rank.how ?? "", event.target.value)} />
+            </Fld>
+          ))}</Fields>
+          <Note tone="plain">Cifrele vin din Activitatea staff-ului și se schimbă singure odată cu ea. Dacă scrii tu alt text aici, rămâne al tău. Gol = gradul nu apare în listă.</Note>
+        </SectionCard>
+      ) : null}
       <div className="pn-dc pn-rec-prev" data-testid="staff-guide-preview">
         <p className="pn-dc-k">Așa apare în Discord</p>
         <DiscordPanel
           color={GUIDE_COLOR} hall={{ film: GUIDE_HALL.scene, title: GUIDE_HALL.title }} image={isMessageImageUrl(image) ? image : undefined} emojis={metadata?.emojis}
           title={title || "Titlul ghidului"} body={text || "Textul ghidului"}
-          blocks={guideBlocks(ranks, settings.duties ?? {}, tips, off, (id) => `**@${roles?.find((role) => role.id === id)?.name ?? "rol"}**`)}
+          blocks={guideBlocks(ranks, settings.duties ?? {}, tips, off, (id) => `**@${roles?.find((role) => role.id === id)?.name ?? "rol"}**`, settings.climb ?? {})}
           foot="✦ Se schimbă singur când se schimbă drepturile din panou."
         />
       </div>

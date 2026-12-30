@@ -37,10 +37,21 @@ export const GUIDE_COMMANDS = [
   ["unlock", "deschide canalul", "/unlock"],
   ["role", "dă un rol", "/role membru rol"],
 ] as const;
-export type GuideRank = { id: string; name: string; icon: string; roleIds: string[]; commands: string[] };
+/** `how` = cum se ajunge la grad; `counted` = o cerință din Activitatea staff-ului, numărată de bot. */
+export type GuideRank = { id: string; name: string; icon: string; roleIds: string[]; commands: string[]; how?: string; counted?: boolean };
+
+/** Scara gradelor, de jos în sus, cu ce trebuie pentru fiecare; `climb` = textele schimbate din panou. */
+export function climbBlock(ranks: readonly GuideRank[], climb: Readonly<Record<string, string>> = {}): string {
+  const rows = ranks.map((rank) => ({ ...rank, how: (climb[rank.id] ?? rank.how ?? "").trim() })).filter((rank) => rank.how).reverse();
+  if (!rows.length) return "";
+  return [
+    "### 📈 Cum urci în grad", ...rows.map((rank) => `> ${rank.icon} **${rank.name}:** ${rank.how}`),
+    rows.some((rank) => rank.counted && climb[rank.id] === undefined) ? "-# Se numără ultimele 7 zile. Lunea botul te propune, iar conducerea hotărăște." : "",
+  ].filter(Boolean).join("\n");
+}
 
 /** Un bloc pentru fiecare grad, apoi comenzile și regulile de lucru. `off` = comenzile oprite pe tot serverul. */
-export function guideBlocks(ranks: readonly GuideRank[], duties: Readonly<Record<string, string>>, tips: string, off: readonly string[] = [], role: (id: string) => string = (id) => `<@&${id}>`): string[] {
+export function guideBlocks(ranks: readonly GuideRank[], duties: Readonly<Record<string, string>>, tips: string, off: readonly string[] = [], role: (id: string) => string = (id) => `<@&${id}>`, climb: Readonly<Record<string, string>> = {}): string[] {
   const all = GUIDE_COMMANDS.filter(([name]) => !off.includes(name));
   const list = (items: ReadonlyArray<(typeof GUIDE_COMMANDS)[number]>) => items.map(([, what]) => what).join(", ");
   const blocks = ranks.map((rank) => {
@@ -55,5 +66,6 @@ export function guideBlocks(ranks: readonly GuideRank[], duties: Readonly<Record
     ...blocks,
     all.length ? `### ⌨️ Cum se scriu\n${all.map(([, what, usage]) => `> \`${usage}\` ${what}`).join("\n")}` : "",
     tips.trim() ? `### ⚖️ Cum lucrăm\n${tips.trim().split("\n").filter((row) => row.trim()).map((row) => `> ${row.trim()}`).join("\n")}` : "",
+    climbBlock(ranks, climb),
   ].filter(Boolean);
 }

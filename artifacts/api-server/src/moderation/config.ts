@@ -413,6 +413,8 @@ export const ModerationConfigSchema = z.object({
     text: z.string().trim().min(1).max(1_000).nullable().default(null),
     /** Ce face fiecare grad, după id-ul categoriei din Staff Hall. */
     duties: z.record(z.string().regex(/^[a-z0-9-]{1,24}$/), z.string().trim().max(200)).default({}),
+    /** Cum se ajunge la un grad, scris de owner; fără text, botul îl scrie din Activitatea staff-ului. */
+    climb: z.record(z.string().regex(/^[a-z0-9-]{1,24}$/), z.string().trim().max(200)).default({}),
     tips: z.string().trim().max(700).nullable().default(null),
     imageUrl: z.string().trim().max(2_000).regex(/^(|https:\/\/\S+|\/api\/storage\/objects\/[a-zA-Z0-9/_-]+)$/, "Poza trebuie să fie un link https sau o imagine încărcată pe site").default(""),
   }).prefault({}),

@@ -14,7 +14,8 @@ import { publicMessageImageUrl } from "./message-media";
 import { editPanel, panelView } from "./panel-view";
 import { staffBoard } from "./staff-board";
 import type { StaffBoardConfig } from "./staff-board-core";
-import { GUIDE_COLOR, GUIDE_COMMANDS, GUIDE_HALL, GUIDE_TEXTS, guideBlocks, type GuideRank } from "./staff-guide-text";
+import { hasRequirement, promoteRequirement, requirementText } from "./staff-ranks-core";
+import { GUIDE_COLOR, GUIDE_COMMANDS, GUIDE_HALL, GUIDE_TEXTS, climbBlock, guideBlocks, type GuideRank } from "./staff-guide-text";
 import { VOICE_PANEL_COLOR, VOICE_PANEL_FOOT, VOICE_PANEL_HALL, VOICE_PANEL_LIST, VOICE_PANEL_TEXTS, voicePanelBlocks } from "./voice-panel-text";
 
 export type KeptKind = "voice-panel" | "staff-guide";
@@ -35,13 +36,22 @@ async function saveKept(guildId: string, kind: KeptKind, place: Kept): Promise<v
   );
 }
 
+/** Cum se ajunge la grad, din scara de la Activitatea staff-ului: primul prin cerere, celelalte cu cerința gradului de sub ele. */
+function wayTo(roleIds: readonly string[], { enabled, ranks, mode }: ModerationConfig["staffRanks"]): Pick<GuideRank, "how" | "counted"> {
+  const index = enabled ? ranks.findIndex(({ roleId }) => roleIds.includes(roleId)) : -1;
+  if (index === 0) return { how: "trimiți o cerere de staff la tichete și ești acceptat" };
+  const need = index > 0 ? promoteRequirement(ranks[index - 1]!) : null;
+  return need && hasRequirement(need) ? { how: requirementText(need, mode), counted: true } : { how: "te alege conducerea, nu se cere" };
+}
+
 /** Gradele din Staff Hall, cu ce comenzi are fiecare acum. Ownerii pot oricum tot, deci nu apar. */
-export function guideRanks(board: Pick<StaffBoardConfig, "categories">, config: Pick<ModerationConfig, "manualTools" | "roles">): GuideRank[] {
+export function guideRanks(board: Pick<StaffBoardConfig, "categories">, config: Pick<ModerationConfig, "manualTools" | "roles" | "staffRanks">): GuideRank[] {
   return board.categories.filter((category) => category.id !== "owners" && !category.hidden && category.roleIds.length).map((category) => {
     const special = category.roleIds.some((id) => config.roles.specialPermissionRoleIds.includes(id));
     return {
       id: category.id, name: category.name, icon: category.icon, roleIds: category.roleIds,
       commands: GUIDE_COMMANDS.map(([name]) => name).filter((name) => special || category.roleIds.some((id) => config.manualTools.commandGrants[name]?.includes(id))),
+      ...wayTo(category.roleIds, config.staffRanks),
     };
   });
 }
@@ -63,7 +73,7 @@ export function staffGuideView(config: ModerationConfig, ranks: readonly GuideRa
   return panelView({
     color: Number.parseInt((color ?? GUIDE_COLOR).slice(1), 16), image: publicMessageImageUrl(guide.imageUrl) ?? hall, alt: GUIDE_HALL.title,
     title: guide.title ?? GUIDE_TEXTS.title, body: guide.text ?? GUIDE_TEXTS.text,
-    blocks: guideBlocks(ranks, guide.duties, guide.tips ?? GUIDE_TEXTS.tips, manualTools.enabled ? manualTools.disabledCommands : GUIDE_COMMANDS.map(([name]) => name)),
+    blocks: guideBlocks(ranks, guide.duties, guide.tips ?? GUIDE_TEXTS.tips, manualTools.enabled ? manualTools.disabledCommands : GUIDE_COMMANDS.map(([name]) => name), undefined, guide.climb),
     foot: "✦ Se schimbă singur când se schimbă drepturile din panou.",
   });
 }
@@ -103,7 +113,7 @@ export async function publishKept(guild: Guild, kind: KeptKind, config: Moderati
 
 /** Primul grad primit în tichet: ghidul lui, doar cu ce poate el, și linkul spre cel întreg. Null = rolurile date nu sunt grade de staff. */
 export async function rankGuide(guild: Guild, config: ModerationConfig, userId: string, given: readonly string[], attach: boolean) {
-  const rank = guideRanks(await staffBoard.getConfig(guild.id), config).find(({ roleIds }) => roleIds.some((id) => given.includes(id)));
+  const ranks = guideRanks(await staffBoard.getConfig(guild.id), config), rank = ranks.find(({ roleIds }) => roleIds.some((id) => given.includes(id)));
   if (!rank) return null;
   const { staffGuide: guide, manualTools } = config, off = manualTools.enabled ? manualTools.disabledCommands : GUIDE_COMMANDS.map(([name]) => name);
   const own = publicMessageImageUrl(guide.imageUrl), known = await loadKept(guild.id, "staff-guide").catch(() => null);
@@ -114,6 +124,7 @@ export async function rankGuide(guild: Guild, config: ModerationConfig, userId: 
     blocks: [
       ...guideBlocks([rank], guide.duties, "", off).slice(0, 1),
       ...guideBlocks([], {}, guide.tips ?? GUIDE_TEXTS.tips, GUIDE_COMMANDS.map(([name]) => name).filter((name) => off.includes(name) || !rank.commands.includes(name))),
+      climbBlock(ranks, guide.climb),
     ],
     foot: "✦ Ai o întrebare? Scrie-o aici, în tichet.",
     ...(known ? { actions: new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setLabel("Ghidul întreg").setEmoji("📖").setStyle(ButtonStyle.Link).setURL(`https://discord.com/channels/${guild.id}/${known.channelId}/${known.messageId}`)) } : {}),

@@ -3618,13 +3618,13 @@ router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
     }
   }
   const result = await moderationStore.putConfig(guildId, config, session.userId, revision);
-  const changed = (key: "voiceRooms" | "staffGuide" | "manualTools" | "roles") => JSON.stringify(previous.config[key]) !== JSON.stringify(result.config[key]);
+  const changed = (key: "voiceRooms" | "staffGuide" | "manualTools" | "roles" | "staffRanks") => JSON.stringify(previous.config[key]) !== JSON.stringify(result.config[key]);
   if (changed("voiceRooms") || changed("staffGuide")) {
     const { forgetCachedConfig } = await import("../bot/config-cache");
     forgetCachedConfig(guildId);
   }
-  // Ghidul staff-ului arată mereu comenzile de acum.
-  if (changed("manualTools") || changed("roles")) refreshGuide(guildId);
+  // Ghidul staff-ului arată mereu comenzile și cerințele de acum.
+  if (changed("manualTools") || changed("roles") || changed("staffRanks")) refreshGuide(guildId);
   if (JSON.stringify(previous.config.guard) !== JSON.stringify(result.config.guard)) {
     const { forgetCachedConfig } = await import("../bot/config-cache");
     forgetCachedConfig(guildId);

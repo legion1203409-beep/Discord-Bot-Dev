@@ -18,6 +18,7 @@ import { guideRanks, loadKept, rankGuide, publishKept, refreshStaffGuide } from 
 const config = ModerationConfigSchema.parse({
   voiceRooms: { enabled: true, panelChannelId: CH }, staffGuide: { channelId: CH, duties: { trial: "Învață meserie." } },
   manualTools: { enabled: true, commandGrants: { warn: [TRIAL, MODS], kick: [MODS] }, disabledCommands: ["role"] },
+  staffRanks: { enabled: true, ranks: [{ id: "a", name: "Novice", roleId: TRIAL, promoteMessages: 210, promoteActions: 10 }, { id: "b", name: "Mod", roleId: MODS }] },
 });
 let messages: Collection<string, any>; let guild: any;
 beforeEach(() => {
@@ -36,6 +37,8 @@ describe("mesajele ținute de bot", () => {
     expect((await publishKept(guild, "staff-guide", config)).edited).toBe(false);
     expect(shown()).toContain("Învață meserie.");
     expect(shown()).not.toContain("dă un rol");
+    expect(shown()).toContain("Moderatori:** 210 mesaje sau 10 acțiuni de moderare");
+    expect(shown()).toContain("cerere de staff");
     const next = structuredClone(config); next.manualTools.commandGrants.ban = [TRIAL];
     await refreshStaffGuide(guild, next);
     expect(messages.size).toBe(1);
