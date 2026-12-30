@@ -40,7 +40,7 @@ export const HUB_HALLS: readonly HubHall[] = [
       { id: "announce", title: "Anunțuri", text: "Scrii textul, botul îl postează cu banner animat.", href: "/anunturi", icon: "mega", keywords: "anunt update postare" },
       { id: "welcome", title: "Bun venit și plecare", text: "Ce scrie botul când intră sau pleacă cineva.", href: "/setari/bun-venit", icon: "users", keywords: "bun venit plecare intrare",
         flag: bot((b) => Boolean(b.gameplayConfig?.memberMessages?.welcomeEnabled || b.gameplayConfig?.memberMessages?.leaveEnabled)) },
-      { id: "boost", title: "Mulțumire pentru boost", text: "Animația cu poarta când dă cineva boost.", href: "/setari/bun-venit#sec-multumire-pentru-boost", icon: "star", keywords: "boost nitro multumire booster animatie",
+      { id: "boost", title: "Mulțumire pentru boost", text: "Animația cu cristalul când dă cineva boost.", href: "/setari/bun-venit#sec-multumire-pentru-boost", icon: "star", keywords: "boost nitro multumire booster animatie",
         flag: bot((b) => Boolean(b.gameplayConfig?.memberMessages?.boostEnabled)) },
       { id: "dm", title: "Mesaje în privat", text: "Ce primește membrul când ia o sancțiune.", href: "/setari/privat", icon: "send", keywords: "dm privat sanctiune", flag: cfg((c) => Boolean(c.sanctionDm?.enabled)) },
       { id: "notices", title: "Notificările de moderare", text: "Forma, culoarea și textul mesajelor din jurnale.", href: "/setari/notificari", icon: "image", keywords: "embed culoare notificari", flag: cfg((c) => Boolean(c.embeds?.enabled)) },

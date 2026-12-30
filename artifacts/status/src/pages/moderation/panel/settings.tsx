@@ -482,7 +482,7 @@ function BoostCard() {
   return (
     <SectionCard title="Mulțumire pentru boost" testId="settings-boost">
       <Fields>
-        <SwitchField label="La boost" testId="settings-boost-switch" checked={messages.boostEnabled} hint="Când cineva dă boost, poarta regatului se deschide și apar poza și numele lui, cu câte boosturi mai sunt până la nivelul următor." onChange={(next) => setMessages({ boostEnabled: next })} />
+        <SwitchField label="La boost" testId="settings-boost-switch" checked={messages.boostEnabled} hint="Când cineva dă boost, prinde un cristal roz uriaș: apar poza și numele lui, cu câte boosturi mai sunt până la nivelul următor." onChange={(next) => setMessages({ boostEnabled: next })} />
         <ChannelField
           label="Canalul" selectLabel="Canalul pentru mulțumirea la boost" value={messages.boostChannelId || null} channels={channels}
           hint="Neconfigurat, apare pe canalul de bun venit." wide onChange={(next) => setMessages({ boostChannelId: next ?? "" })}

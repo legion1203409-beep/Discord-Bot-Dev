@@ -57,17 +57,23 @@ async function saveRankTheme(guildId: string, userId: string, id: string): Promi
 export type RankImageInput = {
   kind?: "rank"; scene: string; name: string; level: number; next: number | null; progress: number; xp_text: string; total: string; place: string; left: string; avatar: string | null; booster: boolean;
 } | {
-  kind: "level"; scene: string; name: string; from: number; level: number; progress: number; xp_text: string; total: string; avatar: string | null;
+  kind: "level"; scene: string; name: string; from: number; level: number; progress: number; xp_text: string; total: string; avatar: string | null; /** Fără omulețul 3D. */ simple?: boolean;
 } | {
   kind: "top"; scene: string; title: string; note: string; rows: Array<{ name: string; level: number; xp: string; share: number; scene: string; avatar: string | null; me: boolean }>;
 };
 
-const MAX_BYTES = 6_000_000;
+const MAX_BYTES = 8_000_000;
 let running = 0;
 const waiting: Array<() => void> = [];
 
-/** Cel mult două imagini deodată, restul așteaptă; la aglomerație mare rămâne textul. */
+/** Dacă filmul 3D de nivel nu iese, rămâne imaginea simplă. */
 export async function renderRankImage(input: RankImageInput): Promise<Buffer | null> {
+  const image = await drawRankImage(input);
+  return image || input.kind !== "level" || input.simple ? image : drawRankImage({ ...input, simple: true });
+}
+
+/** Cel mult două imagini deodată, restul așteaptă; la aglomerație mare rămâne textul. */
+async function drawRankImage(input: RankImageInput): Promise<Buffer | null> {
   if (running >= 2) {
     if (waiting.length >= 6) return null;
     await new Promise<void>((resolve) => waiting.push(resolve));
@@ -78,7 +84,7 @@ export async function renderRankImage(input: RankImageInput): Promise<Buffer | n
       const out: Buffer[] = [];
       let bytes = 0;
       let problem = "";
-      const timer = setTimeout(() => child.kill("SIGKILL"), 20_000);
+      const timer = setTimeout(() => child.kill("SIGKILL"), input.kind === "level" && !input.simple ? 40_000 : 20_000);
       child.stdout.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= MAX_BYTES) out.push(chunk); });
       child.stderr.on("data", (chunk: Buffer) => { if (problem.length < 500) problem += chunk.toString("utf8"); });
       child.on("error", (err) => { clearTimeout(timer); logger.warn({ err }, "Rank image failed"); resolve(null); });

@@ -22,6 +22,7 @@ JSON pe stdin, GIF pe stdout. `kind` alege cardul:
 """
 import json
 import math
+import os
 import random
 import sys
 import unicodedata
@@ -32,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import gate  # noqa: E402
 import hall  # noqa: E402
+import people  # noqa: E402
 import render as base  # noqa: E402
 import theme as skin  # noqa: E402
 from theme import ACTIVE  # noqa: E402
@@ -702,15 +704,21 @@ def home(data):
     return base.animate(base.background(), layer)
 
 
-KINDS = {"treasure": treasure, "treasure-found": treasure_found, "home": home, "hall": hall.panel, "ticket-verdict": ticket_verdict, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
+# Filmele 3D cu membri. Botul cere varianta simplă, din KINDS, când e aglomerație sau când filmul n-a ieșit.
+FILMS = {"welcome": people.joined, "leave": people.left, "podium": people.podium, "ticket": people.ticket, "ticket-done": people.ticket_done, "ticket-verdict": people.ticket_verdict, "news": people.news, "boost": people.boost, "boosters": people.boosters, "hall": hall.panel}
+KINDS = {"treasure": treasure, "treasure-found": treasure_found, "home": home, "ticket-verdict": ticket_verdict, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
 
 
 def main():
     data = json.loads(sys.stdin.buffer.read() or b"{}")
-    # Sala 3D își ia singură culorile din temă; restul pozelor sunt recolorate.
-    if data.get("kind") != "hall":
+    make = FILMS.get(data.get("kind")) if not data.get("simple") else None
+    if make:
+        # Sala 3D își ia singură culorile din temă. E mult de desenat, deci lasă botul să răspundă întâi.
+        os.nice(10)
+    else:
+        make = KINDS[data.get("kind")]
         skin.apply(base, data.get("theme"))
-    out = KINDS[data.get("kind")](data)
+    out = make(data)
     out, duration = out if isinstance(out, tuple) else (out, 90)
     out[0].save(sys.stdout.buffer, format="GIF", save_all=True, append_images=out[1:], duration=duration, loop=0, disposal=1)
 

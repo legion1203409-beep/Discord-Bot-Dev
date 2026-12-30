@@ -2,11 +2,12 @@
 
 JSON pe stdin, GIF pe stdout:
   {kind: "rank", scene, name, level, next, progress (0..1), xp_text, total, place, left, avatar, booster}
-  {kind: "level", scene, name, from, level, progress, xp_text, total, avatar}
+  {kind: "level", scene, name, from, level, progress, xp_text, total, avatar, simple}   `simple` = fără omulețul 3D
   {kind: "top", scene, title, note, rows: [{name, level, xp, share (0..1), scene, avatar, me}]}
 """
 import json
 import math
+import os
 import random
 import sys
 from pathlib import Path
@@ -14,6 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import render as base  # noqa: E402
+import hall  # noqa: E402
+import people  # noqa: E402
 from cards import SANS, SERIF, label  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
 
@@ -474,6 +477,115 @@ def level_up(data):
     return one_palette(frames, (2, CHARGE + 1, CHARGE + 5, LEVEL_FRAMES - 3), [(bx0 - 6, by0 - 6, bx1 + 6, by1 + 6)] * 6, source=(CHARGE - 1, LEVEL_FRAMES - 3))
 
 
+# Unde stă numărul în filmul de nivel (scripts/sali/9-nivel.js) și de la ce cadru pornește bucla.
+MIDDLE, SOIL, STEPS, START = 771, 378, 72, 50
+ERUPT, SWAP = 0.272, 0.95
+
+
+def level_up_3d(data):
+    """Omulețul cu poza membrului stă pe numărul vechi, de piatră; numărul nou, de aur, iese din pământ și îl aruncă în sus."""
+    key = data.get("scene") if data.get("scene") in SCENES else "cenusa"
+    scene = SCENES[key]
+    base.H = H
+    start, end = scene["bar"]
+    name = label(data.get("name"), "Un membru")
+    level, before = int(data.get("level") or 0), int(data.get("from") or 0)
+    progress = max(0.0, min(1.0, float(data.get("progress") or 0)))
+    ground = panel(landscape(key, scene), scene)
+    x0, x1, by0, by1 = 60, 552, 292, 326
+    still = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(still)
+    d.text((x0, 76), "Nivel nou", font=base.font(SANS, 24), fill=mix(end, (255, 255, 255), 0.2), anchor="lm")
+    face_of = hall.TITLE if set(name) <= hall.KNOWN else SERIF
+    title, big = base.fitted(d, name, face_of, 74, 28, x1 - x0)
+    d.text((x0 + 2, 137), title, font=big, fill=(0, 0, 0, 170), anchor="lm")
+    d.text((x0, 133), title, font=big, fill=scene["text"], anchor="lm")
+    line, small = base.fitted(d, f"a urcat de la nivelul {before} la {level}", SANS, 27, 16, x1 - x0)
+    d.text((x0, 196), line, font=small, fill=(255, 255, 255), anchor="lm")
+    d.text((x0, 238), f"{label(data.get('total'), '0')} XP în total", font=base.font(SANS, 21), fill=mix(scene["text"], scene["sky"][0], 0.15), anchor="lm")
+    trough(still, x0, x1, by0, by1, scene)
+    fill, drift = bar_fill(start, end, x1 - x0, by1 - by0), particles(scene)
+    shot, steps, close = people.cutout("nivel", [people.portrait(data.get("avatar"), name, end)])
+    fresh, (dull, cover) = people.number_3d(level), people.number_3d(before, True)
+    old = dull.point(lambda v: int(v * 0.8)), cover
+    # Razele din spatele numărului, în culoarea temei.
+    rays = Image.new("L", (640, 640), 0)
+    rd = ImageDraw.Draw(rays)
+    for k in range(14):
+        a = k * math.pi / 7
+        rd.polygon([(320, 320), (320 + math.cos(a) * 420, 320 + math.sin(a) * 420), (320 + math.cos(a + 0.19) * 420, 320 + math.sin(a + 0.19) * 420)], fill=255)
+    hole = Image.new("L", rays.size, 0)
+    ImageDraw.Draw(hole).ellipse((90, 90, 550, 550), fill=255)
+    rays = ImageChops.multiply(rays.filter(ImageFilter.GaussianBlur(3)), hole.filter(ImageFilter.GaussianBlur(70)))
+    round_glow = Image.new("L", rays.size, 0)
+    ImageDraw.Draw(round_glow).ellipse((190, 190, 450, 450), fill=255)
+    round_glow = round_glow.filter(ImageFilter.GaussianBlur(60))
+    # Unde se termină pământul, numărul se topește ușor, nu se taie drept.
+    soil = Image.new("L", (1, H), 255)
+    for y in range(SOIL - 9, H):
+        soil.putpixel((0, y), max(0, int(255 * (SOIL - y) / 9)))
+
+    def stand(frame, art, dx, dy, squash=0.0):
+        front, mask = art
+        if squash:
+            flat = (front.width, round(front.height * (1 - 0.05 * squash)))
+            front, mask, dy = front.resize(flat, Image.Resampling.BILINEAR), mask.resize(flat, Image.Resampling.BILINEAR), dy + front.height - flat[1] - 8 * squash
+        x, y = round(MIDDLE - front.width / 2 + dx), round(184 + dy)
+        tall = min(front.height, H - y)
+        if tall <= 0:
+            return
+        fade = soil.crop((0, y, 1, y + tall)).resize((front.width, tall))
+        front = ImageChops.multiply(front.crop((0, 0, front.width, tall)), Image.merge("RGB", (fade,) * 3))
+        at = (x, y, x + front.width, y + tall)
+        frame.paste(people.over(frame.crop(at), front, ImageChops.multiply(mask.crop((0, 0, front.width, tall)), fade)), at)
+
+    dots = hall.grain(H)
+
+    def frame_at(n):
+        t, step = ((n + START) % STEPS) / STEPS, steps[n]
+        frame = Image.alpha_composite(ground, drift(n / STEPS)).convert("RGB")
+        up = max(0.0, 1 - step["n"][1] / 160)
+        if up > 0.02:
+            power = min(1.0, 0.24 + step["b"] * 0.6 + step["l"] * 0.35) * up
+            spin = rays.rotate(-t * 360 / 7 * 2, resample=Image.Resampling.BILINEAR)
+            light = ImageChops.add(spin.point(lambda v: int(v * power * 0.62)), round_glow.point(lambda v: int(v * min(1.0, power * 0.95))))
+            frame.paste(Image.new("RGB", light.size, mix(end, (255, 255, 255), 0.12)), (MIDDLE - 320, 250 - 320), light)
+        if step["o"][1] < 159:
+            stand(frame, old, *step["o"])
+        if step["n"][1] < 159:
+            stand(frame, fresh, step["n"][0], step["n"][1], step["n"][2])
+        front, mask = shot(n)
+        frame = people.over(frame, front, mask).convert("RGBA")
+        frame.alpha_composite(still)
+        # Bara veche se umple, plesnește odată cu numărul, apoi pornește cea nouă.
+        now = 0.55 + 0.45 * min(1.0, t / 0.2) ** 2 if t < ERUPT else progress * (1 - (1 - min(1.0, (t - ERUPT) / 0.17)) ** 3) if t < SWAP else progress + (0.55 - progress) * (t - SWAP) / (1 - SWAP)
+        width = int(fill.width * now)
+        if now > 0:
+            tip = x0 + max(fill.height, width) - 14
+            frame = glow_disc(frame, tip, (by0 + by1) // 2, 24, end, 15, 200 if t < ERUPT or t > 0.45 else 235)
+            shown = shine(fill, max(fill.height, width), (t - 0.5) / 0.4) if 0.5 < t < 0.9 else fill
+            frame.paste(shown, (x0, by0), bar_mask(fill.width, fill.height, width))
+        fd = ImageDraw.Draw(frame)
+        fd.text((x0 + 4, 352), f"Nivelul {before}" if t < ERUPT or t >= SWAP else label(data.get("xp_text")), font=base.font(SANS, 20), fill=(255, 255, 255), anchor="lm")
+        fd.text((x1 - 4, 352), f"{int(round(now * 100))}%", font=base.font(SANS, 20), fill=mix(end, (255, 255, 255), 0.3), anchor="rm")
+        return ImageChops.add(frame.convert("RGB"), dots, 1, -3)
+
+    # Întâi paleta, din câteva cadre; bara plină (cadrul 38) intră de mai multe ori, ca trecerea ei de culoare să fie lină.
+    picks = [0, 10, 21, 27, 38, 45, 51, 60]
+    sheet, strip = Image.new("RGB", (W // 2, H // 2 * len(picks) + 200)), []
+    for i, k in enumerate(picks):
+        view = frame_at(k)
+        sheet.paste(view.resize((W // 2, H // 2)), (0, H // 2 * i))
+        strip += [view.crop(box).resize((64, 64)) for box in close(k)]
+        for j in range(5 if k == 38 else 0):
+            sheet.paste(view.crop((x0 - 6, by0, x1 + 6, by1)), (8, H // 2 * len(picks) + 40 * j))
+    focus = Image.new("RGB", (64, 64 * max(1, len(strip))))
+    for i, piece in enumerate(strip):
+        focus.paste(piece, (0, 64 * i))
+    palette = hall.colors_of(sheet, focus)
+    return [frame_at(n).quantize(palette=palette, dither=Image.Dither.NONE) for n in range(STEPS)]
+
+
 MEDALS = ((255, 208, 96), (208, 216, 230), (222, 146, 92))
 
 
@@ -577,7 +689,10 @@ def top(data):
 def main():
     data = json.loads(sys.stdin.buffer.read() or b"{}")
     # Cadrele de încărcare merg mai repede; ultimul stă, apoi se reia.
-    if data.get("kind") == "level":
+    if data.get("kind") == "level" and not data.get("simple"):
+        os.nice(10)
+        out, durations = level_up_3d(data), [70] * STEPS
+    elif data.get("kind") == "level":
         out, durations = level_up(data), [70] * CHARGE + [60] * 14 + [90] * (LEVEL_FRAMES - CHARGE - 15) + [2500]
     elif data.get("kind") == "top":
         out, durations = top(data), [60] * 26 + [100] * (TOP_FRAMES - 27) + [3000]

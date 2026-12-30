@@ -39,7 +39,7 @@ import {
   saveTicketProgress,
   type TicketProgressRecord,
 } from "./db";
-import type { CardFile, TicketVerdict } from "./cards";
+import { addCard, type CardFile, type TicketVerdict } from "./cards";
 import type { OracleTicketKind } from "./oracle-chat";
 import { handleStaffTestButton, handleStaffTestModal, startStaffTest } from "./staff-test";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig, setTicketConfig, type TicketFlowConfig } from "./ticket-config";
@@ -392,7 +392,7 @@ function privateQuestionSummaryEmbeds(
 async function sendPrivateSummary(
   channel: { send: (payload: any) => Promise<Message> },
   embeds: EmbedBuilder[],
-  payload: { content?: string; components?: ActionRowBuilder<ButtonBuilder>[]; files?: CardFile[]; allowedMentions: { parse: never[]; roles?: string[] } },
+  payload: { content?: string; components?: ActionRowBuilder<ButtonBuilder>[]; allowedMentions: { parse: never[]; roles?: string[] } },
 ): Promise<Message> {
   // Keep the actionable summary last; all previous chunks contain only private answers.
   for (let i = 0; i < embeds.length - 1; i++) {
@@ -645,9 +645,9 @@ async function applyTicketDecision(
   if (roles.given.length) embed.addFields({ name: "🎖️ Roluri primite", value: roles.given.map((id) => `<@&${id}>`).join(" "), inline: false });
 
   const channel = interaction.channel;
-  const card = await verdictFiles(channel, kind, applicantId, !accepted ? "rejected" : kind === "staff" ? "accepted" : "solved");
+  const card = verdictCard(channel, kind, applicantId, !accepted ? "rejected" : kind === "staff" ? "accepted" : "solved");
   if (channel?.isTextBased() && "send" in channel) {
-    await channel.send({ ...card, embeds: [embed], content: `<@${applicantId}>`, allowedMentions: { parse: [], users: [applicantId] } });
+    addCard(await channel.send({ embeds: [embed], content: `<@${applicantId}>`, allowedMentions: { parse: [], users: [applicantId] } }), () => card);
   }
 
   try {
@@ -658,10 +658,9 @@ async function applyTicketDecision(
 
   try {
     const user = await interaction.client.users.fetch(applicantId);
-    await user.send({
-      ...card,
+    addCard(await user.send({
       content: `Pe **${interaction.guild?.name ?? "Regatul Cenușii"}**, ${accepted ? text.dmAccepted : text.dmRejected}.${trimmed ? `\n\n**Motiv:** ${trimmed}` : ""}`,
-    });
+    }), () => card);
   } catch {
     // Membrul are mesajele private închise: decizia rămâne în ticket.
   }
@@ -823,11 +822,10 @@ async function panelBanner(channel: Message["channel"], kind: OracleTicketKind) 
   return ticketLobbyCard(channel, kind).catch(() => null);
 }
 
-/** Biletul cu ștampilă, ca fișier de pus în mesaj; gol dacă nu iese. */
-async function verdictFiles(channel: unknown, kind: OracleTicketKind, userId: string, verdict: TicketVerdict): Promise<{ files?: CardFile[] }> {
+/** Biletul cu ștampilă; null dacă nu iese. Intră în mesaj cu `addCard`, după ce mesajul a plecat. */
+async function verdictCard(channel: unknown, kind: OracleTicketKind, userId: string, verdict: TicketVerdict): Promise<CardFile | null> {
   const { ticketVerdictCard } = await import("./external-ticket-rating");
-  const card = await ticketVerdictCard(channel, kind, userId, verdict).catch(() => null);
-  return card ? { files: [card] } : {};
+  return ticketVerdictCard(channel, kind, userId, verdict).catch(() => null);
 }
 
 /** „▰▰▰▱▱ 3 din 5” */
@@ -940,9 +938,11 @@ export async function postTicketPanelIfMissing(
     try {
       // Biletul stă liber deasupra panoului, ca editările de mai târziu ale panoului să nu-l piardă.
       const { externalTicketCard } = await import("./external-ticket-rating");
-      const card = await panelBanner(channel, kind) ?? await externalTicketCard(channel, kind).catch(() => null);
-      await channel.send(isTicketLobby(channel) ? await lobbyPanel(channel, kind, card)
-        : { ...ticketPanelPayload(kind, ticketDeadlineForChannel(channel), "guildId" in channel ? channel.guildId as string : undefined), ...(card ? { files: [card] } : {}) });
+      if (isTicketLobby(channel)) await channel.send(await lobbyPanel(channel, kind, await panelBanner(channel, kind)));
+      else {
+        const sent = await channel.send(ticketPanelPayload(kind, ticketDeadlineForChannel(channel), "guildId" in channel ? channel.guildId as string : undefined));
+        addCard(sent, () => externalTicketCard(channel, kind));
+      }
       interactiveSent = true;
     } catch (err) {
       logger.error(
@@ -3405,9 +3405,9 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
       const responseMessage = await sendPrivateSummary(interaction.channel, summaryEmbeds, {
         content: notifyStaff ? `<@&${roleId}>\n${flow.staffNotificationMessage}` : undefined,
         components: nextComponents,
-        ...(complete ? await verdictFiles(interaction.channel, kind, interaction.user.id, "complete") : {}),
         allowedMentions: notifyStaff ? { parse: [], roles: [roleId] } : { parse: [] },
       });
+      if (complete) addCard(responseMessage, () => verdictCard(interaction.channel, kind, interaction.user.id, "complete"));
       if (staffMediaEmbed) await interaction.channel.send({ embeds: [staffMediaEmbed] });
       progressState.currentStep = questionIndex;
       if (complete) progressState.status = "completed";
@@ -3514,11 +3514,9 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
         : isLastQuestion && !rejectedForTag && (kind === "staff" || kind === "help_report")
           ? [ticketDecisionRow(kind, interaction.user.id)]
           : nextComponents,
-      ...(isLastQuestion && !finalPartnership
-        ? await verdictFiles(interaction.channel, kind, interaction.user.id, rejectedForTag ? "rejected" : "complete")
-        : {}),
       allowedMentions: { parse: [] },
     });
+    if (isLastQuestion && !finalPartnership) addCard(responseMessage, () => verdictCard(interaction.channel, kind, interaction.user.id, rejectedForTag ? "rejected" : "complete"));
     const previousMessageId = progressState.responseMessageId;
     progressState.responseMessageId = responseMessage.id;
     if (rejectedForTag || isLastQuestion) {
@@ -3804,13 +3802,12 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
     if (ticketState?.responseMessageId && interaction.channel?.isTextBased() && "messages" in interaction.channel) {
       const response = await interaction.channel.messages.fetch(ticketState.responseMessageId).catch(() => null);
       if (response) {
-        const verdict = await verdictFiles(interaction.channel, "appeal", recorded.appellantId, decision);
         await response.edit({
           content: `<@${recorded.appellantId}> ⚖️ Contestația ta a fost **${statusText}** de <@${interaction.user.id}>. Notă: ${note}`,
           components: [],
-          ...(verdict.files ? { files: verdict.files, attachments: [] } : {}),
           allowedMentions: { parse: [], users: [recorded.appellantId] },
-        }).catch((error) => logger.warn({ error, channelId: recorded.channelId }, "Appeal decision was recorded but ticket message could not be updated"));
+        }).then(() => addCard(response, () => verdictCard(interaction.channel, "appeal", recorded.appellantId, decision), { replace: true }))
+          .catch((error) => logger.warn({ error, channelId: recorded.channelId }, "Appeal decision was recorded but ticket message could not be updated"));
       }
     }
     await interaction.editReply({ content: `✅ Decizia (${statusText}) și nota au fost înregistrate în dosarul de moderare. Sancțiunea nu a fost modificată automat.` });
@@ -4106,13 +4103,11 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
         rejectedForTag ? "rejected" : "completed",
       );
       if (!rejectedForTag) {
-        await interaction.channel.send({
-          ...await verdictFiles(interaction.channel, "staff", interaction.user.id, "complete"),
-          ...staffOracleReviewPayload(
-            interaction.user.username,
-            getTicketConfig(interaction.guildId).staffReviewRoleId,
-          ),
-        });
+        const review = await interaction.channel.send(staffOracleReviewPayload(
+          interaction.user.username,
+          getTicketConfig(interaction.guildId).staffReviewRoleId,
+        ));
+        addCard(review, () => verdictCard(interaction.channel, "staff", interaction.user.id, "complete"));
         await beginStaffTest(interaction, true);
       }
       await dismissTicketSuccess(interaction);

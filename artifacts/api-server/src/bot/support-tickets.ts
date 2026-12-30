@@ -22,7 +22,7 @@ import { editPanel } from "./panel-view";
 import { TICKET_SCENES, openButton, openLabel, sceneFor, scenePanel, ticketPanelView } from "./ticket-panel-view";
 import { hallColor } from "./card-theme";
 import { logger } from "../lib/logger";
-import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, steadyCard, type CardFile } from "./cards";
+import { addCard, avatarOf, canAttach, ensureAttach, renderCard, steadyCard, type CardFile } from "./cards";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig } from "./ticket-config";
 import { botTicketTopic } from "./ticket-lobby";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
@@ -475,18 +475,17 @@ async function openTicket(
     .setDescription(category.welcome.replaceAll("{user}", `<@${interaction.user.id}>`).slice(0, 4_000))
     .setFooter({ text: `Tichet #${id} · ${config.staffWriteAfterClaim ? "Staff: apasă „Preia” ca să poți scrie" : "„Preia” e pentru staff"} · „Închide” e pentru oricine din tichet` })
     .setTimestamp();
-  const card = canAttach(channel) ? await quickCard(async () => renderCard({
-    kind: "ticket", id, type: formKindOf(guild.id, parentId) ?? category.id, label: category.label, avatar: await avatarOf(interaction.user),
-    name: (interaction.member as GuildMember | null)?.displayName ?? interaction.user.globalName ?? interaction.user.username,
-  }, guild.id)) : null;
   if (reason) embed.addFields({ name: "📝 Despre ce e vorba", value: reason.slice(0, 1_024) });
-  await channel.send({
+  const sent = await channel.send({
     content: [`<@${interaction.user.id}>`, ...staff.map((roleId) => `<@&${roleId}>`)].join(" "),
     embeds: [embed],
     components: [ticketButtons(id, null)],
-    ...(card ? { files: [card] } : {}),
     allowedMentions: { users: [interaction.user.id], roles: staff },
   });
+  if (canAttach(channel)) addCard(sent, async () => renderCard({
+    kind: "ticket", id, type: formKindOf(guild.id, parentId) ?? category.id, label: category.label, avatar: await avatarOf(interaction.user),
+    name: (interaction.member as GuildMember | null)?.displayName ?? interaction.user.globalName ?? interaction.user.username,
+  }, guild.id));
   await interaction.editReply(`✅ Tichetul tău e gata: <#${channel.id}>`);
 }
 
@@ -711,14 +710,12 @@ async function closedTicketCard(client: Client, row: ClosedTicket, helper: strin
   if (!row.opened_at) return null;
   const opened = new Date(row.opened_at).getTime();
   const ended = row.closed_at ? new Date(row.closed_at).getTime() : Date.now();
-  return quickCard(async () => {
-    const member = row.guild_id ? await client.guilds.cache.get(row.guild_id)?.members.fetch(helper).catch(() => null) : null;
-    const user = member?.user ?? await client.users.fetch(helper).catch(() => null);
-    return renderCard({
-      kind: "ticket-done", id: row.id, type: (row.category_id ?? "").replace(/^ext:/, ""), label: row.category_label, stars: given,
-      name: member?.displayName ?? user?.globalName ?? user?.username ?? "Staff-ul", duration: minutesText(ended - opened), avatar: await avatarOf(member ?? user),
-    }, row.guild_id);
-  });
+  const member = row.guild_id ? await client.guilds.cache.get(row.guild_id)?.members.fetch(helper).catch(() => null) : null;
+  const user = member?.user ?? await client.users.fetch(helper).catch(() => null);
+  return renderCard({
+    kind: "ticket-done", id: row.id, type: (row.category_id ?? "").replace(/^ext:/, ""), label: row.category_label, stars: given,
+    name: member?.displayName ?? user?.globalName ?? user?.username ?? "Staff-ul", duration: minutesText(ended - opened), avatar: await avatarOf(member ?? user),
+  }, row.guild_id);
 }
 
 /** Whether a member still sees a channel; without the member cached, their own overwrite decides. */
@@ -745,16 +742,20 @@ export async function askForRating(
 ): Promise<"dm" | "ticket" | null> {
   await pool.query(`UPDATE support_tickets SET rated_staff_id = $2 WHERE id = $1`, [row.id, helper]);
   const prompt = ratingPrompt(config, row, helper, guildName);
-  const card = await closedTicketCard(client, row, helper, 0);
-  const files = card ? { files: [card] } : {};
+  const card = { key: `ticket-done:${row.id}` };
   for (const place of ratingPlaces(config.rating.where)) {
     if (place === "dm") {
       const opener = await client.users.fetch(row.opener_id).catch(() => null);
-      if (await opener?.send({ ...prompt, ...files }).catch(() => null)) return "dm";
-      continue;
+      const sent = await opener?.send(prompt).catch(() => null);
+      if (!sent) continue;
+      addCard(sent, () => closedTicketCard(client, row, helper, 0), card);
+      return "dm";
     }
     const canSee = channel ? memberCanSee(channel, row.opener_id) : false;
-    if (channel && canSee && await channel.send({ content: `<@${row.opener_id}>`, ...prompt, ...(canAttach(channel) ? files : {}), allowedMentions: { users: [row.opener_id] } }).catch(() => null)) return "ticket";
+    const sent = channel && canSee ? await channel.send({ content: `<@${row.opener_id}>`, ...prompt, allowedMentions: { users: [row.opener_id] } }).catch(() => null) : null;
+    if (!sent) continue;
+    if (canAttach(channel)) addCard(sent, () => closedTicketCard(client, row, helper, 0), card);
+    return "ticket";
   }
   return null;
 }
@@ -782,11 +783,9 @@ async function recordRating(interaction: ButtonInteraction, id: number, value: n
     )],
   });
   const client = interaction.client;
-  // Același card, acum cu stelele aprinse.
-  if (interaction.message?.attachments?.size) {
-    void closedTicketCard(client, row, row.rated_staff_id!, value)
-      .then((card) => card ? interaction.editReply({ files: [card], attachments: [] }) : null)
-      .catch(() => undefined);
+  // Același card, acum cu stelele aprinse; îl înlocuiește și pe cel care încă se desena.
+  if (!interaction.guildId || canAttach(interaction.channel)) {
+    addCard({ edit: (card: Parameters<typeof interaction.editReply>[0]) => interaction.editReply(card) }, () => closedTicketCard(client, row, row.rated_staff_id!, value), { key: `ticket-done:${row.id}`, replace: true });
   }
   if (interaction.channelId !== row.channel_id) {
     await postTicketReview(client, row, value).catch((error) => {

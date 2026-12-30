@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { pool } from "@workspace/db";
-import { avatarOf, renderCard } from "../cards";
+import { addCard, avatarOf, renderCard } from "../cards";
 import { externalTicketCard } from "../external-ticket-rating";
 import { DEFAULT_SUPPORT_TICKETS_CONFIG, askForRating, handleSupportTicketInteraction } from "../support-tickets";
 import { postTicketPanelIfMissing, ticketProgressBar } from "../ticket-ui";
@@ -15,18 +15,40 @@ describe("biletele tichetelor", () => {
   // Prima încărcare a modulelor de desen e lentă doar în teste.
   beforeAll(async () => { await avatarOf(null); await renderCard({ kind: "ticket", id: 1, type: "staff", label: "x", name: "x", avatar: null }); }, 30_000);
 
-  it("întrebarea cu stele vine cu biletul închis, iar fără date despre durată pleacă simplă", async () => {
+  it("întrebarea cu stele pleacă imediat, biletul închis intră apoi în ea, iar fără date despre durată rămâne simplă", async () => {
     const query = vi.spyOn(pool, "query").mockResolvedValue({ rows: [] } as never);
-    const send = vi.fn(async (_payload: { files?: Array<{ name: string }>; embeds: unknown[] }) => ({}));
+    const edit = vi.fn(async (_payload: { files: Array<{ name: string }> }) => ({}));
+    const send = vi.fn(async (_payload: { files?: Array<{ name: string }>; embeds: unknown[] }) => ({ edit }));
     const client = { guilds: { cache: new Map([["g1", guild]]) }, users: { fetch: async () => ({ send }) } };
     try {
       expect(await askForRating(client as never, DEFAULT_SUPPORT_TICKETS_CONFIG, closed, "555555555", "Regatul", null)).toBe("dm");
-      expect(send.mock.calls[0]![0].files?.[0]?.name).toBe("ticket-done.gif");
+      expect(send.mock.calls[0]![0].files).toBeUndefined();
+      expect(edit).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(edit).toHaveBeenCalledTimes(1), 20_000);
+      expect(edit.mock.calls[0]![0].files[0]!.name).toBe("ticket-done.gif");
       await askForRating(client as never, DEFAULT_SUPPORT_TICKETS_CONFIG, { id: 8, opener_id: "999999999", category_label: "x" }, "555555555", "Regatul", null);
       expect(send.mock.calls[1]![0].files).toBeUndefined();
       expect(send.mock.calls[1]![0].embeds).toHaveLength(1);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(edit).toHaveBeenCalledTimes(1);
     } finally { query.mockRestore(); }
-  }, 15_000);
+  }, 30_000);
+
+  it("cine dă stelele înainte să fie gata biletul îl vede doar pe cel cu stele", async () => {
+    const drawn: Array<(card: { attachment: Buffer; name: string } | null) => void> = [];
+    const make = () => new Promise<{ attachment: Buffer; name: string } | null>((resolve) => { drawn.push(resolve); });
+    const first = { edit: vi.fn(async () => undefined) }, second = { edit: vi.fn(async () => undefined) };
+    addCard(first, make, { key: "t" });
+    addCard(second, make, { key: "t", replace: true });
+    for (const done of drawn) done({ attachment: Buffer.from("x"), name: "ticket-done.gif" });
+    await vi.waitFor(() => expect(second.edit).toHaveBeenCalledWith({ files: [{ attachment: Buffer.from("x"), name: "ticket-done.gif" }], attachments: [] }));
+    expect(first.edit).not.toHaveBeenCalled();
+    // Mesajul șters sau desenul picat nu strică nimic.
+    addCard(undefined, make);
+    addCard({ edit: async () => { throw new Error("mesaj șters"); } }, async () => ({ attachment: Buffer.from("x"), name: "a.gif" }));
+    addCard(first, async () => { throw new Error("n-a ieșit"); });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
 
   it("după evaluare, biletul e înlocuit cu cel cu stelele aprinse", async () => {
     const query = vi.spyOn(pool, "query").mockImplementation(async (sql) => ({ rows: String(sql).includes("SET rating =") ? [closed] : [] }) as never);
@@ -36,10 +58,10 @@ describe("biletele tichetelor", () => {
         customId: "tichet_rate_7_4", isButton: () => true, user: { id: "999999999" }, channelId: "dm", message: { attachments: new Map([["1", {}]]) },
         client: { guilds: { cache: new Map([["g1", guild]]) }, users: { fetch: async () => null } }, update: vi.fn(), reply: vi.fn(), editReply,
       } as never);
-      await vi.waitFor(() => expect(editReply).toHaveBeenCalledTimes(1), 5_000);
+      await vi.waitFor(() => expect(editReply).toHaveBeenCalledTimes(1), 20_000);
       expect(editReply.mock.calls[0]![0]).toMatchObject({ files: [{ name: "ticket-done.gif" }], attachments: [] });
     } finally { query.mockRestore(); }
-  }, 15_000);
+  }, 30_000);
 
   it("la deschidere apare în tichetul privat, dar nu în canalul public", async () => {
     const channel = (topic: string, allowed = true) => ({ id: "c9", guildId: "g1", parentId: null, topic, guild, client: { guilds: { cache: new Map() } }, isTextBased: () => true, permissionsFor: () => ({ has: () => allowed }) });

@@ -26,9 +26,17 @@ TONES = {
 }
 # Sălile cu lumină caldă; pe un server cu altă temă iau culoarea ei. Aceeași listă e în card-theme.ts.
 WARM = {"general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass"}
+# Filmele cu membri (people.py): culoarea titlului și care dintre ele au lumină caldă.
+MEMBERS = {
+    "join": (255, 200, 116), "leave": (188, 208, 246), "podium": (255, 204, 112), "bilet": (255, 204, 112), "bilet-trist": (255, 204, 112), "vestea": (255, 204, 112), "nivel": (255, 204, 112), "boost": (255, 164, 226), "boosteri": (255, 164, 226),
+}
+MEMBERS_WARM = {"join", "podium", "bilet", "bilet-trist", "vestea"}
 # Sălile în care se schimbă lumina: între cele două momente filmul are altă paletă, că 256 de culori nu ajung pentru amândouă.
 SHIFTS = {"idea": (0.52, 0.955)}
-STILL = [0] * 5 + [255] * 251
+# De la ce schimbare de lumină se redesenează un punct. Imaginile înalte iartă mai puțin: altfel GIF-ul trece de cât primește Discord.
+CALM = {"podium": 9}
+# Clipa în care sala se luminează cel mai tare: are culori pe care restul filmului nu le are.
+FLASH = {"boost": 0.745}
 BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 # Literele pe care le are fontul titlului; un nume cu altele folosește fontul obișnuit.
 KNOWN = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ăâîșțşţĂÂÎȘȚŞŢ .,:;!?-–—'\"&()/+%#„”“’…")
@@ -55,17 +63,19 @@ def lines_of(draw, text, name, sizes, most, room):
     return [base.fitted(draw, row, name, size, size, room)[0] for row in rows], fnt, size
 
 
-def words(title, tone, height, seal):
-    """Stratul cu titlul, plus forma literelor, peste care trece lumina."""
+def words(title, tone, height, seal, mid=None, most=None, center=None, rule_on=True):
+    """Stratul cu titlul, plus forma literelor, peste care trece lumina. `mid` = pe ce înălțime stă, `most` = pe câte rânduri, `center` = cât loc are un titlu așezat la mijloc, `rule_on` = cu linia de sub el."""
     layer, glyphs = Image.new("RGBA", (W, height)), Image.new("L", (W, height), 0)
     d, g = ImageDraw.Draw(layer), ImageDraw.Draw(glyphs)
     face = TITLE if set(title) <= KNOWN else SERIF
-    left, sizes, most = (LEFT + 128, (62, 56, 50, 45, 40, 36, 32, 28, 25), 3) if seal else (LEFT, (84, 76, 68, 62, 56, 50, 44, 38, 32), 2)
-    head, big, tall = lines_of(d, title, face, sizes, most, RIGHT - left)
+    left, sizes, rows_max = (LEFT + 128, (62, 56, 50, 45, 40, 36, 32, 28, 25), 3) if seal else (LEFT, (84, 76, 68, 62, 56, 50, 44, 38, 32), 2)
+    if center:
+        left, sizes = (W - center) / 2, sizes[4:]
+    head, big, tall = lines_of(d, title, face, sizes, most or rows_max, center or RIGHT - left)
     step, gap = int(tall * 1.14), 15 if seal else 24
-    top = y = (height - step * len(head) - gap - 6) / 2
+    top = y = (mid or height / 2) - (step * len(head) + gap + 6) / 2
     for row in head:
-        g.text((left, y + step / 2), row, font=big, fill=255, anchor="lm")
+        g.text((W / 2 if center else left, y + step / 2), row, font=big, fill=255, anchor="mm" if center else "lm")
         y += step
     bottom, rule = y, y + gap
     # Umbră sub text, apoi o strălucire în culoarea sălii: se citește și peste cărămizi.
@@ -82,6 +92,12 @@ def words(title, tone, height, seal):
     layer.paste(ramp.resize((W, height)), (0, 0), glyphs)
     layer.putalpha(ImageChops.lighter(layer.getchannel("A"), glyphs))
     d = ImageDraw.Draw(layer)
+    if center:
+        for side in (-1, 1) if rule_on else ():
+            d.line((W / 2 + side * 16, rule, W / 2 + side * 150, rule), fill=tone + (255,), width=2)
+        if rule_on:
+            d.polygon([(W / 2, rule - 7), (W / 2 + 8, rule), (W / 2, rule + 7), (W / 2 - 8, rule)], fill=tone + (255,))
+        return layer, glyphs, (int(left) - 8, max(0, int(top) - 10), int(left + center) + 8, min(height, int(bottom) + 14))
     wide = 110 if seal else 150
     d.line((left, rule, left + wide, rule), fill=tone + (255,), width=3)
     d.polygon([(left + wide + 17, rule - 7), (left + wide + 25, rule), (left + wide + 17, rule + 7), (left + wide + 9, rule)], fill=tone + (255,))
@@ -124,7 +140,15 @@ def relight(glow, own):
     if -24 <= near <= 46:
         # Temă caldă, vecină cu a regatului: se mută doar roșul. Aurul, hainele și luminile rămân cum sunt.
         move = near - around(int(hue_of(rgb(REALM["glow"]))[0] * 256))
-        moved = [round(h + move * max(0, 1 - abs(h) / 25)) % 256 for h in map(around, range(256))]
+
+        def shift(h):
+            # Roșul închis, puțin spre violet, vine și el lângă noua culoare; altfel covorul ar avea pete.
+            if -12 <= h < 0:
+                return move + h * 0.3
+            if -25 < h < -12:
+                return -25 + (h + 25) / 13 * (move - 3.6 + 25)
+            return h + move * max(0, 1 - abs(h) / 25)
+        moved = [round(shift(h) if move else h) % 256 for h in map(around, range(256))]
         return moved, [int(s * min(1, 0.1 + depth)) for s in range(256)], None
 
     def turn(h):
@@ -149,14 +173,17 @@ def grain(height):
     return Image.merge("RGB", (out,) * 3)
 
 
-def colors_of(sheet):
-    """192 de culori pentru ce e mult și încă 56 pentru ce ar ieși greșit: lucrurile mici își țin culoarea."""
-    common = sheet.quantize(192, method=Image.Quantize.MEDIANCUT)
+def colors_of(sheet, focus=None, own=56):
+    """192 de culori pentru ce e mult și încă 56 pentru ce ar ieși greșit: lucrurile mici își țin culoarea.
+    `focus` = bucățile cu pozele membrilor, care primesc `own` culori doar ale lor."""
+    most = 192 - own if focus else 192
+    common = sheet.quantize(most, method=Image.Quantize.MEDIANCUT)
     red, green, blue = ImageChops.difference(sheet, common.convert("RGB")).split()
     wrong = ImageChops.lighter(ImageChops.lighter(red, green), blue).point([0] * 25 + [255] * 231)
     rare = Image.composite(sheet, Image.new("RGB", sheet.size), wrong).quantize(56, method=Image.Quantize.MEDIANCUT)
     palette = Image.new("P", (1, 1))
-    palette.putpalette((common.getpalette() + [0] * 576)[:576] + (rare.getpalette() + [0] * 168)[:168])
+    parts = [(common, most), (rare, 56)] + ([(focus.quantize(own, method=Image.Quantize.MEDIANCUT), own)] if focus else [])
+    palette.putpalette([value for part, size in parts for value in (part.getpalette() + [0] * size * 3)[:size * 3]])
     return palette
 
 
@@ -170,24 +197,25 @@ def crest(layer, cx, cy, radius, icon, tone):
     layer.alpha_composite(icon, (cx - radius, cy - radius))
 
 
-def draw(scene, title, number, theme, icon=None):
-    reel, tone = film(scene), TONES[scene]
+def draw(scene, title, number, theme, icon=None, text=None, live=None):
+    """`text` = alt strat de text, făcut de cine cheamă; `live` pune la fiecare cadru pozele membrilor (people.py)."""
+    reel, tone = film(scene), (TONES | MEMBERS)[scene]
     height, count = reel.height, reel.n_frames
 
     def shot_at(k):
         """Cadrele se citesc pe rând, ca să nu stea tot filmul în memorie."""
         reel.seek(k)
         return reel.convert("RGB")
-    # Pedepsele rămân roșii în orice temă.
-    if scene != "penalty" and theme["glow"] != REALM["glow"]:
-        warm, raw = scene in WARM, shot_at
+    # Pedepsele rămân roșii și boostul roz, în orice temă.
+    if scene not in ("penalty", "boost") and theme["glow"] != REALM["glow"]:
+        warm, raw = scene in WARM | MEMBERS_WARM, shot_at
         hues, depths, lit = relight(rgb(theme["glow"]), None if warm else int(hue_of(tone)[0] * 256))
         tone = lit if warm and lit else tone
 
         def shot_at(k):
             h, s, v = raw(k).convert("HSV").split()
             return Image.merge("HSV", (h.point(hues), s.point(depths), v)).convert("RGB")
-    text, glyphs, spot = words(title, tone, height, number or icon)
+    text, glyphs, spot = text(tone, height) if text else words(title, tone, height, number or icon)
     if number:
         wax_seal(text, LEFT + 50, height // 2, 48, number, rgb(theme["seal"]))
     elif icon:
@@ -201,7 +229,7 @@ def draw(scene, title, number, theme, icon=None):
     start, end = round(count * 0.58), round(count * 0.96)
 
     def finish(shot, k):
-        frame = ImageChops.add(shot, dots, 1, -3)
+        frame = ImageChops.add(live(shot, k) if live else shot, dots, 1, -3)
         frame.paste(text, (0, 0), text)
         if start <= k < end:
             sweep = Image.new("L", letters.size, 0)
@@ -214,22 +242,28 @@ def draw(scene, title, number, theme, icon=None):
     palettes = {}
     for lit in (False, True):
         part = [k for k in range(count) if (dawn <= k < dusk) == lit]
-        shares = [i / 10 for i in range(10)] if scene in SHIFTS else [0, 0.1, 0.23, 0.35, 0.42, 0.54, 0.67, 0.83]
+        shares = [i / 10 for i in range(10)] if scene in SHIFTS else [0, 0.1, 0.23, 0.35, 0.42, 0.54, 0.67, 0.83, *([FLASH[scene]] if scene in FLASH else [])]
         picks = [part[round(len(part) * share)] for share in shares] if part else []
-        sheet = Image.new("RGB", (W // 3, height // 3 * max(1, len(picks))))
+        sheet, close = Image.new("RGB", (W // 3, height // 3 * max(1, len(picks)))), []
         for i, k in enumerate(picks):
-            sheet.paste(finish(shot_at(k), k).resize((W // 3, height // 3)), (0, height // 3 * i))
-        palettes[lit] = colors_of(sheet) if part else None
-    frames, last = [], None
+            shot = finish(shot_at(k), k)
+            sheet.paste(shot.resize((W // 3, height // 3)), (0, height // 3 * i))
+            close += [shot.crop(box).resize((64, 64)) for box in live.spots(k)] if live else []
+        focus = Image.new("RGB", (64, 64 * len(close))) if close else None
+        for i, face in enumerate(close):
+            focus.paste(face, (0, 64 * i))
+        palettes[lit] = colors_of(sheet, focus) if part else None
+    calm = CALM.get(scene, 5)
+    still, frames, last = [0] * calm + [255] * (256 - calm), [], None
     for k in range(count):
         shot = shot_at(k)
         # Ce abia se mișcă rămâne pe loc: fișier mai mic și zid liniștit.
         if last is not None:
-            moved = ImageChops.difference(shot, last).convert("L").reduce(2).point(STILL).filter(ImageFilter.MaxFilter(3))
+            moved = ImageChops.difference(shot, last).convert("L").reduce(2).point(still).filter(ImageFilter.MaxFilter(3))
             shot = Image.composite(shot, last, moved.resize((W, height), Image.Resampling.NEAREST))
         last = shot
         frames.append(finish(shot, k).quantize(palette=palettes[dawn <= k < dusk], dither=Image.Dither.NONE))
-    return frames, 70 if height == 360 else 80
+    return frames, 80 if height in (260, 560) else 70
 
 
 def panel(data):

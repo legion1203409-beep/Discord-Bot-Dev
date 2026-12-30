@@ -25,7 +25,7 @@ import {
   resumeTicketDeletions,
   type ExternalTicketKind,
 } from "./support-tickets";
-import { avatarOf, canAttach, ensureAttach, quickCard, renderCard, steadyCard, type CardFile, type TicketVerdict } from "./cards";
+import { avatarOf, canAttach, ensureAttach, renderCard, steadyCard, type CardFile, type TicketVerdict } from "./cards";
 import { getTicketConfig } from "./ticket-config";
 import { botTicketOpener, isTicketLobby, ticketOwnerFromTopic } from "./ticket-lobby";
 
@@ -179,7 +179,7 @@ export function trackedExternalTicket(channelId: string): Tracked | undefined {
   return tracked.get(channelId);
 }
 
-/** Biletul de deasupra panoului, la deschidere. Null în canalul public, fără dreptul de atașare sau dacă nu iese la timp. */
+/** Biletul de deasupra panoului, la deschidere. Null în canalul public, fără dreptul de atașare sau dacă nu iese. */
 export async function externalTicketCard(channel: unknown, kind: ExternalTicketKind): Promise<CardFile | null> {
   const target = channel as TextChannel & { topic?: string | null };
   if (!canAttach(target) || isTicketLobby(target) || botTicketOpener(target.topic)) return null;
@@ -193,10 +193,8 @@ export async function externalTicketCard(channel: unknown, kind: ExternalTicketK
   const ticket = tracked.get(target.id);
   const openerId = ticket?.openerId ?? ticketOwnerFromTopic(target.topic)?.userId;
   if (!openerId) return null;
-  return quickCard(async () => {
-    const member = await target.guild.members.fetch(openerId).catch(() => null);
-    return member ? renderCard({ kind: "ticket", id: ticket?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, avatar: await avatarOf(member) }, target.guild.id) : null;
-  });
+  const member = await target.guild.members.fetch(openerId).catch(() => null);
+  return member ? renderCard({ kind: "ticket", id: ticket?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, avatar: await avatarOf(member) }, target.guild.id) : null;
 }
 
 /** Bannerul panoului din canalul public; în tichete stă biletul. */
@@ -210,10 +208,8 @@ export async function ticketLobbyCard(channel: unknown, kind: ExternalTicketKind
 export async function ticketVerdictCard(channel: unknown, kind: ExternalTicketKind, userId: string, verdict: TicketVerdict): Promise<CardFile | null> {
   const target = channel as TextChannel;
   if (!canAttach(target)) return null;
-  return quickCard(async () => {
-    const member = await target.guild.members.fetch(userId).catch(() => null);
-    return member ? renderCard({ kind: "ticket-verdict", id: tracked.get(target.id)?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, verdict, avatar: await avatarOf(member) }, target.guild.id) : null;
-  });
+  const member = await target.guild.members.fetch(userId).catch(() => null);
+  return member ? renderCard({ kind: "ticket-verdict", id: tracked.get(target.id)?.id ?? null, type: kind, label: EXTERNAL_TICKET_LABELS[kind], name: member.displayName, verdict, avatar: await avatarOf(member) }, target.guild.id) : null;
 }
 
 /** Hooks the following of external tickets onto the client's events. */

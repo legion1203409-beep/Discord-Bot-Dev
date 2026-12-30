@@ -1,5 +1,5 @@
 /**
- * Cardurile animate ale botului: podiumul topurilor, tăblița de la Fazan și
+ * Cardurile animate ale botului: filmele 3D cu membri, tăblița de la Fazan și
  * sugestiile. Desenate de `announce/cards.py`. Un card e doar decor: dacă nu
  * iese (sau botul nu poate atașa fișiere), mesajul pleacă la fel ca înainte.
  */
@@ -24,6 +24,8 @@ type CardInput =
   | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
   | { kind: "ticket-verdict"; id: number | null; type: string; label: string; name: string; verdict: TicketVerdict; avatar: Buffer | null }
+  /** Anunțul: crainicii (botul și serverul) sună din trâmbițe și cade steagul cu titlul. */
+  | { kind: "news"; title: string; kicker: string; server: string; icon: Buffer | null; bot: Buffer | null }
   /** Sala 3D de sus din tichete, verificare și regulament; `number` = sigiliul capitolului. */
   | { kind: "hall"; scene: string; title: string; number?: string; theme?: object; /** Iconița serverului partener, lângă titlu. */ avatar?: Buffer | null }
   | { kind: "treasure"; hint: string; clear: boolean; xp: number; bricks: number }
@@ -39,14 +41,36 @@ export function gateLook(now = new Date()): GateLook {
   return month === 12 || (month === 1 && day <= 7) ? "craciun" : month < 3 ? "iarna" : "vara";
 }
 
+/** Cardurile care au și un film 3D. Se fac unul câte unul: țin procesorul câteva secunde. */
+const FILMS: ReadonlySet<CardInput["kind"]> = new Set(["welcome", "leave", "podium", "ticket", "ticket-done", "ticket-verdict", "boost", "boosters", "news"]);
+let filming = false;
+const nextFilm: Array<() => void> = [];
+/** Null când deja așteaptă doi, de exemplu când intră mulți deodată: atunci rămâne cardul simplu. */
+async function inTurn<T>(make: () => Promise<T>): Promise<T | null> {
+  if (filming && nextFilm.length >= 2) return null;
+  if (filming) await new Promise<void>((resolve) => nextFilm.push(resolve));
+  filming = true;
+  try {
+    return await make();
+  } finally {
+    const next = nextFilm.shift();
+    if (next) next(); else filming = false;
+  }
+}
+
 /** `guildId` aduce tema serverului; fără el, culorile obișnuite. */
 export async function renderCard(input: CardInput, guildId?: string | null): Promise<CardFile | null> {
   const data = input.kind === "podium" ? { ...input, rows: input.rows.map((row) => ({ ...row, avatar: encode(row.avatar) })) }
     : input.kind === "boosters" ? { ...input, people: input.people.map((person) => ({ ...person, avatar: encode(person.avatar) })) }
     : input.kind === "lfg" ? { ...input, faces: input.faces.map((face) => ({ ...face, avatar: encode(face.avatar) })) }
+    : input.kind === "news" ? { ...input, icon: encode(input.icon), bot: encode(input.bot) }
     : "avatar" in input ? { ...input, avatar: encode(input.avatar) } : input;
   const { renderBanner } = await import("./announcements");
-  const image = await renderBanner(data, "cards.py", guildId).catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
+  const draw = (card: object) => renderBanner(card, "cards.py", guildId).catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
+  const film = FILMS.has(input.kind), simple = { ...data, simple: true };
+  let image = film ? await inTurn(() => draw(data)) : await draw(input.kind === "hall" ? data : simple);
+  // Filmul n-a ieșit sau e aglomerație: cardul simplu. Anunțul îl are pe al lui, în announcements.ts.
+  if (!image && film && input.kind !== "news") image = await draw(simple);
   return image ? { attachment: image, name: `${input.kind}.gif` } : null;
 }
 
@@ -59,6 +83,25 @@ export async function quickCard(make: () => Promise<CardFile | null>, ms = 2_500
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
   return Promise.race([made, late]).finally(() => clearTimeout(timer));
+}
+
+const turns = new Map<string, number>();
+/**
+ * Mesajul a plecat deja, iar poza intră în el când e gata, ca omul să nu aștepte după ea.
+ * `key` = dacă între timp s-a cerut alta pentru același lucru, rămâne doar cea nouă; `replace` = ia locul celei vechi.
+ */
+export function addCard(
+  message: unknown, make: () => Promise<CardFile | null>, { key = "", replace = false }: { key?: string; replace?: boolean } = {},
+): void {
+  const target = message as { edit?: (options: { files: CardFile[]; attachments?: never[] }) => Promise<unknown> } | null | undefined;
+  if (typeof target?.edit !== "function") return;
+  const turn = (turns.get(key) ?? 0) + 1;
+  if (key) turns.set(key, turn);
+  void make().then((card) => {
+    if (card && (!key || turns.get(key) === turn)) return target.edit!({ files: [card], ...(replace ? { attachments: [] } : {}) });
+    return null;
+  }).catch((err: unknown) => logger.debug({ err }, "The card could not be added to its message"))
+    .finally(() => { if (key && turns.get(key) === turn) turns.delete(key); });
 }
 
 let line: Promise<unknown> = Promise.resolve();

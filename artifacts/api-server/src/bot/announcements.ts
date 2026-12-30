@@ -68,9 +68,15 @@ export function splitSections(body: string): { intro: string; sections: Announce
 
 const BANNER = "anunt.gif";
 
-/** Bannerul animat (Python). null dacă nu se poate desena: anunțul pleacă oricum, fără el. */
-export function renderAnnouncementBanner(title: string, kicker: string, guildId?: string): Promise<Buffer | null> {
-  return renderBanner({ title, kicker }, "render.py", guildId);
+/** Bannerul animat: crainicii cu poza botului și a serverului; la nevoie, cel simplu. null dacă nu se poate desena: anunțul pleacă oricum, fără el. */
+export async function renderAnnouncementBanner(title: string, kicker: string, guild?: Pick<Guild, "id" | "name" | "iconURL">, botAvatar?: string | null): Promise<Buffer | null> {
+  if (guild) {
+    const [{ renderCard }, { smallImage }] = await Promise.all([import("./cards"), import("./staff-ranks")]);
+    const [icon, bot] = await Promise.all([smallImage(guild.iconURL?.({ extension: "png", forceStatic: true, size: 256 })), smallImage(botAvatar)]);
+    const film = await renderCard({ kind: "news", title, kicker, server: guild.name, icon, bot }, guild.id);
+    if (film) return film.attachment;
+  }
+  return renderBanner({ title, kicker }, "render.py", guild?.id);
 }
 
 export type RankCardInput = {
@@ -92,8 +98,9 @@ export async function renderBanner(card: object, script: "render.py" | "cards.py
     const child = spawn("python3", ["-I", path.join(import.meta.dirname, "announce", script)], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let bytes = 0;
-    // Sala 3D are zeci de cadre mari și nu se face în fața cuiva care așteaptă un răspuns.
-    const timer = setTimeout(() => child.kill("SIGKILL"), "kind" in card && card.kind === "hall" ? 40_000 : 10_000);
+    // Filmele 3D au zeci de cadre mari și nu se fac în fața cuiva care așteaptă un răspuns.
+    const slow = script === "cards.py" && !("simple" in card && card.simple);
+    const timer = setTimeout(() => child.kill("SIGKILL"), slow ? 40_000 : 10_000);
     child.stdout.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= MAX_BANNER_BYTES) out.push(chunk); });
     child.stderr.resume();
     child.on("error", (err) => { clearTimeout(timer); logger.warn({ err }, "Announcement banner render failed"); resolve(null); });
@@ -262,7 +269,7 @@ async function recoverAnnouncement(client: Client | null, guildId: string, chann
 }
 
 async function designFor(client: Client, guild: Guild, input: AnnouncementInput) {
-  const banner = input.title.trim() ? await renderAnnouncementBanner(input.title, `Anunț · ${guild.name}`, guild.id) : null;
+  const banner = input.title.trim() ? await renderAnnouncementBanner(input.title, `Anunț · ${guild.name}`, guild, client.user?.displayAvatarURL({ extension: "png", forceStatic: true, size: 256 })) : null;
   return {
     banner,
     guildName: guild.name,
