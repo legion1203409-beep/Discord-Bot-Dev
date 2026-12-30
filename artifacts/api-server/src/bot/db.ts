@@ -71,29 +71,21 @@ export async function runMultiGuildMigrations(): Promise<void> {
   `);
   logger.info("multi-guild migrations: active_events done");
 
-  // active_bosses: migrate from single-column PK (event_id) to composite (event_id, guild_id).
-  // Boss fight state is ephemeral — acceptable to drop the old table on first migration.
+  // active_bosses: add guild_id, then move from single-column PK (event_id) to composite (event_id, guild_id). Nothing is deleted.
   await pool.query(`
     DO $$
     BEGIN
       IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'active_bosses') THEN
-        IF NOT EXISTS (
-          SELECT 1 FROM information_schema.columns
-          WHERE table_name = 'active_bosses' AND column_name = 'guild_id'
+        ALTER TABLE active_bosses ADD COLUMN IF NOT EXISTS guild_id text NOT NULL DEFAULT '${DEFAULT_GUILD_ID}';
+        IF EXISTS (
+          SELECT 1 FROM pg_constraint c
+          JOIN pg_class t ON t.oid = c.conrelid
+          WHERE t.relname = 'active_bosses' AND c.contype = 'p'
+            AND array_length(c.conkey, 1) = 1
         ) THEN
-          DROP TABLE active_bosses;
-          RAISE NOTICE 'active_bosses: old single-PK table dropped (ephemeral data)';
-        ELSE
-          IF EXISTS (
-            SELECT 1 FROM pg_constraint c
-            JOIN pg_class t ON t.oid = c.conrelid
-            WHERE t.relname = 'active_bosses' AND c.contype = 'p'
-              AND array_length(c.conkey, 1) = 1
-          ) THEN
-            ALTER TABLE active_bosses DROP CONSTRAINT IF EXISTS active_bosses_pkey;
-            ALTER TABLE active_bosses ADD PRIMARY KEY (event_id, guild_id);
-            RAISE NOTICE 'active_bosses: upgraded to composite PK';
-          END IF;
+          ALTER TABLE active_bosses DROP CONSTRAINT IF EXISTS active_bosses_pkey;
+          ALTER TABLE active_bosses ADD PRIMARY KEY (event_id, guild_id);
+          RAISE NOTICE 'active_bosses: upgraded to composite PK';
         END IF;
       END IF;
     END $$;
