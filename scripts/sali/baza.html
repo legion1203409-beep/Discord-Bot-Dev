@@ -8,14 +8,14 @@ import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
 /* Sălile înalte sunt pentru panouri, cele joase pentru capitolele regulamentului. */
-const kind=location.hash.slice(1),BIG=['general','staff','partnership','help_report','appeal','verify','rules','penalty','invite','idea','join','leave','podium','bilet','bilet-trist','vestea','nivel','cifre','boost','boosteri','omulet','staff-hall'].includes(kind),W=1040,H=kind==='boosteri'?640:kind==='podium'?560:['nivel','cifre','boost','omulet'].includes(kind)?400:BIG?360:260,TAU=Math.PI*2,PR=Math.max(1.5,devicePixelRatio);
+const kind=location.hash.slice(1),BIG=['general','staff','partnership','help_report','appeal','verify','rules','penalty','invite','idea','join','leave','podium','bilet','bilet-trist','vestea','nivel','cifre','boost','boosteri','omulet','staff-hall','camera','ghid','grad'].includes(kind),W=1040,H=kind==='boosteri'?640:kind==='podium'?560:['nivel','cifre','boost','omulet'].includes(kind)?400:BIG?360:260,TAU=Math.PI*2,PR=Math.max(1.5,devicePixelRatio);
 /* scenele de la tichete se folosesc și la capitole */
 const sc={ticket:'general',partner:'partnership',lantern:'help_report','bilet-trist':'bilet'}[kind]||kind;
 /* scenele cu membrul în 3D: poarta castelului, fără soclu în mijloc */
 /* scenele fără sală, puse peste alt peisaj: pe negru, plus o mască */
 const AIR=['nivel','cifre','omulet'].includes(sc);
 const OM=['join','leave'].includes(sc),MID=['podium','bilet','vestea','boosteri','staff-hall'].includes(sc),STAGE=['boost'].includes(sc);/* MID = scena stă în mijlocul imaginii */
-const K={join:['#ff8a2e','#ffe2a8'],leave:['#4f7fe0','#c2d4ff'],podium:['#ff9a30','#ffe2a8'],bilet:['#ff9a30','#ffe2a8'],nivel:['#ffb040','#ffe2a8'],boost:['#ff3fc0','#ffc8f2'],boosteri:['#ff3fc0','#ffc8f2'],omulet:['#ff3fc0','#ffc8f2'],'staff-hall':['#ff4a1e','#ffd9a0'],cifre:['#ffb040','#ffe2a8'],vestea:['#ff9a30','#ffe2a8'],general:['#ff6a3a','#ffb27a'],staff:['#ffb43c','#ffd98a'],partnership:['#3f8cff','#9cc8ff'],help_report:['#25c98a','#ffd27a'],appeal:['#9a5cff','#d8b8ff'],
+const K={join:['#ff8a2e','#ffe2a8'],leave:['#4f7fe0','#c2d4ff'],podium:['#ff9a30','#ffe2a8'],bilet:['#ff9a30','#ffe2a8'],nivel:['#ffb040','#ffe2a8'],boost:['#ff3fc0','#ffc8f2'],boosteri:['#ff3fc0','#ffc8f2'],omulet:['#ff3fc0','#ffc8f2'],camera:['#6a4cff','#c4d8ff'],ghid:['#ff9a30','#ffe2a8'],grad:['#ff9a30','#ffe2a8'],'staff-hall':['#ff4a1e','#ffd9a0'],cifre:['#ffb040','#ffe2a8'],vestea:['#ff9a30','#ffe2a8'],general:['#ff6a3a','#ffb27a'],staff:['#ffb43c','#ffd98a'],partnership:['#3f8cff','#9cc8ff'],help_report:['#25c98a','#ffd27a'],appeal:['#9a5cff','#d8b8ff'],
  verify:['#ff4a2a','#ffd9a0'],invite:['#1fb8cc','#ffe2a8'],idea:['#5540ff','#b8b4ff'],rules:['#ff3a26','#ffd9a0'],penalty:['#ff2a1a','#ffb08a'],respect:['#ff8a4a','#ffd4a8'],chat:['#3f9cff','#c4e2ff'],voice:['#a06aff','#e0c8ff'],ads:['#ffb02e','#ffe6a8'],
  safety:['#2fd08a','#c4ffe4'],crown:['#ffc03a','#fff0b8'],profile:['#ff5a92','#ffd0de'],eye:['#ff3a1e','#ffb08a'],dice:['#8ee04a','#ecffc0'],scroll:['#ff9a4a','#ffe4b8'],hourglass:['#e8b04a','#fff0c0']}[sc];
 let seed=5;const rnd=(a=0,b=1)=>{seed=(seed*16807)%2147483647;return a+(b-a)*seed/2147483647};

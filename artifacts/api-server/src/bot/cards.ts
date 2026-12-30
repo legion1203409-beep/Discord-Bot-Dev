@@ -20,6 +20,8 @@ type CardInput =
   | { kind: "leave"; name: string; stayed: string | null; avatar: Buffer | null }
   | { kind: "boost"; name: string; count: number; tier: number; next: number | null; look: GateLook; avatar: Buffer | null }
   | { kind: "boosters"; people: Array<{ name: string; avatar: Buffer | null }>; more: number; look: GateLook }
+  /** Cineva din staff a urcat în grad. */
+  | { kind: "grade"; name: string; from: string; to: string; avatar: Buffer | null }
   | { kind: "sanction"; type: "warn" | "mute" | "kick" | "ban"; name: string; server: string; duration: string | null; avatar: Buffer | null }
   | { kind: "ticket"; id: number | null; type: string; label: string; name: string; avatar: Buffer | null }
   | { kind: "ticket-done"; id: number; type: string; label: string; name: string; duration: string; stars: number; avatar: Buffer | null }
@@ -42,7 +44,7 @@ export function gateLook(now = new Date()): GateLook {
 }
 
 /** Cardurile care au și un film 3D. Se fac unul câte unul: țin procesorul câteva secunde. */
-const FILMS: ReadonlySet<CardInput["kind"]> = new Set(["welcome", "leave", "podium", "ticket", "ticket-done", "ticket-verdict", "boost", "boosters", "news"]);
+const FILMS: ReadonlySet<CardInput["kind"]> = new Set(["welcome", "leave", "podium", "ticket", "ticket-done", "ticket-verdict", "boost", "boosters", "news", "grade"]);
 let filming = false;
 const nextFilm: Array<() => void> = [];
 /** Null când deja așteaptă doi, de exemplu când intră mulți deodată: atunci rămâne cardul simplu. */
@@ -69,8 +71,8 @@ export async function renderCard(input: CardInput, guildId?: string | null): Pro
   const draw = (card: object) => renderBanner(card, "cards.py", guildId).catch((err: unknown) => { logger.warn({ err, kind: input.kind }, "Card render failed"); return null; });
   const film = FILMS.has(input.kind), simple = { ...data, simple: true };
   let image = film ? await inTurn(() => draw(data)) : await draw(input.kind === "hall" ? data : simple);
-  // Filmul n-a ieșit sau e aglomerație: cardul simplu. Anunțul îl are pe al lui, în announcements.ts.
-  if (!image && film && input.kind !== "news") image = await draw(simple);
+  // Filmul n-a ieșit sau e aglomerație: cardul simplu. Anunțul și gradul îl au pe al lor, în announcements.ts.
+  if (!image && film && input.kind !== "news" && input.kind !== "grade") image = await draw(simple);
   return image ? { attachment: image, name: `${input.kind}.gif` } : null;
 }
 

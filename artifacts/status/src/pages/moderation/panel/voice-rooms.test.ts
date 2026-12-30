@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { voiceRoomsProblem } from "./voice-rooms";
+import { voiceRoomsProblem } from "./voice-rooms-model";
 
 describe("camera ta", () => {
   it("cere canalul înainte de pornire și numere în limite", () => {

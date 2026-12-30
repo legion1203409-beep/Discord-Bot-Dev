@@ -25,7 +25,6 @@ import math
 import os
 import random
 import sys
-import unicodedata
 from pathlib import Path
 
 # Python pornește izolat (-I), deci folderul scriptului trebuie adăugat de noi.
@@ -48,7 +47,7 @@ GREEN, RED = (104, 200, 122), (232, 92, 82)
 
 
 def label(value, fallback=""):
-    text = base.plain(unicodedata.normalize("NFKC", str(value or "")))
+    text = base.plain(value)
     return text or fallback
 
 
@@ -705,7 +704,7 @@ def home(data):
 
 
 # Filmele 3D cu membri. Botul cere varianta simplă, din KINDS, când e aglomerație sau când filmul n-a ieșit.
-FILMS = {"welcome": people.joined, "leave": people.left, "podium": people.podium, "ticket": people.ticket, "ticket-done": people.ticket_done, "ticket-verdict": people.ticket_verdict, "news": people.news, "boost": people.boost, "boosters": people.boosters, "hall": hall.panel}
+FILMS = {"welcome": people.joined, "leave": people.left, "podium": people.podium, "ticket": people.ticket, "ticket-done": people.ticket_done, "ticket-verdict": people.ticket_verdict, "news": people.news, "boost": people.boost, "boosters": people.boosters, "grade": people.promoted, "hall": hall.panel}
 KINDS = {"treasure": treasure, "treasure-found": treasure_found, "home": home, "ticket-verdict": ticket_verdict, "ticket": ticket, "ticket-done": ticket_done, "podium": podium, "fazan": fazan, "fazan-win": fazan_win, "suggestion": suggestion, "room": room, "lfg": lfg, "welcome": welcome, "leave": leave, "boost": gate.boost, "boosters": gate.boosters, "sanction": sanction}
 
 

@@ -2812,6 +2812,8 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   "fazan.channel",
   "voiceRooms.hub",
   "voiceRooms.lfg",
+  "voiceRooms.panel",
+  "staffGuide.channel",
 ] as const;
 
 router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
@@ -2846,6 +2848,13 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
       const hub = destination === "voiceRooms.hub";
       const made = await provisionVoiceRooms(guild, config, hub ? "hub" : "lfg");
       config = { ...config, voiceRooms: { ...config.voiceRooms, [hub ? "hubChannelId" : "lfgChannelId"]: made.id } };
+      channel = { key: destination, id: made.id, name: made.name, type: "text" };
+      created = made.created;
+    } else if (destination === "voiceRooms.panel" || destination === "staffGuide.channel") {
+      const { provisionKeptChannel } = await import("../bot/kept-panels");
+      const voice = destination === "voiceRooms.panel";
+      const made = await provisionKeptChannel(guild, voice ? "voice-panel" : "staff-guide", config);
+      config = voice ? { ...config, voiceRooms: { ...config.voiceRooms, panelChannelId: made.id } } : { ...config, staffGuide: { ...config.staffGuide, channelId: made.id } };
       channel = { key: destination, id: made.id, name: made.name, type: "text" };
       created = made.created;
     } else if (destination === "fazan.channel") {
@@ -3609,10 +3618,13 @@ router.put("/guilds/:guildId/config", asyncRoute(async (req, res) => {
     }
   }
   const result = await moderationStore.putConfig(guildId, config, session.userId, revision);
-  if (JSON.stringify(previous.config.voiceRooms) !== JSON.stringify(result.config.voiceRooms)) {
+  const changed = (key: "voiceRooms" | "staffGuide" | "manualTools" | "roles") => JSON.stringify(previous.config[key]) !== JSON.stringify(result.config[key]);
+  if (changed("voiceRooms") || changed("staffGuide")) {
     const { forgetCachedConfig } = await import("../bot/config-cache");
     forgetCachedConfig(guildId);
   }
+  // Ghidul staff-ului arată mereu comenzile de acum.
+  if (changed("manualTools") || changed("roles")) refreshGuide(guildId);
   if (JSON.stringify(previous.config.guard) !== JSON.stringify(result.config.guard)) {
     const { forgetCachedConfig } = await import("../bot/config-cache");
     forgetCachedConfig(guildId);
@@ -4059,9 +4071,10 @@ router.get("/guilds/:guildId/card-theme/sample", asyncRoute(async (req, res) => 
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");
   const sample = parse(z.enum(Object.keys(THEME_SAMPLES) as [ThemeSample, ...ThemeSample[]]), req.query.sample);
-  let raw: unknown;
-  try { raw = JSON.parse(String(req.query.theme ?? "").slice(0, 1_000)); } catch { throw new ModerationAuthError(400, "Tema nu e validă."); }
-  const image = await drawPreview({ ...THEME_SAMPLES[sample], theme: parse(themeSchema, raw) });
+  // Fără temă în link: cea salvată a serverului.
+  let raw: unknown = null;
+  if (req.query.theme !== undefined) try { raw = JSON.parse(String(req.query.theme).slice(0, 1_000)); } catch { throw new ModerationAuthError(400, "Tema nu e validă."); }
+  const image = await drawPreview({ ...THEME_SAMPLES[sample], theme: req.query.theme === undefined ? await loadCardTheme(guildId) : parse(themeSchema, raw) });
   if (!image) throw new ModerationAuthError(503, "Poza nu s-a putut desena acum.");
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
 }));
@@ -4900,6 +4913,42 @@ router.get("/guilds/:guildId/invite-stats", asyncRoute(async (req, res) => {
   const range = parse(z.enum(["7", "30", "90", "all"]), typeof req.query.range === "string" ? req.query.range : "7");
   const stats = await getInviteStats(guildId, range);
   res.set("Cache-Control", "no-store").json(stats);
+}));
+
+/** Ghidul postat pe Discord urmează drepturile; dacă nu iese, rămâne cel vechi și se poate actualiza din pagina lui. */
+function refreshGuide(guildId: string): void {
+  const guild = getModerationClient()?.guilds.cache?.get(guildId);
+  if (!guild) return;
+  void Promise.all([import("../bot/kept-panels"), moderationStore.getConfig(guildId)])
+    .then(([{ refreshStaffGuide }, { config }]) => refreshStaffGuide(guild, config))
+    .catch((error: unknown) => logger.warn({ error, guildId }, "Staff guide could not follow the new permissions"));
+}
+
+const keptKind = z.enum(["voice-panel", "staff-guide"]);
+/** Panoul „Creează voice” și ghidul staff-ului: unde sunt postate și, la ghid, gradele cu comenzile lor. */
+router.get("/guilds/:guildId/kept-panels/:kind", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId), kind = parse(keptKind, req.params.kind);
+  await sessionAndGuild(req, guildId, "config");
+  const [{ guideRanks, loadKept }, { staffBoard }, { config }] = await Promise.all([import("../bot/kept-panels"), import("../bot/staff-board"), moderationStore.getConfig(guildId)]);
+  const place = await loadKept(guildId, kind);
+  res.set("Cache-Control", "no-store").json({
+    url: place ? `https://discord.com/channels/${guildId}/${place.channelId}/${place.messageId}` : null, channelId: place?.channelId ?? null,
+    ...(kind === "staff-guide" ? { ranks: guideRanks(await staffBoard.getConfig(guildId), config), disabled: config.manualTools.enabled ? config.manualTools.disabledCommands : null } : {}),
+  });
+}));
+router.post("/guilds/:guildId/kept-panels/:kind/publish", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId), kind = parse(keptKind, req.params.kind);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { guild } = postedGuild(guildId);
+  const [{ KeptPanelError, publishKept }, { config }] = await Promise.all([import("../bot/kept-panels"), moderationStore.getConfig(guildId)]);
+  const result = await publishKept(guild, kind, config).catch((error: unknown) => {
+    if (error instanceof KeptPanelError) throw new ModerationAuthError(error.status, error.message);
+    throw error;
+  });
+  await moderationStore.writeAudit({
+    guildId, actorId: session.userId, eventType: `${kind.replace("-", "_")}.published`, targetType: "guild", targetId: guildId, detail: { edited: result.edited },
+  }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
 }));
 
 router.get("/guilds/:guildId/voice-rooms", asyncRoute(async (req, res) => {
@@ -6267,6 +6316,7 @@ registerVoiceAiRoutes(router, {
   store: async () => (await import("../bot/voice-ai-store")).voiceAiStore,
 });
 registerStaffBoardRoutes(router, {
+  onSaved: refreshGuide,
   asyncRoute, parse, snowflake, sessionAndGuild,
   audit: (entry) => moderationStore.writeAudit(entry),
   fail: (status, message) => new ModerationAuthError(status, message),

@@ -85,7 +85,12 @@ export type RankCardInput = {
 };
 
 /** Cardul de urcare sau coborâre în grad. null dacă nu se poate desena: anunțul pleacă doar cu text. */
-export function renderRankCard(input: RankCardInput, guildId?: string): Promise<Buffer | null> {
+export async function renderRankCard(input: RankCardInput, guildId?: string): Promise<Buffer | null> {
+  if (input.kind === "promote") {
+    const { renderCard } = await import("./cards");
+    const film = await renderCard({ kind: "grade", name: input.name, from: input.from, to: input.to, avatar: input.avatar }, guildId);
+    if (film) return film.attachment;
+  }
   return renderBanner({ ...input, avatar: input.avatar?.toString("base64") ?? null, icon: input.icon?.toString("base64") ?? null }, "render.py", guildId);
 }
 

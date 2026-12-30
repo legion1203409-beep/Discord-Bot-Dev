@@ -1162,3 +1162,8 @@ a.pn-ov-tile:hover, .pn a.pn-ov-tile:hover { border-color: color-mix(in oklab, v
 /* „Revino la setările de început”, sus în dreapta, pe fiecare pagină cu setări. */
 .pn.pn-reset { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 10px; margin: 0 0 12px; padding: 0; min-height: 0; font-size: 14px; }
 .pn-reset .pn-btn-sm { min-height: 40px; }
+
+.pn .kp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
+.pn .kp-row > .pn-fh { flex: 1 1 220px; margin: 0; }
+.pn .kp-row a { color: var(--pn-text, #f2e6d8); text-decoration: underline; }
+.pn .pn-wide { grid-column: 1 / -1; }

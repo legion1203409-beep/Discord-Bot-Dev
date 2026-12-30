@@ -9,6 +9,7 @@ import { getConfigCached } from "./config-cache";
 import { loadDailyXpConfig } from "./daily-xp";
 import { publishDailyXpPanel } from "./daily-xp-panel";
 import { loadInviteTrackingConfig, loadVerificationConfig } from "./db";
+import { KeptPanelError, loadKept, publishKept, type KeptKind } from "./kept-panels";
 import { MapPostError, postMap, postedMap } from "./kingdom-map";
 import { MAIN_GUILD_ID } from "./license-core";
 import { postedAlliances, updateAlliances } from "./posted-alliances";
@@ -41,6 +42,12 @@ type Item = {
 };
 const at = (on: boolean, channelId: string | null | undefined, messageId: string | null | undefined): Place[] => (on && channelId && messageId ? [{ channelId, messageId }] : []);
 const need = (result: { ok: true } | { ok: false; error: string }) => { if (!result.ok) throw new PostedError(400, result.error); };
+
+const kept = (id: KeptKind, title: string, href: string, channelOf: (config: Awaited<ReturnType<typeof getConfigCached>>) => string | null): Item => ({
+  id, title, href,
+  places: async (guild) => { const place = await loadKept(guild.id, id); return place && channelOf(await getConfigCached(guild.id)) === place.channelId ? [place] : []; },
+  update: async (_client, guild) => { await publishKept(guild, id, await getConfigCached(guild.id)); },
+});
 
 const ITEMS: readonly Item[] = [
   {
@@ -111,6 +118,8 @@ const ITEMS: readonly Item[] = [
     },
     update: async (client, guild) => need(await publishRecruitmentPanel(client, guild.id, (await loadInviteTrackingConfig(guild.id)).recruitment)),
   },
+  kept("voice-panel", "Panoul „Creează voice”", "/camere", (c) => (c.voiceRooms.enabled ? c.voiceRooms.panelChannelId : null)),
+  kept("staff-guide", "Ghidul staff-ului", "/ghid-staff", (c) => c.staffGuide.channelId),
   {
     id: "map", title: "Harta Regatului", href: "/harta", ownerOnly: true,
     places: async (guild) => { const known = await postedMap(guild.id); return known ? [known] : []; },
@@ -168,7 +177,7 @@ export async function updatePosted(client: Client, guild: Guild, id: string, own
   if (!item.finds && !(await stillThere(guild, places))) throw new PostedError(409, "Un mesaj a fost șters, mutat sau încă nepublicat. Publică-l din pagina lui.");
   try { return { next: await item.update(client, guild, after) || null }; } catch (error) {
     if (error instanceof PostedError) throw error;
-    if (error instanceof RulebookError || error instanceof MapPostError) throw new PostedError(error.status, error.message);
+    if (error instanceof RulebookError || error instanceof MapPostError || error instanceof KeptPanelError) throw new PostedError(error.status, error.message);
     logger.warn({ err: error, guildId: guild.id, item: id }, "Posted message could not be updated");
     throw new PostedError(502, "Discord nu a lăsat botul să schimbe mesajul. Verifică ce drepturi are pe canal.");
   }

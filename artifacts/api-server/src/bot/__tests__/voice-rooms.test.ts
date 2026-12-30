@@ -110,6 +110,42 @@ describe("camera ta", () => {
     expect(isVoiceRoom(channel.id)).toBe(true); // jurnalul încă o recunoaște
   });
 
+  it("butonul o face și fără canalul vocal: te mută sau te așteaptă câteva minute", async () => {
+    const PANEL = "900000000000000005";
+    config.voiceRooms.hubChannelId = null; config.voiceRooms.panelChannelId = PANEL;
+    try {
+      // Pe canalul cu butonul nu scrie nimeni, iar neverificații nu îl văd.
+      const panel = voiceChannel(PANEL, "creează-voice", [
+        { id: G, type: OverwriteType.Role, allow: 0n, deny: P.ViewChannel | P.SendMessages }, { id: VERIFIED, type: OverwriteType.Role, allow: P.ViewChannel, deny: P.SendMessages },
+      ]);
+      panel.type = ChannelType.GuildText;
+      guild.channels.cache.set(PANEL, panel);
+
+      expect((await press(NEW, "button", "room_make")).text).toContain("Nu ai voie");
+      expect((await press(ANA, "button", "room_make")).text).toContain("Intră în **3 minute**");
+      const channel = roomChannel();
+      expect(canJoin(channel, BOB)).toBe(true);
+      expect(canJoin(channel, NEW)).toBe(false);
+      expect(channel.ows.find((o: Ow) => o.id === VERIFIED).deny & P.SendMessages).toBe(0n);
+      // Goală, dar încă așteptată; încă o apăsare dă aceeași cameră.
+      await sweepVoiceRooms({ guilds: { cache: new Map([[G, guild]]) } } as never);
+      expect(guild.channels.cache.has(channel.id)).toBe(true);
+      expect((await press(ANA, "button", "room_make")).text).toContain(channel.id);
+      expect(__voiceRooms.rooms.size).toBe(1);
+      __voiceRooms.waiting.set(channel.id, Date.now() - 1);
+      await sweepVoiceRooms({ guilds: { cache: new Map([[G, guild]]) } } as never);
+      expect(guild.channels.cache.has(channel.id)).toBe(false);
+
+      // Cine e deja pe voce e mutat direct, iar camera dispare când pleacă.
+      await go(BOB, LFG);
+      expect((await press(BOB, "button", "room_make")).text).toContain("Te-am mutat");
+      expect(guild.voiceStates.cache.get(BOB).channelId).toBe(room().channelId);
+      expect((await press(ANA, "button", "room_list")).text).toContain(room().channelId);
+      await go(BOB, null);
+      expect(__voiceRooms.rooms.size).toBe(0);
+    } finally { config.voiceRooms.hubChannelId = HUB; config.voiceRooms.panelChannelId = null; }
+  });
+
   it("nu rămâne goală dacă omul pleacă înainte și nu atinge alte canale", async () => {
     moveFails = true;
     await go(ANA, HUB);

@@ -11,7 +11,7 @@ export const SCROLL_THEMES: readonly ScrollTheme[] = [
   { name: "Crăciun", roll: "#c9a24a", seal: "#1f7a45", glow: "#a01f28", sparks: "#ffffff", motion: "snow" },
 ];
 /** Sălile cu lumină caldă iau culoarea temei, celelalte o păstrează pe a lor (api-server/src/bot/card-theme.ts). */
-const WARM_HALLS = new Set(["general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass"]);
+const WARM_HALLS = new Set(["general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass", "ghid"]);
 export const hallColor = (theme: ScrollTheme, scene: string, own: string): string =>
   WARM_HALLS.has(scene) && theme.glow !== SCROLL_THEMES[0]!.glow ? theme.glow : own;
 export const MOTIONS: ReadonlyArray<readonly [ScrollTheme["motion"], string]> = [["embers", "Scântei"], ["snow", "Fulgi"], ["stars", "Stele"], ["none", "Nimic"]];

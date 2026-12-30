@@ -9,7 +9,7 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags, ModalBuilder, OverwriteType,
   PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder,
   type ButtonInteraction, type Client, type Guild, type GuildMember, type Interaction, type ModalSubmitInteraction, type OverwriteData,
-  type UserSelectMenuInteraction, type VoiceBasedChannel, type VoiceChannel, type VoiceState,
+  type UserSelectMenuInteraction, type TextChannel, type VoiceBasedChannel, type VoiceChannel, type VoiceState,
 } from "discord.js";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
@@ -19,6 +19,7 @@ import { getConfigCached } from "./config-cache";
 import { canAnalyzeMembers } from "./member-analysis";
 import { containsBlockedWord } from "./moderation/detectors";
 import { getTicketConfig } from "./ticket-config";
+import { VOICE_WAIT_MINUTES } from "./voice-panel-text";
 import * as store from "./voice-rooms-store";
 import type { VoiceRoom } from "./voice-rooms-store";
 
@@ -38,7 +39,9 @@ const lastMade = new Map<string, number>();
 const lastAd = new Map<string, number>();
 const renames = new Map<string, number[]>();
 const adTimers = new Map<string, NodeJS.Timeout>();
-export const __voiceRooms = { rooms, known, creating, lastMade, lastAd, renames };
+/** Camerele făcute din buton de cineva care nu era pe voce: până când îl așteaptă goale. */
+const waiting = new Map<string, number>();
+export const __voiceRooms = { waiting, rooms, known, creating, lastMade, lastAd, renames };
 
 export const isVoiceRoom = (channelId: string | null | undefined): boolean => Boolean(channelId && known.has(channelId));
 
@@ -120,17 +123,29 @@ async function hubOf(guild: Guild, settings: VoiceRoomSettings): Promise<VoiceCh
   return channel?.type === ChannelType.GuildVoice ? channel : null;
 }
 
+/** După ce canal se fac permisiunile camerelor: cel vocal de intrare sau, fără el, cel cu butonul „Creează voice”. */
+type Anchor = VoiceChannel | TextChannel;
+async function anchorOf(guild: Guild, settings: VoiceRoomSettings): Promise<Anchor | null> {
+  const hub = await hubOf(guild, settings);
+  if (hub || !settings.panelChannelId) return hub;
+  const channel = guild.channels.cache.get(settings.panelChannelId) ?? await guild.channels.fetch(settings.panelChannelId).catch(() => null);
+  return channel?.type === ChannelType.GuildText ? channel : null;
+}
+
 /** Un prieten intră doar dacă ar putea intra și pe canalul principal (nu e neverificat sau în carantină). */
-async function mayEnter(hub: VoiceChannel, userId: string): Promise<boolean> {
+async function mayEnter(hub: Anchor, userId: string): Promise<boolean> {
   const member = hub.guild.members.cache.get(userId) ?? await hub.guild.members.fetch(userId).catch(() => null);
   return Boolean(member && hub.permissionsFor(member).has([P.ViewChannel, P.Connect]));
 }
 
-async function overwritesFor(hub: VoiceChannel, room: Pick<VoiceRoom, "ownerId" | "locked" | "hidden" | "guests" | "blocked">): Promise<OverwriteData[]> {
+const QUIET = P.SendMessages | P.AddReactions | P.CreatePublicThreads | P.CreatePrivateThreads | P.SendMessagesInThreads;
+async function overwritesFor(hub: Anchor, room: Pick<VoiceRoom, "ownerId" | "locked" | "hidden" | "guests" | "blocked">): Promise<OverwriteData[]> {
   const { guild } = hub;
   const allowed = await Promise.all(room.guests.map((id) => mayEnter(hub, id)));
   return roomOverwrites(
-    hub.permissionOverwrites.cache.map((item) => ({ id: item.id, type: item.type, allow: item.allow.bitfield, deny: item.deny.bitfield })),
+    // Pe canalul cu butonul nu scrie nimeni; în cameră da.
+    hub.permissionOverwrites.cache.filter((item) => hub.type === ChannelType.GuildVoice || item.id !== guild.client.user.id)
+      .map((item) => ({ id: item.id, type: item.type, allow: item.allow.bitfield, deny: hub.type === ChannelType.GuildVoice ? item.deny.bitfield : item.deny.bitfield & ~QUIET })),
     {
       ownerId: room.ownerId, botId: guild.client.user.id, everyoneId: guild.id, staffRoleIds: staffRoleIds(guild), locked: room.locked, hidden: room.hidden,
       guests: room.guests.filter((_, index) => allowed[index]), blocked: room.blocked, botPermissions: guild.members.me?.permissions.bitfield,
@@ -191,6 +206,8 @@ async function removeRoom(guild: Guild, channelId: string): Promise<void> {
   if (!room) return;
   const channel = guild.channels.cache.get(channelId);
   if (channel?.isVoiceBased() && headcount(channel)) return;
+  if (channel && (waiting.get(channelId) ?? 0) > Date.now()) return;
+  waiting.delete(channelId);
   rooms.delete(channelId);
   renames.delete(channelId);
   await removeAd(guild, room);
@@ -213,22 +230,40 @@ async function tell(hub: VoiceChannel, userId: string, text: string): Promise<vo
   if (note) setTimeout(() => void note.delete().catch(() => undefined), 20_000).unref();
 }
 
-async function createRoom(member: GuildMember, hub: VoiceChannel, config: ModerationConfig): Promise<void> {
-  const { guild } = hub;
+/** Cum a cerut omul camera: intrând pe canalul vocal sau apăsând butonul. */
+type Door = {
+  anchor: Anchor; parentId: string | null;
+  /** Mai vrea camera? Pe canalul vocal, cât timp stă pe el. */
+  wants: () => boolean;
+  say: (text: string) => Promise<void>;
+  /** Pauza dintre camere: canalul vocal o așteaptă, butonul o spune. */
+  patient: boolean;
+  enter: (channel: VoiceChannel) => Promise<unknown>;
+};
+
+const createRoom = (member: GuildMember, hub: VoiceChannel, config: ModerationConfig) => openRoom(member, config, {
+  anchor: hub, parentId: config.voiceRooms.categoryId ?? hub.parentId, patient: true,
+  wants: () => hub.guild.voiceStates.cache.get(member.id)?.channelId === hub.id,
+  say: (text) => tell(hub, member.id, text),
+  enter: (channel) => member.voice.setChannel(channel, "Camera ta e gata"),
+});
+
+async function openRoom(member: GuildMember, config: ModerationConfig, door: Door): Promise<void> {
+  const { guild } = member;
   const settings = config.voiceRooms;
-  const stillWaiting = () => guild.voiceStates.cache.get(member.id)?.channelId === hub.id;
   const key = `${guild.id}:${member.id}`;
-  if (creating.has(key) || !stillWaiting()) return;
+  if (creating.has(key) || !door.wants()) return;
   creating.add(key);
   try {
     const own = [...rooms.values()].find((room) => room.guildId === guild.id && room.ownerId === member.id && guild.channels.cache.has(room.channelId));
-    if (own) { await member.voice.setChannel(own.channelId, "Înapoi în camera lui"); return; }
+    if (own) { await door.enter(guild.channels.cache.get(own.channelId) as VoiceChannel); return; }
 
     const wait = (lastMade.get(key) ?? 0) + settings.cooldownSeconds * 1_000 - Date.now();
+    if (wait > 0 && !door.patient) return await door.say(`⏳ Mai așteaptă ${Math.ceil(wait / 1_000)} secunde până la următoarea cameră.`);
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait).unref());
-    if (!stillWaiting()) return;
+    if (!door.wants()) return;
     if ([...rooms.values()].filter((room) => room.guildId === guild.id).length >= settings.maxRooms) {
-      return await tell(hub, member.id, `sunt deja ${settings.maxRooms} camere deschise. Încearcă puțin mai târziu.`);
+      return await door.say(`sunt deja ${settings.maxRooms} camere deschise. Încearcă puțin mai târziu.`);
     }
 
     const prefs = await store.loadPrefs(guild.id, member.id);
@@ -240,10 +275,10 @@ async function createRoom(member: GuildMember, hub: VoiceChannel, config: Modera
       guests: prefs?.friends ?? [], blocked: prefs?.blocked ?? [],
     };
     const channel = await guild.channels.create({
-      name, type: ChannelType.GuildVoice, parent: hub.parentId, userLimit: prefs?.userLimit ?? settings.defaultLimit,
-      permissionOverwrites: await overwritesFor(hub, draft), reason: `Camera lui ${member.user.tag}`,
+      name, type: ChannelType.GuildVoice, parent: door.parentId, userLimit: prefs?.userLimit ?? settings.defaultLimit,
+      permissionOverwrites: await overwritesFor(door.anchor, draft), reason: `Camera lui ${member.user.tag}`,
     }).catch(async (err: unknown) => {
-      await tell(hub, member.id, "nu am putut face camera. Anunță staff-ul.");
+      await door.say("nu am putut face camera. Anunță staff-ul.");
       throw err;
     });
     const room: VoiceRoom = { ...draft, channelId: channel.id, guildId: guild.id, panelMessageId: null, lfg: null };
@@ -251,10 +286,11 @@ async function createRoom(member: GuildMember, hub: VoiceChannel, config: Modera
     lastMade.set(key, Date.now());
     try {
       await store.saveRoom(room);
-      if (!stillWaiting()) throw new Error("member left before the room was ready");
-      await member.voice.setChannel(channel, "Camera ta e gata");
+      if (!door.wants()) throw new Error("member left before the room was ready");
+      await door.enter(channel);
     } catch (err) {
       logger.info({ err: (err as Error).message, guildId: guild.id }, "Voice room removed before use");
+      waiting.delete(channel.id);
       await removeRoom(guild, channel.id);
       return;
     }
@@ -267,6 +303,44 @@ async function createRoom(member: GuildMember, hub: VoiceChannel, config: Modera
   }
 }
 
+/** „🔊 Creează voice”: pe voce, îl mută direct; altfel îi dă linkul, iar camera îl așteaptă câteva minute. */
+async function makeFromButton(interaction: RoomInteraction, guild: Guild, say: (text: string) => Promise<void>): Promise<void> {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const config = await getConfigCached(guild.id);
+  const settings = config.voiceRooms;
+  const anchor = settings.enabled ? await anchorOf(guild, settings) : null;
+  if (!anchor) return say("⏸️ Camerele sunt oprite acum. Încearcă mai târziu.");
+  const member = await guild.members.fetch(interaction.user.id);
+  if (creating.has(`${guild.id}:${member.id}`)) return say("⏳ Camera ta se face deja.");
+  if (!anchor.permissionsFor(member).has([P.ViewChannel, P.Connect])) return say("🔒 Nu ai voie pe canalele vocale. Dacă nu ești verificat, verifică-te întâi.");
+  const answer = async (content: string, channel: VoiceChannel) => void await interaction.editReply({
+    content, allowedMentions: { parse: [] },
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Intră în cameră").setEmoji("🔊").setURL(`https://discord.com/channels/${guild.id}/${channel.id}`))],
+  });
+  await openRoom(member, config, {
+    anchor, patient: false, wants: () => true, say: (text) => say(text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase())),
+    parentId: settings.categoryId ?? anchor.parentId,
+    enter: async (channel) => {
+      const here = guild.voiceStates.cache.get(member.id)?.channelId;
+      if (here === channel.id) return answer(`🔊 Ești deja în camera ta: <#${channel.id}>.`, channel);
+      if (here && await member.voice.setChannel(channel, "Camera ta e gata").then(() => true, () => false)) return answer(`✅ Te-am mutat în camera ta: <#${channel.id}>.`, channel);
+      if (!headcount(channel)) {
+        const ms = VOICE_WAIT_MINUTES * 60_000;
+        waiting.set(channel.id, Date.now() + ms);
+        setTimeout(() => void removeRoom(guild, channel.id).catch((err: unknown) => logger.warn({ err, channelId: channel.id }, "Unused voice room could not be removed")), ms + 500).unref();
+      }
+      return answer(`✅ Camera ta e gata: <#${channel.id}>\nIntră în **${VOICE_WAIT_MINUTES} minute**, altfel se șterge.`, channel);
+    },
+  });
+}
+
+async function listFromButton(guild: Guild, say: (text: string) => Promise<void>): Promise<void> {
+  const open = publicRooms(guild);
+  await say(open.length
+    ? `**👀 Camere deschise acum**\n${open.map((room) => `${room.locked ? "🔒" : "🔊"} <#${room.id}> · ${room.people}${room.limit ? `/${room.limit}` : ""}${room.game ? ` · caută pentru **${room.game}**` : ""}`).join("\n")}`.slice(0, 1_900)
+    : "Nicio cameră deschisă acum. Fă-o tu pe prima!");
+}
+
 export async function onVoiceRoomState(oldState: VoiceState, newState: VoiceState): Promise<void> {
   if (oldState.channelId === newState.channelId) return;
   const { guild } = newState;
@@ -275,6 +349,7 @@ export async function onVoiceRoomState(oldState: VoiceState, newState: VoiceStat
     if (room?.lfg) scheduleAd(guild, room);
   }
   if (oldState.channelId && rooms.has(oldState.channelId)) await removeRoom(guild, oldState.channelId);
+  if (newState.channelId) waiting.delete(newState.channelId);
   if (!newState.channelId || !newState.member || newState.member.user.bot) return;
   const config = await getConfigCached(guild.id);
   if (!config.voiceRooms.enabled || newState.channelId !== config.voiceRooms.hubChannelId) return;
@@ -396,6 +471,8 @@ async function handle(interaction: RoomInteraction): Promise<void> {
   const guild = interaction.guild;
   if (!guild) return;
   const [, action = "", target] = interaction.customId.split("_");
+  if (action === "make") return makeFromButton(interaction, guild, say);
+  if (action === "list") return listFromButton(guild, say);
   if (action === "join") return joinFromAd(interaction, guild, target ?? "", say);
 
   const room = rooms.get(interaction.channelId ?? "");
@@ -418,7 +495,7 @@ async function handle(interaction: RoomInteraction): Promise<void> {
   // Ce schimbă staff-ul în camera altcuiva nu intră în preferințele proprietarului.
   const savePrefs = async (change: Partial<store.VoicePrefs>) => { if (owner) await store.savePrefs(guild.id, member.id, change); };
   const applyAccess = async (): Promise<void> => {
-    const hub = await hubOf(guild, settings);
+    const hub = await anchorOf(guild, settings);
     if (!hub) throw new RoomError("Canalul „Fă-ți camera” nu mai există, așa că nu pot schimba cine intră. Anunță staff-ul.");
     await channel.permissionOverwrites.set(await overwritesFor(hub, room), "Setările camerei");
     await store.saveRoom(room);
@@ -495,7 +572,7 @@ async function handle(interaction: RoomInteraction): Promise<void> {
 
     const ids = interaction.values.filter((id) => id !== guild.client.user.id);
     if (action === "invite") {
-      const hub = await hubOf(guild, settings);
+      const hub = await anchorOf(guild, settings);
       if (!hub) throw new RoomError("Canalul „Fă-ți camera” nu mai există. Anunță staff-ul.");
       const ok: string[] = [];
       for (const id of ids) if (id !== room.ownerId && await mayEnter(hub, id)) ok.push(id);

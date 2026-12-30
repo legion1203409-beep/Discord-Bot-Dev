@@ -64,7 +64,7 @@ function ThemePicker({ value, busy, disabled, onChange, onWish }: { value: Scrol
   );
 }
 
-const SAMPLES = [["welcome", "Bun venit"], ["podium", "Topuri"], ["ticket", "Tichete"], ["panel", "Panoul de tichete"], ["room", "Camera ta"], ["rulebook", "Regulament"]] as const;
+const SAMPLES = [["welcome", "Bun venit"], ["podium", "Topuri"], ["ticket", "Tichete"], ["panel", "Panoul de tichete"], ["room", "Camera ta"], ["grade", "Avansare în grad"], ["rulebook", "Regulament"]] as const;
 
 export function CardThemePage() {
   const { guildId } = useActiveGuild();

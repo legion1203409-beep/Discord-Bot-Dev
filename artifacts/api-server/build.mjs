@@ -146,6 +146,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   await cp(path.join(artifactDir, "src/bot/announce/gate.py"), path.join(announceDir, "gate.py"));
   await cp(path.join(artifactDir, "src/bot/announce/hall.py"), path.join(announceDir, "hall.py"));
   await cp(path.join(artifactDir, "src/bot/announce/people.py"), path.join(announceDir, "people.py"));
+  await cp(path.join(artifactDir, "src/bot/announce/letters.py"), path.join(announceDir, "letters.py"));
   await cp(path.join(artifactDir, "assets/sali"), path.join(announceDir, "sali"), { recursive: true });
   await cp(path.join(artifactDir, "assets/sali-font.ttf"), path.join(announceDir, "sali-font.ttf"));
   await cp(path.join(artifactDir, "assets/sali-font-license.txt"), path.join(announceDir, "sali-font-license.txt"));

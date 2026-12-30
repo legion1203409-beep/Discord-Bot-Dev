@@ -17,6 +17,7 @@ describe("filmele 3D cu membri", () => {
     ["tichetul fără număr și de alt fel", { kind: "ticket", ...ticket, id: null, type: "altceva" }, 360],
     ["tichetul închis", { kind: "ticket-done", ...ticket, id: 37, duration: "2 h 15 min", stars: 9 }, 360],
     ["cererea respinsă", { kind: "ticket-verdict", ...ticket, verdict: "rejected" }, 360],
+    ["gradul nou", { kind: "grade", name: "ᴀꜱʜ ꕤ", from: "🕳️Străjer Novic", to: "🕯️Străjer al Regatului", avatar: null }, 360],
     ["boostul", { kind: "boost", name: "Ana", count: 12, tier: 2, next: 14, look: "vara", avatar: null }, 400],
     ["boosterii, câți încap", { kind: "boosters", people: people(24), more: 7, look: "vara" }, 640],
     ["un singur booster", { kind: "boosters", people: people(1), more: 0, look: "vara" }, 640],

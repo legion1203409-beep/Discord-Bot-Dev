@@ -397,6 +397,24 @@ export const ModerationConfigSchema = z.object({
     defaultLimit: z.number().int().min(0).max(99).default(0),
     maxRooms: z.number().int().min(1).max(45).default(25),
     cooldownSeconds: z.number().int().min(0).max(600).default(30),
+    /** Categoria în care apar camerele; gol = lângă canalul „Fă-ți camera” sau lângă panou. */
+    categoryId: snowflake.nullable().default(null),
+    /** Panoul cu butonul „Creează voice”; textele goale (null) sunt cele ale botului, iar poza goală e animația. */
+    panelChannelId: snowflake.nullable().default(null),
+    panelTitle: z.string().trim().min(1).max(200).nullable().default(null),
+    panelText: z.string().trim().min(1).max(2_000).nullable().default(null),
+    panelButton: z.string().trim().min(1).max(40).nullable().default(null),
+    panelImageUrl: z.string().trim().max(2_000).regex(/^(|https:\/\/\S+|\/api\/storage\/objects\/[a-zA-Z0-9/_-]+)$/, "Poza trebuie să fie un link https sau o imagine încărcată pe site").default(""),
+  }).prefault({}),
+  // Ghidul staff-ului: ce poate fiecare grad din Staff Hall. Comenzile vin singure din drepturile de mai sus.
+  staffGuide: z.object({
+    channelId: snowflake.nullable().default(null),
+    title: z.string().trim().min(1).max(200).nullable().default(null),
+    text: z.string().trim().min(1).max(1_000).nullable().default(null),
+    /** Ce face fiecare grad, după id-ul categoriei din Staff Hall. */
+    duties: z.record(z.string().regex(/^[a-z0-9-]{1,24}$/), z.string().trim().max(200)).default({}),
+    tips: z.string().trim().max(700).nullable().default(null),
+    imageUrl: z.string().trim().max(2_000).regex(/^(|https:\/\/\S+|\/api\/storage\/objects\/[a-zA-Z0-9/_-]+)$/, "Poza trebuie să fie un link https sau o imagine încărcată pe site").default(""),
   }).prefault({}),
   // Mulțumiri: /multumesc dă un punct de respect celui care a ajutat.
   thanks: z.object({

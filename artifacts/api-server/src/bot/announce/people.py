@@ -165,6 +165,15 @@ def left(data):
     return hall.draw("leave", "", "", theme, text=text, live=faces("leave", [portrait(data.get("avatar"), name, hall.MEMBERS["leave"])]))
 
 
+def promoted(data):
+    """Cineva din staff a urcat: mantia i se schimbă și primește coroana."""
+    from cards import label
+    theme, name = data.get("theme") or REALM, label(data.get("name"), "Un membru")
+    before = label(data.get("from"))
+    text = greeting(name, "A urcat în grad!", f"Până azi: {before}" if before and before != "Membru" else "Bine ai venit în echipă!", label(data.get("to"), "Staff"), theme)
+    return hall.draw("grad", "", "", theme, text=text, live=faces("grad", [portrait(data.get("avatar"), name, hall.MEMBERS["grad"])]))
+
+
 METALS = ((255, 214, 124), (222, 230, 244), (242, 172, 118))
 
 

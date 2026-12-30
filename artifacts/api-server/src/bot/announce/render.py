@@ -10,10 +10,12 @@ import json
 import math
 import random
 import sys
-import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from letters import tidy  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps  # noqa: E402
 
 W, H = 1040, 320
 GOLD = (243, 208, 142)
@@ -111,9 +113,8 @@ def text_layer(title, kicker):
 
 
 def plain(text):
-    """Fără emoji: fontul nu le are, iar pe banner ar apărea ca pătrățele."""
-    kept = "".join(ch for ch in text if ord(ch) < 0x2000 or ch in "–—„”“’…")
-    return " ".join(kept.split())
+    """Doar litere pe care fonturile le au: emoji și semnele rare ar apărea ca pătrățele."""
+    return tidy(text)
 
 
 def picture(encoded, size):
@@ -158,7 +159,7 @@ def fitted(draw, text, name, size, smallest, width):
 def rank_layer(data, up):
     accent = GOLD if up else (176, 184, 200)
     line = (150, 110, 50) if up else (92, 98, 114)
-    label = lambda key: plain(unicodedata.normalize("NFKC", str(data.get(key) or "")))
+    label = lambda key: plain(data.get(key))
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
     cx, cy, radius = 180, 160, 92

@@ -43,6 +43,7 @@ const VoiceRoomsPage = lazy(() => import("./pages/moderation/panel/voice-rooms")
 const FazanPage = lazy(() => import("./pages/moderation/panel/fazan").then((module) => ({ default: module.FazanPage })));
 const SuggestionsPage = lazy(() => import("./pages/moderation/panel/suggestions").then((module) => ({ default: module.SuggestionsPage })));
 const AchievementsPage = lazy(() => import("./pages/moderation/panel/achievements").then((module) => ({ default: module.AchievementsPage })));
+const StaffGuidePage = lazy(() => import("./pages/moderation/panel/staff-guide").then((module) => ({ default: module.StaffGuidePage })));
 const StaffActivityPage = lazy(() => import("./pages/moderation/panel/staff-activity").then((module) => ({ default: module.StaffActivityPage })));
 const AssistantPage = lazy(() => import("./pages/moderation/panel/assistant").then((module) => ({ default: module.AssistantPage })));
 const BotHealthPage = lazy(() => import("./pages/moderation/panel/bot-health").then((module) => ({ default: module.BotHealthPage })));
@@ -218,6 +219,7 @@ function ModerationApp() {
           <Route path="/activitate-staff" component={StaffActivityPage} />
           <Route path="/asistent-ai" component={AssistantPage} />
           <Route path="/staff" component={StaffBoardPage} />
+          <Route path="/ghid-staff" component={StaffGuidePage} />
           <Route path="/voce" component={VoiceAiPage} />
           <Route path="/promovare" component={PromoPanelPage} />
           <Route path="/director" component={DirectorPanelPage} />

@@ -5,7 +5,12 @@ import json
 import sys
 import warnings
 
+from pathlib import Path
+
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "announce"))
+from letters import tidy  # noqa: E402
 from sprites import asset_path, thin_bar_frames, write_preview_sprites
 
 Image.MAX_IMAGE_PIXELS = 20_000_000
@@ -70,10 +75,10 @@ def member_identity(payload, layout=None):
     else:
         draw.ellipse((avatar_x, avatar_y, avatar_x + avatar_size - 1, avatar_y + avatar_size - 1),
                      fill=(73, 43, 29, 255), outline=(224, 135, 60, 255), width=max(1, round(scale)))
-        initial = str(member.get("name", "M")).strip()[:1] or "M"
+        initial = tidy(member.get("name"))[:1] or "M"
         draw.text((avatar_x + avatar_size / 2, avatar_y + avatar_size / 2), initial,
                   font=name_font, anchor="mm", fill=(255, 234, 212, 255))
-    name = str(member.get("name") or "Membru").replace("\n", " ").replace("\r", " ")[:200]
+    name = (tidy(member.get("name")) or "Membru")[:200]
     text_x = left + round(82 * scale)
     text_right = left + width - round(18 * scale)
     while draw.textlength(name, font=name_font) > text_right - text_x and len(name) > 1:

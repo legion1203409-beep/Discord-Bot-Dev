@@ -93,9 +93,10 @@ router.get("/discord/rooms", async (req, res) => {
   try {
     const { voiceRooms } = await getConfigCached(GUILD_ID);
     const guild = getBotClient()?.guilds.cache.get(GUILD_ID);
-    const enabled = Boolean(voiceRooms.enabled && voiceRooms.hubChannelId && guild);
+    const door = voiceRooms.panelChannelId ?? voiceRooms.hubChannelId;
+    const enabled = Boolean(voiceRooms.enabled && door && guild);
     res.set("Cache-Control", "public, max-age=10").status(200).json({
-      enabled, hubUrl: enabled ? `https://discord.com/channels/${GUILD_ID}/${voiceRooms.hubChannelId}` : null, rooms: enabled ? publicRooms(guild!) : [],
+      enabled, hubUrl: enabled ? `https://discord.com/channels/${GUILD_ID}/${door}` : null, rooms: enabled ? publicRooms(guild!) : [],
     });
   } catch (err) {
     req.log.error({ err }, "Failed to read the open voice rooms");

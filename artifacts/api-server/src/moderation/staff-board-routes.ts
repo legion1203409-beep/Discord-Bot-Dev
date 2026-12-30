@@ -10,6 +10,8 @@ import { STAFF_BOARD_LIMITS, normalizeStaffBoardConfig } from "../bot/staff-boar
 import { staffBoard as defaultBoard, type StaffBoard, type StaffBoardResult } from "../bot/staff-board";
 
 export interface StaffBoardRouteDeps {
+  /** După salvare: ce mai depinde de gradele de aici. */
+  onSaved?: (guildId: string) => void;
   asyncRoute: (handler: (req: AuthenticatedRequest, res: Response) => Promise<void>) => RequestHandler;
   parse: <T extends z.ZodTypeAny>(schema: T, value: unknown) => z.infer<T>;
   snowflake: z.ZodType<string>;
@@ -81,6 +83,8 @@ export function registerStaffBoardRoutes(router: Router, deps: StaffBoardRouteDe
     // Panoul deja publicat se reface pe loc; unul nou se publică din buton.
     const updated = saved.enabled && saved.messageId ? await board.publish(guildId) : null;
     await audit({ guildId, actorId: session.userId, eventType: "staff_board.saved", targetType: "guild", targetId: guildId, detail: { enabled: saved.enabled, channelId: saved.channelId } }).catch(() => undefined);
+    // Ghidul staff-ului are aceleași grade.
+    deps.onSaved?.(guildId);
     noStore(res).json({ ...(await board.info(guildId)), panelUpdate: updated && !updated.ok ? updated.error : null });
   }));
 

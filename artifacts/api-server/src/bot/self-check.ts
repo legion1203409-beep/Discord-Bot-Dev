@@ -57,6 +57,8 @@ export function watchedChannels(guildId: string, c: ModerationConfig): Watched[]
   add(Boolean(c.memberWatch.channelId), "Alertele de observație", "/raportari", c.memberWatch.channelId);
   add(c.fazan.enabled, "Fazan", "/fazan", c.fazan.channelId);
   add(c.voiceRooms.enabled, "Camera ta", "/camere", c.voiceRooms.hubChannelId, true);
+  add(c.voiceRooms.enabled, "Panoul „Creează voice”", "/camere", c.voiceRooms.panelChannelId);
+  add(true, "Ghidul staff-ului", "/ghid-staff", c.staffGuide.channelId);
   add(c.voiceRooms.enabled, "Caut coechipieri", "/camere", c.voiceRooms.lfgChannelId);
   add(c.appeals.enabled, "Contestații de ban", "/sanctiuni/contestatii", c.appeals.channelId);
   add(c.banEvasion.enabled, "Ocolire ban", "/sanctiuni/ocolire-ban", c.banEvasion.alertChannelId);

@@ -19,18 +19,18 @@ TITLE, SERIF = "sali-font.ttf", "announce-font-serif.ttf"
 # Culoarea titlului în fiecare sală.
 TONES = {
     "general": (255, 160, 100), "staff": (255, 196, 92), "partnership": (128, 188, 255), "help_report": (116, 232, 170), "appeal": (198, 160, 255),
-    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92), "invite": (132, 228, 238), "idea": (255, 214, 104),
+    "verify": (255, 178, 116), "rules": (255, 184, 104), "penalty": (255, 120, 92), "invite": (132, 228, 238), "idea": (255, 214, 104), "camera": (180, 172, 255), "ghid": (255, 200, 110),
     "respect": (255, 176, 120), "chat": (134, 192, 255), "voice": (202, 164, 255), "ads": (255, 200, 98), "safety": (122, 236, 178), "crown": (255, 208, 100),
     "ticket": (255, 160, 100), "partner": (128, 188, 255), "profile": (255, 152, 188), "eye": (255, 140, 96), "dice": (186, 240, 126),
     "scroll": (255, 188, 120), "hourglass": (246, 210, 116), "lantern": (116, 232, 170),
 }
 # Sălile cu lumină caldă; pe un server cu altă temă iau culoarea ei. Aceeași listă e în card-theme.ts.
-WARM = {"general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass"}
+WARM = {"general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass", "ghid"}
 # Filmele cu membri (people.py): culoarea titlului și care dintre ele au lumină caldă.
 MEMBERS = {
-    "join": (255, 200, 116), "leave": (188, 208, 246), "podium": (255, 204, 112), "bilet": (255, 204, 112), "bilet-trist": (255, 204, 112), "vestea": (255, 204, 112), "nivel": (255, 204, 112), "boost": (255, 164, 226), "boosteri": (255, 164, 226),
+    "join": (255, 200, 116), "leave": (188, 208, 246), "podium": (255, 204, 112), "bilet": (255, 204, 112), "bilet-trist": (255, 204, 112), "vestea": (255, 204, 112), "nivel": (255, 204, 112), "boost": (255, 164, 226), "boosteri": (255, 164, 226), "grad": (255, 204, 112),
 }
-MEMBERS_WARM = {"join", "podium", "bilet", "bilet-trist", "vestea"}
+MEMBERS_WARM = {"join", "podium", "bilet", "bilet-trist", "vestea", "grad"}
 # Sălile în care se schimbă lumina: între cele două momente filmul are altă paletă, că 256 de culori nu ajung pentru amândouă.
 SHIFTS = {"idea": (0.52, 0.955)}
 # De la ce schimbare de lumină se redesenează un punct. Imaginile înalte iartă mai puțin: altfel GIF-ul trece de cât primește Discord.

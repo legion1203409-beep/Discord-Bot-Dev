@@ -35,7 +35,7 @@ export async function loadCardTheme(guildId: string): Promise<ScrollTheme> {
 }
 
 /** Sălile cu lumină caldă iau culoarea temei; celelalte o păstrează pe a lor. Aceeași listă e în announce/hall.py. */
-const WARM_HALLS = new Set(["general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass"]);
+const WARM_HALLS = new Set(["general", "staff", "verify", "rules", "respect", "ads", "crown", "ticket", "profile", "eye", "scroll", "hourglass", "ghid"]);
 /** Culoarea mesajului sub o sală, când serverul are altă temă; null = sala rămâne cu a ei. */
 export async function hallColor(guildId: string, scene: string): Promise<string | null> {
   if (!WARM_HALLS.has(scene)) return null;
@@ -94,6 +94,7 @@ export const THEME_SAMPLES = {
   ticket: { kind: "ticket", id: 128, type: "staff", label: "Aplicație de staff", name: "Ana", avatar: null },
   panel: { kind: "hall", scene: "general", title: "Deschide un tichet" },
   room: { kind: "room", name: "Camera Anei", owner: "Ana", state: "open", limit: 5, avatar: null },
+  grade: { kind: "grade", name: "Ana", from: "Trial Helper", to: "Helper", avatar: null },
   rulebook: { kind: "hall", scene: "respect", number: "I", title: "Respectul" },
 } as const;
 export type ThemeSample = keyof typeof THEME_SAMPLES;

@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { apiFetchWithMeta, useActiveGuild } from "../../../hooks/use-moderation-api";
 import { PanelContext, usePanel } from "./context";
 import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
+import { Drawn } from "./card-theme";
 import { ChannelField, Fields, Fld, Ico, NumField, Note, SectionCard, Seg, Spinner, SwitchField, cx, roleOptions } from "./fields";
 import {
   STAFF_ACTIVITY_SECTIONS, DEMOTE_TEXTS, PROMOTE_TEXTS, STANDING_LABEL, actionText, agoText, deltaText, missingText, nextText, promotions, whenText, keepOf, keepProgress, moveRank, newRank, periodLabel, promoteOf, requirementText,
@@ -392,6 +393,7 @@ function ActivityCard() {
 function AnnounceCard() {
   const [settings, set] = useSettings();
   const { channels } = usePanel();
+  const { guildId } = useActiveGuild();
   return (
     <SectionCard title="Anunțul după aprobare" small="botul îi dă tag membrului" testId="staff-announce">
       <Fields>
@@ -400,7 +402,12 @@ function AnnounceCard() {
           hint="După ce aprobi, botul scrie aici și îi dă tag membrului. Gol = fără anunț."
           value={settings.announceChannelId ?? null} channels={channels} onChange={(next) => set(["announceChannelId"], next)}
         />
-        <SwitchField label="Imagine făcută automat" hint="Sub mesaj apare un banner animat cu avatarul membrului, sigla serverului și gradul vechi → gradul nou." checked={settings.announceImage !== false} onChange={(v) => set(["announceImage"], v)} testId="staff-announce-image" />
+        <SwitchField label="Imagine făcută automat" hint="Când urcă: omulețul 3D cu poza lui își schimbă mantia și primește coroana. Când coboară: un banner sobru, cu gradul vechi → gradul nou." checked={settings.announceImage !== false} onChange={(v) => set(["announceImage"], v)} testId="staff-announce-image" />
+        {settings.announceImage !== false && guildId ? (
+          <div className="pn-wide" data-testid="staff-announce-preview">
+            <Drawn src={`/api/moderation/guilds/${guildId}/card-theme/sample?sample=grade`} alt="Imaginea de la avansarea în grad"><p className="pn-fh"><Spinner /> Se desenează imaginea de la urcare…</p></Drawn>
+          </div>
+        ) : null}
         <Fld label="Mesajul când urcă" wide htmlFor="sa-promote-msg" hint="{membru} = tag, {grad} = gradul nou, {gradVechi} = gradul de dinainte. Gol = nu anunță urcările.">
           <textarea id="sa-promote-msg" className="pn-inp sa-msg" rows={6} maxLength={1500} value={settings.promoteMessage ?? ""} onChange={(event) => set(["promoteMessage"], event.target.value)} />
           <button type="button" className="pn-btn-ghost pn-btn-sm" data-testid="staff-promote-text" onClick={() => set(["promoteMessage"], nextText(PROMOTE_TEXTS, settings.promoteMessage ?? ""))}><Ico name="refresh" />Alt text</button>
