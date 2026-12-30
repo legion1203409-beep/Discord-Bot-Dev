@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allianceAnnouncementText, longField } from "../ticket-ui";
+import { allianceAnnouncementText, longField, partnershipEditModal, ticketModal, ticketQuestionModal } from "../ticket-ui";
 
 describe("long partnership descriptions", () => {
   it("are split into several fields of at most 1024 characters, without losing text", () => {
@@ -9,6 +9,16 @@ describe("long partnership descriptions", () => {
     expect(fields.every((field) => field.value.length <= 1024)).toBe(true);
     expect(fields[1]!.name).toContain("continuare");
     expect(fields.map((field) => field.value).join("\n")).toBe(text);
+  });
+
+  it("cere între 200 și 1500 de caractere de la partener, dar staff-ul poate modifica liber", () => {
+    const field = (modal: { toJSON(): unknown } | null, id: string) => (modal!.toJSON() as { components: Array<{ components: Array<{ custom_id: string; min_length?: number; max_length?: number; placeholder?: string }> }> }).components.flatMap((row) => row.components).find((item) => item.custom_id === id)!;
+    for (const own of [field(ticketQuestionModal("partnership", "description"), "answer"), field(ticketModal("partnership"), "partnership_description")]) {
+      expect(own).toMatchObject({ min_length: 200, max_length: 1_500 });
+      expect(own.placeholder).toContain("200");
+    }
+    expect(field(ticketQuestionModal("partnership", "offer"), "answer").min_length).toBeUndefined();
+    expect(field(partnershipEditModal("1", { description: "scurt" }), "alliance_description").min_length).toBeUndefined();
   });
 
   it("keep up to 2000 characters in the announcement", () => {

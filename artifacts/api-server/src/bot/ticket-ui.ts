@@ -138,6 +138,10 @@ const DISCORD_SHORT_INPUT_MAX_LENGTH = 200;
 const DISCORD_PARAGRAPH_INPUT_MAX_LENGTH = 900;
 /** Descrierea serverului la parteneriate poate fi mai lungă: încape în anunț (max 4000) și pe site. */
 const PARTNERSHIP_DESCRIPTION_MAX_LENGTH = 4_000; // cât permite Discord într-o căsuță de formular
+/** Cât scrie cel care cere alianța: destul ca anunțul să nu fie gol, dar să încapă mereu în cardul 3D. Staff-ul poate modifica liber. */
+const PARTNER_DESCRIPTION = { min: 200, max: 1_500, text: "Între 200 și 1.500 de caractere." };
+const isPartnerDescription = (kind: OracleTicketKind, question: TicketQuestion) =>
+  kind === "partnership" && Boolean(question.multiline) && (question.key === "description" || /descrier/i.test(question.label));
 const DISCORD_MODAL_PLACEHOLDER_MAX_LENGTH = 100;
 const DISCORD_MODAL_LABEL_MAX_LENGTH = 45;
 const DISCORD_MESSAGE_MAX_LENGTH = 2000;
@@ -338,7 +342,8 @@ function ticketFlow(guildId: string | null | undefined, kind: OracleTicketKind):
 
 function ticketQuestions(guildId: string | null | undefined, kind: OracleTicketKind): TicketQuestion[] {
   const flow = ticketFlow(guildId, kind);
-  return flow.mode === "custom" ? flow.questions : TICKET_QUESTIONS[kind];
+  const questions = flow.mode === "custom" ? flow.questions : TICKET_QUESTIONS[kind];
+  return questions.map((question) => isPartnerDescription(kind, question) ? { ...question, description: `${question.description}\n✍️ ${PARTNER_DESCRIPTION.text}` } : question);
 }
 
 /** Întrebările, una sub alta: „**1.** Nume”, cu explicația dedesubt dacă încape. */
@@ -1211,9 +1216,11 @@ export function ticketModal(kind: OracleTicketKind): ModalBuilder {
             input(
               "partnership_description",
               "Descrierea serverului",
-              "Tematică, comunitate și ce oferiți, fără link aici",
+              `${PARTNER_DESCRIPTION.text} Tematică, comunitate și ce oferiți, fără link.`,
               TextInputStyle.Paragraph,
-            ),
+              true,
+              PARTNER_DESCRIPTION.max,
+            ).setMinLength(PARTNER_DESCRIPTION.min),
           ]
         : [
             input("help_type", "Tipul solicitării", "Ajutor tehnic sau raportare membru"),
@@ -2080,14 +2087,16 @@ export function ticketQuestionModal(
 ): ModalBuilder | null {
   const question = ticketQuestion(kind, key, guildId);
   if (!question) return null;
+  const limited = isPartnerDescription(kind, question);
   const field = input(
     "answer",
     question.label.slice(0, 45),
-    question.placeholder,
+    limited ? `${PARTNER_DESCRIPTION.text} ${question.placeholder}` : question.placeholder,
     question.multiline ? TextInputStyle.Paragraph : TextInputStyle.Short,
     question.required !== false,
-    ...(kind === "partnership" && question.multiline && (question.key === "description" || /descrier/i.test(question.label)) ? [PARTNERSHIP_DESCRIPTION_MAX_LENGTH] : []),
+    ...(limited ? [PARTNER_DESCRIPTION.max] : []),
   );
+  if (limited) field.setMinLength(PARTNER_DESCRIPTION.min);
   const caseId = kind === "appeal" && channelId && isAppealCaseQuestion(question) ? appealCasePrefill.get(channelId) : undefined;
   if (caseId) field.setValue(caseId);
 
