@@ -55,12 +55,12 @@ function Module() {
         <Fields>
           <SwitchField
             label="Fazan pornit" testId="fazan-enabled"
-            hint="Membrii pot porni jocul cu /fazan pe canalul ales, iar botul îl poate porni și singur."
+            hint="Membrii pornesc jocul cu butonul din canal sau cu /fazan, iar botul îl poate porni și singur."
             checked={Boolean(settings.enabled)} onChange={(next) => set(path("enabled"), next)}
           />
           <ChannelRow
             label="Canalul de fazan" destination="fazan.channel" path={["fazan", "channelId"]}
-            hint="Poate fi chatul general, ca jocul să apară printre conversații, sau un canal doar pentru fazan (Creează îl face cu tot ce trebuie)."
+            hint="Creează îl face în categoria „Arena jocurilor”, cu explicația și butonul de pornire fixate. Poate fi și chatul general."
           />
           <SwitchField
             label="Cuvintele verificate de AI" testId="fazan-ai"

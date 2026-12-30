@@ -117,6 +117,7 @@ export const HUB_HALLS: readonly HubHall[] = [
       { id: "prophecy", title: "Profeții", text: "/profetie și profeția zilei.", href: "/oracol/profetii", icon: "moon", keywords: "profetie profetia zilei", flag: bot((b) => Boolean(b.oracle?.prophecy?.commandEnabled || b.oracle?.prophecy?.daily?.enabled)) },
       { id: "voice-ai", title: "AI Voice Assistant", text: "Oracolul vorbește în canalele vocale.", href: "/voce", icon: "waves", keywords: "voce vocal voice transcriere rezumat voiceai asistent microfon", ...own },
       { id: "fazan", title: "Fazan", text: "Jocul de cuvinte pe chat, cu botul arbitru.", href: "/fazan", icon: "msgx", keywords: "fazan joc cuvinte chat litere", flag: cfg((c) => Boolean(c.fazan?.enabled)) },
+      { id: "candle", title: "Lumânarea", text: "Spânzurătoarea cu lumânare 3D: tot chatul ghicește cuvântul.", href: "/lumanarea", icon: "msgx", keywords: "lumanarea spanzuratoarea joc cuvant litere ghiceste chat", flag: cfg((c) => Boolean(c.lumanare?.enabled)) },
     ],
   },
   {

@@ -40,6 +40,7 @@ const CardThemePage = lazy(() => import("./pages/moderation/panel/card-theme").t
 const RulebookPage = lazy(() => import("./pages/moderation/panel/rulebook").then((module) => ({ default: module.RulebookPage })));
 const ThanksPage = lazy(() => import("./pages/moderation/panel/thanks").then((module) => ({ default: module.ThanksPage })));
 const VoiceRoomsPage = lazy(() => import("./pages/moderation/panel/voice-rooms").then((module) => ({ default: module.VoiceRoomsPage })));
+const CandlePage = lazy(() => import("./pages/moderation/panel/candle").then((module) => ({ default: module.CandlePage })));
 const FazanPage = lazy(() => import("./pages/moderation/panel/fazan").then((module) => ({ default: module.FazanPage })));
 const SuggestionsPage = lazy(() => import("./pages/moderation/panel/suggestions").then((module) => ({ default: module.SuggestionsPage })));
 const AchievementsPage = lazy(() => import("./pages/moderation/panel/achievements").then((module) => ({ default: module.AchievementsPage })));
@@ -215,6 +216,7 @@ function ModerationApp() {
           <Route path="/tema-poze" component={CardThemePage} />
           <Route path="/camere" component={VoiceRoomsPage} />
           <Route path="/fazan" component={FazanPage} />
+          <Route path="/lumanarea" component={CandlePage} />
           <Route path="/teme-sezon" component={SeasonThemesPage} />
           <Route path="/activitate-staff" component={StaffActivityPage} />
           <Route path="/asistent-ai" component={AssistantPage} />

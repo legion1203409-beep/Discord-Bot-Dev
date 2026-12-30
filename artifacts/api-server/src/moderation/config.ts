@@ -443,6 +443,26 @@ export const ModerationConfigSchema = z.object({
     /** AI-ul verifică dacă e un cuvânt românesc adevărat. */
     aiCheck: z.boolean().default(true),
   }).prefault({}),
+  // Lumânarea: tot canalul ghicește un cuvânt, literă cu literă, până nu se topește lumânarea.
+  lumanare: z.object({
+    enabled: z.boolean().default(false),
+    channelId: snowflake.nullable().default(null),
+    /** Botul pornește singur jocul când e lume pe canal. */
+    autoStart: z.boolean().default(true),
+    maxPerDay: z.number().int().min(0).max(10).default(3),
+    /** Între ce ore poate porni singur (ora României); sfârșitul nu e inclus. */
+    startHour: z.number().int().min(0).max(23).default(12),
+    endHour: z.number().int().min(0).max(23).default(23),
+    /** Câte secunde fără nicio încercare până se stinge singură. */
+    idleSeconds: z.number().int().min(60).max(1_800).default(300),
+    xpWinner: z.number().int().min(0).max(1_000).default(40),
+    /** Pentru fiecare dintre ceilalți care au găsit măcar o literă. */
+    xpHelper: z.number().int().min(0).max(500).default(10),
+    /** La câte jocuri pe zi poate lua XP un membru. */
+    xpGamesPerDay: z.number().int().min(1).max(100).default(10),
+    /** Cuvintele serverului: „cuvânt” sau „cuvânt | indiciu”. */
+    words: z.array(z.string().trim().min(1).max(100)).max(200).default([]),
+  }).prefault({}),
   // 7. Audit
   audit: z.object({
     enabled: z.boolean().default(false),

@@ -2817,6 +2817,7 @@ const CONFIG_CHANNEL_DESTINATIONS = [
   "suggestions.staff",
   "suggestions.post",
   "fazan.channel",
+  "lumanare.channel",
   "voiceRooms.hub",
   "voiceRooms.lfg",
   "voiceRooms.panel",
@@ -2864,18 +2865,11 @@ router.post("/guilds/:guildId/config/channels", asyncRoute(async (req, res) => {
       config = voice ? { ...config, voiceRooms: { ...config.voiceRooms, panelChannelId: made.id } } : { ...config, staffGuide: { ...config.staffGuide, channelId: made.id } };
       channel = { key: destination, id: made.id, name: made.name, type: "text" };
       created = made.created;
-    } else if (destination === "fazan.channel") {
-      const existing = config.fazan.channelId ? guild.channels.cache.get(config.fazan.channelId) : null;
-      const made = existing && existing.type === ChannelType.GuildText
-        ? { id: existing.id, name: existing.name, created: false }
-        : await guild.channels.create({
-            name: "🐦・fazan",
-            type: ChannelType.GuildText,
-            topic: "Fazan: un cuvânt care începe cu ultimele 2 litere ale celui de dinainte. Pornește cu /fazan.",
-            rateLimitPerUser: 2,
-            reason: "Canalul de fazan, creat din panou",
-          }).then((created) => ({ id: created.id, name: created.name, created: true }));
-      config = { ...config, fazan: { ...config.fazan, channelId: made.id } };
+    } else if (destination === "fazan.channel" || destination === "lumanare.channel") {
+      const { provisionGameChannel } = await import("../bot/chat-games");
+      const game = destination === "fazan.channel" ? "fazan" : "lumanare";
+      const made = await provisionGameChannel(guild, game, config);
+      config = { ...config, [game]: { ...config[game], channelId: made.id } };
       channel = { key: destination, id: made.id, name: made.name, type: "text" };
       created = made.created;
     } else if (destination === "suggestions.post") {

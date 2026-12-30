@@ -92,6 +92,8 @@ import { noteMapMessage } from "./kingdom-map";
 import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
+import { handleCandleMessage, handleCandleStart, setCandleXp } from "./candle";
+import { handleGameButton } from "./chat-games";
 import {
   handleAllianceTagChoice,
   handleTicketButton,
@@ -713,6 +715,9 @@ const slashCommands = [
     .setName("fazan")
     .setDescription("🐦 Pornește un joc de fazan pe canalul de fazan."),
   new SlashCommandBuilder()
+    .setName("lumanarea")
+    .setDescription("🕯️ Spânzurătoarea cu lumânare: ghiciți împreună un cuvânt."),
+  new SlashCommandBuilder()
     .setName("multumesc")
     .setDescription("💌 Mulțumește-i cuiva care te-a ajutat: primește un punct de respect.")
     .addUserOption((option) => option.setName("membru").setDescription("Cui îi mulțumești").setRequired(true))
@@ -997,6 +1002,7 @@ async function awardBonusXp(guildId: string, userId: string, amount: number, mem
   await afterActivityAward(botClient, guildId, userId, award, member, config);
 }
 setFazanXp(awardBonusXp);
+setCandleXp(awardBonusXp);
 setThanksXp(awardBonusXp);
 setTreasureXp(awardBonusXp);
 
@@ -5449,6 +5455,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );
+    void handleCandleMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Candle message handling failed"),
+    );
     void handleFazanMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
     );
@@ -5773,6 +5782,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "multumesc") dispatch(handleThanksCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "lumanarea") dispatch(handleCandleStart(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "profetie") dispatch(handleProfetie(interaction));
@@ -5795,6 +5805,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       const customId = interaction.customId;
       if (customId.startsWith("selffix_")) {
         dispatch(handleSelfFixButton(interaction as ButtonInteraction));
+        return;
+      }
+      if (customId.startsWith("game_")) {
+        dispatch(handleGameButton(interaction as ButtonInteraction));
         return;
       }
       if (customId.startsWith("home_")) {
@@ -6238,6 +6252,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );
+    void handleCandleMessage(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Candle message handling failed"),
+    );
     void handleFazanMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Fazan message handling failed"),
     );
@@ -6466,6 +6483,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           "realizari",
           "sugestie",
           "fazan",
+          "lumanarea",
           "multumesc",
           "topinvitatii",
           "topactivi",
@@ -6492,6 +6510,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
           interaction.customId.startsWith("council_") ||
           interaction.customId.startsWith("staffrank_") ||
           interaction.customId.startsWith("heat_") ||
+          interaction.customId.startsWith("game_") ||
           interaction.customId.startsWith("selffix_") ||
           interaction.customId.startsWith("falsealarm_") ||
           interaction.customId.startsWith("report_") ||
@@ -6540,6 +6559,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "sugestie") dispatch(handleSuggestionCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "multumesc") dispatch(handleThanksCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "fazan") dispatch(handleFazanCommand(interaction as ChatInputCommandInteraction));
+      if (interaction.commandName === "lumanarea") dispatch(handleCandleStart(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "topinvitatii") dispatch(handleInviteTopCommand(interaction as ChatInputCommandInteraction, statsDay()));
       if (interaction.commandName === "topactivi") dispatch(handleActiveTopCommand(interaction as ChatInputCommandInteraction));
       if (interaction.commandName === "inventar") dispatch(handleInventar(interaction));
@@ -6564,7 +6584,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
       if (interaction.commandName === "stopai") dispatch(handleStopAI(interaction));
       if (interaction.commandName === "startai") dispatch(handleStartAI(interaction));
     } else if (interaction.isButton()) {
-      dispatch(interaction.customId.startsWith("selffix_") ? handleSelfFixButton(interaction as ButtonInteraction) : interaction.customId.startsWith("home_") ? handleHomeButton(interaction as ButtonInteraction) : handleButton(interaction as ButtonInteraction));
+      dispatch(interaction.customId.startsWith("selffix_") ? handleSelfFixButton(interaction as ButtonInteraction) : interaction.customId.startsWith("home_") ? handleHomeButton(interaction as ButtonInteraction) : interaction.customId.startsWith("game_") ? handleGameButton(interaction as ButtonInteraction) : handleButton(interaction as ButtonInteraction));
     } else if (interaction.isStringSelectMenu()) {
       let handled = false;
       if (interaction.customId === "leaderboard_profile_select") {

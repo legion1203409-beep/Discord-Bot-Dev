@@ -10,20 +10,20 @@
  * Jocul ține doar în memorie: la o repornire a botului, jocul în curs se pierde.
  */
 import { CRIMSON } from "./brand";
-import { EmbedBuilder, MessageFlags, type ChatInputCommandInteraction, type GuildMember, type Message, type TextBasedChannel } from "discord.js";
+import { EmbedBuilder, MessageFlags, type GuildMember, type Message, type TextBasedChannel } from "discord.js";
 import { logger } from "../lib/logger";
 import { resilientOpenAI } from "../lib/openai-resilient";
 import type { ModerationConfig } from "../moderation/config";
 import {
   FAZAN_START_WORDS, applyFazanMove, asFazanWord, checkFazanMove, fazanEnding, fazanRejectText, fazanStandings,
-  inHourWindow, newFazanState, normalizeWord, type FazanState,
+  newFazanState, normalizeWord, type FazanState,
 } from "./fazan-core";
 import { getConfig } from "./moderation/engine";
 import { avatarOf, canAttach, renderCard } from "./cards";
 import { getConfigCached } from "./config-cache";
+import { autoStartNow, freeChannel, gameOn, playRow, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
 
 type Settings = ModerationConfig["fazan"];
-export type FazanXp = (guildId: string, userId: string, amount: number, member: GuildMember | null) => Promise<void>;
 
 type Game = {
   guildId: string;
@@ -38,25 +38,12 @@ type Game = {
 };
 
 const games = new Map<string, Game>();
-/** guild → { zi, câte jocuri a pornit botul singur } */
-const autoStarts = new Map<string, { day: string; count: number }>();
-/** canal → ultimele mesaje (timp, autor), ca să știm dacă e lume pe chat. */
-const recent = new Map<string, Array<{ at: number; userId: string }>>();
-const lastEnded = new Map<string, number>();
 /** Cuvinte deja verificate de AI. */
 const wordCache = new Map<string, boolean>();
 
-let xp: FazanXp = async () => undefined;
-export function setFazanXp(award: FazanXp): void {
+let xp: GameXp = async () => undefined;
+export function setFazanXp(award: GameXp): void {
   xp = award;
-}
-
-const TIME_ZONE = process.env.DISCORD_STATS_TIMEZONE || "Europe/Bucharest";
-function localHour(now = new Date()): number {
-  return Number(new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, hour: "2-digit", hourCycle: "h23" }).format(now)) % 24;
-}
-function localDay(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(now);
 }
 
 /** Întreabă AI-ul dacă e un cuvânt românesc. Fără AI sau la eroare: îl acceptăm, ca jocul să nu se blocheze. */
@@ -131,12 +118,12 @@ function armTimer(game: Game, channel: TextBasedChannel) {
 async function finish(game: Game, channel: TextBasedChannel) {
   if (games.get(game.channelId) !== game) return;
   games.delete(game.channelId);
-  lastEnded.set(game.channelId, Date.now());
+  freeChannel(game.channelId, "fazan");
   if (game.timer) clearTimeout(game.timer);
   const winnerId = game.state.lastAuthorId;
   const standings = fazanStandings(game.state).slice(0, 5);
   if (!winnerId) {
-    await sendTo(channel, { content: `🐦 Nimeni n-a continuat după **${game.state.current.toUpperCase()}**. Jocul s-a terminat; poate data viitoare!` });
+    await sendTo(channel, { content: `🐦 Nimeni n-a continuat după **${game.state.current.toUpperCase()}**. Jocul s-a terminat; poate data viitoare!`, components: [playRow("fazan", "Încă un joc")] });
     return;
   }
   if (game.settings.xpWinner) await xp(game.guildId, winnerId, game.settings.xpWinner, game.lastMember).catch(() => undefined);
@@ -154,18 +141,19 @@ async function finish(game: Game, channel: TextBasedChannel) {
     detail: `${words(game.state.used.size - 1)} în rundă${game.settings.xpWinner ? ` · +${game.settings.xpWinner} XP` : ""}`,
   }, "guildId" in channel ? channel.guildId : null) : null;
   if (card) embed.setImage(`attachment://${card.name}`);
-  await sendTo(channel, { embeds: [embed], ...(card ? { files: [card] } : {}), allowedMentions: { parse: [] } });
+  await sendTo(channel, { embeds: [embed], ...(card ? { files: [card] } : {}), components: [playRow("fazan", "Încă un joc")], allowedMentions: { parse: [] } });
 }
 
 /** Pornește un joc pe canal; null dacă deja e unul. */
 export async function startFazan(channel: TextBasedChannel, guildId: string, settings: Settings, starter: string | null): Promise<boolean> {
-  if (games.has(channel.id)) return false;
+  if (!takeChannel(channel.id, "fazan")) return false;
   const word = FAZAN_START_WORDS[Math.floor(Math.random() * FAZAN_START_WORDS.length)]!;
   const game: Game = { guildId, channelId: channel.id, state: newFazanState(word), timer: null, settings, lastMember: null, queue: Promise.resolve() };
   games.set(channel.id, game);
   const sent = await sendTo(channel, { ...await boardFiles(channel, word), embeds: [startEmbed(word, settings, starter)], allowedMentions: { parse: [] } });
   if (!sent) {
     games.delete(channel.id);
+    freeChannel(channel.id, "fazan");
     return false;
   }
   // Primul timp e mai lung: lumea trebuie să vadă că a început.
@@ -210,32 +198,6 @@ async function postBoard(game: Game, channel: TextBasedChannel, word: string, sp
   if ("files" in files && games.get(game.channelId) === game && game.state.current === word) await sendTo(channel, files);
 }
 
-/** E destulă lume pe chat ca să pornească botul singur un joc? */
-function chatIsAlive(channelId: string, now: number): boolean {
-  const list = (recent.get(channelId) ?? []).filter((item) => now - item.at < 10 * 60_000);
-  recent.set(channelId, list);
-  return list.length >= 6 && new Set(list.map((item) => item.userId)).size >= 2;
-}
-
-async function maybeAutoStart(message: Message, settings: Settings) {
-  const now = Date.now();
-  const list = recent.get(message.channelId) ?? [];
-  list.push({ at: now, userId: message.author.id });
-  recent.set(message.channelId, list.slice(-30));
-  if (!settings.autoStart || settings.maxPerDay <= 0) return;
-  if (!inHourWindow(localHour(), settings.startHour, settings.endHour)) return;
-  if (now - (lastEnded.get(message.channelId) ?? 0) < 2 * 60 * 60_000) return;
-  const day = localDay();
-  const today = autoStarts.get(message.guildId!);
-  const count = today?.day === day ? today.count : 0;
-  if (count >= settings.maxPerDay) return;
-  if (!chatIsAlive(message.channelId, now)) return;
-  if (Math.random() > 0.08) return;
-  autoStarts.set(message.guildId!, { day, count: count + 1 });
-  recent.set(message.channelId, []);
-  await startFazan(message.channel, message.guildId!, settings, null);
-}
-
 /** Pentru fiecare mesaj de pe server; ignoră tot ce nu ține de fazan. */
 export async function handleFazanMessage(message: Message): Promise<void> {
   if (message.author.bot || !message.guildId) return;
@@ -250,10 +212,10 @@ export async function handleFazanMessage(message: Message): Promise<void> {
   const config = await getConfigCached(message.guildId).catch(() => null);
   const settings = config?.fazan;
   if (!settings?.enabled || settings.channelId !== message.channelId) return;
-  await maybeAutoStart(message, settings);
+  if (!gameOn(message.channelId) && autoStartNow(message, "fazan", settings)) await startFazan(message.channel, message.guildId, settings, null);
 }
 
-export async function handleFazanCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+export async function handleFazanCommand(interaction: StartInteraction): Promise<void> {
   if (!interaction.guildId || !interaction.channel) {
     await interaction.reply({ content: "Fazanul se joacă pe server.", flags: MessageFlags.Ephemeral });
     return;
@@ -272,6 +234,7 @@ export async function handleFazanCommand(interaction: ChatInputCommandInteractio
     await interaction.reply({ content: `Un joc e deja în desfășurare: următorul cuvânt începe cu **${fazanEnding(games.get(interaction.channelId)!.state.current).toUpperCase()}**.`, flags: MessageFlags.Ephemeral });
     return;
   }
+  if (gameOn(interaction.channelId)) return void await whisper(interaction, "Pe canalul ăsta se joacă deja altceva. Încearcă după ce se termină.");
   await interaction.reply({ content: "🐦 Pornesc jocul…", flags: MessageFlags.Ephemeral });
   const started = await startFazan(interaction.channel, interaction.guildId, settings, `<@${interaction.user.id}>`);
   if (!started) await interaction.editReply({ content: "Nu am putut porni jocul aici. Verifică dacă botul poate scrie pe canal." });
