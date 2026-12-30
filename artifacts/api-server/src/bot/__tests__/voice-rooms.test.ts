@@ -48,7 +48,7 @@ function voiceChannel(id: string, name: string, ows: Ow[], userLimit = 0): any {
     },
     send: vi.fn(async () => ({ id: `m${++next}`, delete: vi.fn(async () => undefined) })), messages: { edit: vi.fn(async () => undefined), delete: vi.fn(async () => undefined) },
     setName: vi.fn(async (value: string) => { channel.name = value; }), setUserLimit: vi.fn(async (value: number) => { channel.userLimit = value; }),
-    delete: vi.fn(async () => { guild.channels.cache.delete(id); }),
+    delete: vi.fn(async () => { guild.channels.cache.delete(id); }), createInvite: vi.fn(async () => ({ url: `https://discord.gg/${id}` })),
   };
   return channel;
 }
@@ -122,7 +122,9 @@ describe("camera ta", () => {
       guild.channels.cache.set(PANEL, panel);
 
       expect((await press(NEW, "button", "room_make")).text).toContain("Nu ai voie");
-      expect((await press(ANA, "button", "room_make")).text).toContain("Intră în **3 minute**");
+      const said = (await press(ANA, "button", "room_make")).text;
+      expect(said).toContain("Intră în **3 minute**");
+      expect(said).toContain("https://discord.gg/");
       const channel = roomChannel();
       expect(canJoin(channel, BOB)).toBe(true);
       expect(canJoin(channel, NEW)).toBe(false);

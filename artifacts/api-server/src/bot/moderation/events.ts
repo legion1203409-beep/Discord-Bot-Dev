@@ -1305,6 +1305,8 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
     { memberName: ban.user.username }, { skipBotActor: true }));
   client.on(Events.InviteCreate, (invite) => {
     if (!invite.guild || !("id" in invite.guild)) return;
+    // Linkul dat de bot celui care și-a făcut cameră nu umple jurnalul.
+    if (invite.inviter?.id === client.user?.id && isVoiceRoom(invite.channelId ?? invite.channel?.id)) return;
     void extra(Events.InviteCreate, AuditLogEvent.InviteCreate, "discord.invite_create", "invite", invite.guild as Guild, invite.code, {
       inviteCode: invite.code, inviteChannelName: invite.channel?.name, inviteChannelId: invite.channelId ?? invite.channel?.id ?? null,
       maxUses: invite.maxUses ?? 0, uses: invite.uses ?? 0,
@@ -1314,7 +1316,7 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
     }, { knownActor: invite.inviter ? { id: invite.inviter.id, bot: invite.inviter.bot } : null });
   });
   client.on(Events.InviteDelete, (invite) => {
-    if (!invite.guild || !("id" in invite.guild)) return;
+    if (!invite.guild || !("id" in invite.guild) || isVoiceRoom(invite.channelId ?? invite.channel?.id)) return;
     void extra(Events.InviteDelete, AuditLogEvent.InviteDelete, "discord.invite_delete", "invite", invite.guild as Guild, invite.code, {
       inviteCode: invite.code, inviteChannelName: invite.channel?.name, inviteChannelId: invite.channelId ?? invite.channel?.id ?? null,
       uses: typeof invite.uses === "number" ? invite.uses : null,

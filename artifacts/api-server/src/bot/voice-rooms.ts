@@ -329,7 +329,9 @@ async function makeFromButton(interaction: RoomInteraction, guild: Guild, say: (
         waiting.set(channel.id, Date.now() + ms);
         setTimeout(() => void removeRoom(guild, channel.id).catch((err: unknown) => logger.warn({ err, channelId: channel.id }, "Unused voice room could not be removed")), ms + 500).unref();
       }
-      return answer(`✅ Camera ta e gata: <#${channel.id}>\nIntră în **${VOICE_WAIT_MINUTES} minute**, altfel se șterge.`, channel);
+      // Discord arată invitația cu un buton de intrare directă pe voce; un bot nu poate conecta el pe cineva.
+      const invite = await channel.createInvite({ maxAge: 15 * 60, maxUses: 1, unique: true, reason: "Intrarea în camera proprie" }).catch(() => null);
+      return answer(`✅ Camera ta e gata: <#${channel.id}>\nIntră în **${VOICE_WAIT_MINUTES} minute**, altfel se șterge.${invite ? `\n${invite.url}` : ""}`, channel);
     },
   });
 }
