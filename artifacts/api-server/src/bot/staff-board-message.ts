@@ -10,7 +10,8 @@ import { MessageFlags } from "discord.js";
 import type { BoardCategory, BoardMember, BoardView } from "./staff-board-core";
 
 export const STAFF_BOARD_MARKER = "Status sincronizat live";
-export const STAFF_BOARD_BANNER = "staff-hall.gif";
+/** Bannerul 3D cu STAFF stă pe site: un fișier atașat s-ar pierde la prima editare, că Discord nu-l mai întoarce în lista de atașamente. */
+export const STAFF_BOARD_BANNER = "https://codelinked.app/sali/staff-hall.gif?v=1";
 export const STAFF_BOARD_FLAGS = MessageFlags.IsComponentsV2;
 
 const MAX_COMPONENTS = 40;
@@ -74,7 +75,7 @@ function header(view: BoardView, options: BoardMessageOptions): Component {
   if (totals.unknown) counts.push(`❔ **${totals.unknown}** necunoscut`);
   const body = `## ${view.title}\n-# ${view.subtitle ? `${view.subtitle} · ` : ""}${clean(options.guildName)}\n${counts.join("   ")}\n*${view.availability}*`;
   const inner: Component[] = [];
-  if (options.banner) inner.push({ type: 12, items: [{ media: { url: `attachment://${STAFF_BOARD_BANNER}` }, description: "Staff" }] });
+  inner.push({ type: 12, items: [{ media: { url: STAFF_BOARD_BANNER }, description: "Staff" }] });
   inner.push(text(body));
   if (options.links?.length) inner.push({ type: 1, components: options.links.slice(0, 5).map((link) => linkButton(link.label, link.emoji, link.url)) });
   return { type: 17, accent_color: CRIMSON, components: inner };
@@ -83,7 +84,7 @@ function header(view: BoardView, options: BoardMessageOptions): Component {
 const footer = (updatedAt: Date) =>
   text(`-# ✦ ${STAFF_BOARD_MARKER} · actualizat la <t:${Math.floor(+updatedAt / 1000)}:T>`);
 
-export type BoardMessageOptions = { guildName: string; banner: boolean; updatedAt: Date; links?: readonly BoardLink[] };
+export type BoardMessageOptions = { guildName: string; updatedAt: Date; links?: readonly BoardLink[] };
 export type BoardLink = { label: string; emoji: string; url: string };
 
 function withAvatars(view: BoardView, options: BoardMessageOptions): Component[] {

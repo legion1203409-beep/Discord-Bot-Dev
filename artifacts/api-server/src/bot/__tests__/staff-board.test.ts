@@ -75,7 +75,6 @@ function setup() {
   const storage = store();
   const board = createStaffBoard({
     store: storage,
-    renderBanner: async () => Buffer.from("GIF89a"),
     links: async () => [{ label: "Cere ajutor", emoji: "🎫", url: "https://discord.com/channels/1/2" }],
     now: () => now,
     sleep: async () => undefined,
@@ -131,7 +130,9 @@ describe("Staff Hall service", () => {
     expect(rendered).toContain("https://discord.com/channels/1/2");
     expect(rendered).toContain("https://discord.com/users/500000000000000001");
     expect(rendered).toContain("Nu deranja");
-    expect(world.sent[0].files).toHaveLength(1);
+    // Poza rămâne și după actualizările de status.
+    await board.update(GUILD, { force: true });
+    expect(JSON.stringify([...world.messages.values()][0].components)).toContain("https://codelinked.app/sali/staff-hall.gif");
   });
 
   it("nu arată statusul scris de om, doar jocul", () => {
@@ -144,7 +145,7 @@ describe("Staff Hall service", () => {
     const members = Array.from({ length: 40 }, (_, i) => ({ userId: String(500000000000000000n + BigInt(i)), name: `Membru ${i}`, avatarUrl: "https://x.test/a.png", status: "online" as const, icon: "🟢", role: "Mod", line: "", detail: "", short: "Online" }));
     const view = { title: "Staff Hall", subtitle: "", availability: "x", totals: { online: 40, idle: 0, dnd: 0, offline: 0, unknown: 0, present: 40, all: 40 }, categories: [{ id: "a", name: "Mod", icon: "⚔️", color: "#4FB6FF", online: 40, members }] };
     for (const size of [1, 5, 6, 12, 40]) {
-      const built = buildBoardComponents({ ...view, categories: [{ ...view.categories[0], members: members.slice(0, size) }] }, { guildName: "G", banner: true, updatedAt: new Date(0), links: [] });
+      const built = buildBoardComponents({ ...view, categories: [{ ...view.categories[0], members: members.slice(0, size) }] }, { guildName: "G", updatedAt: new Date(0), links: [] });
       expect(countComponents(built.components)).toBeLessThanOrEqual(40);
       expect(JSON.stringify(built.components).includes("discord.com/users/")).toBe(size <= 12);
     }

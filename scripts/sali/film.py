@@ -242,7 +242,7 @@ def main():
                 live(browser, server.server_address[1], scene)
                 continue
             if scene == "staff-hall" and not options.cadre:
-                gif(shoot(browser, server.server_address[1], scene, [k / 48 for k in range(48)]), FILMS.parent / "staff-hall.gif")
+                gif(shoot(browser, server.server_address[1], scene, [k / 48 for k in range(48)]), WEB / "staff-hall.gif")
                 continue
             count = options.cadre or PLAIN.get(scene) or (48 if big else 36)
             frames = shoot(browser, server.server_address[1], scene, [k / count for k in range(count)])
