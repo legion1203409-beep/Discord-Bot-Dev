@@ -335,7 +335,7 @@ function AcceptRolesCard() {
       <Fields>
         <IdPicker
           label="Rolurile primite" kind="role" testId="tickets-staff-accept-roles" options={roleOptions(roles?.filter((role) => role.assignable !== false || selected.includes(role.id)))} max={10}
-          hint="Când staff-ul apasă „Acceptă aplicația”, botul le dă pe loc. Fără niciunul, rolurile se dau de mână."
+          hint="Când staff-ul apasă „Acceptă aplicația”, botul le dă pe loc și îi arată în tichet ghidul gradului. Fără niciunul, rolurile se dau de mână."
           selected={selected} onChange={(next) => set(["tickets", "staffAcceptRoleIds"], next)}
         />
         <NoteRow tone="plain">Un rol cu Administrator, Manage Server, Manage Roles, Manage Channels sau Manage Webhooks nu e acceptat aici: pe acela îl dai tu.</NoteRow>

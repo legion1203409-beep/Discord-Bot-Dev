@@ -668,6 +668,15 @@ async function applyTicketDecision(
   await interaction.editReply({
     content: accepted ? `✅ Decizia a fost trimisă.${roles.failed.length ? `\n⚠️ Nu am putut da:\n${roles.failed.map((line) => `• ${line}`).join("\n")}`.slice(0, 1_800) : ""}` : "⛔ Ticketul a fost respins și membrul a fost anunțat.",
   });
+  if (roles.given.length && interaction.guild && channel?.isTextBased() && "send" in channel) {
+    try {
+      const [{ rankGuide }, { ensureAttach }, { config }] = await Promise.all([import("./kept-panels"), import("./cards"), moderationStore.getConfig(interaction.guild.id)]);
+      const guide = await rankGuide(interaction.guild, config, applicantId, roles.given, await ensureAttach(channel));
+      if (guide) await channel.send(guide);
+    } catch (err) {
+      logger.warn({ err, channelId: interaction.channelId }, "Staff guide could not be shown in the ticket");
+    }
+  }
 }
 
 function appealDecisionRow(caseId: string): ActionRowBuilder<ButtonBuilder> {

@@ -13,7 +13,7 @@ vi.mock("../cards", () => ({ ensureAttach: async () => true, renderCard: vi.fn(a
 vi.mock("../card-theme", () => ({ hallColor: async () => null }));
 const board = { ...DEFAULT_STAFF_BOARD, categories: DEFAULT_STAFF_BOARD.categories.map((c) => ({ ...c, roleIds: ({ owners: [OWNER], mods: [MODS], trial: [TRIAL] } as Record<string, string[]>)[c.id] ?? [] })) };
 vi.mock("../staff-board", () => ({ staffBoard: { getConfig: async () => board } }));
-import { guideRanks, loadKept, publishKept, refreshStaffGuide } from "../kept-panels";
+import { guideRanks, loadKept, rankGuide, publishKept, refreshStaffGuide } from "../kept-panels";
 
 const config = ModerationConfigSchema.parse({
   voiceRooms: { enabled: true, panelChannelId: CH }, staffGuide: { channelId: CH, duties: { trial: "Învață meserie." } },
@@ -40,6 +40,17 @@ describe("mesajele ținute de bot", () => {
     await refreshStaffGuide(guild, next);
     expect(messages.size).toBe(1);
     expect(shown()).toContain("avertisment, ban");
+  });
+
+  it("cine primește primul grad vede doar ce poate el", async () => {
+    await publishKept(guild, "staff-guide", config);
+    const text = JSON.stringify(await rankGuide(guild, config, "42", [TRIAL], true));
+    expect(text).toContain("<@42>");
+    expect(text).toContain("Învață meserie.");
+    expect(text).toContain("/warn membru motiv");
+    expect(text).not.toContain("/kick");
+    expect(text).toContain(`/${CH}/700`);
+    expect(await rankGuide(guild, config, "42", ["900000000000000099"], true)).toBeNull();
   });
 
   it("un ghid șters sau nepostat nu apare singur la loc", async () => {

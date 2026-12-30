@@ -101,6 +101,26 @@ export async function publishKept(guild: Guild, kind: KeptKind, config: Moderati
   return { url: `https://discord.com/channels/${guild.id}/${channelId}/${messageId}`, edited: messageId === known?.messageId };
 }
 
+/** Primul grad primit în tichet: ghidul lui, doar cu ce poate el, și linkul spre cel întreg. Null = rolurile date nu sunt grade de staff. */
+export async function rankGuide(guild: Guild, config: ModerationConfig, userId: string, given: readonly string[], attach: boolean) {
+  const rank = guideRanks(await staffBoard.getConfig(guild.id), config).find(({ roleIds }) => roleIds.some((id) => given.includes(id)));
+  if (!rank) return null;
+  const { staffGuide: guide, manualTools } = config, off = manualTools.enabled ? manualTools.disabledCommands : GUIDE_COMMANDS.map(([name]) => name);
+  const own = publicMessageImageUrl(guide.imageUrl), known = await loadKept(guild.id, "staff-guide").catch(() => null);
+  const card = !own && attach ? await steadyCard(() => renderCard({ kind: "hall", ...GUIDE_HALL }, guild.id), [1_000]) : null;
+  const view = panelView({
+    color: Number.parseInt((await hallColor(guild.id, GUIDE_HALL.scene) ?? GUIDE_COLOR).slice(1), 16), image: own ?? (card ? `attachment://${card.name}` : null), alt: GUIDE_HALL.title,
+    title: "📖 Bun venit în echipă!", body: `<@${userId}>, acesta e ghidul gradului tău. Citește-l înainte să începi.`,
+    blocks: [
+      ...guideBlocks([rank], guide.duties, "", off).slice(0, 1),
+      ...guideBlocks([], {}, guide.tips ?? GUIDE_TEXTS.tips, GUIDE_COMMANDS.map(([name]) => name).filter((name) => off.includes(name) || !rank.commands.includes(name))),
+    ],
+    foot: "✦ Ai o întrebare? Scrie-o aici, în tichet.",
+    ...(known ? { actions: new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setLabel("Ghidul întreg").setEmoji("📖").setStyle(ButtonStyle.Link).setURL(`https://discord.com/channels/${guild.id}/${known.channelId}/${known.messageId}`)) } : {}),
+  });
+  return { ...view, files: card ? [card] : [] };
+}
+
 /** Drepturile s-au schimbat în panou: ghidul postat le arată pe cele noi. Dacă nu e postat, nu face nimic. */
 export async function refreshStaffGuide(guild: Guild, config: ModerationConfig): Promise<void> {
   const known = await loadKept(guild.id, "staff-guide");
