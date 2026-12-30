@@ -9,7 +9,7 @@ vi.mock("../db", async (importOriginal) => ({
 }));
 
 import {
-  DEFAULT_SUPPORT_TICKETS_CONFIG, buildStaffReputationEmbed, buildTicketPanel, publishSupportTicketPanels, categorySlug, handleSupportTicketInteraction,
+  DEFAULT_SUPPORT_TICKETS_CONFIG, buildStaffReputationEmbed, buildTicketPanel, publishSupportTicketPanels, blockUnclaimedButton, categorySlug, guardUnclaimedTicket, handleSupportTicketInteraction,
   isTicketStaff, normalizeSupportTicketsConfig, ratingRow, reputationScore, stars, ticketChannelName, transcriptLine,
 } from "../support-tickets";
 import * as db from "../db";
@@ -154,6 +154,29 @@ describe("butoanele din tichet", () => {
       expect(await handleSupportTicketInteraction(value as never)).toBe(true);
       expect(JSON.stringify(replies[0])).toContain("Doar staff-ul poate prelua");
       expect(query.mock.calls.some(([sql]) => String(sql).includes("SET claimed_by"))).toBe(false);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
+  it("până la „Preia” staff-ul nu poate nici scrie, nici apăsa butoanele", async () => {
+    vi.mocked(db.loadSupportTicketsSetting).mockResolvedValue(ON);
+    let claimed: string | null = null;
+    const query = vi.spyOn(pool, "query").mockImplementation(async (sql) => ({ rows: String(sql).includes("SELECT * FROM") ? [{ ...ticketRow, claimed_by: claimed }] : claimed ? [] : [{ category_id: "ajutor" }] }) as never);
+    const admin = { roles: { cache: new Map() }, permissions: { has: () => true } };
+    const channel = { id: "c1", topic: "Tichet Ajutor · ana (111111111)", send: vi.fn(async () => ({ delete: async () => undefined })), permissionOverwrites: { cache: new Map() } };
+    const press = async (id: string, extra = {}) => { const { value, replies } = interaction(id, { channel, channelId: "c1", member: admin, ...extra }); const stopped = id.startsWith("ticket_") ? await blockUnclaimedButton(value as never) : await handleSupportTicketInteraction(value as never); return [stopped, JSON.stringify(replies)] as const; };
+    const write = async (author: string) => { const message = { channel, guildId: "guild-1", content: "salut", member: admin, author: { id: author, bot: false, send: vi.fn(async () => undefined) }, delete: vi.fn(async () => undefined) }; await guardUnclaimedTicket(message as never); return message.delete.mock.calls.length; };
+    try {
+      for (const id of ["tichet_close_7", "tichet_add_7", "ticket_decide_accept_staff_111111111", "ticket_analyze_111111111"]) expect((await press(id))[1]).toContain("Preia");
+      expect((await press("ticket_stest_answer_1_111111111"))[0]).toBe(false);
+      expect((await press("tichet_close_7", { user: { id: "111111111" } }))[1]).toContain("Sigur închizi");
+      expect(await write("222222222")).toBe(1);
+      expect(await write("111111111")).toBe(0);
+      claimed = "333333333";
+      expect((await press("tichet_close_7"))[1]).toContain("Sigur închizi");
+      expect((await press("ticket_analyze_111111111"))[0]).toBe(false);
+      expect(await write("222222222")).toBe(0);
     } finally {
       query.mockRestore();
     }

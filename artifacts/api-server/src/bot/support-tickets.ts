@@ -14,7 +14,7 @@ import { BRAND_HEX, brandColor, CRIMSON } from "./brand";
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, ModalBuilder, OverwriteType,
   PermissionFlagsBits, StringSelectMenuBuilder, UserSelectMenuBuilder, TextInputBuilder, TextInputStyle,
-  type ButtonInteraction, type ChatInputCommandInteraction, type Client, type Guild, type GuildMember, type ModalSubmitInteraction,
+  type ButtonInteraction, type ChatInputCommandInteraction, type Client, type Guild, type GuildMember, type Message, type ModalSubmitInteraction,
   type OverwriteResolvable, type StringSelectMenuInteraction, type TextChannel, type UserSelectMenuInteraction,
 } from "discord.js";
 import { pool } from "@workspace/db";
@@ -24,7 +24,7 @@ import { hallColor } from "./card-theme";
 import { logger } from "../lib/logger";
 import { addCard, avatarOf, canAttach, ensureAttach, renderCard, steadyCard, type CardFile } from "./cards";
 import { DEFAULT_TICKET_CONFIG, getTicketConfig } from "./ticket-config";
-import { botTicketTopic } from "./ticket-lobby";
+import { botTicketOpener, botTicketTopic } from "./ticket-lobby";
 import { loadSupportTicketsSetting, saveSupportTicketsSetting } from "./db";
 
 /* ------------------------------------------------------------------ */
@@ -906,6 +906,46 @@ export async function handleTopStaffCommand(interaction: ChatInputCommandInterac
 const reply = (interaction: ButtonInteraction | UserSelectMenuInteraction | StringSelectMenuInteraction | ModalSubmitInteraction, content: string) =>
   interaction.reply({ content, flags: MessageFlags.Ephemeral });
 
+/** Butoanele de staff din formulare: analiza, deciziile, testul, alianța, contestația. Cele ale membrului nu sunt aici. */
+const STAFF_FORM_BUTTON = /^ticket_(analyze|decide|stest_view|alliance|appeal_(decide|ask|cleanup))_/;
+const CLAIM_FIRST = "🙋 Tichetul nu e preluat. Cineva din staff apasă întâi **Preia**, apoi merg și butoanele.";
+
+/** Tichetul deschis din canalul acesta pe care nu l-a preluat încă nimeni; null = nu e tichet, e preluat sau regula e oprită. */
+async function unclaimedTicket(guildId: string, channel: { id: string; topic?: string | null } | null): Promise<{ opener: string; config: SupportTicketsConfig; categoryId: string } | null> {
+  const opener = botTicketOpener(channel?.topic);
+  if (!opener || !channel) return null;
+  const config = await loadSupportTicketsConfig(guildId);
+  if (!config.staffWriteAfterClaim) return null;
+  const { rows } = await pool.query<{ category_id: string }>(
+    `SELECT category_id FROM support_tickets WHERE channel_id = $1 AND status = 'open' AND claimed_by IS NULL AND category_id NOT LIKE 'ext:%'`, [channel.id],
+  );
+  return rows[0] ? { opener, config, categoryId: rows[0].category_id } : null;
+}
+
+/** Un buton de staff apăsat într-un tichet nepreluat: spune ce lipsește și oprește apăsarea. */
+export async function blockUnclaimedButton(interaction: ButtonInteraction): Promise<boolean> {
+  if (!interaction.guildId || !STAFF_FORM_BUTTON.test(interaction.customId)) return false;
+  if (!await unclaimedTicket(interaction.guildId, interaction.channel as TextChannel | null)) return false;
+  await reply(interaction, CLAIM_FIRST);
+  return true;
+}
+
+/**
+ * Administratorii trec de drepturile canalului, deci pe ei Discord nu-i oprește: botul le șterge
+ * mesajul scris înainte de „Preia” și li-l trimite în privat, ca să nu-l scrie din nou.
+ */
+export async function guardUnclaimedTicket(message: Message): Promise<void> {
+  const channel = message.channel as TextChannel, opener = botTicketOpener(channel.topic);
+  if (!opener || message.author.bot || message.author.id === opener || !message.guildId) return;
+  const ticket = await unclaimedTicket(message.guildId, channel);
+  if (!ticket || channel.permissionOverwrites?.cache?.has(message.author.id)) return;
+  if (!isTicketStaff(message.member, staffRolesFor(ticket.config, ticket.config.categories.find((item) => item.id === ticket.categoryId)))) return;
+  await message.delete();
+  if (message.content) await message.author.send({ content: `🙋 Tichetul <#${channel.id}> nu e preluat, așa că ți-am șters mesajul. Apasă **Preia** și trimite-l din nou:\n\n${message.content}`.slice(0, 2_000), allowedMentions: { parse: [] } }).catch(() => undefined);
+  const notice = await channel.send({ content: `🙋 <@${message.author.id}>, apasă întâi **Preia**, apoi poți scrie.`, allowedMentions: { users: [message.author.id] } }).catch(() => null);
+  if (notice) setTimeout(() => { void notice.delete().catch(() => undefined); }, 8_000).unref?.();
+}
+
 const MAX_TICKET_GUESTS = 10;
 
 /** Staff-ul a ales pe cine cheamă în tichet: primesc acces, iar mesajul din tichet are câte un buton de scos. */
@@ -1043,6 +1083,10 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
         await reply(interaction, "➕ Doar staff-ul poate adăuga sau scoate pe cineva din tichet.");
         return true;
       }
+      if (config.staffWriteAfterClaim && !ticket.claimed_by) {
+        await reply(interaction, CLAIM_FIRST);
+        return true;
+      }
       if (guests[1] === "adduser") {
         await addToTicket(interaction as unknown as UserSelectMenuInteraction, ticket);
         return true;
@@ -1132,6 +1176,11 @@ export async function handleSupportTicketInteraction(interaction: ButtonInteract
       }
       if (!staff && interaction.user.id !== ticket.opener_id) {
         await reply(interaction, "🔒 Doar cine a deschis tichetul sau staff-ul îl poate închide.");
+        return true;
+      }
+      // Cine l-a deschis îl poate închide oricând; staff-ul, abia după ce îl preia cineva.
+      if (config.staffWriteAfterClaim && !ticket.claimed_by && interaction.user.id !== ticket.opener_id) {
+        await reply(interaction, CLAIM_FIRST);
         return true;
       }
       if (action[1] === "close") {

@@ -103,7 +103,7 @@ describe("Preia, închide și șterge", () => {
   });
 
   it("staff-ul aduce un membru în tichet și îl poate scoate; pe boți și pe cei de dinăuntru nu", async () => {
-    const { channel, press } = setup({});
+    const { channel, press } = setup({ claimed_by: STAFF });
     expect(JSON.stringify((await press("tichet_add_7", OPENER)).reply.mock.calls[0]![0])).toContain("Doar staff-ul");
     expect(JSON.stringify((await press("tichet_add_7", STAFF, [ROLE])).reply.mock.calls[0]![0])).toContain("tichet_adduser_7");
     const people: Record<string, unknown> = { "444444444": { displayName: "Martor", user: { bot: false } }, "666666666": { displayName: "Bot", user: { bot: true } }, [OPENER]: { displayName: "Ana", user: { bot: false } } };

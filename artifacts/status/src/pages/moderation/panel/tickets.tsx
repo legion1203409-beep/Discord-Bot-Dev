@@ -885,7 +885,7 @@ function BotTicketsModule() {
               <Seg label="Tichete deschise odată de un membru" testId="tickets-bot-max" value={String(tickets.maxOpenPerUser)}
                 options={[1, 2, 3, 5].map((value) => [String(value), String(value)] as const)} onChange={(next) => setTickets({ maxOpenPerUser: Number(next) })} />
               <SwitchField label="Staff-ul scrie doar după „Preia”" checked={tickets.staffWriteAfterClaim} testId="tickets-bot-claim-first"
-                hint="Până atunci doar citește. După „Preia” scrie doar cine a preluat; cu „Eliberează” poate trece la altcineva. Administratorii pot scrie oricând."
+                hint="Până atunci doar citește, iar butoanele de staff nu merg, nici pentru administratori. După „Preia” scrie doar cine a preluat și administratorii; cu „Eliberează” poate trece la altcineva."
                 onChange={(next) => setTickets({ staffWriteAfterClaim: next })} />
               <SwitchField label="Șterge canalul după închidere" checked={tickets.deleteAfterClose} testId="tickets-bot-delete"
                 hint="După 10 minute, cu numărătoare live în tichet. Transcrierea rămâne în jurnal. Oprit: canalul rămâne închis, doar de citit."

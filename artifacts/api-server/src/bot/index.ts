@@ -116,7 +116,7 @@ import { handleStaffCopilotCommand } from "./staff-copilot";
 import { handleMemberAnalysisCommand } from "./member-analysis";
 import { handleAchievementsCommand } from "./achievements-command";
 import { checkMessageSecrets } from "./achievements";
-import { handleSupportTicketInteraction, handleTopStaffCommand } from "./support-tickets";
+import { blockUnclaimedButton, guardUnclaimedTicket, handleSupportTicketInteraction, handleTopStaffCommand } from "./support-tickets";
 import { handleInviteTopCommand } from "./invite-top";
 import { handleActiveTopCommand, startActiveTopScheduler } from "./active-top";
 import { startDailyQuestionScheduler } from "./oracle-question";
@@ -4761,6 +4761,7 @@ async function handleButton(interaction: ButtonInteraction) {
   }
 
   if (id.startsWith("ticket_")) {
+    if (await blockUnclaimedButton(interaction)) return;
     return handleTicketButton(interaction);
   }
 
@@ -5432,6 +5433,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
     noteMapMessage(message);
+    void guardUnclaimedTicket(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Unclaimed ticket message could not be removed"),
+    );
     void handleWatchedMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Watched member handling failed"),
     );
@@ -6218,6 +6222,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
   client.on(Events.MessageCreate, (message) => {
     if (message.author.bot || !message.guildId) return;
     noteMapMessage(message);
+    void guardUnclaimedTicket(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId, channelId: message.channelId }, "Unclaimed ticket message could not be removed"),
+    );
     void handleWatchedMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Watched member handling failed"),
     );
