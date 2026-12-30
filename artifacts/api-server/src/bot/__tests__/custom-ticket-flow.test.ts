@@ -934,6 +934,17 @@ describe("custom ticket flows in Discord", () => {
     expect((last.sentPayloads.at(-1) as { components: unknown[] }).components).toHaveLength(0);
   });
 
+  it("păstrează întreagă o descriere de 1500 de caractere, dar o scurtează în mesajul de progres", async () => {
+    configureFlows({ partnership: customFlow("partnership", "notify_staff", [questionConfig("description", { multiline: true }), questionConfig("offer")]) });
+    persistence.records.set(`long-description:${USER_ID}`, { currentStep: 0, panelMessageId: "panel-1" });
+    const answer = makeAnswerInteraction("partnership", "description", "D".repeat(1_500), "long-description");
+    expect(await handleTicketQuestionModal(answer.interaction)).toBe(true);
+    expect(persistence.records.get(`long-description:${USER_ID}`)?.answers?.description).toBe("D".repeat(1_500));
+    const fields = answer.sentPayloads.flatMap((payload) => (payload as { embeds: { toJSON(): { fields?: { value: string }[] } }[] }).embeds.flatMap((embed) => embed.toJSON().fields ?? []));
+    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.every((field) => field.value.length <= 1_024)).toBe(true);
+  });
+
   it("„Verifică regulile” îi arată staffului rezultatul, nu doar schimbă mesajul de mai sus", async () => {
     configureFlows({ partnership: customFlow("partnership", "notify_staff") });
     persistence.records.set(`rules-channel:${USER_ID}`, {

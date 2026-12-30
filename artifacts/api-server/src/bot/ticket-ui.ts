@@ -3261,7 +3261,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
   const answer = safeAnswer(
     fieldValue(interaction, "answer"),
     "—",
-    question.multiline
+    isPartnerDescription(kind, question) ? PARTNER_DESCRIPTION.max : question.multiline
       ? DISCORD_PARAGRAPH_INPUT_MAX_LENGTH
       : DISCORD_SHORT_INPUT_MAX_LENGTH,
   );
@@ -3384,7 +3384,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
           complete
             ? []
             : [
-                { name: "✍️ Răspunsul tău", value: answer, inline: false },
+                { name: "✍️ Răspunsul tău", value: shortened(answer, 1_000), inline: false },
                 ...(questions[questionIndex] ? [{ name: `➡️ Urmează: ${questions[questionIndex]!.label}`.slice(0, 256), value: `> ${questions[questionIndex]!.description.replace(/\s*\n\s*/g, "\n> ")}`.slice(0, 1_024), inline: false }] : []),
                 { name: "📈 Progres", value: ticketProgressBar(questionIndex, totalQuestions), inline: false },
               ],
@@ -3474,7 +3474,7 @@ export async function handleTicketQuestionModal(interaction: ModalSubmitInteract
     )
     .addFields(
       // La final rezumatul are toate răspunsurile, deci ultimul nu se mai repetă aici.
-      ...(isLastQuestion && !rejectedForTag ? [] : [{ name: "✍️ Răspunsul tău", value: answer, inline: false }]),
+      ...(isLastQuestion && !rejectedForTag ? [] : [{ name: "✍️ Răspunsul tău", value: shortened(answer, 1_000), inline: false }]),
       {
         name: rejectedForTag ? "⚖️ Verdictul Oracolului" : "📈 Progres",
         value: rejectedForTag
@@ -3852,7 +3852,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
     const answers = {
       ...state.answers,
       server_name: safeAnswer(fieldValue(interaction, "alliance_server_name")),
-      description: safeAnswer(fieldValue(interaction, "alliance_description")),
+      description: safeAnswer(fieldValue(interaction, "alliance_description"), "—", PARTNERSHIP_DESCRIPTION_MAX_LENGTH),
       invite: safeAnswer(fieldValue(interaction, "alliance_invite")),
       regat_description: safeAnswer(fieldValue(interaction, "alliance_regat_description")),
     };
@@ -4199,7 +4199,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
         inline: true,
       },
        { name: "👥 Membri și activitate", value: safeAnswer(fieldValue(interaction, "partnership_members"), "—", DISCORD_SHORT_INPUT_MAX_LENGTH), inline: true },
-       { name: "📝 Descrierea serverului", value: safeAnswer(fieldValue(interaction, "partnership_description"), "—", DISCORD_PARAGRAPH_INPUT_MAX_LENGTH), inline: false },
+       { name: "📝 Descrierea serverului", value: shortened(safeAnswer(fieldValue(interaction, "partnership_description"), "—", PARTNER_DESCRIPTION.max), 1_000), inline: false },
        { name: "🔗 Invitație / link", value: safeAnswer(fieldValue(interaction, "partnership_invite"), "—", DISCORD_SHORT_INPUT_MAX_LENGTH), inline: false },
       {
          name: "🧭 Următorul pas",
@@ -4280,7 +4280,7 @@ export async function handleTicketModal(interaction: ModalSubmitInteraction): Pr
                 description: safeAnswer(
                   fieldValue(interaction, "partnership_description"),
                   "—",
-                  DISCORD_PARAGRAPH_INPUT_MAX_LENGTH,
+                  PARTNER_DESCRIPTION.max,
                 ),
               };
         await persistTicketProgress(interaction.channelId, interaction.user.id, progressState);
