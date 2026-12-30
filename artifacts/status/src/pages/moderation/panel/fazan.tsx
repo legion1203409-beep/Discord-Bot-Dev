@@ -10,8 +10,9 @@ import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { Fields, Ico, Note, NumField, SectionCard, SwitchField } from "./fields";
 import { ChannelRow } from "./rules";
 import { PageReset } from "./reset";
+import { GameInvite, inviteProblem } from "./game-invite";
 
-const SECTIONS = [{ key: "fazan", label: "Fazan" }] as const;
+const SECTIONS = [{ key: "fazan", label: "Fazan" }, { key: "gameInvite", label: "Invitația în chat" }] as const;
 
 type Settings = {
   enabled?: boolean; channelId?: string | null; autoStart?: boolean; maxPerDay?: number; startHour?: number; endHour?: number;
@@ -97,7 +98,7 @@ function Module() {
 }
 
 export function FazanPage() {
-  const draft = useConfigDraft({ sections: SECTIONS, validate: (value) => fazanProblem(value?.fazan) || null });
+  const draft = useConfigDraft({ sections: SECTIONS, validate: (value) => fazanProblem(value?.fazan) || inviteProblem(value?.gameInvite) || null });
   const { api, config } = draft;
   if (draft.status !== "ready" || !api || !config) {
     return (
@@ -115,6 +116,7 @@ export function FazanPage() {
           lede={config.fazan?.enabled ? "Jocul de cuvinte pe chat, cu arbitru botul." : "Oprit. Alege canalul, pornește-l și salvează."}
         />
         <Module />
+        <GameInvite />
         <PageReset name="Fazan" api={api} source="config" paths={["fazan"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="fazan" />
       </div>

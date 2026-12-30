@@ -463,6 +463,15 @@ export const ModerationConfigSchema = z.object({
     /** Cuvintele serverului: „cuvânt” sau „cuvânt | indiciu”. */
     words: z.array(z.string().trim().min(1).max(100)).max(200).default([]),
   }).prefault({}),
+  // „Hai la joacă!”: din când în când, un mesaj în chatul mare cu butoane spre canalele de joc.
+  gameInvite: z.object({
+    enabled: z.boolean().default(false),
+    channelId: snowflake.nullable().default(null),
+    maxPerDay: z.number().int().min(1).max(10).default(3),
+    /** Între ce ore (ora României); sfârșitul nu e inclus. */
+    startHour: z.number().int().min(0).max(23).default(12),
+    endHour: z.number().int().min(0).max(23).default(23),
+  }).prefault({}),
   // 7. Audit
   audit: z.object({
     enabled: z.boolean().default(false),

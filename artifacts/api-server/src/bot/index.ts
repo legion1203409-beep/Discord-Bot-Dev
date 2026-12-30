@@ -93,7 +93,7 @@ import { handleRoomInteraction, isRoomInteraction } from "./voice-rooms";
 import { handleThanksCommand, setThanksXp } from "./thanks";
 import { handleFazanCommand, handleFazanMessage, setFazanXp } from "./fazan";
 import { handleCandleMessage, handleCandleStart, setCandleXp } from "./candle";
-import { handleGameButton } from "./chat-games";
+import { handleGameButton, handleGameInvite } from "./chat-games";
 import {
   handleAllianceTagChoice,
   handleTicketButton,
@@ -5455,6 +5455,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
     );
+    void handleGameInvite(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Game invite could not be posted"),
+    );
     void handleCandleMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Candle message handling failed"),
     );
@@ -6251,6 +6254,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
     );
     void handleChatHeat(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Chat heat handling failed"),
+    );
+    void handleGameInvite(message).catch((err) =>
+      logger.warn({ err, guildId: message.guildId }, "Game invite could not be posted"),
     );
     void handleCandleMessage(message).catch((err) =>
       logger.warn({ err, guildId: message.guildId }, "Candle message handling failed"),

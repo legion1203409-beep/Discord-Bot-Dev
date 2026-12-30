@@ -40,7 +40,7 @@ const autoStarts = new Map<string, { day: string; count: number }>();
 
 type AutoSettings = { autoStart: boolean; maxPerDay: number; startHour: number; endHour: number };
 /** E momentul ca botul să pornească singur jocul? Dacă da, îl și numără. */
-export function autoStartNow(message: Message, game: GameId, settings: AutoSettings, random: () => number = Math.random): boolean {
+export function autoStartNow(message: Message, game: GameId | "invite", settings: AutoSettings, random: () => number = Math.random): boolean {
   const now = Date.now(), list = (recent.get(message.channelId) ?? []).filter((item) => now - item.at < 10 * 60_000);
   // Când ambele jocuri sunt pe același canal, mesajul trece pe aici de două ori.
   if (!list.some((item) => item.id === message.id)) list.push({ id: message.id, at: now, userId: message.author.id });
@@ -52,6 +52,32 @@ export function autoStartNow(message: Message, game: GameId, settings: AutoSetti
   autoStarts.set(key, { day, count: count + 1 });
   recent.set(message.channelId, []);
   return true;
+}
+
+/** server → ultima invitație din chat; cea nouă îi ia locul. */
+const invites = new Map<string, Message>();
+
+/** Când e lume pe chatul mare, îi cheamă la jocurile pornite, cu butoane spre canalele lor. */
+export async function handleGameInvite(message: Message): Promise<void> {
+  if (message.author.bot || !message.guild) return;
+  const { getConfigCached } = await import("./config-cache");
+  const config = await getConfigCached(message.guild.id).catch(() => null), settings = config?.gameInvite;
+  if (!config || !settings?.enabled || settings.channelId !== message.channelId || gameOn(message.channelId)) return;
+  // Un joc care se joacă chiar în chatul ăsta nu are nevoie de invitație.
+  const open = (["fazan", "lumanare"] as const).filter((game) => config[game].enabled && config[game].channelId && config[game].channelId !== message.channelId && message.guild!.channels.cache.has(config[game].channelId));
+  if (!open.length || !autoStartNow(message, "invite", { ...settings, autoStart: true })) return;
+  lastEnded.set(message.channelId, Date.now());
+  const { panelView } = await import("./panel-view");
+  const about: Record<GameId, string> = { fazan: "🐦 **Fazan:** cuvinte cu ultimele 2 litere", lumanare: "🕯️ **Lumânarea:** ghiciți împreună cuvântul ascuns" };
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(open.map((game) => new ButtonBuilder().setStyle(ButtonStyle.Link)
+    .setLabel(GAME_NAMES[game]).setEmoji(game === "fazan" ? "🐦" : "🕯️").setURL(`https://discord.com/channels/${message.guild!.id}/${config[game].channelId}`)));
+  const live = open.filter((game) => gameOn(config[game].channelId!) === game);
+  const sent = await (message.channel as TextChannel).send(panelView({
+    color: 0xffa030, image: null, title: "🎮 Hai la joacă!", actions: row,
+    body: [...open.map((game) => about[game]), live.length ? `🔥 Se joacă chiar acum: **${live.map((game) => GAME_NAMES[game]).join(" și ")}**!` : ""].filter(Boolean).join("\n"),
+  }));
+  await invites.get(message.guild.id)?.delete().catch(() => undefined);
+  invites.set(message.guild.id, sent);
 }
 
 /** Butonul care pornește jocul; merge pe orice mesaj, oricât de vechi. */

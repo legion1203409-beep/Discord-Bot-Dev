@@ -5,7 +5,8 @@ import { ModerationConfigSchema } from "../../moderation/config";
 import { CANDLE_LIVES, CANDLE_WORDS, asCandleGuess, candleMask, newCandle, ownWord, pickWord, playCandle } from "../candle-core";
 import { __candleGames, handleCandleMessage, setCandleXp, startCandle } from "../candle";
 import * as gameplay from "../gameplay-store";
-import { freeChannel, gameOn, provisionGameChannel, takeChannel } from "../chat-games";
+import * as cached from "../config-cache";
+import { freeChannel, gameOn, handleGameInvite, provisionGameChannel, takeChannel } from "../chat-games";
 
 const settings = ModerationConfigSchema.parse({ lumanare: { enabled: true, channelId: "300000000000000001", words: ["cenușă | numele regatului"] } }).lumanare;
 const cenusa = () => newCandle({ word: "cenușă", hint: "x" });
@@ -119,6 +120,27 @@ describe("un joc pe chat", () => {
       await say(channel, "lacom", "cenușă");
     }
     expect(awards).toEqual([["lacom", 40], ["lacom", 40]]);
+  });
+});
+
+describe("invitația din chat", () => {
+  it("cheamă lumea doar când chatul e viu, cu link spre canale, și o înlocuiește pe cea veche", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T15:00:00Z") });
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const config = ModerationConfigSchema.parse({ fazan: { enabled: true, channelId: "300000000000000011" }, lumanare: { enabled: true, channelId: "300000000000000012" }, gameInvite: { enabled: true, channelId: "300000000000000010" } });
+    vi.spyOn(cached, "getConfigCached").mockResolvedValue(config);
+    const gone = vi.fn(async () => undefined), send = vi.fn(async (_payload: unknown) => ({ delete: gone }));
+    let n = 0;
+    const talk = async (times: number) => { for (let i = 0; i < times; i++) await handleGameInvite({ id: `m${n++}`, author: { id: i % 2 ? "a" : "b", bot: false }, guildId: "gi", guild: { id: "gi", channels: { cache: new Map([["300000000000000011", 1], ["300000000000000012", 1]]) } }, channelId: "300000000000000010", channel: { send } } as never); };
+    try {
+      await talk(5); expect(send).not.toHaveBeenCalled();
+      await talk(20); expect(send).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(send.mock.calls[0]![0])).toContain("/channels/gi/300000000000000012");
+      vi.setSystemTime(new Date("2026-12-30T17:30:00Z"));
+      await talk(8); expect(send).toHaveBeenCalledTimes(2); expect(gone).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date("2026-12-31T02:00:00Z"));
+      await talk(8); expect(send).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
   });
 });
 

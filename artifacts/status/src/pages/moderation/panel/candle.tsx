@@ -10,8 +10,9 @@ import { PageHead, PanelState, SaveBar, useConfigDraft } from "./draft";
 import { ChipsField, Fields, Ico, Note, NumField, SectionCard, SwitchField } from "./fields";
 import { ChannelRow } from "./rules";
 import { PageReset } from "./reset";
+import { GameInvite, inviteProblem } from "./game-invite";
 
-const SECTIONS = [{ key: "lumanare", label: "Lumânarea" }] as const;
+const SECTIONS = [{ key: "lumanare", label: "Lumânarea" }, { key: "gameInvite", label: "Invitația în chat" }] as const;
 
 type Settings = {
   enabled?: boolean; channelId?: string | null; autoStart?: boolean; maxPerDay?: number; startHour?: number; endHour?: number;
@@ -106,7 +107,7 @@ function Module() {
 }
 
 export function CandlePage() {
-  const draft = useConfigDraft({ sections: SECTIONS, validate: (value) => candleProblem(value?.lumanare) || null });
+  const draft = useConfigDraft({ sections: SECTIONS, validate: (value) => candleProblem(value?.lumanare) || inviteProblem(value?.gameInvite) || null });
   const { api, config } = draft;
   if (draft.status !== "ready" || !api || !config) {
     return (
@@ -124,6 +125,7 @@ export function CandlePage() {
           lede={config.lumanare?.enabled ? "Tot canalul ghicește un cuvânt până nu se topește lumânarea." : "Oprit. Alege canalul, pornește-l și salvează."}
         />
         <Module />
+        <GameInvite />
         <PageReset name="Lumânarea" api={api} source="config" paths={["lumanare"]} />
         <SaveBar changed={draft.changed} saving={draft.saving} onSave={() => void draft.save()} onDiscard={draft.discard} testId="lumanare" />
       </div>
