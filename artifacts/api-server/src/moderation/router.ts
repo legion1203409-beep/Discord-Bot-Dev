@@ -136,7 +136,7 @@ import
   beginVerificationOAuth,
   consumeDiscordOAuthRequest,
   consumeDiscordOAuthState,
-  exchangeDiscordOAuthCode,
+  exchangeDiscordOAuth,
   fetchBotGuildSnapshot,
   fetchDiscordOAuthIdentity,
   fetchDiscordOAuthUser,
@@ -2127,6 +2127,13 @@ function appealRedirect(res: Response, guildId: string, error?: string): void {
   res.redirect(error ? `${url}${url.includes("?") ? "&" : "?"}appeal_error=${encodeURIComponent(error)}` : url);
 }
 
+/** Cine s-a conectat pe pagina publică: după ID, prin bot; altfel întrebând Discord cu tokenul lui. */
+async function signedInUser(code: string): Promise<Awaited<ReturnType<typeof fetchDiscordOAuthUser>>> {
+  const { accessToken, userId } = await exchangeDiscordOAuth(code);
+  const user = userId ? await getModerationClient()?.users?.fetch(userId).catch(() => null) : null;
+  return user ? { id: user.id, username: user.username, name: user.globalName ?? user.username, avatar: user.avatar } : fetchDiscordOAuthUser(accessToken);
+}
+
 async function finishAppealOAuth(req: Request, res: Response, guildId: string | undefined): Promise<void> {
   if (!guildId) {
     res.redirect("/contestatie?appeal_error=invalid_server");
@@ -2143,7 +2150,7 @@ async function finishAppealOAuth(req: Request, res: Response, guildId: string | 
     return;
   }
   try {
-    const user = await fetchDiscordOAuthUser(await exchangeDiscordOAuthCode(code));
+    const user = await signedInUser(code);
     setAppealCookie(res, { userId: user.id, name: user.name, username: user.username, avatar: user.avatar });
     appealRedirect(res, guildId);
   } catch (error) {
@@ -2171,7 +2178,7 @@ async function finishCronicaOAuth(req: Request, res: Response, returnTo: string 
     return;
   }
   try {
-    const user = await fetchDiscordOAuthUser(await exchangeDiscordOAuthCode(code));
+    const user = await signedInUser(code);
     back(`auth=${createCronicaToken({ userId: user.id, name: user.name, username: user.username, avatar: user.avatar })}`);
   } catch (error) {
     logger.warn({ errorType: error instanceof Error ? error.name : typeof error }, "Cronica Discord sign-in failed");
@@ -2187,7 +2194,7 @@ async function finishProfileOAuth(req: Request, res: Response, toMap: string | u
   const code = typeof req.query.code === "string" ? req.query.code : undefined;
   if (!code || oauthError) { back("oauth_failed"); return; }
   try {
-    const user = await fetchDiscordOAuthUser(await exchangeDiscordOAuthCode(code));
+    const user = await signedInUser(code);
     setProfileCookie(res, { userId: user.id, name: user.name, username: user.username, avatar: user.avatar });
     back();
   } catch (error) {
@@ -2585,7 +2592,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 {
 
 
-    const accessToken = await exchangeDiscordOAuthCode(code)
+    const { accessToken, userId } = await exchangeDiscordOAuth(code)
 ;
 
 
@@ -2593,7 +2600,7 @@ router.get("/oauth/discord/callback", asyncRoute(async (req, res) =>
 ;
 
 
-    const identity = await fetchDiscordOAuthIdentity(accessToken)
+    const identity = await fetchDiscordOAuthIdentity(accessToken, userId)
 ;
 
 

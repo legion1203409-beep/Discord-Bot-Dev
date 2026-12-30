@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
+import { logger } from "../lib/logger";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 const OAUTH_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
@@ -45,7 +46,8 @@ export interface DiscordOAuthGuild {
 
 export interface DiscordOAuthIdentity {
   id: string;
-  guilds: DiscordOAuthGuild[];
+  /** Lipsește când Discord nu a răspuns la timp. */
+  guilds?: DiscordOAuthGuild[];
 }
 
 export interface DiscordRestGuild {
@@ -218,10 +220,10 @@ function beginOAuth(res: Response, pendingState: Omit<PendingOAuthState, "expire
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", config.clientId);
   const scopes = pendingState.purpose === "moderation"
-    ? ["identify", "guilds", "email", "guilds.members.read"]
+    ? ["openid", "identify", "guilds", "email", "guilds.members.read"]
     : pendingState.purpose === "appeal" || pendingState.purpose === "cronica" || pendingState.purpose === "profile"
-      ? ["identify"]
-      : ["identify", "guilds"];
+      ? ["openid", "identify"]
+      : ["openid", "identify", "guilds"];
   url.searchParams.set("scope", scopes.join(" "));
   url.searchParams.set("state", state);
   url.searchParams.set("redirect_uri", config.redirectUri);
@@ -258,7 +260,31 @@ export function consumeDiscordOAuthRequest(req: Request, res: Response, state: s
   return pending;
 }
 
+/** Discord limitează cererile fără un nume cinstit al programului mai repede decât pe celelalte. */
+const USER_AGENT = "DiscordBot (https://codelinked.app, 1.0)";
+
+/**
+ * Cine s-a conectat, din `id_token` (scopul openid). Vine direct de la Discord, prin aceeași
+ * legătură sigură ca tokenul, deci ajunge să fie pentru aplicația noastră și încă valabil.
+ */
+export function userFromIdToken(value: unknown, clientId: string, now = Date.now()): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const claims = JSON.parse(Buffer.from(value.split(".")[1] ?? "", "base64url").toString("utf8")) as { sub?: unknown; aud?: unknown; iss?: unknown; exp?: unknown };
+    const ours = claims.aud === clientId || (Array.isArray(claims.aud) && claims.aud.includes(clientId));
+    const fresh = typeof claims.exp === "number" && claims.exp * 1_000 > now;
+    return ours && fresh && claims.iss === "https://discord.com" && typeof claims.sub === "string" && SNOWFLAKE.test(claims.sub) ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function exchangeDiscordOAuthCode(code: string): Promise<string> {
+  return (await exchangeDiscordOAuth(code)).accessToken;
+}
+
+/** `userId` e null când Discord nu a trimis `id_token`; atunci se întreabă separat. */
+export async function exchangeDiscordOAuth(code: string): Promise<{ accessToken: string; userId: string | null }> {
   const config = getDiscordOAuthConfig();
   if (!config || !code || code.length > 2_000) throw new Error("Discord OAuth exchange is unavailable");
   const body = new URLSearchParams({
@@ -270,7 +296,7 @@ export async function exchangeDiscordOAuthCode(code: string): Promise<string> {
   });
   const response = await fetch(OAUTH_TOKEN_URL, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+    headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": USER_AGENT },
     body,
   });
   if (!response.ok) throw new DiscordOAuthError("Discord OAuth token exchange failed", "token_exchange", response.status);
@@ -282,13 +308,20 @@ export async function exchangeDiscordOAuthCode(code: string): Promise<string> {
   if (typeof accessToken !== "string" || !accessToken) {
     throw new DiscordOAuthError("Discord OAuth token response was invalid", "token_response", response.status);
   }
-  return accessToken;
+  return { accessToken, userId: userFromIdToken((payload as { id_token?: unknown }).id_token, config.clientId) };
 }
 
 async function fetchDiscordOAuthJson<T>(path: string, accessToken: string): Promise<T> {
-  const response = await fetch(`${DISCORD_API_BASE}${path}`, {
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
+  let response: Awaited<ReturnType<typeof fetch>>;
+  for (let attempt = 0; ; attempt++) {
+    response = await fetch(`${DISCORD_API_BASE}${path}`, { headers: { authorization: `Bearer ${accessToken}`, "user-agent": USER_AGENT } });
+    if (response.status !== 429) break;
+    const wait = Number(response.headers?.get("retry-after") ?? 1);
+    logger.warn({ path, attempt, retryAfter: wait, scope: response.headers?.get("x-ratelimit-scope") ?? null, viaDiscord: response.headers?.has("via") ?? false }, "Discord rate limited the sign-in");
+    // Omul așteaptă în fața paginii: reîncercăm doar dacă durează puțin.
+    if (attempt >= 2 || !(wait <= 4)) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0.3, wait) * 1_000));
+  }
   if (!response.ok) throw new DiscordOAuthError("Discord OAuth API request failed", "oauth_api", response.status);
   try {
     return await response.json() as T;
@@ -327,10 +360,14 @@ export async function fetchDiscordOAuthUser(accessToken: string): Promise<Discor
   return { id, username, name, avatar };
 }
 
-export async function fetchDiscordOAuthIdentity(accessToken: string): Promise<DiscordOAuthIdentity> {
-  const identity = await fetchDiscordOAuthJson<unknown>("/users/@me", accessToken);
-  const guilds = await fetchDiscordOAuthJson<unknown>("/users/@me/guilds", accessToken);
-  return { id: parseIdentity(identity), guilds: parseGuilds(guilds) };
+export async function fetchDiscordOAuthIdentity(accessToken: string, knownId: string | null = null): Promise<DiscordOAuthIdentity> {
+  const id = knownId ?? parseIdentity(await fetchDiscordOAuthJson<unknown>("/users/@me", accessToken));
+  // Lista de servere doar scurtează căutarea; fără ea se verifică serverele botului, cu aceleași drepturi.
+  const guilds = await fetchDiscordOAuthJson<unknown>("/users/@me/guilds", accessToken).then(parseGuilds).catch((error: unknown) => {
+    if (error instanceof DiscordOAuthError && error.status === 429) return undefined;
+    throw error;
+  });
+  return { id, guilds };
 }
 
 function encodedId(value: string): string {

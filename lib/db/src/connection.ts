@@ -31,8 +31,8 @@ export function externalConfig(env: NodeJS.ProcessEnv = process.env): DatabaseTa
   return {
     connectionString: url.toString(),
     ...(isSupabase(url.hostname) ? { ssl: { ca: SUPABASE_CA, rejectUnauthorized: true as const } } : {}),
-    // Planul gratuit dă 15 legături; la o publicare merg puțin timp două copii ale botului.
-    max: 7, connectionTimeoutMillis: 10_000, keepAlive: true,
+    // Planul gratuit dă 15 legături; la o publicare merg puțin timp două sau trei copii ale botului.
+    max: 6, connectionTimeoutMillis: 10_000, keepAlive: true,
   };
 }
 

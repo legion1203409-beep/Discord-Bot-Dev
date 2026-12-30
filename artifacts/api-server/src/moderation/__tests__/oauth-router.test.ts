@@ -67,6 +67,7 @@ vi.mock("../oauth", () => ({
   consumeDiscordOAuthRequest: mocks.consumeRequest,
   consumeDiscordOAuthState: mocks.consumeState,
   exchangeDiscordOAuthCode: mocks.exchange,
+  exchangeDiscordOAuth: async (code: string) => ({ accessToken: await mocks.exchange(code), userId: null }),
   fetchDiscordOAuthIdentity: mocks.identity,
   fetchBotGuildSnapshot: mocks.snapshot,
   isDiscordOAuthConfigured: mocks.configured,
