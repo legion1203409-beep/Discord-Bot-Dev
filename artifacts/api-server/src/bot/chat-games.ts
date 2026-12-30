@@ -4,8 +4,8 @@
  * butonul de pornire.
  */
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags,
-  type ButtonInteraction, type ChatInputCommandInteraction, type Guild, type GuildMember, type Message, type TextChannel,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, OverwriteType, PermissionFlagsBits as P,
+  type ButtonInteraction, type CategoryChannel, type ChatInputCommandInteraction, type Guild, type GuildMember, type Message, type TextChannel,
 } from "discord.js";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
@@ -79,14 +79,35 @@ const CHANNELS: Record<GameId, { name: string; topic: string; title: string; tex
 };
 const CATEGORY = "⚜ ──ARENA JOCURILOR── ⚜";
 
+/** Jocurile le vede cine vede chatul mare: aceleași drepturi ca acolo, plus ce îi trebuie botului. Null = chatul nu e ales sau e deschis tuturor. */
+async function likeMainChat(guild: Guild) {
+  const { getGameplayConfig } = await import("./gameplay-store");
+  const chat = guild.channels.cache.get(getGameplayConfig(guild.id).memberMessages.channelId ?? "");
+  if (!chat || !("permissionOverwrites" in chat) || !chat.permissionOverwrites.cache.size) return null;
+  const bot = guild.client.user.id;
+  return { chat, overwrites: [
+    ...[...chat.permissionOverwrites.cache.values()].filter((item) => item.id !== bot).map((item) => ({ id: item.id, type: item.type, allow: item.allow.bitfield, deny: item.deny.bitfield })),
+    { id: bot, type: OverwriteType.Member, allow: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions], deny: [] },
+  ] };
+}
+
 /** Canalul jocului, în categoria jocurilor; categoria se face o singură dată. În canal rămâne fixat mesajul cu butonul. */
 export async function provisionGameChannel(guild: Guild, game: GameId, config: Pick<ModerationConfig, GameId>): Promise<{ id: string; name: string; created: boolean }> {
   const mine = config[game].channelId ? guild.channels.cache.get(config[game].channelId) : null;
+  const access = await likeMainChat(guild), found = guild.channels.cache.find((channel) => channel.type === ChannelType.GuildCategory && /arena jocurilor/i.test(channel.name)) as CategoryChannel | undefined;
+  const rights = access ? { permissionOverwrites: access.overwrites } : {};
+  // O categorie făcută fără drepturi ar arăta jocurile și celor neverificați.
+  if (found && access && !found.permissionOverwrites.cache.size) {
+    await found.permissionOverwrites.set(access.overwrites, "Aceleași drepturi ca în chatul mare");
+    for (const channel of guild.channels.cache.filter((item) => item.parentId === found.id && item.type === ChannelType.GuildText).values()) await (channel as TextChannel).permissionOverwrites.set(access.overwrites, "Aceleași drepturi ca în chatul mare");
+    if (access.chat.parent) await found.setPosition(access.chat.parent.position + 1).catch(() => undefined);
+  }
   if (mine?.type === ChannelType.GuildText) return { id: mine.id, name: mine.name, created: false };
-  const parent = guild.channels.cache.find((channel) => channel.type === ChannelType.GuildCategory && /arena jocurilor/i.test(channel.name))
-    ?? await guild.channels.create({ name: CATEGORY, type: ChannelType.GuildCategory, reason: "Categoria jocurilor, din panou" });
+  const parent = found ?? await guild.channels.create({
+    name: CATEGORY, type: ChannelType.GuildCategory, reason: "Categoria jocurilor, din panou", ...rights, ...(access?.chat.parent ? { position: access.chat.parent.position + 1 } : {}),
+  });
   const about = CHANNELS[game];
-  const made = await guild.channels.create({ name: about.name, type: ChannelType.GuildText, parent: parent.id, topic: about.topic, reason: "Canal de joc, creat din panou" });
+  const made = await guild.channels.create({ name: about.name, type: ChannelType.GuildText, parent: parent.id, topic: about.topic, reason: "Canal de joc, creat din panou", ...rights });
   void introduce(made, game).catch((err: unknown) => logger.warn({ err, game, guildId: guild.id }, "Game intro could not be posted"));
   return { id: made.id, name: made.name, created: true };
 }

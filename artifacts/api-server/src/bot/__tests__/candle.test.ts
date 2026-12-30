@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { ModerationConfigSchema } from "../../moderation/config";
 import { CANDLE_LIVES, CANDLE_WORDS, asCandleGuess, candleMask, newCandle, ownWord, pickWord, playCandle } from "../candle-core";
 import { __candleGames, handleCandleMessage, setCandleXp, startCandle } from "../candle";
+import * as gameplay from "../gameplay-store";
 import { freeChannel, gameOn, provisionGameChannel, takeChannel } from "../chat-games";
 
 const settings = ModerationConfigSchema.parse({ lumanare: { enabled: true, channelId: "300000000000000001", words: ["cenușă | numele regatului"] } }).lumanare;
@@ -133,15 +134,21 @@ describe("canalele jocurilor", () => {
 
   it("face un canal pentru fiecare joc, în aceeași categorie, cu mesajul fixat", async () => {
     const made: Array<{ id: string; name: string; type: number; parent?: string }> = [], cache = new Map<string, unknown>(), pin = vi.fn(async () => undefined);
-    const guild = { id: "g1", channels: {
+    const guild = { id: "g1", client: { user: { id: "bot" } }, channels: {
       cache: Object.assign(cache, { find: (test: (channel: unknown) => boolean) => [...cache.values()].find(test) }),
-      create: vi.fn(async (options: { name: string; type: number; parent?: string }) => { const channel = { ...options, id: String(made.length + 1), guild: { id: "g1" }, send: vi.fn(async (_payload: unknown) => ({ pin })) }; made.push(channel); cache.set(channel.id, channel); return channel; }),
+      create: vi.fn(async (options: { name: string; type: number; parent?: string; permissionOverwrites?: Array<{ id: string }> }) => { const channel = { ...options, permissionOverwrites: { cache: new Map((options.permissionOverwrites ?? []).map((item) => [item.id, item])) }, id: String(made.length + 1), guild: { id: "g1" }, send: vi.fn(async (_payload: unknown) => ({ pin })) }; made.push(channel); cache.set(channel.id, channel); return channel; }),
     } };
     vi.stubGlobal("fetch", vi.fn(async () => null));
+    vi.spyOn(gameplay, "getGameplayConfig").mockReturnValue({ memberMessages: { channelId: "chat" } } as never);
+    const rule = { id: "g1", type: 0, allow: { bitfield: 0n }, deny: { bitfield: 1024n } };
+    cache.set("chat", { id: "chat", type: ChannelType.GuildText, name: "chat", parent: { position: 4 }, permissionOverwrites: { cache: new Map([["g1", rule]]) } });
     const config = ModerationConfigSchema.parse({});
     await provisionGameChannel(guild as never, "fazan", config);
     await provisionGameChannel(guild as never, "lumanare", config);
     expect(made.map(({ type, parent }) => [type, parent])).toEqual([[ChannelType.GuildCategory, undefined], [ChannelType.GuildText, "1"], [ChannelType.GuildText, "1"]]);
+    // Ce nu se vede în chatul mare nu se vede nici aici.
+    for (const channel of made) expect((channel as unknown as { permissionOverwrites: { cache: Map<string, unknown> } }).permissionOverwrites.cache.get("g1")).toMatchObject({ deny: 1024n });
+    expect((made[0] as { position?: number }).position).toBe(5);
     await vi.waitFor(() => expect(pin).toHaveBeenCalledTimes(2));
     vi.unstubAllGlobals();
   });
