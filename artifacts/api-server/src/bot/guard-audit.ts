@@ -17,11 +17,15 @@ export const POWERS = {
   BanMembers: { label: "Interzice membri", risk: "poate bana în serie" },
   KickMembers: { label: "Dă afară membri", risk: "poate da afară în serie" },
   MentionEveryone: { label: "Menționează @everyone", risk: "poate da tag la tot serverul" },
+  ModerateMembers: { label: "Dă timeout", risk: "poate da mute direct din Discord, fără dosar la bot" },
+  ManageMessages: { label: "Gestionează mesajele", risk: "poate șterge mesajele altora direct din Discord" },
+  ManageNicknames: { label: "Gestionează poreclele", risk: "poate schimba porecla altora direct din Discord" },
 } as const;
 export type Power = keyof typeof POWERS;
 export const POWER_KEYS = Object.keys(POWERS) as [Power, ...Power[]];
-/** Ce contează la oprirea unui atac; un tag la @everyone nu strică serverul. */
-const DESTRUCTIVE = POWER_KEYS.filter((key) => key !== "MentionEveryone");
+/** Ce contează la oprirea unui atac; un tag la @everyone sau un mesaj șters nu strică serverul. */
+const HARMLESS: readonly Power[] = ["MentionEveryone", "ModerateMembers", "ManageMessages", "ManageNicknames"];
+const DESTRUCTIVE = POWER_KEYS.filter((key) => !HARMLESS.includes(key));
 /** Ce n-ar trebui să aibă nimeni sub ultimul grad din scară. */
 const HEAVY: readonly Power[] = ["Administrator", "ManageGuild", "ManageRoles", "ManageChannels", "ManageWebhooks"];
 
@@ -90,11 +94,13 @@ export function rolePowers(guild: Guild, config: Pick<ModerationConfig, "guard" 
     const members = isEveryone ? guild.memberCount : role.members.filter((member) => !isGuardOwner(guild, member.id)).size;
     const rank = ranks.findIndex((item) => item.roleId === role.id);
     const lowRank = rank >= 0 && rank < ranks.length - 1;
+    const bots = isEveryone ? [] : [...role.members.values()].filter((member) => member.user?.bot);
     const tooMuch = (key: Power) => isEveryone || (lowRank && HEAVY.includes(key)) || (key === "Administrator" && members > 3);
     rows.push({
       roleId: role.id, name: role.name, members, editable: role.editable,
       powers: powers.map((key) => ({ key, ...POWERS[key], tooMuch: tooMuch(key) })),
       note: isEveryone ? "Le are tot serverul!" : !role.editable ? "Rol peste al botului: îl schimbi tu, din Discord."
+        : bots.length ? `Îl are și un bot (${bots.slice(0, 3).map((member) => member.displayName).join(", ")}). Dacă îi iei puterile, s-ar putea să nu mai meargă.`
         : lowRank ? `Grad de staff sub ${ranks[ranks.length - 1]!.name}.` : !members ? "Nu-l are nimeni acum." : "",
     });
   }

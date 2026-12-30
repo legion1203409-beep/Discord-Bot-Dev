@@ -208,7 +208,9 @@ async function findAuditActor(
       try {
         const executor = await guild.members.fetch(entry.executorId);
         staff = executor.roles.cache.some((role) =>
-          config.permissions.staffRoleIds.includes(role.id) || config.roles.specialPermissionRoleIds.includes(role.id),
+          config.permissions.staffRoleIds.includes(role.id) || config.roles.specialPermissionRoleIds.includes(role.id)
+          // Cine are măcar o comandă de moderare e tot staff, chiar dacă nu le are pe toate.
+          || Object.values(config.manualTools.commandGrants).some((roleIds) => roleIds?.includes(role.id)),
         ) || executor.permissions.has(PermissionFlagsBits.Administrator) ||
           executor.permissions.has(PermissionFlagsBits.ManageGuild);
       } catch {
