@@ -22,7 +22,7 @@ import {
   type BoardMemberInput, type BoardView, type PresenceStatus, type StaffBoardConfig, type StaffPresenceRow,
 } from "./staff-board-core";
 import {
-  STAFF_BOARD_FLAGS, buildBoardComponents, buildDisabledComponents, isBoardMessage, type BoardLink,
+  STAFF_BOARD_BANNER, STAFF_BOARD_FLAGS, buildBoardComponents, buildDisabledComponents, isBoardMessage, type BoardLink,
 } from "./staff-board-message";
 import { loadRulebook } from "./rulebook";
 import { loadSupportTicketsConfig } from "./support-tickets";
@@ -44,12 +44,22 @@ export type StaffBoardResult =
 export type StaffBoardDeps = {
   store: StaffBoardStore;
   links: (guild: Guild) => Promise<BoardLink[]>;
+  bannerReady: () => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
   debounceMs: number;
   maxWaitMs: number;
   minEditGapMs: number;
 };
+
+let bannerSeen = false;
+/** Site-ul servește deja poza? Cât se publică o versiune nouă, linkul poate da greș, iar Discord ține minte eșecul; până atunci mesajul pleacă fără ea. */
+async function bannerReady(): Promise<boolean> {
+  if (bannerSeen) return true;
+  const response = await fetch(STAFF_BOARD_BANNER, { method: "HEAD", signal: AbortSignal.timeout(5_000) }).catch(() => null);
+  bannerSeen = Boolean(response?.ok && response.headers.get("content-type")?.startsWith("image/"));
+  return bannerSeen;
+}
 
 /** Butoanele de sub titlu: canalul în care se cere ajutor și cel cu regulamentul, dacă există. */
 async function boardLinks(guild: Guild): Promise<BoardLink[]> {
@@ -86,6 +96,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
   const deps: StaffBoardDeps = {
     store: staffBoardStore,
     links: boardLinks,
+    bannerReady,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => new Date(),
     debounceMs: 4_000,
@@ -249,7 +260,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
   }
 
   async function payload(guild: Guild, boardView: BoardView) {
-    const options = { guildName: guild.name, links: await deps.links(guild).catch(() => []) };
+    const options = { guildName: guild.name, banner: await deps.bannerReady(), links: await deps.links(guild).catch(() => []) };
     const built = buildBoardComponents(boardView, { ...options, updatedAt: deps.now() });
     const key = JSON.stringify(buildBoardComponents(boardView, { ...options, updatedAt: new Date(0) }).components);
     return { components: built.components, key };

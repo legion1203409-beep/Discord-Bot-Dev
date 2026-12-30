@@ -73,9 +73,11 @@ function setup() {
   let now = new Date("2026-12-12T12:00:00Z");
   const world = makeWorld();
   const storage = store();
+  const site = { up: true };
   const board = createStaffBoard({
     store: storage,
     links: async () => [{ label: "Cere ajutor", emoji: "🎫", url: "https://discord.com/channels/1/2" }],
+    bannerReady: async () => site.up,
     now: () => now,
     sleep: async () => undefined,
     minEditGapMs: 0,
@@ -85,7 +87,7 @@ function setup() {
     ...DEFAULT_STAFF_BOARD, enabled: true, channelId: CHANNEL,
     categories: DEFAULT_STAFF_BOARD.categories.map((category) => ({ ...category, roleIds: category.id === "mods" ? [MOD] : [] })),
   });
-  return { board, world, configure, advance: (ms: number) => { now = new Date(+now + ms); } };
+  return { board, world, site, configure, advance: (ms: number) => { now = new Date(+now + ms); } };
 }
 
 describe("Staff Hall service", () => {
@@ -133,6 +135,19 @@ describe("Staff Hall service", () => {
     // Poza rămâne și după actualizările de status.
     await board.update(GUILD, { force: true });
     expect(JSON.stringify([...world.messages.values()][0].components)).toContain("https://codelinked.app/sali/staff-hall.gif");
+  });
+
+  it("pune poza abia după ce site-ul o servește", async () => {
+    const { board, world, site, configure } = setup();
+    await configure();
+    world.addMember("500000000000000001", "online");
+    site.up = false;
+    await board.publish(GUILD);
+    const shown = () => JSON.stringify([...world.messages.values()][0].components).includes("staff-hall.gif");
+    expect(shown()).toBe(false);
+    site.up = true;
+    await board.update(GUILD);
+    expect(shown()).toBe(true);
   });
 
   it("nu arată statusul scris de om, doar jocul", () => {
