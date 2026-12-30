@@ -15,13 +15,13 @@ export type StaffBoardConfig = {
 export type StaffBoardDraft = Pick<StaffBoardConfig,
   "enabled" | "channelId" | "title" | "subtitle" | "categories" | "showAvatars" | "showActivity" | "showLastSeen" | "showOfflineTime" | "showOnSite" | "refreshSeconds">;
 
-export type BoardMember = { userId: string; name: string; avatarUrl: string | null; status: PresenceStatus; icon: string; role: string; line: string; detail: string };
+export type BoardMember = { userId: string; name: string; avatarUrl: string | null; status: PresenceStatus; icon: string; role: string; line: string; detail: string; short: string };
 export type BoardCategory = { id: string; name: string; icon: string; color: string; online: number; members: BoardMember[] };
 export type BoardView = {
   title: string; subtitle: string; availability: string; categories: BoardCategory[];
   totals: { online: number; idle: number; dnd: number; offline: number; unknown: number; present: number; all: number };
 };
-export type StaffBoardPreview = { view: BoardView; mode: "avatars" | "list"; guildName: string; iconUrl: string | null };
+export type StaffBoardPreview = { view: BoardView; mode: "avatars" | "list"; guildName: string; links: Array<{ label: string; emoji: string; url: string }> };
 
 export type StaffBoardInfo = {
   config: StaffBoardConfig; presenceIntent: boolean; membersIntent: boolean; botOnline: boolean;

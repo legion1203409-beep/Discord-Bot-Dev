@@ -156,9 +156,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   await cp(path.join(artifactDir, "assets/announce-font-serif.ttf"), path.join(announceDir, "announce-font-serif.ttf"));
   await cp(path.join(artifactDir, "assets/announce-font-sans.ttf"), path.join(announceDir, "announce-font-sans.ttf"));
   await cp(path.join(artifactDir, "assets/activity-rank-font-license.txt"), path.join(announceDir, "font-license.txt"));
-  const staffBoardDir = path.join(distDir, "staff-board");
-  await mkdir(staffBoardDir, { recursive: true });
-  await cp(path.join(artifactDir, "src/bot/staff-board/render.py"), path.join(staffBoardDir, "render.py"));
+  await cp(path.join(artifactDir, "assets/staff-hall.gif"), path.join(distDir, "staff-hall.gif"));
   // Daily XP: cardul desenat de Python, cu același font.
   const dailyXpDir = path.join(distDir, "daily-xp");
   await mkdir(dailyXpDir, { recursive: true });

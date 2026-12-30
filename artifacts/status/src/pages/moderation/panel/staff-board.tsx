@@ -130,7 +130,7 @@ export function StaffBoardPage() {
               <SwitchField label="De cât timp e offline" hint="„Offline de 18 minute”, din momentul în care botul l-a văzut plecând." checked={draft.showOfflineTime} onChange={(v) => set("showOfflineTime", v)} />
               <SwitchField label="Ultima activitate observată" hint="Ultima dată când botul l-a văzut online sau scriind pe server." checked={draft.showLastSeen} onChange={(v) => set("showLastSeen", v)} />
               <SwitchField label="Și pe pagina publică" hint="Staff-ul apare și pe codelinked.app/server, la „Staff-ul acum”, cu aceleași categorii și ce alegi mai sus." checked={draft.showOnSite} onChange={(v) => set("showOnSite", v)} testId="staff-board-site" />
-              <SwitchField label="Activitatea din Discord" hint="„Joacă Minecraft” sau statusul personalizat. E vizibilă pentru toți din canal; las-o oprită dacă staff-ul nu vrea asta." checked={draft.showActivity} onChange={(v) => set("showActivity", v)} />
+              <SwitchField label="Activitatea din Discord" hint="„Joacă Minecraft”. E vizibilă pentru toți din canal; statusul scris de fiecare nu apare niciodată." checked={draft.showActivity} onChange={(v) => set("showActivity", v)} />
             </Fields>
           </section>
           <section className="pn-card sb-cats" aria-labelledby="sb-cats">
@@ -199,13 +199,16 @@ function DiscordPreview({ preview, titleFallback }: { preview: StaffBoardPreview
         <div className="dp-body">
           <div className="dp-author"><b>Oracolul Cenușii</b><span className="dp-app">APP</span><small>azi</small></div>
           <div className="dp-box" style={{ "--ac": "#C8372D" } as React.CSSProperties}>
-            <div className="dp-banner" aria-hidden="true"><span className="dp-torch dp-torch--l" /><span className="dp-torch dp-torch--r" /><b>{(view.title || titleFallback).toUpperCase()}</b>{view.subtitle ? <small>{view.subtitle}</small> : null}<span className="dp-shields">{view.categories.map((c) => <i key={c.id} style={{ "--cc": c.color } as React.CSSProperties} />)}</span></div>
-            <div className="dp-section"><div><p className="dp-h2">🏰 {view.title || titleFallback}</p><p className="dp-sub">{view.subtitle ? `${view.subtitle} · ` : ""}<b>{preview.guildName}</b></p><p>🟢 <b>{t.present} online</b>&nbsp;&nbsp; ⚫ <b>{t.offline} offline</b>{t.unknown ? <>&nbsp;&nbsp; ❔ <b>{t.unknown}</b> necunoscut</> : null}</p>{t.idle || t.dnd ? <p className="dp-sub">🟢 {t.online} activi · 🌙 {t.idle} idle · ⛔ {t.dnd} DND</p> : null}<p><em>{t.online ? "🟢" : t.present ? "🌙" : "⚫"} {view.availability}</em></p></div>{preview.iconUrl ? <img className="dp-thumb" src={preview.iconUrl} alt="" /> : null}</div>
+            <picture><source srcSet="/sali/staff-hall.jpg" media="(prefers-reduced-motion: reduce)" /><img className="dp-hall" src="/sali/staff-hall.webp" alt="STAFF, scris cu litere de aur" loading="lazy" /></picture>
+            <p className="dp-h2">{view.title || titleFallback}</p><p className="dp-sub">{view.subtitle ? `${view.subtitle} · ` : ""}{preview.guildName}</p>
+            <p>🟢 <b>{t.present}</b> online&nbsp;&nbsp; ⚫ <b>{t.offline}</b> offline{t.unknown ? <>&nbsp;&nbsp; ❔ <b>{t.unknown}</b> necunoscut</> : null}</p><p><em>{view.availability}</em></p>
+            {preview.links.length ? <p className="dp-btns">{preview.links.map((link) => <span key={link.label}>{link.emoji} {link.label}</span>)}</p> : null}
           </div>
           {view.categories.length === 0 ? <div className="dp-box dp-none">Nu e niciun membru cu rolurile alese.</div> : null}
           {view.categories.map((category) => <div key={category.id} className="dp-box" style={{ "--ac": category.color } as React.CSSProperties}>
-            <p className="dp-h3">{category.icon}&nbsp; {category.name.toUpperCase()}</p><p className="dp-sub">{category.online}/{category.members.length} online</p>
-            <ul className={cx("dp-members", !avatars && "is-list")}>{category.members.map((member) => <li key={member.userId} className={cx("dp-member", `is-${member.status}`)}><div><p>{member.icon} <b>{member.name}</b></p><p className="dp-sub">{member.line}</p>{member.detail ? <p className="dp-sub">{member.status === "offline" ? "" : "✦ "}{member.detail}</p> : null}</div>{avatars ? <Avatar member={member} /> : null}</li>)}</ul>
+            <p className="dp-h3">{category.icon}&nbsp; {category.name}</p>
+            <ul className={cx("dp-members", !avatars && "is-list")}>{category.members.map((member) => <li key={member.userId} className={cx("dp-member", `is-${member.status}`)}><div><p>{member.icon} <b>{member.name}</b></p><p className="dp-sub">{member.short}</p></div>{avatars ? <Avatar member={member} /> : null}</li>)}</ul>
+            <p className="dp-btns">{category.members.map((member) => <span key={member.userId}>💬 {member.name}</span>)}</p>
           </div>)}
           <p className="dp-sub dp-foot">✦ Status sincronizat live · actualizat la {new Date().toLocaleTimeString("ro-RO")}</p>
         </div>

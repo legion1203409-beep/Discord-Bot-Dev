@@ -70,7 +70,7 @@ export async function handleStaffBoardCommand(interaction: ChatInputCommandInter
   if (sub === "preview") {
     const preview = await staffBoard.preview(guild.id);
     if (!preview || !preview.view.categories.length) { await interaction.editReply({ content: "Nu e niciun membru de staff de arătat. Alege rolurile pe site, la **Staff Hall**." }); return; }
-    const { components } = buildBoardComponents(preview.view, { guildName: guild.name, iconUrl: preview.iconUrl, banner: false, updatedAt: new Date() });
+    const { components } = buildBoardComponents(preview.view, { guildName: guild.name, links: preview.links, banner: false, updatedAt: new Date() });
     await interaction.editReply({ components, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } } as never);
     return;
   }

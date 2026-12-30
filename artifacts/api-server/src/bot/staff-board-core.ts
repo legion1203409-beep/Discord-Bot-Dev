@@ -232,7 +232,7 @@ export function lastSeenLabel(lastSeenAt: Date | null, now: Date): string {
 /* ------------------------------------------------------------------ */
 
 export const STATUS_ICON: Record<PresenceStatus, string> = { online: "🟢", idle: "🌙", dnd: "⛔", offline: "⚫", unknown: "❔" };
-export const STATUS_LABEL: Record<PresenceStatus, string> = { online: "Online", idle: "Idle", dnd: "Do Not Disturb", offline: "Offline", unknown: "Status necunoscut" };
+export const STATUS_LABEL: Record<PresenceStatus, string> = { online: "Online", idle: "Inactiv", dnd: "Nu deranja", offline: "Offline", unknown: "Status necunoscut" };
 const STATUS_ORDER: Record<PresenceStatus, number> = { online: 0, idle: 1, dnd: 2, offline: 3, unknown: 4 };
 
 export type BoardMemberInput = {
@@ -256,6 +256,8 @@ export type BoardMember = {
   line: string;
   /** Ultima activitate sau activitatea curentă, după setări; gol dacă e ascunsă. */
   detail: string;
+  /** Rândul scurt din mesajul de pe Discord: „Nu deranja, joacă Minecraft”. */
+  short: string;
 };
 
 export type BoardCategory = { id: string; name: string; icon: string; color: string; online: number; members: BoardMember[] };
@@ -284,8 +286,10 @@ export function buildBoardView(config: StaffBoardConfig, members: readonly Board
     let detail = "";
     if (present(status) && config.showActivity && member.row?.lastActivity) detail = member.row.lastActivity;
     else if (status === "offline" && config.showLastSeen) detail = lastSeenLabel(member.row?.lastSeenAt ?? null, now);
+    // Când știm de cât timp lipsește, ultima activitate ar spune același lucru încă o dată.
+    const short = detail && !(status === "offline" && state !== STATUS_LABEL.offline) ? `${state}, ${detail[0].toLowerCase()}${detail.slice(1)}` : state;
     const list = byCategory.get(placed.categoryId) ?? [];
-    list.push({ userId: member.userId, name: member.displayName, avatarUrl: config.showAvatars ? member.avatarUrl : null, status, icon: STATUS_ICON[status], role, line: `${role} • ${state}`, detail });
+    list.push({ userId: member.userId, name: member.displayName, avatarUrl: config.showAvatars ? member.avatarUrl : null, status, icon: STATUS_ICON[status], role, line: `${role} • ${state}`, detail, short });
     byCategory.set(placed.categoryId, list);
   }
   const categories = config.categories

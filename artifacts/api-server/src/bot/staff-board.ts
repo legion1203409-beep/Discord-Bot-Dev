@@ -10,7 +10,7 @@
  * Un ceas verifică panourile la cel mult `refreshSeconds` secunde, ca „Offline de
  * 12 minute” să crească singur. Mesajul se editează doar când textul chiar se schimbă.
  */
-import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
   AttachmentBuilder, ChannelType, Events, GatewayIntentBits, PermissionFlagsBits,
@@ -24,8 +24,11 @@ import {
   type BoardMemberInput, type BoardView, type PresenceStatus, type StaffBoardConfig, type StaffPresenceRow,
 } from "./staff-board-core";
 import {
-  STAFF_BOARD_BANNER, STAFF_BOARD_FLAGS, buildBoardComponents, buildDisabledComponents, isBoardMessage,
+  STAFF_BOARD_BANNER, STAFF_BOARD_FLAGS, buildBoardComponents, buildDisabledComponents, isBoardMessage, type BoardLink,
 } from "./staff-board-message";
+import { loadRulebook } from "./rulebook";
+import { loadSupportTicketsConfig } from "./support-tickets";
+import { sceneFor } from "./ticket-panel-view";
 import { staffBoardStore, type StaffBoardStore } from "./staff-board-store";
 
 export const STAFF_BOARD_PERMISSIONS = [
@@ -42,7 +45,8 @@ export type StaffBoardResult =
 
 export type StaffBoardDeps = {
   store: StaffBoardStore;
-  renderBanner: (input: { title: string; subtitle: string; colors: string[] }) => Promise<Buffer | null>;
+  renderBanner: () => Promise<Buffer | null>;
+  links: (guild: Guild) => Promise<BoardLink[]>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
   debounceMs: number;
@@ -50,26 +54,28 @@ export type StaffBoardDeps = {
   minEditGapMs: number;
 };
 
-function renderBannerWithPython(input: { title: string; subtitle: string; colors: string[] }): Promise<Buffer | null> {
-  return new Promise((resolve) => {
-    const child = spawn("python3", ["-I", path.join(import.meta.dirname, "staff-board", "render.py")], { stdio: ["pipe", "pipe", "pipe"] });
-    const chunks: Buffer[] = [];
-    const timer = setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 20_000);
-    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-    child.on("error", () => { clearTimeout(timer); resolve(null); });
-    child.on("close", (code) => { clearTimeout(timer); resolve(code === 0 && chunks.length ? Buffer.concat(chunks) : null); });
-    child.stdin.end(JSON.stringify(input));
-  });
+/** Bannerul 3D cu STAFF, desenat dinainte (scripts/sali/9-staff.js). */
+const readBanner = () => readFile(path.join(import.meta.dirname, STAFF_BOARD_BANNER)).catch(() => readFile(path.join(import.meta.dirname, "..", "..", "assets", STAFF_BOARD_BANNER)));
+
+/** Butoanele de sub titlu: canalul în care se cere ajutor și cel cu regulamentul, dacă există. */
+async function boardLinks(guild: Guild): Promise<BoardLink[]> {
+  const [tickets, book] = await Promise.all([loadSupportTicketsConfig(guild.id).catch(() => null), loadRulebook(guild.id).catch(() => null)]);
+  const help = tickets?.enabled ? tickets.categories.find((category) => category.panelChannelId && sceneFor(category.label) === "help_report")?.panelChannelId || tickets.panelChannelId : "";
+  const rules = book?.posted?.channelId || book?.channelId || "";
+  return [{ label: "Cere ajutor", emoji: "🎫", id: help }, { label: "Regulament", emoji: "📜", id: rules }]
+    .filter((link) => link.id && guild.channels.cache.has(link.id))
+    .map(({ label, emoji, id }) => ({ label, emoji, url: `https://discord.com/channels/${guild.id}/${id}` }));
 }
+
+/** Se schimbă când se schimbă imaginea. */
+const BANNER_KEY = "staff-3d-1";
 
 const DISCORD_STATUS: Record<string, PresenceStatus> = { online: "online", idle: "idle", dnd: "dnd", offline: "offline", invisible: "offline" };
 const ACTIVITY_VERB: Record<number, string> = { 0: "Joacă", 1: "Transmite", 2: "Ascultă", 3: "Urmărește", 5: "Concurează în" };
 
-/** Activitatea de pe Discord, scurt, fără detalii: „Joacă Minecraft”, sau statusul personalizat. */
+/** Activitatea de pe Discord, scurt: „Joacă Minecraft”. Statusul scris de om nu apare: panoul e al serverului. */
 export function activityText(presence: Pick<Presence, "activities"> | null | undefined): string {
   const activities = presence?.activities ?? [];
-  const custom = activities.find((a) => a.type === 4 && a.state);
-  if (custom?.state) return custom.state.slice(0, 80);
   const other = activities.find((a) => a.type in ACTIVITY_VERB && a.name);
   return other ? `${ACTIVITY_VERB[other.type]} ${other.name}`.slice(0, 80) : "";
 }
@@ -88,7 +94,8 @@ export function isTransient(error: unknown): boolean {
 export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
   const deps: StaffBoardDeps = {
     store: staffBoardStore,
-    renderBanner: renderBannerWithPython,
+    renderBanner: readBanner,
+    links: boardLinks,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => new Date(),
     debounceMs: 4_000,
@@ -251,18 +258,15 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
     if (wait > 0) await deps.sleep(wait);
   }
 
-  const bannerKeyOf = (config: StaffBoardConfig) => JSON.stringify(["rosu", config.title, config.subtitle, config.categories.filter((c) => !c.hidden).map((c) => c.color)]);
-
-  async function bannerFile(config: StaffBoardConfig): Promise<AttachmentBuilder | null> {
-    const buffer = await deps.renderBanner({
-      title: config.title, subtitle: config.subtitle, colors: config.categories.filter((c) => !c.hidden && c.roleIds.length).map((c) => c.color),
-    }).catch(() => null);
+  async function bannerFile(): Promise<AttachmentBuilder | null> {
+    const buffer = await deps.renderBanner().catch(() => null);
     return buffer ? new AttachmentBuilder(buffer, { name: STAFF_BOARD_BANNER }) : null;
   }
 
-  function payload(guild: Guild, boardView: BoardView, banner: boolean) {
-    const built = buildBoardComponents(boardView, { guildName: guild.name, iconUrl: guild.iconURL({ size: 128, extension: "png" }), banner, updatedAt: deps.now() });
-    const key = JSON.stringify(buildBoardComponents(boardView, { guildName: guild.name, iconUrl: guild.iconURL({ size: 128, extension: "png" }), banner, updatedAt: new Date(0) }).components);
+  async function payload(guild: Guild, boardView: BoardView, banner: boolean) {
+    const options = { guildName: guild.name, banner, links: await deps.links(guild).catch(() => []) };
+    const built = buildBoardComponents(boardView, { ...options, updatedAt: deps.now() });
+    const key = JSON.stringify(buildBoardComponents(boardView, { ...options, updatedAt: new Date(0) }).components);
     return { components: built.components, key };
   }
 
@@ -274,8 +278,8 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
   }
 
   async function sendNew(guild: Guild, channel: GuildTextBasedChannel, config: StaffBoardConfig, boardView: BoardView): Promise<Message> {
-    const file = await bannerFile(config);
-    const { components, key } = payload(guild, boardView, Boolean(file));
+    const file = await bannerFile();
+    const { components, key } = await payload(guild, boardView, Boolean(file));
     const sent = await withRetry(() => channel.send({ components, flags: STAFF_BOARD_FLAGS, files: file ? [file] : [], allowedMentions: { parse: [] } } as never));
     lastKey.set(guild.id, key);
     lastEdit.set(guild.id, +deps.now());
@@ -314,7 +318,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
       const boardView = await view(guild, config);
       const cached = messages.get(guildId);
       const banner = cached ? cached.attachments.some((a) => a.name === STAFF_BOARD_BANNER) : Boolean(config.bannerKey);
-      const preview = payload(guild, boardView, banner);
+      const preview = await payload(guild, boardView, banner);
       if (!options.force && cached && lastKey.get(guildId) === preview.key) return { ok: true, action: "unchanged" };
 
       const check = await checkChannel(guild, config.channelId);
@@ -338,7 +342,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
       };
       if (!message) return recreate();
       const hasBanner = message.attachments.some((a) => a.name === STAFF_BOARD_BANNER);
-      const { components, key } = payload(guild, boardView, hasBanner);
+      const { components, key } = await payload(guild, boardView, hasBanner);
       if (!options.force && lastKey.get(guildId) === key) { messages.set(guildId, message); return { ok: true, action: "unchanged" }; }
       await respectGap(guildId);
       try {
@@ -387,7 +391,7 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
       await sync(guild, config);
       const boardView = await view(guild, config);
       const existing = await findMessage(check.channel, config).catch(() => null);
-      const bannerKey = bannerKeyOf(config);
+      const bannerKey = BANNER_KEY;
       if (existing && mode === "recreate") {
         await existing.delete().catch(() => undefined);
         messages.delete(guildId);
@@ -396,8 +400,8 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
       let messageId: string;
       if (existing && mode === "publish") {
         const sameBanner = config.bannerKey === bannerKey && existing.attachments.some((a) => a.name === STAFF_BOARD_BANNER);
-        const file = sameBanner ? null : await bannerFile(config);
-        const { components, key } = payload(guild, boardView, sameBanner || Boolean(file));
+        const file = sameBanner ? null : await bannerFile();
+        const { components, key } = await payload(guild, boardView, sameBanner || Boolean(file));
         await respectGap(guildId);
         const edited = await withRetry(() => existing.edit({
           components, flags: STAFF_BOARD_FLAGS, allowedMentions: { parse: [] },
@@ -444,8 +448,9 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
     const guild = client?.guilds.cache.get(guildId);
     if (!guild) return null;
     const boardView = await view(guild, config);
-    const built = buildBoardComponents(boardView, { guildName: guild.name, iconUrl: guild.iconURL({ size: 128, extension: "png" }), banner: false, updatedAt: deps.now() });
-    return { view: boardView, mode: built.mode, guildName: guild.name, iconUrl: guild.iconURL({ size: 128, extension: "png" }) };
+    const links = await deps.links(guild).catch(() => []);
+    const built = buildBoardComponents(boardView, { guildName: guild.name, banner: false, links, updatedAt: deps.now() });
+    return { view: boardView, mode: built.mode, guildName: guild.name, links };
   }
 
   const publicSynced = new Map<string, number>();
@@ -527,7 +532,9 @@ export function createStaffBoard(partial: Partial<StaffBoardDeps> = {}) {
     const config = await getConfig(guildId);
     if (!config.enabled) return;
     await sync(guild, config);
-    await update(guildId, { force: true });
+    // Un banner nou în bot ajunge singur pe panoul publicat, fără să-l publice cineva din nou.
+    if (config.messageId && !config.lastError && config.bannerKey !== BANNER_KEY) await publish(guildId);
+    else await update(guildId, { force: true });
   }
 
   /** La pornire: setările active, mesajul existent, membrii, timpii offline, apoi ceasul. Fără duplicate. */

@@ -1,7 +1,8 @@
 import { Collection, ChannelType, GatewayIntentBits } from "discord.js";
 import { describe, expect, it } from "vitest";
-import { createStaffBoard } from "../staff-board";
+import { activityText, createStaffBoard } from "../staff-board";
 import { DEFAULT_STAFF_BOARD, normalizeStaffBoardConfig, type StaffBoardConfig } from "../staff-board-core";
+import { buildBoardComponents, countComponents } from "../staff-board-message";
 import type { StaffBoardStore } from "../staff-board-store";
 
 const GUILD = "200000000000000001";
@@ -75,6 +76,7 @@ function setup() {
   const board = createStaffBoard({
     store: storage,
     renderBanner: async () => Buffer.from("GIF89a"),
+    links: async () => [{ label: "Cere ajutor", emoji: "🎫", url: "https://discord.com/channels/1/2" }],
     now: () => now,
     sleep: async () => undefined,
     minEditGapMs: 0,
@@ -118,5 +120,33 @@ describe("Staff Hall service", () => {
     const result = await board.publish(GUILD);
     expect(result).toMatchObject({ ok: false, code: "permissions" });
     expect(world.sent).toHaveLength(0);
+  });
+
+  it("arată butoanele spre tichete și spre profilul fiecăruia", async () => {
+    const { board, world, configure } = setup();
+    await configure();
+    world.addMember("500000000000000001", "dnd");
+    await board.publish(GUILD);
+    const rendered = JSON.stringify(world.sent[0].components);
+    expect(rendered).toContain("https://discord.com/channels/1/2");
+    expect(rendered).toContain("https://discord.com/users/500000000000000001");
+    expect(rendered).toContain("Nu deranja");
+    expect(world.sent[0].files).toHaveLength(1);
+  });
+
+  it("nu arată statusul scris de om, doar jocul", () => {
+    const activities = [{ type: 4, name: "Custom Status", state: "text personal" }, { type: 0, name: "ROB RUN" }] as never;
+    expect(activityText({ activities })).toBe("Joacă ROB RUN");
+    expect(activityText({ activities: [{ type: 4, name: "Custom Status", state: "text personal" }] as never })).toBe("");
+  });
+
+  it("încape în limitele Discord și cu un staff mare", () => {
+    const members = Array.from({ length: 40 }, (_, i) => ({ userId: String(500000000000000000n + BigInt(i)), name: `Membru ${i}`, avatarUrl: "https://x.test/a.png", status: "online" as const, icon: "🟢", role: "Mod", line: "", detail: "", short: "Online" }));
+    const view = { title: "Staff Hall", subtitle: "", availability: "x", totals: { online: 40, idle: 0, dnd: 0, offline: 0, unknown: 0, present: 40, all: 40 }, categories: [{ id: "a", name: "Mod", icon: "⚔️", color: "#4FB6FF", online: 40, members }] };
+    for (const size of [1, 5, 6, 12, 40]) {
+      const built = buildBoardComponents({ ...view, categories: [{ ...view.categories[0], members: members.slice(0, size) }] }, { guildName: "G", banner: true, updatedAt: new Date(0), links: [] });
+      expect(countComponents(built.components)).toBeLessThanOrEqual(40);
+      expect(JSON.stringify(built.components).includes("discord.com/users/")).toBe(size <= 12);
+    }
   });
 });

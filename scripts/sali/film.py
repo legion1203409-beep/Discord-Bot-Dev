@@ -14,7 +14,7 @@ import json
 import threading
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).parent
@@ -23,7 +23,7 @@ THREE = ROOT / "artifacts/status/node_modules/three"
 FILMS = ROOT / "artifacts/api-server/assets/sali"
 WEB = ROOT / "artifacts/status/public/sali"
 TICKETS = ("general", "staff", "partnership", "help_report", "appeal")
-BIG = (*TICKETS, "verify", "rules", "penalty", "invite", "idea", "join", "leave", "podium", "bilet", "bilet-trist", "vestea", "nivel", "boost", "boosteri", "omulet")
+BIG = (*TICKETS, "verify", "rules", "penalty", "invite", "idea", "join", "leave", "podium", "bilet", "bilet-trist", "vestea", "nivel", "boost", "boosteri", "omulet", "staff-hall")
 # Filmele cu membri: câte cadre au și de la care pornește bucla. Pe lângă film se salvează unde stă fiecare față și cât e de luminată.
 LIVE = {"join": (64, 10), "leave": (72, 22), "podium": (64, 28), "bilet": (56, 12), "bilet-trist": (56, 12), "vestea": (72, 40), "nivel": (72, 50), "boost": (72, 42), "omulet": (20, 0)}
 # Filmele de fundal, fără fețe și fără copie pentru panou: câte cadre au.
@@ -181,6 +181,31 @@ def digits(browser, port):
     print("cifre", (FILMS / "cifre.webp").stat().st_size // 1024, "KB", flush=True)
 
 
+def gif(frames, file):
+    """Imagine gata făcută, fără nume sau poze în ea: botul o trimite așa cum e."""
+    import sys
+    sys.path.insert(0, str(ROOT / "artifacts/api-server/src/bot/announce"))
+    import hall
+    sheet = Image.new("RGB", (520, 180 * 8))
+    for i in range(8):
+        sheet.paste(frames[len(frames) * i // 8].resize((520, 180)), (0, 180 * i))
+    palette = hall.colors_of(sheet)
+    # Cu grăunți ficși, umbrele nu ies în benzi; ce abia se mișcă rămâne pe loc, ca fișierul să fie mic.
+    dots, still, drawn = hall.grain(360), [0] * 5 + [255] * 251, []
+    for frame in frames:
+        frame = ImageChops.add(frame, dots)
+        if drawn:
+            moved = ImageChops.difference(frame, drawn[-1]).convert("L").reduce(2).point(still).filter(ImageFilter.MaxFilter(3))
+            frame = Image.composite(frame, drawn[-1], moved.resize(frame.size, Image.Resampling.NEAREST))
+        drawn.append(frame)
+    small = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in drawn]
+    small[0].save(file, save_all=True, append_images=small[1:], duration=80, loop=0, disposal=1)
+    web_frames = [frame.resize((780, 270), Image.Resampling.LANCZOS) for frame in frames]
+    web_frames[0].save(WEB / f"{file.stem}.webp", save_all=True, append_images=web_frames[1:], duration=80, loop=0, quality=62, method=6, minimize_size=False)
+    web_frames[10].save(WEB / f"{file.stem}.jpg", quality=78, optimize=True)
+    print(file.name, file.stat().st_size // 1024, "KB", flush=True)
+
+
 def web(scene):
     """Copia mică din panou, plus o poză pentru cine a cerut mai puțină mișcare."""
     reel = Image.open(FILMS / f"{scene}.webp")
@@ -215,6 +240,9 @@ def main():
             big = scene in BIG
             if scene in LIVE and not options.cadre:
                 live(browser, server.server_address[1], scene)
+                continue
+            if scene == "staff-hall" and not options.cadre:
+                gif(shoot(browser, server.server_address[1], scene, [k / 48 for k in range(48)]), FILMS.parent / "staff-hall.gif")
                 continue
             count = options.cadre or PLAIN.get(scene) or (48 if big else 36)
             frames = shoot(browser, server.server_address[1], scene, [k / count for k in range(count)])
