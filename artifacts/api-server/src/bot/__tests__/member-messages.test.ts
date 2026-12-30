@@ -181,13 +181,15 @@ describe("AI-generated member messages", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("keeps the existing failure behavior for AI departure messages", async () => {
+  it("la ieșire pleacă textul gata scris, chiar dacă AI-ul pică sau nu mai răspunde deloc", async () => {
     const { member, send } = createMember();
     mocks.create.mockRejectedValueOnce(new Error("AI integration unavailable"));
+    await expect(sendAiMemberMessage(member, "leave")).resolves.toBe(true);
+    expect(send.mock.calls[0]![0].content).toContain("Drum bun, călătorule!");
 
-    await expect(sendAiMemberMessage(member, "leave")).rejects.toThrow("AI integration unavailable");
-
-    expect(send).not.toHaveBeenCalled();
+    mocks.create.mockReturnValueOnce(new Promise(() => undefined));
+    await expect(sendAiMemberMessage(member, "leave", 20)).resolves.toBe(true);
+    expect(send.mock.calls[1]![0].content).toContain("Drum bun, călătorule!");
   });
 
   it("sends a generated farewell when a human departure event reaches the Discord client handler", async () => {
@@ -220,7 +222,7 @@ describe("AI-generated member messages", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("does not send a farewell when departure AI generation fails", async () => {
+  it("trimite un rămas-bun gata scris când AI-ul pică la evenimentul de ieșire", async () => {
     const client = new EventEmitter();
     registerMemberLeaveHandler(client as unknown as Pick<Client, "on">);
     const { member, send } = createMember();
@@ -229,8 +231,7 @@ describe("AI-generated member messages", () => {
     client.emit(Events.GuildMemberRemove, member);
 
     await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
-    await Promise.resolve();
-    expect(send).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
   it("sends a public welcome when no AI credentials are configured", async () => {

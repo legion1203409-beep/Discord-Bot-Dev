@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { resilientOpenAI } from "../lib/openai-resilient";
 import { Events, MessageType, type Client, type GuildMember, type Message, type TextChannel } from "discord.js";
 import { pool } from "@workspace/db";
-import { avatarOf, canAttach, gateLook, renderCard, type CardFile } from "./cards";
+import { addCard, avatarOf, canAttach, gateLook, renderCard, type CardFile } from "./cards";
 import { getGameplayConfig } from "./gameplay-store";
 import type { MemberMessageStyle } from "./gameplay-config";
 import { getSeasonalAiThemeInstruction } from "./seasonal-themes";
@@ -90,19 +90,40 @@ function cleanGeneratedText(value: string): string {
     .slice(0, 1_800);
 }
 
-function fallbackWelcomeMessage(style: MemberMessageStyle): string {
-  switch (style) {
-    case "medieval":
-      return "Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.";
-    case "fantasy":
-      return "Bine ai venit, aventurierule! O nouă poveste începe aici.";
-    case "sci_fi":
-      return "Bine ai venit la bord! Ne bucurăm că te-ai alăturat echipajului.";
-    case "humorous":
-      return "Bine ai venit! Am ascuns fursecurile, dar ne bucurăm că ai venit.";
-    case "normal":
-    case "custom":
-      return "Bine ai venit pe server! Ne bucurăm că ești aici.";
+const FALLBACK: Record<MemberMessageEvent, Record<MemberMessageStyle, string>> = {
+  welcome: {
+    medieval: "Bine ai venit în Regat, călătorule! Ne bucurăm că ai ajuns.",
+    fantasy: "Bine ai venit, aventurierule! O nouă poveste începe aici.",
+    sci_fi: "Bine ai venit la bord! Ne bucurăm că te-ai alăturat echipajului.",
+    humorous: "Bine ai venit! Am ascuns fursecurile, dar ne bucurăm că ai venit.",
+    normal: "Bine ai venit pe server! Ne bucurăm că ești aici.",
+    custom: "Bine ai venit pe server! Ne bucurăm că ești aici.",
+  },
+  leave: {
+    medieval: "Drum bun, călătorule! Porțile regatului îți rămân deschise.",
+    fantasy: "Drum bun, aventurierule! Povestea ta merge mai departe.",
+    sci_fi: "Drum bun printre stele! Locul tău la bord rămâne liber.",
+    humorous: "Drum bun! Îți păstrăm o fursecă, dar nu promitem cât.",
+    normal: "Drum bun! Ne bucurăm că ai fost aici.",
+    custom: "Drum bun! Ne bucurăm că ai fost aici.",
+  },
+};
+
+/** Cel mult atât așteaptă mesajul după text; clientul OpenAI nu are limită după ce a început răspunsul. */
+const TEXT_WAIT_MS = 20_000;
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`Fără răspuns după ${ms / 1_000} secunde`)), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** Textul de la AI; dacă nu vine, cel gata scris, ca mesajul să plece oricum. */
+async function memberText(guildId: string, userId: string, event: MemberMessageEvent, style: MemberMessageStyle, customStyle: string, waitMs = TEXT_WAIT_MS): Promise<{ text: string; usedFallback: boolean }> {
+  try {
+    return { text: await within(generateMemberMessage(event, style, customStyle), waitMs), usedFallback: false };
+  } catch (err) {
+    logger.warn({ err, event, guildId, userId }, "AI member message generation failed; sending a fallback message");
+    return { text: FALLBACK[event][style], usedFallback: true };
   }
 }
 
@@ -211,7 +232,7 @@ export function registerBoostThanks(client: Pick<Client, "on">): void {
   client.on(Events.GuildMemberUpdate, (before, after) => { if (!before.partial && !before.premiumSince && after.premiumSince) thank(after); });
 }
 
-export async function sendAiMemberMessage(member: MemberMessageMember, event: MemberMessageEvent): Promise<boolean> {
+export async function sendAiMemberMessage(member: MemberMessageMember, event: MemberMessageEvent, waitMs = TEXT_WAIT_MS): Promise<boolean> {
   if (member.user.bot) return false;
 
   const config = getGameplayConfig(member.guild.id).memberMessages;
@@ -227,35 +248,36 @@ export async function sendAiMemberMessage(member: MemberMessageMember, event: Me
     throw new Error(`Canalul configurat pentru mesajele de membri nu este accesibil: ${config.channelId}`);
   }
 
-  // Cardul se pregătește cât scrie AI-ul; dacă nu iese, mesajul pleacă fără el.
+  // Poza se desenează cât scrie AI-ul, dar mesajul nu o așteaptă: intră în el când e gata.
   const card = config.cards && canAttach(fetchedChannel)
     ? memberCard(member, event).catch((err: unknown) => { logger.warn({ err, event, guildId: member.guild.id }, "Member card failed"); return null; })
-    : Promise.resolve(null);
-  let generatedMessage: string;
-  let usedFallback = false;
-  try {
-    generatedMessage = await generateMemberMessage(event, config.style, config.customStyle);
-  } catch (err) {
-    if (event !== "welcome") throw err;
-    usedFallback = true;
-    generatedMessage = fallbackWelcomeMessage(config.style);
-    logger.warn(
-      { err, event, guildId: member.guild.id, userId: member.id },
-      "AI member message generation failed; sending a fallback message",
-    );
-  }
-  const content = `<@${member.id}> ${generatedMessage}`.slice(0, 2_000);
-  const file = await card;
-  await (fetchedChannel as TextChannel).send({
-    content,
-    ...(file ? { files: [file] } : {}),
+    : null;
+  const { text, usedFallback } = await memberText(member.guild.id, member.id, event, config.style, config.customStyle, waitMs);
+  const sent = await (fetchedChannel as TextChannel).send({
+    content: `<@${member.id}> ${text}`.slice(0, 2_000),
     allowedMentions: { parse: [], users: [member.id] },
+  });
+  if (card) addCard(sent, async () => {
+    const file = await card;
+    if (!file) logger.warn({ event, guildId: member.guild.id }, "Member card is missing from its message");
+    return file;
   });
   logger.info(
     { event, guildId: member.guild.id, channelId: config.channelId, usedFallback },
     "Member message posted",
   );
   return true;
+}
+
+/** Proba din panou: face textul și poza ca la o intrare sau ieșire adevărată, fără să trimită nimic. */
+export async function tryMemberMessage(member: MemberMessageMember, event: MemberMessageEvent) {
+  const config = getGameplayConfig(member.guild.id).memberMessages, start = Date.now();
+  const took = async <T>(work: Promise<T>) => ({ value: await work, ms: Date.now() - start });
+  const [text, card] = await Promise.all([
+    took(memberText(member.guild.id, member.id, event, config.style, config.customStyle)),
+    took(within(memberCard(member, event), 90_000).catch(() => null)),
+  ]);
+  return { text: text.value.text, usedFallback: text.value.usedFallback, textMs: text.ms, cardBytes: card.value?.attachment.length ?? 0, cardMs: card.ms };
 }
 
 export function registerMemberWelcomeHandler(client: Pick<Client, "on">): void {

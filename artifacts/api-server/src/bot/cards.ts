@@ -102,7 +102,7 @@ export function addCard(
   void make().then((card) => {
     if (card && (!key || turns.get(key) === turn)) return target.edit!({ files: [card], ...(replace ? { attachments: [] } : {}) });
     return null;
-  }).catch((err: unknown) => logger.debug({ err }, "The card could not be added to its message"))
+  }).catch((err: unknown) => logger.warn({ err }, "The card could not be added to its message"))
     .finally(() => { if (key && turns.get(key) === turn) turns.delete(key); });
 }
 

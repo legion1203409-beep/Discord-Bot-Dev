@@ -105,7 +105,12 @@ export async function renderBanner(card: object, script: "render.py" | "cards.py
     let bytes = 0;
     // Filmele 3D au zeci de cadre mari și nu se fac în fața cuiva care așteaptă un răspuns.
     const slow = script === "cards.py" && !("simple" in card && card.simple);
-    const timer = setTimeout(() => child.kill("SIGKILL"), slow ? 40_000 : 10_000);
+    // Un proces oprit poate lăsa țevile deschise și „close” să nu mai vină: nu-l așteptăm.
+    const timer = setTimeout(() => {
+      logger.warn({ script, kind: "kind" in card ? card.kind : undefined }, "Card render took too long and was stopped");
+      child.kill("SIGKILL");
+      resolve(null);
+    }, slow ? 40_000 : 10_000);
     child.stdout.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes <= MAX_BANNER_BYTES) out.push(chunk); });
     child.stderr.resume();
     child.on("error", (err) => { clearTimeout(timer); logger.warn({ err }, "Announcement banner render failed"); resolve(null); });

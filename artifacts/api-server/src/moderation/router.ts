@@ -4079,6 +4079,18 @@ router.get("/guilds/:guildId/card-theme/sample", asyncRoute(async (req, res) => 
   res.set("Cache-Control", "private, max-age=3600").type("image/gif").send(image);
 }));
 
+/** Mesajul de intrare sau de ieșire, de probă: ce ar scrie botul și cât durează. Nu trimite nimic pe Discord. */
+router.post("/guilds/:guildId/member-messages/try", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { event } = parse(z.object({ event: z.enum(["welcome", "leave"]) }).strict(), req.body);
+  const { guild } = postedGuild(guildId);
+  const member = await guild.members.fetch(session.userId).catch(() => null);
+  if (!member) throw new ModerationAuthError(404, "Nu te-am găsit pe server.");
+  const { tryMemberMessage } = await import("../bot/member-messages");
+  res.set("Cache-Control", "no-store").json(await tryMemberMessage(member, event));
+}));
+
 /** AI-ul scrie regulamentul (sau doar treptele, din setările botului); omul verifică și salvează. */
 router.post("/guilds/:guildId/rulebook/write", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);

@@ -38,8 +38,11 @@ describe("cardurile membrilor", () => {
 
   it("pune cardul sub mesajul de bun venit, dar trimite și fără el", async () => {
     const ana = person(); await joined(ana.id, "a");
+    const edit = vi.fn(async (_payload: { files: Array<{ name: string }> }) => ({}));
+    send.mockResolvedValueOnce({ edit } as never);
     await sendAiMemberMessage(ana, "welcome");
-    expect(send.mock.calls[0]![0].files[0].name).toBe("welcome.gif");
+    expect(send.mock.calls[0]![0].files).toBeUndefined();
+    await vi.waitFor(() => expect(edit.mock.calls[0]?.[0].files[0]!.name).toBe("welcome.gif"), 15_000);
     await sendAiMemberMessage(person(false), "welcome");
     settings.cards = false;
     await sendAiMemberMessage(person(), "welcome");
