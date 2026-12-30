@@ -5289,6 +5289,10 @@ export async function startBot(onReady?: () => void): Promise<void> {
       await initOracleSettings(guildId).catch((err) =>
         logger.error({ err, guildId }, "Failed to load Oracle settings for guild"),
       );
+      // Fără asta, mesajele de intrare, ieșire și boost stau oprite până deschide cineva panoul.
+      await initGameplayConfig(guildId).catch((err) =>
+        logger.error({ err, guildId }, "Failed to load gameplay config for guild"),
+      );
       const inviteTracking = await loadInviteTrackingConfig(guildId).catch((err) => {
         logger.warn({ err, guildId }, "Failed to load invite statistics settings");
         return null;
@@ -5390,6 +5394,9 @@ export async function startBot(onReady?: () => void): Promise<void> {
     );
     await initOracleSettings(guild.id).catch((err) =>
       logger.error({ err, guildId: guild.id }, "Failed to init Oracle settings for new guild"),
+    );
+    await initGameplayConfig(guild.id).catch((err) =>
+      logger.error({ err, guildId: guild.id }, "Failed to init gameplay config for new guild"),
     );
     const inviteTracking = await loadInviteTrackingConfig(guild.id).catch((err) => {
       logger.warn({ err, guildId: guild.id }, "Failed to load invite statistics settings for new guild");

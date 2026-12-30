@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import { Events, type Client, type GuildMember } from "discord.js";
 
 const mocks = vi.hoisted(() => ({
@@ -55,6 +56,12 @@ function createMember() {
   } as unknown as GuildMember;
   return { member, send, fetch };
 }
+
+it("setările mesajelor se încarcă la fiecare pornire și la fiecare server nou", () => {
+  // Botul are două porniri (cu și fără jocul vechi); lipsa din cea folosită live oprea mesajele după fiecare publicare.
+  const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+  expect(source.match(/await initGameplayConfig\(/g)).toHaveLength(source.match(/await initChannelConfig\(/g)!.length);
+});
 
 describe("AI-generated member messages", () => {
   beforeEach(() => {
