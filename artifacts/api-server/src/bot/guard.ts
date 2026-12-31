@@ -4,6 +4,7 @@
  * rolurile (salvate, se dau înapoi cu un buton), iar owner-ul primește alertă.
  * Owner-ul și oamenii de încredere aleși de el nu sunt atinși niciodată.
  */
+import { humanDuration } from "./moderation/sanction-dm";
 import { CRIMSON } from "./brand";
 import {
   ActionRowBuilder, AuditLogEvent, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, Events, MessageFlags, PermissionFlagsBits,
@@ -295,12 +296,12 @@ export async function askSecondPerson(guild: Guild, input: ModerationActionInput
   if (same.rows.length) return `Există deja o cerere de ${input.type} pentru <@${input.targetId}>, care așteaptă aprobare.`;
   const { rows } = await pool.query<{ id: string }>(
     "INSERT INTO guard_approvals (guild_id, requester_id, target_id, input) VALUES ($1, $2, $3, $4::jsonb) RETURNING id",
-    [guild.id, input.actorId, input.targetId, JSON.stringify({ guildId: input.guildId, actorId: input.actorId, type: input.type, targetId: input.targetId, reason: input.reason })]);
+    [guild.id, input.actorId, input.targetId, JSON.stringify({ guildId: input.guildId, actorId: input.actorId, type: input.type, targetId: input.targetId, reason: input.reason, durationMinutes: input.durationMinutes })]);
   const id = String(rows[0]!.id);
   try {
     await channel.send({
       embeds: [new EmbedBuilder().setColor(CRIMSON).setTitle(`⚖️ Cerere de ${input.type}`)
-        .setDescription(`<@${input.actorId}> cere **${input.type}** pentru <@${input.targetId}>.\n\n**Motiv:** ${plain(input.reason ?? "fără motiv")}`)
+        .setDescription(`<@${input.actorId}> cere **${input.type}** pentru <@${input.targetId}>.${input.type === "ban" ? `\n**Durată:** ${input.durationMinutes ? humanDuration(input.durationMinutes) : "definitiv"}` : ""}\n\n**Motiv:** ${plain(input.reason ?? "fără motiv")}`)
         .setFooter({ text: "Hotărăște altcineva din staff, care are voie să folosească comanda. Expiră în 24 de ore." }).setTimestamp()],
       components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId(`guard_yes_${id}`).setLabel("✅ Aprobă").setStyle(ButtonStyle.Danger),

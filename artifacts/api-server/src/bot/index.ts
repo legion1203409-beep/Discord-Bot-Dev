@@ -213,6 +213,7 @@ import {
   stopPromoService,
 } from "../promo/discord";
 import { startDirectoryMaintenance, stopDirectoryMaintenance } from "../directory/maintenance";
+import { startTimedSanctions } from "./moderation/timed-sanctions";
 import { startAllianceInviteExpiryMaintenance, stopAllianceInviteExpiryMaintenance } from "./alliance-invite-expiry";
 import {
   failRecruitmentInviteCreation,
@@ -5279,6 +5280,7 @@ export async function startBot(onReady?: () => void): Promise<void> {
     void startPromoService(client);
     startDirectoryMaintenance(client);
     startAllianceInviteExpiryMaintenance(client);
+    startTimedSanctions(client);
     startDailyXpMaintenance(client);
     void staffBoard.start(client).catch((err) => logger.warn({ err }, "Staff board start failed"));
     void voiceAi.startup(client).catch((err) => logger.warn({ err }, "Voice AI startup failed"));

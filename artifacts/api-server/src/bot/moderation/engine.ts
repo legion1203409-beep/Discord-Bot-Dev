@@ -23,6 +23,7 @@ import { pool } from "@workspace/db";
 import { moderationStore } from "../../moderation/store";
 import { getAppealWebsiteUrl } from "../../moderation/oauth";
 import { attachBanEvasion } from "./ban-evasion";
+import { DISCORD_MUTE_MS, durationMs, forgetTimed, rememberTimed } from "./timed-sanctions";
 import type { ModerationConfig, ModerationAction as ConfiguredAction } from "../../moderation/config";
 import { logger } from "../../lib/logger";
 import { buildAutomaticModerationLogDescription } from "./automod-logging";
@@ -30,7 +31,7 @@ import { buildAutomodEmbed } from "./automod-embed";
 import { shouldApplyLinkBlockInChannel } from "./automod-policy";
 import { describeConfiguredPlan, describeMemberActions, describeRulePlan, planRuleActions, ruleHasEffect, type RuleActionPlan, type RuleActionSettings } from "./rule-actions";
 import { deliverWarningInGuild } from "./warning-delivery";
-import { announceThenRemove, buildSanctionDm, sanctionCard, sendSanctionDm, shouldSendSanctionDm, withSanctionCard, type SanctionDmInput } from "./sanction-dm";
+import { announceThenRemove, buildSanctionDm, humanDuration, sanctionCard, sendSanctionDm, shouldSendSanctionDm, withSanctionCard, type SanctionDmInput } from "./sanction-dm";
 import type { AutoModerationActionExecution } from "discord.js";
 import { nativeRuleKind } from "../native-automod";
 import { detectContent, detectScamContent, detectScamImageText, SlidingRateLimiter, SlidingUniqueMessageRateLimiter, type ContentThresholds, type Detection } from "./detectors";
@@ -601,7 +602,7 @@ function buildEmbed(
   const contextualUnavailable = templateContext ? "Nu se aplică acestei alerte" : "—";
   const duration = durationMinutes == null
     ? (templateContext ? "Nu se aplică" : "Nespecificată")
-    : `${durationMinutes} ${durationMinutes === 1 ? "minut" : "minute"}`;
+    : humanDuration(durationMinutes);
   const discordTime = `<t:${Math.floor(timestamp / 1_000)}:F>`;
   const discordTimeRelative = `<t:${Math.floor(timestamp / 1_000)}:R>`;
   const templateValues: Record<string, string> = {
@@ -911,7 +912,7 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
         type: input.type as "warn" | "mute" | "kick" | "ban",
         guildName: guild.name,
         reason: reason(input),
-        durationMinutes: input.type === "mute" ? Math.max(1, Math.min(40_320, Math.floor(input.durationMinutes ?? 10))) : undefined,
+        durationMinutes: input.type === "mute" ? durationMs(input.durationMinutes ?? 10) / 60_000 : input.type === "ban" && input.durationMinutes ? durationMs(input.durationMinutes) / 60_000 : undefined,
         caseId,
         appealPageUrl: getAppealWebsiteUrl(input.guildId),
         appealTicketGuildId: getTicketConfig(input.guildId).categories.appeal ? input.guildId : null,
@@ -920,6 +921,8 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
       return withSanctionCard(buildSanctionDm(config, details), await sanctionCard(config, details, target!.user, target!.displayName ?? target!.user.username, input.guildId));
     }
     : null;
+  const dropTimer = (kind: "ban" | "mute") => forgetTimed(input.guildId, target!.id, kind)
+    .catch((error: unknown) => logger.warn({ error, guildId: input.guildId, kind }, "Old timed sanction could not be forgotten"));
   // A kick or a ban is announced first: afterwards the member cannot be reached.
   const removeAfterDm = async (remove: () => Promise<unknown>) => {
     dmDelivered = await announceThenRemove(target!.user, sanctionDm ? await sanctionDm() : null, remove, guild.name, input.guildId);
@@ -948,23 +951,34 @@ export async function executeModerationAction(input: ModerationActionInput): Pro
       break;
     }
     case "mute": {
-      const minutes = Math.max(1, Math.min(40_320, Math.floor(input.durationMinutes ?? 10)));
-      await target!.timeout(minutes * 60_000, reason(input));
-      summary = `Timeout de ${minutes} minute aplicat lui <@${target!.id}>.`;
+      const total = durationMs(input.durationMinutes ?? 10), now = Date.now(), long = total > 28 * 86_400_000;
+      // Peste 28 de zile, termenul se scrie întâi: fără el, mute-ul s-ar opri la limita Discord.
+      if (long) await rememberTimed(input.guildId, target!.id, "mute", new Date(now + total), new Date(now + DISCORD_MUTE_MS));
+      try { await target!.timeout(long ? DISCORD_MUTE_MS : total, reason(input)); }
+      catch (error) { if (long) await forgetTimed(input.guildId, target!.id, "mute").catch(() => undefined); throw error; }
+      if (!long) await dropTimer("mute");
+      summary = `Mute de ${humanDuration(total / 60_000)} aplicat lui <@${target!.id}>.`;
       break;
     }
     case "unmute":
       await target!.timeout(null, reason(input));
+      await dropTimer("mute");
       summary = `Timeout ridicat pentru <@${target!.id}>.`;
       break;
     case "kick":
       await removeAfterDm(() => target!.kick(reason(input)));
       summary = `<@${target!.id}> a fost eliminat.`;
       break;
-    case "ban":
-      await removeAfterDm(() => target!.ban({ reason: reason(input), deleteMessageSeconds: 0 }));
-      summary = `<@${target!.id}> a fost banat.`;
+    case "ban": {
+      const total = input.durationMinutes ? durationMs(input.durationMinutes) : null;
+      // Termenul se scrie înaintea banului: altfel, la o eroare, un ban temporar ar rămâne definitiv.
+      if (total) await rememberTimed(input.guildId, target!.id, "ban", new Date(Date.now() + total));
+      else await dropTimer("ban");
+      try { await removeAfterDm(() => target!.ban({ reason: reason(input), deleteMessageSeconds: 0 })); }
+      catch (error) { if (total) await dropTimer("ban"); throw error; }
+      summary = total ? `<@${target!.id}> a fost banat pentru ${humanDuration(total / 60_000)}. Botul scoate singur banul la termen.` : `<@${target!.id}> a fost banat definitiv.`;
       break;
+    }
     case "nick":
       if (!input.nickname?.trim()) throw new Error("Este necesar un nickname.");
       await target!.setNickname(input.nickname.trim().slice(0, 32), reason(input));

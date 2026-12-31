@@ -1,3 +1,4 @@
+import { MAX_SANCTION_MINUTES, MIN_SANCTION_MINUTES } from "../bot/moderation/timed-sanctions";
 import { PUBLIC_DISCORD_INVITE } from "../lib/discord-invite";
 import { RECRUITMENT_PANEL_LIMITS, loadRecruitmentPanel, publishRecruitmentPanel, saveRecruitmentPanel } from "../bot/recruitment-panel";
 import { missingReasonText } from "../bot/moderation/commands";
@@ -1221,7 +1222,7 @@ const actionSchema = z.object(
   allMembers: z.boolean().optional(),
   previewToken: z.string().trim().min(16).max(128).optional(),
   reason: z.string().trim().min(1).max(500).optional(),
-  durationMinutes: z.number().int().min(1).max(40_320).optional(),
+  durationMinutes: z.number().min(MIN_SANCTION_MINUTES).max(MAX_SANCTION_MINUTES).optional(),
   channelId: snowflake.optional(),
   roleId: snowflake.optional(),
   nickname: z.string().trim().min(1).max(32).optional(),

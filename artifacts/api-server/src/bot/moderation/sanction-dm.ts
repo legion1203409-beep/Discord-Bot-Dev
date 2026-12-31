@@ -70,7 +70,7 @@ export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput
   const now = input.now ?? new Date();
   const fields: Array<{ name: string; value: string; inline?: boolean }> = [];
   if (settings.showReason) fields.push({ name: "Motiv", value: (input.reason || "Fără motiv specificat").slice(0, 1_024) });
-  if (input.type === "mute" && input.durationMinutes) {
+  if ((input.type === "mute" || input.type === "ban") && input.durationMinutes) {
     const until = Math.floor((now.getTime() + input.durationMinutes * 60_000) / 1_000);
     fields.push({ name: "Durată", // <t:…:R> e numărat live de Discord: „peste 12 minute”, apoi „acum 3 minute”.
       value: `${humanDuration(input.durationMinutes)}, până la <t:${until}:f>\n⏳ Se termină <t:${until}:R>` });
@@ -114,8 +114,13 @@ export function buildSanctionDm(config: ModerationConfig, input: SanctionDmInput
 
 const some = (value: number, one: string, many: string) => (value === 1 ? one : `${value} ${value % 100 >= 20 || value % 100 === 0 ? "de " : ""}${many}`);
 
-/** „30 de minute”, „2 ore”, „7 zile”. */
+/** „45 de secunde”, „30 de minute”, „2 ore”, „7 zile”, „o lună”. */
 export function humanDuration(minutes: number): string {
+  if (minutes >= 43_200 && minutes % 43_200 === 0) return some(minutes / 43_200, "o lună", "luni");
+  if (!Number.isInteger(minutes)) {
+    const seconds = Math.round(minutes * 60), whole = Math.floor(seconds / 60);
+    return whole ? `${humanDuration(whole)} și ${some(seconds % 60, "o secundă", "secunde")}` : some(seconds, "o secundă", "secunde");
+  }
   if (minutes >= 1_440 && minutes % 1_440 === 0) return some(minutes / 1_440, "o zi", "zile");
   if (minutes >= 60 && minutes % 60 === 0) return some(minutes / 60, "o oră", "ore");
   return some(minutes, "un minut", "minute");
@@ -126,7 +131,7 @@ export async function sanctionCard(config: ModerationConfig, input: Pick<Sanctio
   if (!config.sanctionDm.showCard) return null;
   return quickCard(async () => renderCard({
     kind: "sanction", type: input.type, name, server: input.guildName, avatar: await avatarOf(user),
-    duration: input.type === "mute" && input.durationMinutes ? humanDuration(input.durationMinutes) : null,
+    duration: (input.type === "mute" || input.type === "ban") && input.durationMinutes ? humanDuration(input.durationMinutes) : null,
   }, guildId));
 }
 

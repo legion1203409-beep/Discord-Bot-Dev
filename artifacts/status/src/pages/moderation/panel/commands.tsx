@@ -11,12 +11,12 @@ import {
   ApiError, useActiveGuild, useManualAction, useModerationConfig, useModerationMetadata, type BulkRoleGrantPreview,
 } from "../../../hooks/use-moderation-api";
 import { CountSummary, PageHead } from "./draft";
-import { Fld, Fields, Ico, Note, NoteRow, NumField, Spinner, cx, messageChannelOptions, roleOptions } from "./fields";
+import { Fld, Fields, Ico, Note, NoteRow, NumField, Seg, Spinner, cx, messageChannelOptions, roleOptions } from "./fields";
 import { countLabel, isDiscordId } from "./model";
 import {
-  COMMAND_GROUP_LABELS, MAX_SLOWMODE_SECONDS, MAX_TIMEOUT_MINUTES, PANEL_COMMANDS, PURGE_PRESETS, SLOWMODE_PRESETS, TIMEOUT_PRESETS,
+  COMMAND_GROUP_LABELS, MAX_SLOWMODE_SECONDS, MAX_TIMEOUT_MINUTES, DURATION_UNITS, PANEL_COMMANDS, PURGE_PRESETS, SLOWMODE_PRESETS, TIMEOUT_PRESETS,
   actionErrorText, availableCommands, commandBlock, commandPayload, commandProblem, commandSentence, emptyCommandForm, formMemberId,
-  REASON_REQUIRED, minutesText, panelCommand, secondsText, type CommandForm, type PanelCommand,
+  REASON_REQUIRED, minutesText, panelCommand, secondsText, type CommandForm, type DurationUnit, type PanelCommand,
 } from "./commands-model";
 import { commandSummary, STAFF_COMMANDS } from "./sanctions-model";
 import { actionKind, caseSource, fullTime, relativeTime } from "./records-model";
@@ -252,10 +252,7 @@ function CommandModule({ guildId, command, form, setForm, config, channels, role
               />
             ) : null}
             {command.extra === "duration" ? (
-              <PresetNumber
-                label="Cât durează" unit="minute" min={1} max={MAX_TIMEOUT_MINUTES} value={form.durationMinutes} presets={TIMEOUT_PRESETS}
-                onChange={(next) => set("durationMinutes", next)} describe={(value) => minutesText(value)} testId="command-duration"
-              />
+              <DurationPick key={command.key} value={form.durationMinutes} permanent={command.key === "ban"} onChange={(next) => set("durationMinutes", next)} />
             ) : null}
             {command.extra === "slowmode" ? (
               <PresetNumber
@@ -399,6 +396,36 @@ function PickField({ label, selectLabel, idLabel, value, onChange, options, empt
       </div>
       {value && !isDiscordId(value) ? <p className="pn-err" role="alert">Un ID Discord are doar cifre.</p> : null}
     </Fld>
+  );
+}
+
+const UNIT_OPTIONS = Object.entries(DURATION_UNITS).map(([key, [text]]) => [key, text] as const);
+/** Unitatea cea mai mare în care durata e un număr întreg. */
+const unitOf = (minutes: number) => (Object.keys(DURATION_UNITS) as DurationUnit[]).reverse().find((unit) => Number.isInteger(minutes / DURATION_UNITS[unit][1])) ?? "secunde";
+
+/** Cât ține un mute sau un ban: o alegere rapidă sau un număr și unitatea lui. La ban, fără durată înseamnă definitiv. */
+function DurationPick({ value, permanent, onChange }: { value: number | undefined; permanent: boolean; onChange: (next: number | undefined) => void }) {
+  const [unit, setUnit] = useState<DurationUnit>("ore");
+  const size = DURATION_UNITS[unit][1];
+  const inUnit = value === undefined ? undefined : Math.round((value / size) * 1_000) / 1_000;
+  const amount = inUnit !== undefined && Number.isInteger(inUnit) ? inUnit : undefined;
+  const pick = (minutes: number) => { setUnit(unitOf(minutes)); onChange(minutes); };
+  return (
+    <>
+      <Fld label="Cât durează" labelId="command-duration-l" wide hint={value ? minutesText(value) : permanent ? "Definitiv, până îl scoate cineva." : undefined}>
+        <div className="pn-rec-chips" role="group" aria-labelledby="command-duration-l" data-testid="command-duration-presets">
+          {permanent ? <button type="button" className="pn-rec-chip" aria-pressed={value === undefined} onClick={() => onChange(undefined)}>Definitiv</button> : null}
+          {TIMEOUT_PRESETS.map(([preset, text]) => (
+            <button key={preset} type="button" className="pn-rec-chip" aria-pressed={value === preset} onClick={() => pick(preset)}>{text}</button>
+          ))}
+        </div>
+      </Fld>
+      <Seg
+        label="Altă durată, în" value={unit} testId="command-duration-unit" options={UNIT_OPTIONS}
+        onChange={(next) => { setUnit(next as DurationUnit); if (amount !== undefined) onChange(amount * DURATION_UNITS[next as DurationUnit][1]); }}
+      />
+      <NumField label={`Câte ${DURATION_UNITS[unit][0].toLowerCase()}`} value={amount} min={1} max={Math.round(MAX_TIMEOUT_MINUTES / size)} onChange={(next) => onChange(next === undefined ? undefined : next * size)} testId="command-duration" />
+    </>
   );
 }
 

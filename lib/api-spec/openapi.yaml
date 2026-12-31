@@ -688,7 +688,7 @@ components:
         channelId: { type: string, pattern: "^\\d{5,25}$" }
         roleId: { type: string, pattern: "^\\d{5,25}$" }
         reason: { type: string, minLength: 1, maxLength: 500 }
-        durationMinutes: { type: integer, minimum: 1, maximum: 40320 }
+        durationMinutes: { type: number, minimum: 0.016, maximum: 518400, description: Required for mute; optional for ban (without it the ban is permanent). Seconds are fractions of a minute. }
         amount: { type: integer, minimum: 0, maximum: 21600 }
         nickname: { type: string, minLength: 1, maxLength: 32 }
     ModerationRoleGrantPreviewInput:

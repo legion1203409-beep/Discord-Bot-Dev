@@ -36,8 +36,10 @@ describe("the commands page", () => {
     expect(commandProblem(form({ type: "warn", member: `<@${MEMBER}>`, reason: "spam" }))).toBeNull();
     expect(commandProblem(form({ type: "ban", member: MEMBER, reason: "  " }))).toContain("obligatoriu");
     expect(commandProblem(form({ type: "kick", member: MEMBER }))).toBeNull();
-    expect(commandProblem(form({ type: "mute", member: MEMBER, durationMinutes: 0, reason: "spam" }))).toContain("28 de zile");
-    expect(commandProblem(form({ type: "mute", member: MEMBER, durationMinutes: 40_321, reason: "spam" }))).toContain("28 de zile");
+    expect(commandProblem(form({ type: "mute", member: MEMBER, durationMinutes: 0, reason: "spam" }))).toContain("12 luni");
+    expect(commandProblem(form({ type: "mute", member: MEMBER, durationMinutes: 518_401, reason: "spam" }))).toContain("12 luni");
+    for (const durationMinutes of [1 / 60, 0.5, 43_200, 518_400]) expect(commandProblem(form({ type: "mute", member: MEMBER, durationMinutes, reason: "spam" }))).toBeNull();
+    expect(commandProblem(form({ type: "ban", member: MEMBER, durationMinutes: undefined, reason: "spam" }))).toBeNull();
     expect(commandProblem(form({ type: "nick", member: MEMBER, nickname: "  " }))).toBe("Scrie porecla nouă.");
     expect(commandProblem(form({ type: "role", member: MEMBER }))).toBe("Alege rolul.");
     expect(commandProblem(form({ type: "role", allMembers: true, roleId: ROLE }))).toBeNull();
@@ -59,7 +61,7 @@ describe("the commands page", () => {
 
   it("says what will happen before it happens", () => {
     expect(commandSentence(form({ type: "mute", member: MEMBER, durationMinutes: 90 }), { member: "Ana" })).toBe("Ana primește timeout pentru 1 oră și 30 de minute.");
-    expect(commandSentence(form({ type: "ban", member: MEMBER }))).toBe(`${MEMBER} primește interdicție pe server.`);
+    expect(commandSentence(form({ type: "ban", member: MEMBER }))).toBe(`${MEMBER} primește interdicție definitivă pe server.`);
     expect(commandSentence(form({ type: "purge", channelId: CHANNEL, amount: 25 }), { channel: "#general" })).toBe("Se șterg ultimele 25 de mesaje din #general.");
     expect(commandSentence(form({ type: "slowmode", channelId: CHANNEL, amount: 0 }), { channel: "#general" })).toBe("#general nu mai are slowmode.");
     expect(commandSentence(form({ type: "role", allMembers: true, roleId: ROLE }), { role: "rolul @Membru" })).toBe("Toți membrii care pot primi rolul @Membru îl primesc.");
@@ -69,6 +71,8 @@ describe("the commands page", () => {
     expect(minutesText(10)).toBe("10 minute");
     expect(minutesText(60)).toBe("1 oră");
     expect(minutesText(1_500)).toBe("1 zi și 1 oră");
+    expect(minutesText(43_200)).toBe("1 lună");
+    expect(minutesText(0.75)).toBe("45 de secunde");
     expect(minutesText(40_320)).toBe("28 de zile");
     expect(minutesText(1_561)).toBe("1 zi, 2 ore și 1 minut");
     expect(secondsText(0)).toBe("fără pauză");

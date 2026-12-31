@@ -1267,7 +1267,8 @@ export const moderationExecuteActionBodyChannelIdRegExp = new RegExp('^\\d{5,25}
 export const moderationExecuteActionBodyRoleIdRegExp = new RegExp('^\\d{5,25}$');
 export const moderationExecuteActionBodyReasonMax = 500;
 
-export const moderationExecuteActionBodyDurationMinutesMax = 40320;
+export const moderationExecuteActionBodyDurationMinutesMin = 0.016;
+export const moderationExecuteActionBodyDurationMinutesMax = 518400;
 
 export const moderationExecuteActionBodyAmountMin = 0;
 export const moderationExecuteActionBodyAmountMax = 21600;
@@ -1284,7 +1285,7 @@ export const ModerationExecuteActionBody = zod.object({
   "channelId": zod.string().regex(moderationExecuteActionBodyChannelIdRegExp).optional(),
   "roleId": zod.string().regex(moderationExecuteActionBodyRoleIdRegExp).optional(),
   "reason": zod.string().min(1).max(moderationExecuteActionBodyReasonMax).optional(),
-  "durationMinutes": zod.int().min(1).max(moderationExecuteActionBodyDurationMinutesMax).optional(),
+  "durationMinutes": zod.number().min(moderationExecuteActionBodyDurationMinutesMin).max(moderationExecuteActionBodyDurationMinutesMax).optional().describe('Required for mute; optional for ban (without it the ban is permanent). Seconds are fractions of a minute.'),
   "amount": zod.int().min(moderationExecuteActionBodyAmountMin).max(moderationExecuteActionBodyAmountMax).optional(),
   "nickname": zod.string().min(1).max(moderationExecuteActionBodyNicknameMax).optional()
 }).describe('Member commands require targetId except role may use allMembers for the current human members of the selected guild and a fresh previewToken; channel commands require channelId. Mute requires durationMinutes, nick requires nickname, role requires roleId. Purge requires amount 1–100; slowmode requires amount 0–21600 seconds (0 disables).')

@@ -9,6 +9,7 @@
  * /jurnale.
  */
 import type { IconName } from "./fields";
+import { minutesText } from "./commands-model";
 import { RECORDS_MODULE_ROUTES, cleanPath, countLabel, isDiscordId } from "./model";
 import { AUDIT_EVENT_CATEGORIES, getAuditEventCategory, type AuditEventCategory, type ModerationAuditLog } from "../../../lib/moderation-audit";
 
@@ -312,9 +313,7 @@ export function ledgerSummary(action: LedgerAction): { title: string; reason: st
   const input = action.input ?? {};
   const kind = actionKind(String(input.type ?? action.actionType));
   const minutes = typeof input.durationMinutes === "number" ? input.durationMinutes : null;
-  const duration = kind.tone === "mute" && minutes
-    ? minutes >= 1_440 ? ` de ${countLabel(Math.round(minutes / 1_440), "zi", "zile")}` : minutes >= 60 ? ` de ${countLabel(Math.round(minutes / 60), "oră", "ore")}` : ` de ${countLabel(minutes, "minut", "minute")}`
-    : "";
+  const duration = (kind.tone === "mute" || kind.tone === "ban") && minutes ? ` de ${minutesText(minutes)}` : "";
   return {
     title: `${kind.label}${duration}`,
     reason: typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : null,

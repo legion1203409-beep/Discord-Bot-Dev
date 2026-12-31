@@ -207,8 +207,9 @@ export interface ModerationCommandInput {
      */
   reason?: string;
   /**
-     * @minimum 1
-     * @maximum 40320
+     * Required for mute; optional for ban (without it the ban is permanent). Seconds are fractions of a minute.
+     * @minimum 0.016
+     * @maximum 518400
      */
   durationMinutes?: number;
   /**

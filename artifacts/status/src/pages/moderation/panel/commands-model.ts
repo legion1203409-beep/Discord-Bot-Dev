@@ -44,7 +44,7 @@ const DETAILS: Record<CommandKey, Omit<PanelCommand, "key" | "group" | "descript
   mute: { label: "Timeout", icon: "mute", tone: "mute", needs: "member", extra: "duration", danger: false },
   unmute: { label: "Scoate timeout-ul", icon: "check", tone: "info", needs: "member", extra: null, danger: false },
   kick: { label: "Eliminare", icon: "leave", tone: "kick", needs: "member", extra: null, danger: true },
-  ban: { label: "Interdicție", icon: "ban", tone: "ban", needs: "member", extra: null, danger: true },
+  ban: { label: "Interdicție", icon: "ban", tone: "ban", needs: "member", extra: "duration", danger: true },
   nick: { label: "Schimbă porecla", icon: "tag", tone: "info", needs: "member", extra: "nickname", danger: false },
   role: { label: "Dă un rol", icon: "users", tone: "info", needs: "member", extra: "role", danger: false },
   purge: { label: "Șterge mesaje", icon: "trash", tone: "msg", needs: "channel", extra: "purge", danger: true },
@@ -81,11 +81,14 @@ export function availableCommands(config: any): number {
 /* Durate                                                              */
 /* ------------------------------------------------------------------ */
 
-export const MAX_TIMEOUT_MINUTES = 40_320;
+/** 12 luni (o lună = 30 de zile), ca la bot (bot/moderation/timed-sanctions.ts). */
+export const MAX_TIMEOUT_MINUTES = 518_400;
+export const DURATION_UNITS = { secunde: ["Secunde", 1 / 60], minute: ["Minute", 1], ore: ["Ore", 60], zile: ["Zile", 1_440], saptamani: ["Săptămâni", 10_080], luni: ["Luni", 43_200] } as const;
+export type DurationUnit = keyof typeof DURATION_UNITS;
 export const MAX_SLOWMODE_SECONDS = 21_600;
 
 export const TIMEOUT_PRESETS: ReadonlyArray<readonly [number, string]> = [
-  [10, "10 min"], [60, "1 oră"], [360, "6 ore"], [1_440, "1 zi"], [10_080, "7 zile"], [40_320, "28 de zile"],
+  [10, "10 min"], [60, "1 oră"], [360, "6 ore"], [1_440, "1 zi"], [10_080, "7 zile"], [43_200, "1 lună"],
 ];
 export const SLOWMODE_PRESETS: ReadonlyArray<readonly [number, string]> = [
   [0, "Oprit"], [5, "5 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [3_600, "1 oră"],
@@ -95,6 +98,8 @@ export const PURGE_PRESETS: readonly number[] = [10, 25, 50, 100];
 /** "1 oră", "2 zile și 3 ore", "45 de minute". */
 export function minutesText(minutes: number): string {
   if (!Number.isFinite(minutes) || minutes <= 0) return "";
+  if (!Number.isInteger(minutes)) return secondsText(Math.round(minutes * 60));
+  if (minutes % 43_200 === 0) return countLabel(minutes / 43_200, "lună", "luni");
   const days = Math.floor(minutes / 1_440);
   const hours = Math.floor((minutes % 1_440) / 60);
   const rest = minutes % 60;
@@ -136,7 +141,7 @@ export type CommandForm = {
 };
 
 export function emptyCommandForm(type: CommandKey = "warn"): CommandForm {
-  return { type, member: "", channelId: "", roleId: "", allMembers: false, durationMinutes: 60, nickname: "", amount: undefined, reason: "" };
+  return { type, member: "", channelId: "", roleId: "", allMembers: false, durationMinutes: type === "ban" ? undefined : 60, nickname: "", amount: undefined, reason: "" };
 }
 
 /** The member's ID from what was typed, or null. */
@@ -160,7 +165,8 @@ export function commandProblem(form: CommandForm): string | null {
   if (command.needs === "channel" && !isDiscordId(form.channelId)) return "Alege canalul.";
   switch (command.extra) {
     case "duration":
-      if (!inRange(form.durationMinutes, 1, MAX_TIMEOUT_MINUTES)) return "Durata timeout-ului e între 1 minut și 28 de zile.";
+      if (command.key === "ban" && form.durationMinutes === undefined) break; // definitiv
+      if (typeof form.durationMinutes !== "number" || !(form.durationMinutes * 60 >= 0.999 && form.durationMinutes <= MAX_TIMEOUT_MINUTES)) return "Durata e între o secundă și 12 luni.";
       break;
     case "nickname": {
       const nickname = form.nickname.trim();
@@ -194,7 +200,7 @@ export function commandPayload(form: CommandForm): Record<string, unknown> {
   if (command.needs === "member" && !bulk) payload.targetId = formMemberId(form);
   if (bulk) payload.allMembers = true;
   if (command.needs === "channel") payload.channelId = form.channelId;
-  if (command.extra === "duration") payload.durationMinutes = form.durationMinutes;
+  if (command.extra === "duration" && form.durationMinutes !== undefined) payload.durationMinutes = form.durationMinutes;
   if (command.extra === "nickname") payload.nickname = form.nickname.trim();
   if (command.extra === "role") payload.roleId = form.roleId;
   if (command.extra === "purge" || command.extra === "slowmode") payload.amount = form.amount;
@@ -214,7 +220,7 @@ export function commandSentence(form: CommandForm, names: { member?: string | nu
     case "mute": return `${member} primește timeout pentru ${minutesText(form.durationMinutes ?? 0)}.`;
     case "unmute": return `${member} nu mai are timeout.`;
     case "kick": return `${member} e scos de pe server. Poate reveni cu o invitație.`;
-    case "ban": return `${member} primește interdicție pe server.`;
+    case "ban": return form.durationMinutes ? `${member} primește interdicție pentru ${minutesText(form.durationMinutes)}. Botul o scoate singur la termen.` : `${member} primește interdicție definitivă pe server.`;
     case "nick": return `${member} se va numi „${form.nickname.trim()}” pe server.`;
     case "role": return form.allMembers ? `Toți membrii care pot primi ${role} îl primesc.` : `${member} primește ${role}.`;
     case "purge": return `Se șterg ultimele ${countLabel(form.amount ?? 0, "mesaj", "mesaje")} din ${channel}.`;

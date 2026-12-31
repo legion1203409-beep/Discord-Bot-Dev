@@ -26,13 +26,13 @@ export const GUIDE_DUTIES: Readonly<Record<string, string>> = {
 /** Comenzile, în ordinea din ghid: numele, ce face și cum se scrie. */
 export const GUIDE_COMMANDS = [
   ["warn", "avertisment", "/warn membru motiv"],
-  ["mute", "mute", "/mute membru minute motiv"],
+  ["mute", "mute", "/mute membru timp unitate motiv"],
   ["unmute", "scoate mute", "/unmute membru"],
   ["purge", "șterge mesaje", "/purge câte"],
   ["slowmode", "pauză între mesaje", "/slowmode secunde"],
   ["nick", "schimbă porecla", "/nick membru poreclă"],
   ["kick", "dă afară", "/kick membru motiv"],
-  ["ban", "ban", "/ban membru motiv"],
+  ["ban", "ban", "/ban membru motiv, opțional timp"],
   ["lock", "închide canalul", "/lock"],
   ["unlock", "deschide canalul", "/unlock"],
   ["role", "dă un rol", "/role membru rol"],

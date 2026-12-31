@@ -10,6 +10,10 @@ import { logger } from "../../lib/logger";
 import { getModerationWebsiteUrl } from "../../moderation/oauth";
 import { executeModerationAction, type ModerationActionInput } from "./engine";
 import { handleDossierCommand } from "./dossier";
+import { commandDuration, DURATION_UNITS, MAX_SANCTION_MINUTES } from "./timed-sanctions";
+
+/** 12 luni, în secunde: cel mai mare număr care are sens la vreo unitate. */
+const MAX_AMOUNT = MAX_SANCTION_MINUTES * 60;
 
 /** A warn, mute or ban needs a reason the member and the staff can read later. */
 export const REASON_REQUIRED_ACTIONS = new Set(["warn", "mute", "ban"]);
@@ -35,7 +39,8 @@ export const moderationCommands = [
     .addStringOption((o) => o.setName("reason").setDescription("Motivul (obligatoriu)").setRequired(true).setMinLength(REQUIRED_REASON_MIN).setMaxLength(500)),
   new SlashCommandBuilder().setName("mute").setDescription("Aplică timeout unui membru")
     .addUserOption((o) => o.setName("user").setDescription("Membrul").setRequired(true))
-    .addIntegerOption((o) => o.setName("minutes").setDescription("Minute (max. 28 zile)").setRequired(true).setMinValue(1).setMaxValue(40_320))
+    .addIntegerOption((o) => o.setName("timp").setDescription("Cât timp, de exemplu 2").setRequired(true).setMinValue(1).setMaxValue(MAX_AMOUNT))
+    .addStringOption((o) => o.setName("unitate").setDescription("Secunde, minute, ore, zile, săptămâni sau luni").setRequired(true).addChoices(...DURATION_UNITS))
     .addStringOption((o) => o.setName("reason").setDescription("Motivul (obligatoriu)").setRequired(true).setMinLength(REQUIRED_REASON_MIN).setMaxLength(500)),
   new SlashCommandBuilder().setName("unmute").setDescription("Ridică timeout-ul unui membru")
     .addUserOption((o) => o.setName("user").setDescription("Membrul").setRequired(true))
@@ -43,9 +48,11 @@ export const moderationCommands = [
   new SlashCommandBuilder().setName("kick").setDescription("Elimină un membru")
     .addUserOption((o) => o.setName("user").setDescription("Membrul").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Motivul").setMaxLength(500)),
-  new SlashCommandBuilder().setName("ban").setDescription("Banează un membru")
+  new SlashCommandBuilder().setName("ban").setDescription("Banează un membru, definitiv sau pentru un timp")
     .addUserOption((o) => o.setName("user").setDescription("Membrul").setRequired(true))
-    .addStringOption((o) => o.setName("reason").setDescription("Motivul (obligatoriu)").setRequired(true).setMinLength(REQUIRED_REASON_MIN).setMaxLength(500)),
+    .addStringOption((o) => o.setName("reason").setDescription("Motivul (obligatoriu)").setRequired(true).setMinLength(REQUIRED_REASON_MIN).setMaxLength(500))
+    .addIntegerOption((o) => o.setName("timp").setDescription("Cât timp, de exemplu 2. Gol = definitiv").setMinValue(1).setMaxValue(MAX_AMOUNT))
+    .addStringOption((o) => o.setName("unitate").setDescription("Secunde, minute, ore, zile, săptămâni sau luni").addChoices(...DURATION_UNITS)),
   new SlashCommandBuilder().setName("purge").setDescription("Șterge mesaje recente din canal")
     .addIntegerOption((o) => o.setName("amount").setDescription("1–100 mesaje").setRequired(true).setMinValue(1).setMaxValue(100))
     .addStringOption((o) => o.setName("reason").setDescription("Motivul").setMaxLength(500)),
@@ -93,6 +100,12 @@ export async function handleModerationCommand(interaction: ChatInputCommandInter
     await interaction.editReply(`❌ ${reasonProblem}`);
     return true;
   }
+  // „minutes” e varianta veche, pe care o aplicație Discord neactualizată o mai poate trimite.
+  const length = commandDuration(interaction.options.getInteger("timp"), interaction.options.getString("unitate"));
+  if (length.problem) {
+    await interaction.editReply(`❌ ${length.problem}`);
+    return true;
+  }
   const target = interaction.options.getUser("user");
   const channel = interaction.options.getChannel("channel");
   const role = interaction.options.getRole("role");
@@ -107,7 +120,7 @@ export async function handleModerationCommand(interaction: ChatInputCommandInter
       roleId: role?.id,
       nickname: interaction.options.getString("nickname") ?? undefined,
       amount: interaction.options.getInteger("amount") ?? interaction.options.getInteger("seconds") ?? undefined,
-      durationMinutes: interaction.options.getInteger("minutes") ?? undefined,
+      durationMinutes: length.minutes ?? interaction.options.getInteger("minutes") ?? undefined,
       reason: interaction.options.getString("reason") ?? undefined,
       idempotencyKey: `discord:${interaction.id}`,
     });

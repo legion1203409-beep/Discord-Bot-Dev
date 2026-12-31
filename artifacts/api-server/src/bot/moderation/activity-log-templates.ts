@@ -1,3 +1,4 @@
+import { humanDuration } from "./sanction-dm";
 import { ACTIVITY_LOG_GROUPS, renderActivityLogText, type ActivityLogGroup } from "../../moderation/activity-log-template-definitions";
 import { renderMemberActivityTemplate, type ActivityLogPresentation } from "./activity-log-presentation";
 
@@ -41,7 +42,7 @@ export function renderActivityLogTemplate(template: string, context: {
     roles_added: text(detail.addedRoles), roles_removed: text(detail.removedRoles),
     old_channel: text(detail.oldChannelName), new_channel: text(detail.newChannelName ?? detail.channelName),
     old_nickname: text(detail.oldNickname), new_nickname: text(detail.newNickname),
-    duration: detail.durationMinutes == null ? "—" : `${text(detail.durationMinutes)} minute`,
+    duration: typeof detail.durationMinutes === "number" ? humanDuration(detail.durationMinutes) : "—",
     error: text(detail.error),
     code: text(detail.inviteCode),
     inviter: snowflake(detail.inviterId) ? `<@${detail.inviterId}>` : actor,

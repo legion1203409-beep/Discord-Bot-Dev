@@ -46,7 +46,7 @@ describe("regulamentul scris de AI", () => {
     const { penalties, real } = penaltiesFromConfig(config, "https://codelinked.app/contestatie");
     expect(real).toBe(true);
     expect(penalties.steps).toEqual([{ when: "Prima abatere", action: "warn", detail: "" }, { when: "A doua abatere", action: "mute", detail: "o oră" }, { when: "A cincea abatere", action: "ban", detail: "definitiv" }]);
-    expect(penalties.note).toContain("30 de zile");
+    expect(penalties.note).toContain("o lună");
     expect(penaltiesFromConfig(ModerationConfigSchema.parse({}), "").real).toBe(false);
   });
   it("trimite regulile de acum ca bază; un răspuns stricat nu le șterge", async () => {
