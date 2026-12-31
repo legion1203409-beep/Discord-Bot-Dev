@@ -6,7 +6,7 @@ import { CANDLE_LIVES, CANDLE_WORDS, asCandleGuess, candleMask, newCandle, ownWo
 import { __candleGames, handleCandleMessage, setCandleXp, startCandle } from "../candle";
 import * as gameplay from "../gameplay-store";
 import * as cached from "../config-cache";
-import { freeChannel, gameOn, handleGameInvite, provisionGameChannel, takeChannel } from "../chat-games";
+import { askedGame, freeChannel, gameOn, handleGameInvite, provisionGameChannel, takeChannel } from "../chat-games";
 
 const settings = ModerationConfigSchema.parse({ lumanare: { enabled: true, channelId: "300000000000000001", words: ["cenușă | numele regatului"] } }).lumanare;
 const cenusa = () => newCandle({ word: "cenușă", hint: "x" });
@@ -141,6 +141,30 @@ describe("invitația din chat", () => {
       vi.setSystemTime(new Date("2026-12-31T02:00:00Z"));
       await talk(8); expect(send).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+  });
+});
+
+describe("jocul cerut pe chat", () => {
+  it("înțelege numele jocului, nu orice propoziție", () => {
+    for (const text of ["fazan", "Fazan!", "hai la fazan", "un fazan"]) expect(askedGame(text), text).toBe("fazan");
+    for (const text of ["lumânarea", "LUMANAREA", "hai să jucăm lumânarea", "lumanare?"]) expect(askedGame(text), text).toBe("lumanare");
+    for (const text of ["am văzut un fazan", "fazan e fain", "salut", ""]) expect(askedGame(text), text).toBeNull();
+  });
+
+  it("pornește în chat doar dacă serverul vrea, iar canalul jocului rămâne activ", async () => {
+    const CHAT = "300000000000000020", OWN = "300000000000000021";
+    const make = (playInChat: boolean) => ModerationConfigSchema.parse({ lumanare: { enabled: true, channelId: OWN }, gameInvite: { playInChat, channelId: CHAT } });
+    vi.stubGlobal("fetch", vi.fn(async () => null));
+    const config = vi.spyOn(cached, "getConfigCached"), react = vi.fn(async () => undefined);
+    const say = (channelId: string) => handleGameInvite({ id: "m", author: { id: "9", bot: false }, content: "lumânarea", guildId: "gc", guild: { id: "gc" }, channelId, channel: { id: channelId, send: async () => ({ edit: async () => undefined, delete: async () => undefined }) }, react } as never);
+    try {
+      config.mockResolvedValue(make(false));
+      await say(CHAT); expect(gameOn(CHAT)).toBeNull();
+      await say(OWN); expect(gameOn(OWN)).toBe("lumanare");
+      config.mockResolvedValue(make(true));
+      await say(CHAT); expect(gameOn(CHAT)).toBe("lumanare");
+      expect(react).toHaveBeenCalledTimes(2);
+    } finally { for (const [id, game] of __candleGames()) { clearTimeout(game.timer!); freeChannel(id, "lumanare"); } __candleGames().clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
   });
 });
 

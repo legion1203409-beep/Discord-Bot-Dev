@@ -12,7 +12,7 @@ import { ChannelRow } from "./rules";
 import { PageReset } from "./reset";
 import { GameInvite, inviteProblem } from "./game-invite";
 
-const SECTIONS = [{ key: "lumanare", label: "Lumânarea" }, { key: "gameInvite", label: "Invitația în chat" }] as const;
+const SECTIONS = [{ key: "lumanare", label: "Lumânarea" }, { key: "gameInvite", label: "Jocurile în chat" }] as const;
 
 type Settings = {
   enabled?: boolean; channelId?: string | null; autoStart?: boolean; maxPerDay?: number; startHour?: number; endHour?: number;

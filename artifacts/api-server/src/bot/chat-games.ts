@@ -9,7 +9,7 @@ import {
 } from "discord.js";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
-import { inHourWindow } from "./fazan-core";
+import { inHourWindow, normalizeWord } from "./fazan-core";
 
 export type GameId = "fazan" | "lumanare";
 export type GameXp = (guildId: string, userId: string, amount: number, member: GuildMember | null) => Promise<void>;
@@ -57,11 +57,36 @@ export function autoStartNow(message: Message, game: GameId | "invite", settings
 /** server → ultima invitație din chat; cea nouă îi ia locul. */
 const invites = new Map<string, Message>();
 
-/** Când e lume pe chatul mare, îi cheamă la jocurile pornite, cu butoane spre canalele lor. */
+type PlayConfig = Pick<ModerationConfig, GameId | "gameInvite">;
+/** Jocul se joacă pe canalul lui și, dacă serverul vrea, și în chatul mare. */
+export const playsHere = (config: PlayConfig, game: GameId, channelId: string) =>
+  config[game].enabled && (config[game].channelId === channelId || (config.gameInvite.playInChat && config.gameInvite.channelId === channelId));
+
+const CALLS = new Set(["hai", "haideti", "la", "un", "o", "joc", "jucam", "sa"]);
+/** „fazan”, „Lumânarea!”, „hai la fazan”: mesajul cere un joc. O propoziție în care doar apare cuvântul nu pornește nimic. */
+export function askedGame(content: string): GameId | null {
+  if (content.length > 40) return null;
+  const words = content.trim().split(/\s+/).map(normalizeWord).filter(Boolean);
+  while (words.length > 1 && CALLS.has(words[0]!)) words.shift();
+  return words.length !== 1 ? null : words[0] === "fazan" ? "fazan" : words[0] === "lumanarea" || words[0] === "lumanare" ? "lumanare" : null;
+}
+
+/** Pornește jocul cerut pe nume; true dacă mesajul a fost o cerere. */
+async function startByWord(message: Message, config: ModerationConfig): Promise<boolean> {
+  const game = askedGame(message.content ?? "");
+  if (!game || gameOn(message.channelId) || !playsHere(config, game, message.channelId)) return false;
+  const who = `<@${message.author.id}>`, guildId = message.guildId!;
+  const started = game === "fazan" ? await (await import("./fazan")).startFazan(message.channel, guildId, config.fazan, who) : await (await import("./candle")).startCandle(message.channel, guildId, config.lumanare, who);
+  if (started) await message.react(game === "fazan" ? "🐦" : "🕯️").catch(() => undefined);
+  return true;
+}
+
+/** Pentru fiecare mesaj: pornește jocul cerut pe nume; când e lume pe chatul mare, îi cheamă la joacă, cu butoane spre canale. */
 export async function handleGameInvite(message: Message): Promise<void> {
   if (message.author.bot || !message.guild) return;
   const { getConfigCached } = await import("./config-cache");
   const config = await getConfigCached(message.guild.id).catch(() => null), settings = config?.gameInvite;
+  if (config && await startByWord(message, config)) return;
   if (!config || !settings?.enabled || settings.channelId !== message.channelId || gameOn(message.channelId)) return;
   // Un joc care se joacă chiar în chatul ăsta nu are nevoie de invitație.
   const open = (["fazan", "lumanare"] as const).filter((game) => config[game].enabled && config[game].channelId && config[game].channelId !== message.channelId && message.guild!.channels.cache.has(config[game].channelId));
@@ -74,7 +99,7 @@ export async function handleGameInvite(message: Message): Promise<void> {
   const live = open.filter((game) => gameOn(config[game].channelId!) === game);
   const sent = await (message.channel as TextChannel).send(panelView({
     color: 0xffa030, image: null, title: "🎮 Hai la joacă!", actions: row,
-    body: [...open.map((game) => about[game]), live.length ? `🔥 Se joacă chiar acum: **${live.map((game) => GAME_NAMES[game]).join(" și ")}**!` : ""].filter(Boolean).join("\n"),
+    body: [...open.map((game) => about[game]), settings.playInChat ? `Scrie aici ${open.map((game) => `**${GAME_NAMES[game].toLowerCase()}**`).join(" sau ")} și începem, ori mergi în canalul lor:` : "", live.length ? `🔥 Se joacă chiar acum: **${live.map((game) => GAME_NAMES[game]).join(" și ")}**!` : ""].filter(Boolean).join("\n"),
   }));
   await invites.get(message.guild.id)?.delete().catch(() => undefined);
   invites.set(message.guild.id, sent);

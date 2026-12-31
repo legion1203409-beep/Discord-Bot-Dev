@@ -21,7 +21,7 @@ import {
 import { getConfig } from "./moderation/engine";
 import { avatarOf, canAttach, renderCard } from "./cards";
 import { getConfigCached } from "./config-cache";
-import { autoStartNow, freeChannel, gameOn, playRow, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
+import { autoStartNow, freeChannel, gameOn, playRow, playsHere, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
 
 type Settings = ModerationConfig["fazan"];
 
@@ -226,7 +226,7 @@ export async function handleFazanCommand(interaction: StartInteraction): Promise
     await interaction.reply({ content: "Fazanul nu e pornit pe acest server.", flags: MessageFlags.Ephemeral });
     return;
   }
-  if (interaction.channelId !== settings.channelId) {
+  if (!playsHere(config, "fazan", interaction.channelId)) {
     await interaction.reply({ content: `Fazanul se joacă în <#${settings.channelId}>.`, flags: MessageFlags.Ephemeral });
     return;
   }

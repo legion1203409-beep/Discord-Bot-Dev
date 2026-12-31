@@ -466,6 +466,8 @@ export const ModerationConfigSchema = z.object({
   // „Hai la joacă!”: din când în când, un mesaj în chatul mare cu butoane spre canalele de joc.
   gameInvite: z.object({
     enabled: z.boolean().default(false),
+    /** Jocurile se pot juca și în chatul acesta: pornesc când scrie cineva „fazan” sau „lumânarea”. */
+    playInChat: z.boolean().default(false),
     channelId: snowflake.nullable().default(null),
     maxPerDay: z.number().int().min(1).max(10).default(3),
     /** Între ce ore (ora României); sfârșitul nu e inclus. */

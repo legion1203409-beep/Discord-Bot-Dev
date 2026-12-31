@@ -11,7 +11,7 @@ import type { ModerationConfig } from "../moderation/config";
 import {
   CANDLE_LIVES, asCandleGuess, candleMask, newCandle, pickWord, playCandle, type CandleGuess, type CandleResult, type CandleState,
 } from "./candle-core";
-import { autoStartNow, freeChannel, gameOn, localDay, playRow, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
+import { autoStartNow, freeChannel, gameOn, localDay, playRow, playsHere, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
 import { getConfigCached } from "./config-cache";
 import { getConfig } from "./moderation/engine";
 import { panelView } from "./panel-view";
@@ -183,9 +183,9 @@ export async function handleCandleMessage(message: Message): Promise<void> {
 /** `/lumanarea` și butonul „Joacă”. */
 export async function handleCandleStart(interaction: StartInteraction): Promise<void> {
   if (!interaction.guildId || !interaction.channel) return void await whisper(interaction, "Jocul se joacă pe server.");
-  const { lumanare: settings } = await getConfig(interaction.guildId);
+  const config = await getConfig(interaction.guildId), settings = config.lumanare;
   if (!settings.enabled || !settings.channelId) return void await whisper(interaction, "Lumânarea nu e pornită pe acest server.");
-  if (interaction.channelId !== settings.channelId) return void await whisper(interaction, `Lumânarea se joacă în <#${settings.channelId}>.`);
+  if (!playsHere(config, "lumanare", interaction.channelId)) return void await whisper(interaction, `Lumânarea se joacă în <#${settings.channelId}>.`);
   if (gameOn(interaction.channelId)) return void await whisper(interaction, "Se joacă deja aici! Uită-te la ultima tablă și scrie o literă.");
   await whisper(interaction, "🕯️ Aprind lumânarea…");
   const started = await startCandle(interaction.channel, interaction.guildId, settings, `<@${interaction.user.id}>`);
