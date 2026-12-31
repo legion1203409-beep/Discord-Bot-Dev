@@ -4965,6 +4965,17 @@ router.post("/guilds/:guildId/kept-panels/:kind/publish", asyncRoute(async (req,
   res.set("Cache-Control", "no-store").json(result);
 }));
 
+/** Canalele jocurilor rămân doar cu butonul (sau se deschid la loc), după setările salvate. */
+router.post("/guilds/:guildId/game-channels/tidy", asyncRoute(async (req, res) => {
+  const guildId = parse(snowflake, req.params.guildId);
+  const session = await sessionAndGuild(req, guildId, "config", true);
+  const { guild } = postedGuild(guildId);
+  const [{ tidyGameChannels }, { config }] = await Promise.all([import("../bot/chat-games"), moderationStore.getConfig(guildId)]);
+  const result = await tidyGameChannels(guild, config);
+  await moderationStore.writeAudit({ guildId, actorId: session.userId, eventType: "game_channels.tidied", targetType: "guild", targetId: guildId, detail: result }).catch(() => undefined);
+  res.set("Cache-Control", "no-store").json(result);
+}));
+
 router.get("/guilds/:guildId/voice-rooms", asyncRoute(async (req, res) => {
   const guildId = parse(snowflake, req.params.guildId);
   await sessionAndGuild(req, guildId, "config");

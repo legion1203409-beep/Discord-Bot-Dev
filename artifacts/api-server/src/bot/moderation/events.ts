@@ -1,3 +1,4 @@
+import { isOwnDelete } from "../own-deletes";
 import { isVoiceRoom } from "../voice-rooms";
 import {
   AuditLogEvent,
@@ -1114,10 +1115,11 @@ export function attachModerationEvents(client: Client, helpers: ModerationEventH
   );
 
   client.on(Events.MessageDelete, (message) => {
-    if (message.guild) deleted([message], message.guild, message.channelId, false);
+    if (message.guild && !isOwnDelete(message.id)) deleted([message], message.guild, message.channelId, false);
   });
   client.on(Events.MessageBulkDelete, (collection, channel) => {
-    if (channel.guild) deleted([...collection.values()], channel.guild, channel.id, true);
+    const messages = [...collection.values()].filter((message) => !isOwnDelete(message.id));
+    if (channel.guild && messages.length) deleted(messages, channel.guild, channel.id, true);
   });
 
   client.on(Events.GuildMemberUpdate, (oldMember, member) => safely(Events.GuildMemberUpdate, async () => {

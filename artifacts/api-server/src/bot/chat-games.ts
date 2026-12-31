@@ -5,11 +5,12 @@
  */
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, OverwriteType, PermissionFlagsBits as P,
-  type ButtonInteraction, type CategoryChannel, type ChatInputCommandInteraction, type Guild, type GuildMember, type Message, type TextChannel,
+  type ButtonInteraction, type CategoryChannel, type ChatInputCommandInteraction, type Guild, type GuildMember, type Message, type TextBasedChannel, type TextChannel,
 } from "discord.js";
 import { logger } from "../lib/logger";
 import type { ModerationConfig } from "../moderation/config";
 import { inHourWindow, normalizeWord } from "./fazan-core";
+import { noteOwnDeletes } from "./own-deletes";
 
 export type GameId = "fazan" | "lumanare";
 export type GameXp = (guildId: string, userId: string, amount: number, member: GuildMember | null) => Promise<void>;
@@ -58,9 +59,25 @@ export function autoStartNow(message: Message, game: GameId | "invite", settings
 const invites = new Map<string, Message>();
 
 type PlayConfig = Pick<ModerationConfig, GameId | "gameInvite">;
-/** Jocul se joacă pe canalul lui și, dacă serverul vrea, și în chatul mare. */
-export const playsHere = (config: PlayConfig, game: GameId, channelId: string) =>
-  config[game].enabled && (config[game].channelId === channelId || (config.gameInvite.playInChat && config.gameInvite.channelId === channelId));
+/** Unde se joacă: în chatul mare, dacă serverul vrea (canalul jocului rămâne doar cu butonul), altfel pe canalul jocului. */
+export const stageOf = (config: PlayConfig, game: GameId) => (config.gameInvite.playInChat && config.gameInvite.channelId) || config[game].channelId;
+
+const RESULT_MS = 10 * 60_000;
+/** Șterge dintr-un canal mesajele date, câte 100. Ce nu se poate șterge rămâne. */
+async function wipe(channel: TextBasedChannel, ids: readonly string[]): Promise<void> {
+  if (!("bulkDelete" in channel)) return;
+  noteOwnDeletes(ids);
+  for (let i = 0; i < ids.length; i += 100) {
+    await channel.bulkDelete(ids.slice(i, i + 100), true).catch((err: unknown) => logger.warn({ err, channelId: channel.id }, "Game messages could not be deleted"));
+  }
+}
+
+/** După joc: dispar mesajele botului și cuvintele jucate, iar rezultatul stă încă 10 minute. */
+export async function sweepGame(channel: TextBasedChannel, trash: ReadonlySet<string>, result: Message | null): Promise<void> {
+  if (trash.size) await wipe(channel, [...trash]);
+  if (!result?.id) return;
+  setTimeout(() => { noteOwnDeletes([result.id]); void result.delete().catch(() => undefined); }, RESULT_MS).unref?.();
+}
 
 const CALLS = new Set(["hai", "haideti", "la", "un", "o", "joc", "jucam", "sa"]);
 /** „fazan”, „Lumânarea!”, „hai la fazan”: mesajul cere un joc. O propoziție în care doar apare cuvântul nu pornește nimic. */
@@ -74,9 +91,9 @@ export function askedGame(content: string): GameId | null {
 /** Pornește jocul cerut pe nume; true dacă mesajul a fost o cerere. */
 async function startByWord(message: Message, config: ModerationConfig): Promise<boolean> {
   const game = askedGame(message.content ?? "");
-  if (!game || gameOn(message.channelId) || !playsHere(config, game, message.channelId)) return false;
+  if (!game || gameOn(message.channelId) || !config[game].enabled || stageOf(config, game) !== message.channelId) return false;
   const who = `<@${message.author.id}>`, guildId = message.guildId!;
-  const started = game === "fazan" ? await (await import("./fazan")).startFazan(message.channel, guildId, config.fazan, who) : await (await import("./candle")).startCandle(message.channel, guildId, config.lumanare, who);
+  const started = game === "fazan" ? await (await import("./fazan")).startFazan(message.channel, guildId, config.fazan, who, message.id) : await (await import("./candle")).startCandle(message.channel, guildId, config.lumanare, who, message.id);
   if (started) await message.react(game === "fazan" ? "🐦" : "🕯️").catch(() => undefined);
   return true;
 }
@@ -89,17 +106,17 @@ export async function handleGameInvite(message: Message): Promise<void> {
   if (config && await startByWord(message, config)) return;
   if (!config || !settings?.enabled || settings.channelId !== message.channelId || gameOn(message.channelId)) return;
   // Un joc care se joacă chiar în chatul ăsta nu are nevoie de invitație.
-  const open = (["fazan", "lumanare"] as const).filter((game) => config[game].enabled && config[game].channelId && config[game].channelId !== message.channelId && message.guild!.channels.cache.has(config[game].channelId));
+  const open = (["fazan", "lumanare"] as const).filter((game) => config[game].enabled && config[game].channelId && (settings.playInChat || (config[game].channelId !== message.channelId && message.guild!.channels.cache.has(config[game].channelId))));
   if (!open.length || !autoStartNow(message, "invite", { ...settings, autoStart: true })) return;
   lastEnded.set(message.channelId, Date.now());
   const { panelView } = await import("./panel-view");
   const about: Record<GameId, string> = { fazan: "🐦 **Fazan:** cuvinte cu ultimele 2 litere", lumanare: "🕯️ **Lumânarea:** ghiciți împreună cuvântul ascuns" };
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(open.map((game) => new ButtonBuilder().setStyle(ButtonStyle.Link)
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(open.map((game) => settings.playInChat ? playButton(game, GAME_NAMES[game]) : new ButtonBuilder().setStyle(ButtonStyle.Link)
     .setLabel(GAME_NAMES[game]).setEmoji(game === "fazan" ? "🐦" : "🕯️").setURL(`https://discord.com/channels/${message.guild!.id}/${config[game].channelId}`)));
   const live = open.filter((game) => gameOn(config[game].channelId!) === game);
   const sent = await (message.channel as TextChannel).send(panelView({
     color: 0xffa030, image: null, title: "🎮 Hai la joacă!", actions: row,
-    body: [...open.map((game) => about[game]), settings.playInChat ? `Scrie aici ${open.map((game) => `**${GAME_NAMES[game].toLowerCase()}**`).join(" sau ")} și începem, ori mergi în canalul lor:` : "", live.length ? `🔥 Se joacă chiar acum: **${live.map((game) => GAME_NAMES[game]).join(" și ")}**!` : ""].filter(Boolean).join("\n"),
+    body: [...open.map((game) => about[game]), settings.playInChat ? `Scrie aici ${open.map((game) => `**${GAME_NAMES[game].toLowerCase()}**`).join(" sau ")} ori apasă un buton și începem!` : "", live.length ? `🔥 Se joacă chiar acum: **${live.map((game) => GAME_NAMES[game]).join(" și ")}**!` : ""].filter(Boolean).join("\n"),
   }));
   await invites.get(message.guild.id)?.delete().catch(() => undefined);
   invites.set(message.guild.id, sent);
@@ -107,8 +124,11 @@ export async function handleGameInvite(message: Message): Promise<void> {
 
 /** Butonul care pornește jocul; merge pe orice mesaj, oricât de vechi. */
 export const playRow = (game: GameId, label = "Joacă") => new ActionRowBuilder<ButtonBuilder>().addComponents(
-  new ButtonBuilder().setCustomId(`game_${game}`).setLabel(label).setEmoji(game === "fazan" ? "🐦" : "🕯️").setStyle(ButtonStyle.Success),
+  playButton(game, label),
 );
+function playButton(game: GameId, label: string) {
+  return new ButtonBuilder().setCustomId(`game_${game}`).setLabel(label).setEmoji(game === "fazan" ? "🐦" : "🕯️").setStyle(ButtonStyle.Success);
+}
 
 export async function handleGameButton(interaction: ButtonInteraction): Promise<void> {
   const start = interaction.customId === "game_lumanare" ? (await import("./candle")).handleCandleStart : (await import("./fazan")).handleFazanCommand;
@@ -117,6 +137,20 @@ export async function handleGameButton(interaction: ButtonInteraction): Promise<
 
 export type StartInteraction = ChatInputCommandInteraction | ButtonInteraction;
 export const whisper = (interaction: StartInteraction, content: string) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
+
+/** Pornirea din comandă sau din buton: din canalul jocului ori de unde se joacă, jocul începe acolo unde se joacă. */
+export async function startFrom(interaction: StartInteraction, game: GameId, config: ModerationConfig, start: (channel: TextBasedChannel) => Promise<boolean>): Promise<void> {
+  const settings = config[game], name = GAME_NAMES[game], stage = stageOf(config, game);
+  if (!settings.enabled || !stage) return void await whisper(interaction, `${name}: jocul nu e pornit pe acest server.`);
+  if (![stage, settings.channelId].includes(interaction.channelId)) return void await whisper(interaction, `${name} se joacă în <#${stage}>.`);
+  const here = stage === interaction.channelId, where = here ? "aici" : `în <#${stage}>`;
+  if (gameOn(stage)) return void await whisper(interaction, `Se joacă deja ${GAME_NAMES[gameOn(stage)!]} ${where}. ${gameOn(stage) === game ? "Intră și tu în joc!" : "Încearcă după ce se termină."}`);
+  await interaction.reply({ content: `${game === "fazan" ? "🐦" : "🕯️"} Pornesc jocul ${where}…`, flags: MessageFlags.Ephemeral });
+  const channel = here ? interaction.channel : interaction.guild?.channels.cache.get(stage);
+  const started = channel?.isTextBased() ? await start(channel) : false;
+  if (!started) await interaction.editReply({ content: `Nu am putut porni jocul ${where}. Verifică dacă botul poate scrie pe canal.` });
+  else if (!here) await interaction.editReply({ content: `${game === "fazan" ? "🐦" : "🕯️"} Jocul a început în <#${stage}>. Hai acolo!` });
+}
 
 const CHANNELS: Record<GameId, { name: string; topic: string; title: string; text: string }> = {
   fazan: {
@@ -159,17 +193,47 @@ export async function provisionGameChannel(guild: Guild, game: GameId, config: P
   });
   const about = CHANNELS[game];
   const made = await guild.channels.create({ name: about.name, type: ChannelType.GuildText, parent: parent.id, topic: about.topic, reason: "Canal de joc, creat din panou", ...rights });
-  void introduce(made, game).catch((err: unknown) => logger.warn({ err, game, guildId: guild.id }, "Game intro could not be posted"));
+  void introduce(made, game, null).catch((err: unknown) => logger.warn({ err, game, guildId: guild.id }, "Game intro could not be posted"));
   return { id: made.id, name: made.name, created: true };
 }
 
-async function introduce(channel: TextChannel, game: GameId) {
+/**
+ * Canalele jocurilor rămân doar cu butonul: mesajul fixat e pus din nou, restul se șterge și nu mai scrie nimeni acolo.
+ * Când jocurile nu se mai joacă în chat, canalele se deschid la loc. Doar în categoria jocurilor, niciodată în chat.
+ */
+export async function tidyGameChannels(guild: Guild, config: PlayConfig): Promise<{ done: string[]; skipped: string[] }> {
+  const buttons = Boolean(config.gameInvite.playInChat && config.gameInvite.channelId), done: string[] = [], skipped: string[] = [];
+  const access = await likeMainChat(guild), bot = guild.client.user.id;
+  for (const game of ["fazan", "lumanare"] as const) {
+    const channel = config[game].channelId ? guild.channels.cache.get(config[game].channelId) : null;
+    if (channel?.type !== ChannelType.GuildText) continue;
+    if (channel.id === config.gameInvite.channelId || !/arena jocurilor/i.test(channel.parent?.name ?? "")) { skipped.push(channel.name); continue; }
+    const now = [...channel.permissionOverwrites.cache.values()].map((item) => ({ id: item.id, type: item.type, allow: item.allow.bitfield, deny: item.deny.bitfield }));
+    const rights = now.some((item) => item.id === guild.id) ? now : [...now, { id: guild.id, type: OverwriteType.Role, allow: 0n, deny: 0n }];
+    const TALK = P.SendMessages | P.SendMessagesInThreads | P.CreatePublicThreads | P.CreatePrivateThreads;
+    if (buttons) await channel.permissionOverwrites.set(rights.map((item) => (item.id === bot ? item : { ...item, allow: item.allow & ~TALK, deny: item.deny | TALK })), "Canalul rămâne doar cu butonul jocului");
+    else await channel.permissionOverwrites.set(access?.overwrites ?? rights.map((item) => (item.id === bot ? item : { ...item, deny: item.deny & ~TALK })), "Jocul se joacă din nou pe canalul lui");
+    if (buttons) {
+      const intro = await introduce(channel, game, config.gameInvite.channelId);
+      for (let round = 0; round < 20; round++) {
+        const page = [...(await channel.messages.fetch({ limit: 100 })).values()].filter((message) => message.id !== intro.id && Date.now() - message.createdTimestamp < 13 * 24 * 60 * 60_000);
+        if (!page.length) break;
+        await wipe(channel, page.map((message) => message.id));
+      }
+    }
+    done.push(channel.name);
+  }
+  return { done, skipped };
+}
+
+async function introduce(channel: TextChannel, game: GameId, chatId: string | null) {
   const [{ panelView }, { canAttach, renderCard }, { candleImage }] = await Promise.all([import("./panel-view"), import("./cards"), import("./candle")]);
   const { title, text } = CHANNELS[game], picture = game === "lumanare" ? await candleImage(0) : null;
   const card = !picture && canAttach(channel) ? await renderCard({ kind: "hall", scene: "dice", title: GAME_NAMES[game] }, channel.guild.id) : null;
   const sent = await channel.send({
-    ...panelView({ color: game === "fazan" ? 0x8ee04a : 0xffa030, image: picture ?? (card ? `attachment://${card.name}` : null), title, body: text, actions: playRow(game), foot: "✦ Oricine poate porni un joc. Se joacă toți cei de pe canal." }),
+    ...panelView({ color: game === "fazan" ? 0x8ee04a : 0xffa030, image: picture ?? (card ? `attachment://${card.name}` : null), title, body: chatId ? `${text}\n\n👇 Apasă butonul și jocul începe în <#${chatId}>.` : text, actions: playRow(game), foot: chatId ? "✦ Oricine poate porni un joc. Se joacă toată lumea de pe chat." : "✦ Oricine poate porni un joc. Se joacă toți cei de pe canal." }),
     files: card ? [card] : [],
   });
   await sent.pin().catch(() => undefined);
+  return sent;
 }

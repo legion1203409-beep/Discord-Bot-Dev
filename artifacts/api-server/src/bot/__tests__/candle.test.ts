@@ -6,7 +6,8 @@ import { CANDLE_LIVES, CANDLE_WORDS, asCandleGuess, candleMask, newCandle, ownWo
 import { __candleGames, handleCandleMessage, setCandleXp, startCandle } from "../candle";
 import * as gameplay from "../gameplay-store";
 import * as cached from "../config-cache";
-import { askedGame, freeChannel, gameOn, handleGameInvite, provisionGameChannel, takeChannel } from "../chat-games";
+import { isOwnDelete } from "../own-deletes";
+import { askedGame, freeChannel, gameOn, handleGameInvite, provisionGameChannel, startFrom, takeChannel, tidyGameChannels } from "../chat-games";
 
 const settings = ModerationConfigSchema.parse({ lumanare: { enabled: true, channelId: "300000000000000001", words: ["cenușă | numele regatului"] } }).lumanare;
 const cenusa = () => newCandle({ word: "cenușă", hint: "x" });
@@ -151,20 +152,61 @@ describe("jocul cerut pe chat", () => {
     for (const text of ["am văzut un fazan", "fazan e fain", "salut", ""]) expect(askedGame(text), text).toBeNull();
   });
 
-  it("pornește în chat doar dacă serverul vrea, iar canalul jocului rămâne activ", async () => {
+  it("se joacă pe canalul lui, iar când serverul vrea, doar în chat", async () => {
     const CHAT = "300000000000000020", OWN = "300000000000000021";
     const make = (playInChat: boolean) => ModerationConfigSchema.parse({ lumanare: { enabled: true, channelId: OWN }, gameInvite: { playInChat, channelId: CHAT } });
     vi.stubGlobal("fetch", vi.fn(async () => null));
     const config = vi.spyOn(cached, "getConfigCached"), react = vi.fn(async () => undefined);
-    const say = (channelId: string) => handleGameInvite({ id: "m", author: { id: "9", bot: false }, content: "lumânarea", guildId: "gc", guild: { id: "gc" }, channelId, channel: { id: channelId, send: async () => ({ edit: async () => undefined, delete: async () => undefined }) }, react } as never);
+    const end = () => { for (const [id, game] of __candleGames()) { clearTimeout(game.timer!); freeChannel(id, "lumanare"); } __candleGames().clear(); };
+    const room = (id: string) => ({ id, isTextBased: () => true, send: async () => ({ id: `b-${id}`, edit: async () => undefined, delete: async () => undefined }) });
+    const say = (channelId: string) => handleGameInvite({ id: "m", author: { id: "9", bot: false }, content: "lumânarea", guildId: "gc", guild: { id: "gc" }, channelId, channel: room(channelId), react } as never);
     try {
       config.mockResolvedValue(make(false));
       await say(CHAT); expect(gameOn(CHAT)).toBeNull();
-      await say(OWN); expect(gameOn(OWN)).toBe("lumanare");
+      await say(OWN); expect(gameOn(OWN)).toBe("lumanare"); end();
       config.mockResolvedValue(make(true));
-      await say(CHAT); expect(gameOn(CHAT)).toBe("lumanare");
-      expect(react).toHaveBeenCalledTimes(2);
-    } finally { for (const [id, game] of __candleGames()) { clearTimeout(game.timer!); freeChannel(id, "lumanare"); } __candleGames().clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+      await say(OWN); expect(gameOn(OWN)).toBeNull();
+      await say(CHAT); expect(gameOn(CHAT)).toBe("lumanare"); end();
+      // Butonul din canalul jocului pornește jocul în chat și spune unde.
+      const reply = vi.fn(async (_payload: unknown) => undefined), editReply = vi.fn(async (_payload: unknown) => undefined), start = vi.fn(async (_channel: unknown) => true);
+      const press = (channelId: string) => startFrom({ channelId, channel: room(channelId), guild: { channels: { cache: new Map([[CHAT, room(CHAT)]]) } }, reply, editReply } as never, "lumanare", make(true), start as never);
+      await press(OWN); expect(start.mock.calls[0]![0]).toMatchObject({ id: CHAT }); expect(JSON.stringify(editReply.mock.calls[0])).toContain(CHAT);
+      await press("300000000000000099"); expect(start).toHaveBeenCalledTimes(1);
+    } finally { end(); vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+  });
+
+  it("curăță după joc: încercările și cererea dispar, vorba obișnuită rămâne, rezultatul pleacă după 10 minute", async () => {
+    vi.useFakeTimers(); vi.stubGlobal("fetch", vi.fn(async () => null));
+    const wiped: string[] = [], gone: string[] = []; let n = 0;
+    const channel = { id: "c9", bulkDelete: vi.fn(async (ids: string[]) => { wiped.push(...ids); }), send: async () => { const id = `bot${++n}`; return { id, edit: async () => undefined, delete: async () => { gone.push(id); } }; } };
+    const say = async (id: string, content: string) => { await handleCandleMessage({ id, author: { id: "a", bot: false }, guildId: "g1", channelId: "c9", channel, content, member: null, react: async () => undefined } as never); await __candleGames().get("c9")?.queue; await vi.advanceTimersByTimeAsync(1); };
+    try {
+      await startCandle(channel as never, "g1", settings, null, "cerere");
+      __candleGames().get("c9")!.state = cenusa();
+      await say("m1", "x"); await say("m2", "ce mai faceți"); await say("m3", "cenușă");
+      expect(wiped).toEqual(["cerere", "m1", "m3"]); expect(isOwnDelete("m1")).toBe(true); expect(isOwnDelete("m2")).toBe(false);
+      expect(gone).toEqual(["bot1"]);
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1); expect(gone).toEqual(["bot1", "bot2"]);
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+  });
+
+  it("lasă canalele jocurilor doar cu butonul, fără să atingă chatul", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => null)); vi.spyOn(gameplay, "getGameplayConfig").mockReturnValue({ memberMessages: { channelId: null } } as never);
+    const TALK = 2048n, room = (id: string, parent: string) => {
+      const items = [{ id: "g1", type: 0, allow: { bitfield: 0n }, deny: { bitfield: 1024n } }, { id: "rol", type: 0, allow: { bitfield: 1024n | TALK }, deny: { bitfield: 0n } }, { id: "bot", type: 1, allow: { bitfield: 1024n | TALK }, deny: { bitfield: 0n } }];
+      const messages = new Map(["v1", "v2"].map((key) => [key, { id: key, createdTimestamp: Date.now() }]));
+      return { id, name: id, type: ChannelType.GuildText, parent: { name: parent }, guild: { id: "g1" }, permissionOverwrites: { cache: new Map(items.map((item) => [item.id, item])), set: vi.fn(async (_rows: Array<{ id: string; allow: bigint; deny: bigint }>) => undefined) },
+        send: async () => { messages.set("nou", { id: "nou", createdTimestamp: Date.now() }); return { id: "nou", pin: async () => undefined }; }, messages: { fetch: async () => new Map(messages), all: messages }, bulkDelete: vi.fn(async (ids: string[]) => { for (const key of ids) messages.delete(key); }) };
+    };
+    const CHAT = "300000000000000030", GAME = "300000000000000031", chat = room(CHAT, "TÂRG"), own = room(GAME, "⚜ ──ARENA JOCURILOR── ⚜");
+    const guild = { id: "g1", client: { user: { id: "bot" } }, channels: { cache: new Map([[CHAT, chat], [GAME, own]]) } };
+    const config = ModerationConfigSchema.parse({ fazan: { enabled: true, channelId: CHAT }, lumanare: { enabled: true, channelId: GAME }, gameInvite: { playInChat: true, channelId: CHAT } });
+    expect(await tidyGameChannels(guild as never, config)).toEqual({ done: [GAME], skipped: [CHAT] });
+    expect([...own.messages.all.keys()]).toEqual(["nou"]); expect(chat.bulkDelete).not.toHaveBeenCalled(); expect(chat.permissionOverwrites.set).not.toHaveBeenCalled();
+    const rows = own.permissionOverwrites.set.mock.calls[0]![0];
+    expect(rows.map((row) => [row.id, Boolean(row.allow & TALK), Boolean(row.deny & TALK)])).toEqual([["g1", false, true], ["rol", false, true], ["bot", true, false]]);
+    expect(rows[0]!.deny & 1024n).toBe(1024n);
+    vi.unstubAllGlobals(); vi.restoreAllMocks();
   });
 });
 

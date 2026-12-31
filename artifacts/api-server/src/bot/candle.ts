@@ -11,7 +11,8 @@ import type { ModerationConfig } from "../moderation/config";
 import {
   CANDLE_LIVES, asCandleGuess, candleMask, newCandle, pickWord, playCandle, type CandleGuess, type CandleResult, type CandleState,
 } from "./candle-core";
-import { autoStartNow, freeChannel, gameOn, localDay, playRow, playsHere, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
+import { autoStartNow, freeChannel, gameOn, localDay, playRow, startFrom, sweepGame, takeChannel, whisper, type GameXp, type StartInteraction } from "./chat-games";
+import { noteOwnDeletes } from "./own-deletes";
 import { getConfigCached } from "./config-cache";
 import { getConfig } from "./moderation/engine";
 import { panelView } from "./panel-view";
@@ -25,6 +26,8 @@ type Game = {
   members: Map<string, GuildMember | null>;
   /** Încercările și schimbările tablei merg pe rând. */
   queue: Promise<void>; drawing: Promise<void> | null; dirty: boolean;
+  /** Mesajele jocului, de șters la final. */
+  trash: Set<string>;
 };
 
 const games = new Map<string, Game>();
@@ -81,7 +84,7 @@ function draw(game: Game): Promise<void> {
       if (!next) break;
       game.board = next;
       game.below = 0;
-      await old?.delete().catch(() => undefined);
+      if (old) { noteOwnDeletes([old.id]); await old.delete().catch(() => undefined); }
     }
   })().catch((err: unknown) => logger.warn({ err, guildId: game.guildId }, "Candle board failed")).finally(() => { game.drawing = null; });
   return game.drawing;
@@ -119,23 +122,24 @@ async function finish(game: Game, how: "win" | "out" | "late", winnerId?: string
     }
   }
   const won = how === "win";
-  await game.board?.delete().catch(() => undefined);
-  await send(channel, panelView({
+  if (game.board) { noteOwnDeletes([game.board.id]); await game.board.delete().catch(() => undefined); }
+  const sent = await send(channel, panelView({
     color: won ? 0xffd15c : COLORS[CANDLE_LIVES]!, image: await candleImage(won ? "gata" : CANDLE_LIVES), alt: won ? "Cuvântul a fost ghicit" : "Lumânarea s-a stins",
     title: won ? "🎉 Ați ghicit!" : how === "out" ? "💨 Lumânarea s-a stins" : "💨 Lumânarea s-a stins singură",
     body: `# ${secretOf(state)}\n**${state.hint}**${won ? "" : how === "out" ? "\nAți fost aproape! Mai încercați o dată?" : "\nN-a mai ghicit nimeni nicio literă."}`,
     blocks: rows.length ? [rows.join("\n")] : [], actions: playRow("lumanare", "Încă un joc"),
   }));
+  await sweepGame(channel, game.trash, sent);
 }
 
 /** Pornește un joc pe canal; false dacă e deja unul sau botul nu poate scrie. */
-export async function startCandle(channel: TextBasedChannel, guildId: string, settings: Settings, starter: string | null): Promise<boolean> {
+export async function startCandle(channel: TextBasedChannel, guildId: string, settings: Settings, starter: string | null, askedBy?: string): Promise<boolean> {
   if (!takeChannel(channel.id, "lumanare")) return false;
   const recent = recentWords.get(guildId) ?? [], picked = pickWord(settings.words, recent);
   recentWords.set(guildId, [picked.word, ...recent].slice(0, 60));
   const game: Game = {
     guildId, channel, state: newCandle(picked), settings, timer: null, board: null, below: 0, last: starter ? `👋 ${starter} a aprins lumânarea` : "👋 Hai să ghicim împreună un cuvânt!",
-    members: new Map(), queue: Promise.resolve(), drawing: null, dirty: false,
+    members: new Map(), queue: Promise.resolve(), drawing: null, dirty: false, trash: new Set(askedBy ? [askedBy] : []),
   };
   games.set(channel.id, game);
   await draw(game);
@@ -153,6 +157,7 @@ const MARK: Record<CandleResult, string> = { hit: "✅", win: "🎉", miss: "❌
 async function play(game: Game, message: Message, guess: CandleGuess) {
   if (games.get(game.channel.id) !== game) return;
   const result = playCandle(game.state, guess, message.author.id), shown = guess.text.toUpperCase();
+  game.trash.add(message.id);
   void message.react(MARK[result]).catch(() => undefined);
   if (result === "repeat") return;
   game.members.set(message.author.id, message.member);
@@ -175,21 +180,16 @@ export async function handleCandleMessage(message: Message): Promise<void> {
     }).catch((err: unknown) => logger.warn({ err, guildId: message.guildId }, "Candle guess failed"));
     return;
   }
-  const settings = (await getConfigCached(message.guildId).catch(() => null))?.lumanare;
-  if (!settings?.enabled || settings.channelId !== message.channelId || gameOn(message.channelId)) return;
+  const config = await getConfigCached(message.guildId).catch(() => null), settings = config?.lumanare;
+  if (!config || !settings?.enabled || config.gameInvite.playInChat || settings.channelId !== message.channelId || gameOn(message.channelId)) return;
   if (autoStartNow(message, "lumanare", settings)) await startCandle(message.channel, message.guildId, settings, null);
 }
 
 /** `/lumanarea` și butonul „Joacă”. */
 export async function handleCandleStart(interaction: StartInteraction): Promise<void> {
   if (!interaction.guildId || !interaction.channel) return void await whisper(interaction, "Jocul se joacă pe server.");
-  const config = await getConfig(interaction.guildId), settings = config.lumanare;
-  if (!settings.enabled || !settings.channelId) return void await whisper(interaction, "Lumânarea nu e pornită pe acest server.");
-  if (!playsHere(config, "lumanare", interaction.channelId)) return void await whisper(interaction, `Lumânarea se joacă în <#${settings.channelId}>.`);
-  if (gameOn(interaction.channelId)) return void await whisper(interaction, "Se joacă deja aici! Uită-te la ultima tablă și scrie o literă.");
-  await whisper(interaction, "🕯️ Aprind lumânarea…");
-  const started = await startCandle(interaction.channel, interaction.guildId, settings, `<@${interaction.user.id}>`);
-  if (!started) await interaction.editReply({ content: "Nu am putut porni jocul aici. Verifică dacă botul poate scrie pe canal." });
+  const config = await getConfig(interaction.guildId);
+  await startFrom(interaction, "lumanare", config, (channel) => startCandle(channel, interaction.guildId!, config.lumanare, `<@${interaction.user.id}>`));
 }
 
 /** Doar pentru teste. */
