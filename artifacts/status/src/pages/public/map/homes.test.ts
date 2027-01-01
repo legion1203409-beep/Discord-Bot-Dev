@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findHomes, giftText, homeText, mapHomes, residentsOf } from "./homes";
+import { buildRows, findHomes, giftText, homeText, mapHomes, residentsOf } from "./homes";
 import { HOMES_MAX, ISLANDS_MAX, ISLAND_NAMES, islandSpots } from "./village";
 
 const home = (id: string, level: number, more = {}) => ({ id, name: id, level, theme: "gheata", boost: false, ...more });
@@ -22,6 +22,11 @@ describe("casele membrilor", () => {
   });
   it("culoarea aleasă trece peste cea de la /rank", () => {
     expect(mapHomes([home("x", 1, { roof: "#112233", flag: "#ffffff" })])[0]).toMatchObject({ color: "#112233", flag: "#ffffff", light: null });
+  });
+  it("arată la fiecare construcție următoarea îmbunătățire", () => {
+    const item = (id: string, built: boolean, after?: string) => ({ id, label: id, cost: 1, built, after });
+    const rows = buildRows([item("gard", true), item("gard2", false, "gard"), item("gard3", false, "gard2"), item("alee", false), item("turn", true), item("turn2", true, "turn")]);
+    expect(rows.map(({ id, level, levels, now, next }) => [id, level, levels, now?.id, next?.id])).toEqual([["gard", 1, 3, "gard", "gard2"], ["alee", 0, 1, undefined, "alee"], ["turn", 2, 2, "turn2", undefined]]);
   });
   it("numără darurile pe românește", () => {
     expect(giftText({ torta: 1, floare: 2 })).toBe("La poartă: o torță și 2 flori.");

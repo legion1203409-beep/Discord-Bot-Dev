@@ -1,7 +1,7 @@
 /** Cardul unei case de pe hartă: a ta o decorezi, la a altcuiva lași un dar. */
 import { useState } from "react";
 import { HOME_LOGIN_URL, type Gift, type HomePart, type HomeStyle, type useMyHome } from "../../../hooks/public/use-my-home";
-import { giftText, homeText, type Resident } from "./homes";
+import { buildRows, giftText, homeText, type Resident } from "./homes";
 import { visitText } from "./map-text";
 
 const PARTS: ReadonlyArray<readonly [HomePart, string]> = [["roof", "Acoperișul"], ["flag", "Steagul"], ["light", "Lumina de la geam"]];
@@ -35,13 +35,13 @@ export function HomeCard({ home, me, now, onClose, onDecorate, onVisit, onBuild 
             <>
               <p className="kmap-bricks"><b>{mine.bricks.toLocaleString("ro-RO")}</b> {mine.bricks === 1 ? "cărămidă" : "cărămizi"} de pus. Fiecare mesaj scris pe server aduce una, cel mult {mine.bricksADay} pe zi.</p>
               <ul className="kmap-build">
-                {mine.buildings.map((item) => (
-                  <li key={item.id}>
-                    <b>{item.label}</b>
-                    {item.built ? <em>Construit</em> : mine.bricks >= item.cost
-                      ? <button type="button" disabled={me.busy} onClick={() => onBuild(item.id)} data-testid={`home-build-${item.id}`}>Pune {item.cost.toLocaleString("ro-RO")}</button>
-                      : <small>{mine.bricks.toLocaleString("ro-RO")} din {item.cost.toLocaleString("ro-RO")}</small>}
-                    {item.built ? null : <i style={{ "--w": `${Math.min(100, mine.bricks / item.cost * 100)}%` } as React.CSSProperties} />}
+                {buildRows(mine.buildings).map(({ id, level, levels, now: have, next }) => (
+                  <li key={id}>
+                    <b>{(next ?? have)!.label}{levels > 1 ? <span className="kmap-steps" role="img" aria-label={`nivelul ${level} din ${levels}`}>{Array.from({ length: levels }, (_, i) => <s key={i} data-on={i < level ? 1 : 0} />)}</span> : null}{have && next ? <small>Ai: {have.label}</small> : null}</b>
+                    {!next ? <em>{levels > 1 ? "La maxim" : "Construit"}</em> : mine.bricks >= next.cost
+                      ? <button type="button" disabled={me.busy} onClick={() => onBuild(next.id)} data-testid={`home-build-${next.id}`}>{have ? "Îmbunătățește" : "Pune"} {next.cost.toLocaleString("ro-RO")}</button>
+                      : <small>{mine.bricks.toLocaleString("ro-RO")} din {next.cost.toLocaleString("ro-RO")}</small>}
+                    {next ? <i style={{ "--w": `${Math.min(100, mine.bricks / next.cost * 100)}%` } as React.CSSProperties} /> : null}
                   </li>
                 ))}
               </ul>

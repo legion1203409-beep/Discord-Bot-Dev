@@ -4,7 +4,7 @@
  */
 import * as T from 'three';
 import { createDragon } from './dragon';
-import { HOMES_MAX, ISLANDS_MAX, buildIsland, islandSpots } from './village';
+import { HOMES_MAX, ISLANDS_MAX, YARD, buildIsland, islandSpots } from './village';
 import { BUILDINGS } from './growth';
 import { KINGDOM } from './places';
 import { createSky } from './sky';
@@ -201,6 +201,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       tube: (r, h, x, y, z, c, r2 = r, n = 9) => put(new T.CylinderGeometry(r2, r, h, n), c, x, y + h / 2, z, .2),
       cone: (r, h, x, y, z, c, n = 9) => { put(new T.ConeGeometry(r, h, n), c, x, y + h / 2, z, .2); if (S.snow) put(new T.ConeGeometry(r * .66, h * .62, n), SNOW, x, y + h * .69 + .03, z, .2); },
       roof: (w, h, d, x, y, z, c, ry = 0) => { const s = new T.Shape([new T.Vector2(-w / 2, 0), new T.Vector2(w / 2, 0), new T.Vector2(0, h)]); const g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); put(g, c, x, y, z, ry); if (S.snow) { const q = new T.ExtrudeGeometry(new T.Shape([new T.Vector2(-w * .34, h * .32), new T.Vector2(w * .34, h * .32), new T.Vector2(0, h)]), { depth: d * .98, bevelEnabled: false }); q.translate(0, .06, -d * .49); put(q, SNOW, x, y, z, ry); } },
+      spin: (w, h, d, x, y, z, c, rz) => put(new T.BoxGeometry(w, h, d).translate(0, h / 2, 0), c, x, y, z, 0, 0, rz),
       win: (x, y, z, w = .24, h = .36, ry = 0) => put(new T.BoxGeometry(w, h, .07), '#fff', x, y, z, ry, 0, 0, win),
       flag: (x, y, z, c) => { put(new T.CylinderGeometry(.03, .03, 1.1, 4), '#c9b08d', x, y + .55, z); put(new T.BoxGeometry(.62, .34, .03), c, x + .33, y + .9, z, 0, 0, -.12); },
       crown: (r, x, y, z, c, n = 8) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; put(new T.BoxGeometry(.2, .28, .2), c, x + Math.cos(a) * r, y + .14, z + Math.sin(a) * r, -a); } },
@@ -450,12 +451,12 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   /** Un punct de lângă un loc, dat față de clădirea lui. */
   const beside = (p, x, z) => { const c = Math.cos(TURNS[p.id]), s = Math.sin(TURNS[p.id]); return [p.x + x * c + z * s, p.z - x * s + z * c]; };
   /** Pe unde poate merge omulețul: nu prin lavă, ziduri și copaci, nu pe pante prea mari. Se socotește o dată, când e nevoie. */
-  const GATEWAY = beside(PLACES.find((p) => p.id === 'poarta'), 0, -1.7), REACH_ISLES = isles.filter((q) => Math.hypot(q.x, q.z) < 72);
+  const GATEWAY = beside(PLACES.find((p) => p.id === 'poarta'), 0, -1.7), REACH_ISLES = isles.filter((q) => Math.hypot(q.x, q.z) < 82);
   /** Ce e în fața casei unui membru. */
   const doorOf = (q, x = 0, z = 2.35) => { const c = Math.cos(q.turn), s = Math.sin(q.turn); return [q.x + (x * c + z * s) * q.q, q.z + (z * c - x * s) * q.q]; };
   const plot = (size) => {
     const g = makeGrid(.36, size, (x, z) => {
-      if (Math.hypot(x, z) > edge(Math.atan2(z, x)) - .7) return size > 112 && (REACH_ISLES.some((q) => Math.hypot(q.x - x, q.z - z) < 12.6) || spanY(x, z, .46) !== null); if (size > 112 && spanY(x, z, .46) !== null) return true; if (onDeck(x, z, .47)) return true; if (near(riverPts, x, z) < 1.2) return false;
+      if (Math.hypot(x, z) > edge(Math.atan2(z, x)) - .7) return size > 112 && (REACH_ISLES.some((q) => Math.hypot(q.x - x, q.z - z) < q.r - .9) || spanY(x, z, .46) !== null); if (size > 112 && spanY(x, z, .46) !== null) return true; if (onDeck(x, z, .47)) return true; if (near(riverPts, x, z) < 1.2) return false;
       const y = ground(x, z); return Math.hypot(ground(x + .4, z) - y, ground(x, z + .4) - y) < .5;
     });
     for (const p of PLACES) { for (const [x, z, w, d] of WALLS[p.id] ?? []) cutBox(g, ...beside(p, x, z), TURNS[p.id], w, d); for (const [x, z, q] of POSTS[p.id] ?? []) cutCircle(g, ...beside(p, x, z), q); }
@@ -465,7 +466,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
       for (const q of far[i].homes) {
         cutBox(g, q.x, q.z, q.turn, 1.05 * q.q, .85 * q.q); const has = (id) => q.built?.includes(id);
         // Gardurile sunt joase și casele dese: peste ele se trece, altfel n-ai ajunge pe nicio stradă.
-        for (const [id, x, z, r] of [['fantana', 1.42, 1.18, .5], ['turn', -1.42, -1.1, .5], ['statuie', -1.42, 1.18, .45]]) if (has(id)) cutCircle(g, ...doorOf(q, x, z), r * q.q);
+        for (const [id, [x, z, r]] of Object.entries(YARD)) if (has(id)) cutCircle(g, ...doorOf(q, x, z), r * q.q);
       }
     }
     return keepReachable(g, ...GATEWAY);
@@ -474,7 +475,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   let paths = null, homeland = null;
   const mainland = () => homeland ??= plot(112);
   /** Regatul, podurile și insulele membrilor. */
-  const walkable = () => paths ??= REACH_ISLES.length ? plot(Math.ceil((Math.max(...REACH_ISLES.map((q) => Math.hypot(q.x, q.z))) + 15) * 2 / .36 / 2) * 2) : mainland();
+  const walkable = () => paths ??= REACH_ISLES.length ? plot(Math.ceil((Math.max(...REACH_ISLES.map((q) => Math.hypot(q.x, q.z))) + 18.5) * 2 / .36 / 2) * 2) : mainland();
   const nextRoad = (node, not) => {
     const open = ROADS.filter((r) => r !== not && (r.a === node || r.b === node)); if (!open.length) return not;
     const pull = open.map((r) => { const p = PLACES.find((q) => q.id === (r.a === node ? r.b : r.a)); return .25 + (p ? p.heat : .5); });
@@ -521,7 +522,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     if (playing()) { stopPlay(); onMode?.('map'); }
     quarter = go; visited = null; idle = 0; if (!go || !isles.length) return; if (follow) { follow = false; onFollow(false); } chosen = null;
     const who = i === null ? null : villagers.find((q) => q.index === i), at = Math.min(who?.isle ?? isle, isles.length - 1), spot = isles[at], tall = W / H < .8; enter(at); visited = who ? resident.find((q) => q.index === i) : null;
-    Object.assign(goal, visited ? { x: visited.x, y: visited.y + visited.top * .4, z: visited.z, d: 19, p: .66, a: near2(Math.atan2(visited.x - spot.x, visited.z - spot.z)) } : { x: spot.x, y: spot.y, z: spot.z, d: tall ? 58 : 50, p: tall ? .95 : .74 }); wake();
+    Object.assign(goal, visited ? { x: visited.x, y: visited.y + visited.top * .4, z: visited.z, d: 21, p: .7, a: near2(visited.turn) } : { x: spot.x, y: spot.y, z: spot.z, d: tall ? 72 : 60, p: tall ? .95 : .74 }); wake();
   };
   const leave = () => { if (quarter) shadeAt(null); quarter = false; visited = null; };
   const fly = (p) => { idle = 0; leave(); if (follow) { follow = false; onFollow(false); } if (p) Object.assign(goal, { x: p.x, y: p.y + p.top * .3, z: p.z, d: p.top > 8 ? 34 : 25, p: .5 }); else Object.assign(goal, HOME, { a: goal.a }); wake(); };
@@ -533,7 +534,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     keep: (q, dt) => { // nu intră în pământ, în turnuri sau în nori și nu pleacă prea departe
       const { p } = q, far = Math.hypot(p.x, p.z), over = far < edge(Math.atan2(p.z, p.x)) + 1; let low = over ? ground(p.x, p.z) + 2.7 * dragon.size : -8;
       if (over) { for (const c of PLACES) if (Math.hypot(p.x - c.x, p.z - c.z) < c.r + 1.6) low = Math.max(low, c.y + c.top + 1.4); if (Math.hypot(p.x + 12.4, p.z + 10.6) < 4.5) low = Math.max(low, 11.5); }
-      for (const c of isles) if (Math.hypot(p.x - c.x, p.z - c.z) < 16.5) low = Math.max(low, c.y + 6);
+      for (const c of isles) if (Math.hypot(p.x - c.x, p.z - c.z) < 21) low = Math.max(low, c.y + 6);
       if (walking) low = 24 + dragon.size * 4; // cât te plimbi, stă deasupra camerei
       if (p.y < low) { p.y += (low - p.y) * Math.min(1, dt * 4); q.pitch += Math.max(0, .15 - q.pitch) * Math.min(1, dt * 7); } if (p.y > 29 && !walking) { p.y += (29 - p.y) * Math.min(1, dt * 4); q.pitch = Math.min(q.pitch, 0); }
       const end = Math.max(42, LIMIT + 4); if (far > end) q.yaw += clamp(wrap(Math.atan2(-p.x, -p.z) - q.yaw), -1, 1) * dt * Math.min(2.4, (far - end) * .4);
@@ -567,7 +568,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
   const LIMIT = isles.length ? Math.max(...isles.map((q) => Math.hypot(q.x, q.z))) + 8 : 20;
   /** Mută privirea; `now` = pe loc, altfel alunecă până acolo. */
   const roam = (X, Z, now) => {
-    const c = quarter && close ? isles[close.i] : { x: 0, z: 0 }, lim = quarter ? 13 : LIMIT, k = Math.min(1, lim / Math.max(1e-3, Math.hypot(goal.x + X - c.x, goal.z + Z - c.z))), x = c.x + (goal.x + X - c.x) * k, z = c.z + (goal.z + Z - c.z) * k;
+    const c = quarter && close ? isles[close.i] : { x: 0, z: 0 }, lim = quarter ? 17.5 : LIMIT, k = Math.min(1, lim / Math.max(1e-3, Math.hypot(goal.x + X - c.x, goal.z + Z - c.z))), x = c.x + (goal.x + X - c.x) * k, z = c.z + (goal.z + Z - c.z) * k;
     if (now) { eye.x += x - goal.x; eye.z += z - goal.z; } goal.x = x; goal.z = z; visited = null;
     if (!quarter) { const low = smooth(66, 28, goal.d), over = Math.hypot(x, z) < 18.5; goal.y = HOME.y + ((over ? ground(x, z) : 0) - HOME.y) * low; }
   };
@@ -750,7 +751,7 @@ export function createWorld(host, pinHost, { onChoose, onFollow, onHome, onTreas
     if (walking) me.textContent = waved > 0 ? 'Tu 👋' : 'Tu'; crowd?.label((x, y, z) => { V.set(x, y, z).project(cam); return V.z > 1 ? null : [(V.x * .5 + .5) * W, (-V.y * .5 + .5) * H]; }, W, H, riding || quarter ? 0 : walking ? 26 : eye.d < 62 ? 99 : 0, walking ? hero.pos : null);
     if (riding) { const c = course.place(riding.next); if (riding.over) arrow.dataset.off = 1; else point(c.x, c.y, c.z, -30); }
     for (const i of tags.map((_, k) => k).sort((a, b) => (resident[b] === visited) - (resident[a] === visited))) {
-      const el = tags[i], q = resident[i]; if (!q) { el.dataset.off = 1; continue; } if (!(quarter || (walking && street >= 0 && Math.hypot(q.x - hero.pos.x, q.z - hero.pos.z) < 9)) || eye.d > 76) { el.dataset.off = 1; continue; } if (!tagSize[i][0]) tagSize[i] = [el.offsetWidth, el.offsetHeight];
+      const el = tags[i], q = resident[i]; if (!q) { el.dataset.off = 1; continue; } if (!(quarter || (walking && street >= 0 && Math.hypot(q.x - hero.pos.x, q.z - hero.pos.z) < 10)) || eye.d > 84) { el.dataset.off = 1; continue; } if (!tagSize[i][0]) tagSize[i] = [el.offsetWidth, el.offsetHeight];
       const [w, h] = tagSize[i]; V.set(q.x, q.y + q.top + .15, q.z).project(cam); const x = Math.round((V.x * .5 + .5) * W - w / 2), y = Math.round((-V.y * .5 + .5) * H - h);
       const hit = boxes.some(([a, b, c, e]) => x < a + c + 3 && x + w + 3 > a && y < b + e + 2 && y + h + 2 > b) || x < 4 || y < 4 || x + w > W - side || y + h > H - 80 || (visited && q !== visited);
       el.dataset.off = hit ? 1 : 0; if (!hit) { boxes.push([x, y, w, h]); el.style.transform = `translate(${x}px,${y}px)`; }

@@ -101,14 +101,29 @@ export async function saveHomeStyle(guildId: string, userId: string, owner: Home
 /* Construcții                                                          */
 /* ------------------------------------------------------------------ */
 
+/** `after` = îmbunătățirea unei construcții: se poate pune abia după ea și îi ia locul pe hartă. Cum arată fiecare: status/src/pages/public/map/village.js. */
 export const BUILDINGS = [
   { id: "gard", label: "Gard de lemn", cost: 200 },
+  { id: "gard2", label: "Gard de piatră", cost: 1_500, after: "gard" },
+  { id: "gard3", label: "Gard regal, cu poartă de aur", cost: 6_000, after: "gard2" },
+  { id: "alee", label: "Alee de piatră", cost: 300 },
   { id: "gradina", label: "Grădină cu flori", cost: 600 },
+  { id: "gradina2", label: "Grădină cu arc de trandafiri", cost: 2_500, after: "gradina" },
+  { id: "foc", label: "Foc de tabără", cost: 900 },
   { id: "felinare", label: "Felinare la poartă", cost: 1_500 },
+  { id: "felinare2", label: "Felinare de aur, cu ghirlande", cost: 5_000, after: "felinare" },
+  { id: "copac", label: "Cireș înflorit", cost: 2_000 },
   { id: "fantana", label: "Fântână", cost: 3_000 },
+  { id: "fantana2", label: "Fântână mare, cu două etaje", cost: 8_000, after: "fantana" },
+  { id: "iaz", label: "Iaz cu rață", cost: 4_000 },
+  { id: "fierarie", label: "Fierărie", cost: 5_000 },
   { id: "turn", label: "Turn de pază", cost: 6_000 },
+  { id: "turn2", label: "Turn înalt, cu steag", cost: 14_000, after: "turn" },
+  { id: "moara", label: "Moară de vânt", cost: 9_000 },
   { id: "statuie", label: "Dragon de aur", cost: 12_000 },
-] as const;
+  { id: "statuie2", label: "Dragon uriaș, cu ochi de foc", cost: 30_000, after: "statuie" },
+  { id: "portal", label: "Portal magic", cost: 20_000 },
+] as const satisfies ReadonlyArray<{ id: string; label: string; cost: number; after?: string }>;
 /** Peste atâtea mesaje într-o zi nu mai vin cărămizi, ca să nu merite spamul. */
 export const BRICKS_A_DAY = 200;
 const builtKey = (guildId: string, userId: string) => `home_built:${guildId}:${userId}`;
@@ -150,6 +165,7 @@ export async function buildAtHome(guildId: string, userId: string, id: unknown):
   await ensureBotStateTable();
   const { left, built } = await bricksOf(guildId, userId);
   if (built.includes(item.id)) throw new HomeError(409, "O ai deja construită.");
+  if ("after" in item && !built.includes(item.after)) throw new HomeError(403, `Întâi construiește: ${BUILDINGS.find((building) => building.id === item.after)!.label}.`);
   if (left < item.cost) throw new HomeError(403, `Îți mai trebuie ${item.cost - left} cărămizi. Fiecare mesaj aduce una.`);
   // Se scrie doar dacă nimic nu s-a schimbat între timp: două apăsări deodată nu cheltuie aceleași cărămizi de două ori.
   const before = (await pool.query<{ value: string }>("SELECT value FROM bot_state WHERE key = $1", [builtKey(guildId, userId)])).rows[0]?.value ?? null;

@@ -139,6 +139,10 @@
 .kmap-build { margin: 8px 0 0; padding: 0; list-style: none; }
 .kmap-build li { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; min-height: 52px; padding: 7px 0; border-top: 1px solid var(--line); }
 .kmap-build b { font-weight: 600; }
+.kmap-build b small { display: block; margin-top: 2px; font-weight: 400; }
+.kmap-steps { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.kmap-steps s { width: 8px; height: 8px; border: 1px solid var(--ember); border-radius: 2px; transform: rotate(45deg); }
+.kmap-steps s[data-on="1"] { background: var(--ember); }
 .kmap-build em { font-style: normal; color: #9fd68a; }
 .kmap-build small { color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
 .kmap-build button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--ember); color: #2a1210; font-weight: 600; }

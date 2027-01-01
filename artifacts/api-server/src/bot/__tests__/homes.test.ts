@@ -10,7 +10,7 @@ import { gateLook } from "../cards";
 import { ensureDailyStatsTables } from "../daily-stats";
 import { ensureBotStateTable } from "../db";
 import { __homes, announceHome, buildHome, decorateHome, handleHomeButton, homeId, publicHomes, siteHome, visitHome } from "../homes";
-import { BRICKS_A_DAY, VISITS_A_DAY, wornStyle } from "../home-style";
+import { BRICKS_A_DAY, BUILDINGS, VISITS_A_DAY, wornStyle } from "../home-style";
 
 const G = "881000000000000001";
 const person = (id: string, name: string, boost = false, bot = false) => ({ id, displayName: name, premiumSince: boost ? new Date(1_000 + Number(id.slice(-2))) : null, user: { bot } });
@@ -135,6 +135,14 @@ describe("construcțiile din mesaje", () => {
     await expect(buildHome(guild, ANA, "gard")).rejects.toMatchObject({ status: 409 });
     await expect(buildHome(guild, ANA, "gradina")).rejects.toThrow("420 cărămizi");
     await expect(buildHome(guild, ANA, "palat")).rejects.toMatchObject({ status: 400 });
+  });
+  it("îmbunătățirea cere construcția de dinainte și se plătește separat", async () => {
+    for (let day = 1; day < 10; day++) await wrote(`2026-12-0${day}`, 200);
+    await expect(buildHome(guild, ANA, "gard2")).rejects.toThrow("Întâi construiește: Gard de lemn");
+    await buildHome(guild, ANA, "gard"); await buildHome(guild, ANA, "gard2");
+    expect(await yard()).toEqual(["gard", "gard2"]);
+    expect((await siteHome(guild, ANA)).home!.bricks).toBe(100);
+    for (const item of BUILDINGS) if ("after" in item) expect(BUILDINGS.findIndex((other) => other.id === item.after)).toBeLessThan(BUILDINGS.indexOf(item)); // și niciuna nu se cere pe ea însăși
   });
   it("două construcții cerute deodată nu trec peste ce ai strâns", async () => {
     for (let day = 10; day < 13; day++) await wrote(`2026-12-${day}`, 200);

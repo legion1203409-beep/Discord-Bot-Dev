@@ -25,6 +25,16 @@ export function homeText({ level, boost, star }: Pick<PublicHome, "level" | "boo
   return `${HOME_STEPS[step]!.name}${boost ? ", dă boost" : ""}${star ? ", foarte vizitată" : ""}`;
 }
 
+type Building = { id: string; label: string; cost: number; built: boolean; after?: string };
+/** Construcțiile pe rânduri: fiecare cu îmbunătățirile ei. `now` = ce ai acum, `next` = ce poți pune mai departe. */
+export function buildRows<B extends Building>(buildings: readonly B[]): Array<{ id: string; level: number; levels: number; now: B | null; next: B | null }> {
+  return buildings.filter((item) => !item.after).map((first) => {
+    const line = [first]; for (let next = first as B | undefined; (next = buildings.find((item) => item.after === next!.id));) line.push(next);
+    const level = line.filter((item) => item.built).length;
+    return { id: first.id, level, levels: line.length, now: line[level - 1] ?? null, next: line[level] ?? null };
+  });
+}
+
 /** „2 torțe și o floare la poartă”. */
 export function giftText(gifts: PublicHome["gifts"]): string {
   const count = (n: number, one: string, many: string) => (n === 0 ? "" : n === 1 ? one : `${n} ${n % 100 >= 20 || n % 100 === 0 ? "de " : ""}${many}`);

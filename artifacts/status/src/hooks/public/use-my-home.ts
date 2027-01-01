@@ -7,7 +7,7 @@ export type HomeStyle = Record<HomePart, string>;
 export interface HomeOption { id: string; label: string; color: string | null; open: boolean; need: string | null }
 export interface MyHome {
   id: string; level: number; boost: boolean; hidden: boolean; style: HomeStyle;
-  bricks: number; bricksADay: number; buildings: Array<{ id: string; label: string; cost: number; built: boolean }>;
+  bricks: number; bricksADay: number; buildings: Array<{ id: string; label: string; cost: number; built: boolean; /** Îmbunătățirea cui este. */ after?: string }>;
   options: Record<HomePart, HomeOption[]>; visits: Array<{ name: string; gift: Gift; at: number }>;
 }
 export interface MyHomeState { login: "unknown" | "out" | "in"; home: MyHome | null; visited: string[]; busy: boolean; error: string | null; note?: string | null }

@@ -19,9 +19,9 @@ import { BRICKS_A_DAY, BUILDINGS, HOME_LEVEL, HOME_XP, HomeError, bricksOf, buil
 import { placesFor } from "./kingdom-map";
 import { rankThemesOf } from "./rank-themes";
 
-/** 20 de insule a câte 36 de case; aceleași numere ca în status/src/pages/public/map/village.js. */
-export const HOMES_MAX = 720;
-const PER_ISLAND = 36;
+/** 20 de insule a câte 15 case; aceleași numere ca în status/src/pages/public/map/village.js. */
+export const HOMES_MAX = 300;
+const PER_ISLAND = 15;
 /** Aceleași trepte ca HOME_STEPS din village.js. */
 const NO_HOME = `Casa îți apare pe hartă de la nivelul ${HOME_LEVEL}. Crești în nivel dacă scrii pe chat și stai pe voce.`;
 export const HOME_STEPS = [["cort", HOME_LEVEL], ["colibă", 30], ["casă", 40], ["conac", 60], ["castel", 80]] as const;
@@ -173,7 +173,7 @@ export async function announceHome(member: GuildMember, level: number, levelsCha
       .setDescription(`### Ai ajuns la nivelul ${level}\nȚi s-a ridicat un ${HOME_STEPS[0][0]} pe Harta Regatului, cu numele tău pe el.`)
       .addFields(
         { name: "📈 Crește cu tine", value: `La nivelul **${HOME_STEPS[1][1]}** se face ${HOME_STEPS[1][0]},\nla **${HOME_STEPS[4][1]}** ajunge ${HOME_STEPS[4][0]}`, inline: true },
-        { name: "🧱 Construiește", value: "Un mesaj = o cărămidă.\nGard, grădină, turn, dragon", inline: true },
+        { name: "🧱 Construiește", value: "Un mesaj = o cărămidă.\nGard, moară, portal, dragon", inline: true },
       );
     if (card) embed.setImage(`attachment://${card.name}`); else embed.setThumbnail(member.displayAvatarURL({ size: 256 }));
     await channel.send({
