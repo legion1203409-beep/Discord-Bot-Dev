@@ -184,7 +184,7 @@ export function MapPage() {
   };
   const decorate = async (home: PublicHome, style: HomeStyle) => {
     if (!me.home) return;
-    const tone = (from: HomeStyle) => Object.fromEntries((["roof", "flag", "light"] as HomePart[]).map((part) => [part, me.home!.options[part].find((item) => item.id === from[part])?.color ?? null]));
+    const tone = (from: HomeStyle): Partial<PublicHome> => ({ model: from.model, ...Object.fromEntries((["roof", "flag", "light"] as HomePart[]).map((part) => [part, me.home!.options[part].find((item) => item.id === from[part])?.color ?? null])) });
     const before = tone(me.home.style);
     restyle(home, tone(style));
     if (!(await me.decorate(style))) restyle(home, before);

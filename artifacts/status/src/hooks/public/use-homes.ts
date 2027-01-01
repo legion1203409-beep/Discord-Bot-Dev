@@ -4,7 +4,7 @@ import { API_BASE } from "../../lib/public-constants";
 export interface PublicHome {
   id: string; name: string; level: number; theme: string; boost: boolean;
   /** Culorile alese de membru; null = cele obișnuite. */
-  roof?: string | null; flag?: string | null; light?: string | null;
+  roof?: string | null; flag?: string | null; light?: string | null; /** Modelul de casă ales. */ model?: string;
   gifts?: { torta: number; floare: number }; star?: boolean;
   /** Ce și-a construit din mesaje. */
   built?: string[];

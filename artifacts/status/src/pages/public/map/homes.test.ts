@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildRows, findHomes, giftText, homeText, mapHomes, residentsOf } from "./homes";
-import { HOMES_MAX, ISLANDS_MAX, ISLAND_NAMES, islandSpots } from "./village";
+import { HOMES_MAX, MODEL_IDS, ISLANDS_MAX, ISLAND_NAMES, islandSpots } from "./village";
 
 const home = (id: string, level: number, more = {}) => ({ id, name: id, level, theme: "gheata", boost: false, ...more });
 describe("casele membrilor", () => {
@@ -43,5 +44,16 @@ describe("casele membrilor", () => {
       if (i) expect(spot.from).toBeLessThan(i); else expect(spot.from).toBe(-1);
       for (const other of all.slice(0, i)) expect(Math.hypot(spot.x - other.x, spot.z - other.z)).toBeGreaterThan(spot.r + other.r + 1);
     }
+  });
+});
+
+describe("ce știe botul și ce știe harta", () => {
+  const source = readFileSync(new URL("../../../../../api-server/src/bot/home-style.ts", import.meta.url), "utf8"), drawing = readFileSync(new URL("./village.js", import.meta.url), "utf8");
+  it("fiecare model de casă și fiecare construcție de la bot e și desenată pe hartă", () => {
+    const models = [...source.slice(source.indexOf("model: ["), source.indexOf("roof: [")).matchAll(/id: "(\w+)"/g)].map((m) => m[1]).filter((id) => id !== "clasica");
+    expect(models).toEqual(expect.arrayContaining([...MODEL_IDS])); expect(models).toHaveLength(MODEL_IDS.length);
+    const firsts = [...source.slice(source.indexOf("BUILDINGS = ["), source.indexOf("BRICKS_A_DAY =")).matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]!);
+    expect(firsts.length).toBeGreaterThan(15);
+    for (const id of firsts) expect(drawing, id).toContain(`best('${id}')`);
   });
 });

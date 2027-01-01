@@ -1,4 +1,5 @@
 export interface IslandSpot { x: number; y: number; z: number; r: number; from: number }
+export const MODEL_IDS: readonly string[];
 export const HOMES_MAX: number;
 export const YARD: Readonly<Record<string, readonly [number, number, number]>>;
 export const ISLANDS_MAX: number;

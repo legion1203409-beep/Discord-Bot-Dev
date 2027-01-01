@@ -1,12 +1,12 @@
 /** Cardul unei case de pe hartă: a ta o decorezi, la a altcuiva lași un dar. */
 import { useState } from "react";
-import { HOME_LOGIN_URL, type Gift, type HomePart, type HomeStyle, type useMyHome } from "../../../hooks/public/use-my-home";
+import { HOME_LOGIN_URL, type Gift, type HomeOption, type HomePart, type HomeStyle, type useMyHome } from "../../../hooks/public/use-my-home";
 import { buildRows, giftText, homeText, type Resident } from "./homes";
 import { visitText } from "./map-text";
 
 const PARTS: ReadonlyArray<readonly [HomePart, string]> = [["roof", "Acoperișul"], ["flag", "Steagul"], ["light", "Lumina de la geam"]];
 type Tab = "build" | "look" | "guests";
-const TABS: ReadonlyArray<readonly [Tab, string]> = [["build", "Construiește"], ["look", "Culori"], ["guests", "Vizite"]];
+const TABS: ReadonlyArray<readonly [Tab, string]> = [["build", "Construiește"], ["look", "Aspect"], ["guests", "Vizite"]];
 const GIFT_NAMES: Record<Gift, string> = { torta: "o torță", floare: "o floare" };
 
 interface Props {
@@ -18,6 +18,11 @@ export function HomeCard({ home, me, now, onClose, onDecorate, onVisit, onBuild 
   const mine = me.home?.id === home.id ? me.home : null;
   const [tab, setTab] = useState<Tab>("build");
   const [locked, setLocked] = useState<string | null>(null);
+  const choose = (part: HomePart, item: HomeOption) => {
+    if (!item.open) { setLocked(item.need === "boost" ? `„${item.label}” e pentru cei care dau boost.` : `„${item.label}” se deschide la ${item.need}.`); return; }
+    setLocked(null);
+    if (mine && mine.style[part] !== item.id) onDecorate({ ...mine.style, [part]: item.id });
+  };
   const been = me.visited.includes(home.id);
   return (
     <section className="kmap-card kmap-house" aria-label={mine ? "Casa mea" : `Casa lui ${home.name}`} data-testid="map-home-card">
@@ -49,6 +54,16 @@ export function HomeCard({ home, me, now, onClose, onDecorate, onVisit, onBuild 
             </>
           ) : tab === "look" ? (
             <>
+              <fieldset disabled={me.busy}>
+                <legend>Modelul casei</legend>
+                <div className="kmap-models" role="radiogroup" aria-label="Modelul casei">
+                  {mine.options.model.map((item) => (
+                    <button key={item.id} type="button" role="radio" aria-checked={mine.style.model === item.id} aria-disabled={!item.open} data-testid={`home-model-${item.id}`} onClick={() => choose("model", item)}>
+                      {item.label}{item.open ? null : <small>{item.need}</small>}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               {PARTS.map(([part, title]) => {
                 const chosen = mine.options[part].find((item) => item.id === mine.style[part]);
                 return (
@@ -60,11 +75,7 @@ export function HomeCard({ home, me, now, onClose, onDecorate, onVisit, onBuild 
                           key={item.id} type="button" role="radio" aria-checked={mine.style[part] === item.id} aria-disabled={!item.open}
                           aria-label={item.open ? item.label : `${item.label}, încuiat: ${item.need}`} title={item.open ? item.label : `${item.label}: ${item.need}`}
                           className={item.color ? "" : "is-plain"} style={item.color ? { "--tone": item.color } as React.CSSProperties : undefined} data-testid={`home-${part}-${item.id}`}
-                          onClick={() => {
-                            if (!item.open) { setLocked(item.need === "boost" ? `„${item.label}” e pentru cei care dau boost.` : `„${item.label}” se deschide la ${item.need}.`); return; }
-                            setLocked(null);
-                            if (mine.style[part] !== item.id) onDecorate({ ...mine.style, [part]: item.id });
-                          }}
+                          onClick={() => choose(part, item)}
                         ><i />{item.open ? null : <small aria-hidden="true">{item.need === "boost" ? "boost" : item.need?.replace("nivel ", "niv. ")}</small>}</button>
                       ))}
                     </div>

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { API_BASE } from "../../lib/public-constants";
 
-export type HomePart = "roof" | "flag" | "light";
+export type HomePart = "model" | "roof" | "flag" | "light";
 export type Gift = "torta" | "floare";
 export type HomeStyle = Record<HomePart, string>;
 export interface HomeOption { id: string; label: string; color: string | null; open: boolean; need: string | null }

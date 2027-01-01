@@ -5,8 +5,8 @@ import { HOMES_MAX, HOME_STEPS, ISLANDS_MAX, homeStep } from "./village";
 export const ROOFS: Record<string, string> = {
   cenusa: "#c04a24", gheata: "#4a9ad8", noapte: "#6a4ad0", padure: "#3f9a54", ocean: "#1a9aa8", craciun: "#c02a38", galaxie: "#c83aa8", aur: "#dca232", neon: "#ff4aa8",
 };
-export interface MapHome { name: string; level: number; color: string; boost: boolean; flag: string | null; light: string | null; gifts: { torta: number; floare: number }; star: boolean; built: readonly string[] }
-export const mapHome = ({ name, level, theme, boost, roof, flag, light, gifts, star, built }: PublicHome): MapHome => ({ name, level, boost, color: roof ?? ROOFS[theme] ?? ROOFS.cenusa!, flag: flag ?? null, light: light ?? null, gifts: gifts ?? { torta: 0, floare: 0 }, star: Boolean(star), built: built ?? [] });
+export interface MapHome { name: string; level: number; color: string; boost: boolean; flag: string | null; light: string | null; model: string; gifts: { torta: number; floare: number }; star: boolean; built: readonly string[] }
+export const mapHome = ({ name, level, theme, boost, roof, flag, light, model, gifts, star, built }: PublicHome): MapHome => ({ name, level, boost, color: roof ?? ROOFS[theme] ?? ROOFS.cenusa!, flag: flag ?? null, light: light ?? null, model: model ?? "clasica", gifts: gifts ?? { torta: 0, floare: 0 }, star: Boolean(star), built: built ?? [] });
 export const mapHomes = (homes: readonly PublicHome[]): MapHome[] => homes.map(mapHome);
 
 export type Resident = PublicHome & { index: number; isle: number };

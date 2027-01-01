@@ -26,7 +26,7 @@ const PER_ISLAND = 15;
 const NO_HOME = `Casa îți apare pe hartă de la nivelul ${HOME_LEVEL}. Crești în nivel dacă scrii pe chat și stai pe voce.`;
 export const HOME_STEPS = [["cort", HOME_LEVEL], ["colibă", 30], ["casă", 40], ["conac", 60], ["castel", 80]] as const;
 /** `roof`, `flag`, `light`: culorile alese (null = cele obișnuite); `star`: una dintre cele mai vizitate case ale săptămânii. */
-export type PublicHome = { id: string; name: string; level: number; theme: string; boost: boolean; roof: string | null; flag: string | null; light: string | null; gifts: GiftCount; star: boolean; built: string[] };
+export type PublicHome = { id: string; name: string; level: number; theme: string; boost: boolean; roof: string | null; flag: string | null; light: string | null; model: string; gifts: GiftCount; star: boolean; built: string[] };
 const STARS = 3, STAR_FROM = 3;
 
 const hiddenKey = (guildId: string, userId: string) => `home_hidden:${guildId}:${userId}`;
@@ -73,10 +73,10 @@ export async function publicHomes(guild: Guild, settings: ModerationConfig["king
     stylesOf(guild.id, owners.map(({ member }) => member.id)), giftsOf(guild.id), buildingsOf(guild.id, owners.map(({ member }) => member.id)),
   ]);
   const homes = owners.map(({ member, xp }, i) => {
-    const level = activityLevelForXp(xp), boost = Boolean(member.premiumSince);
+    const level = activityLevelForXp(xp), boost = Boolean(member.premiumSince), style = wornStyle(styles.get(member.id), { level, boost });
     return {
       id: homeId(guild.id, member.id), name: member.displayName.replace(/\s+/g, " ").trim().slice(0, 32) || "Un membru",
-      level, theme: themes[i]!.id, boost, ...styleColors(wornStyle(styles.get(member.id), { level, boost })), gifts: gifts.get(member.id) ?? { torta: 0, floare: 0 }, star: false, built: built.get(member.id) ?? [],
+      level, theme: themes[i]!.id, boost, ...styleColors(style), model: style.model, gifts: gifts.get(member.id) ?? { torta: 0, floare: 0 }, star: false, built: built.get(member.id) ?? [],
     };
   });
   const guests = (home: PublicHome) => home.gifts.torta + home.gifts.floare;

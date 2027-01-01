@@ -78,7 +78,8 @@ describe("decorul și vizitele", () => {
 
   it("boosterii au steag de aur din start și îl pierd când se oprește boostul", async () => {
     expect((await homeOf(VLAD)).flag).toBe("#ffcf3a");
-    expect(wornStyle({ roof: "trandafir", flag: "aur" }, { level: 3, boost: false })).toEqual({ roof: "tema", flag: "fara", light: "calda" });
+    expect(wornStyle({ roof: "trandafir", flag: "aur" }, { level: 3, boost: false })).toEqual({ model: "clasica", roof: "tema", flag: "fara", light: "calda" });
+    expect(wornStyle({ model: "cristal" }, { level: 99, boost: false }).model).toBe("clasica"); expect(wornStyle({ model: "pagoda" }, { level: 35, boost: false }).model).toBe("pagoda");
     expect(wornStyle({ flag: "fara" }, { level: 3, boost: true }).flag).toBe("fara");
   });
 

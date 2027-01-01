@@ -148,6 +148,11 @@
 .kmap-build button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--ember); color: #2a1210; font-weight: 600; }
 .kmap-build button:disabled { opacity: .5; }
 .kmap-build i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #c2452a, var(--ember)) 0 0 / var(--w, 0%) 100% no-repeat rgba(246, 236, 226, .12); }
+.kmap-models { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.kmap-models button { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(12, 7, 17, .5); color: var(--ink); font-size: 15px; line-height: 1.2; text-align: left; }
+.kmap-models button[aria-checked="true"] { border-color: var(--ember); background: #8e2f2c; }
+.kmap-models button[aria-disabled="true"] { color: var(--soft); }
+.kmap-models small { display: block; margin-top: 2px; font-size: 13px; color: var(--soft); }
 .kmap-tones { display: flex; flex-wrap: wrap; gap: 2px; }
 .kmap-tones button { position: relative; display: grid; place-items: center; width: 46px; height: 50px; padding: 0 0 6px; border: 0; background: none; }
 .kmap-tones i { width: 30px; height: 30px; border-radius: 50%; background: var(--tone); border: 1px solid rgba(246, 236, 226, .3); }

@@ -20,6 +20,17 @@ export const HOME_XP = xpForActivityLevel(HOME_LEVEL);
 type Choice = { id: string; label: string; color: string | null; level: number; boost?: true };
 /** Prima din fiecare e cea obișnuită; `color: null` = cum era casa înainte. */
 export const HOME_CHOICES = {
+  /** Cum arată fiecare: MODELS din status/src/pages/public/map/village.js. Cea clasică se schimbă cu nivelul (cort → castel). */
+  model: [
+    { id: "clasica", label: "Clasică", color: null, level: 0 },
+    { id: "ciuperca", label: "Ciupercă", color: null, level: 0 },
+    { id: "nordica", label: "Nordică", color: null, level: 25 },
+    { id: "pagoda", label: "Pagodă", color: null, level: 35 },
+    { id: "fort", label: "Fort de piatră", color: null, level: 45 },
+    { id: "vrajitor", label: "Turn de vrăjitor", color: null, level: 55 },
+    { id: "palat", label: "Palat cu cupole", color: null, level: 70 },
+    { id: "cristal", label: "Cristal", color: null, level: 0, boost: true },
+  ],
   roof: [
     { id: "tema", label: "Ca tema de la /rank", color: null, level: 0 },
     { id: "rubin", label: "Rubin", color: "#a3201c", level: 0 },
@@ -53,7 +64,7 @@ export const HOME_CHOICES = {
 export type HomePart = keyof typeof HOME_CHOICES;
 export type HomeStyle = Record<HomePart, string>;
 export const HOME_PARTS = Object.keys(HOME_CHOICES) as HomePart[];
-export const homeStyleSchema = z.object({ roof: z.string().max(20), flag: z.string().max(20), light: z.string().max(20) }).strict();
+export const homeStyleSchema = z.object({ /** O pagină deschisă dinainte nu-l trimite. */ model: z.string().max(20).default("clasica"), roof: z.string().max(20), flag: z.string().max(20), light: z.string().max(20) }).strict();
 
 export type HomeOwner = { level: number; boost: boolean };
 const choicesOf = (part: HomePart): readonly Choice[] => HOME_CHOICES[part];
@@ -65,9 +76,9 @@ export function wornStyle(saved: Partial<HomeStyle> | null | undefined, owner: H
     const choice = choicesOf(part).find((item) => item.id === saved?.[part]);
     return choice && open(choice, owner) ? choice.id : usual;
   };
-  return { roof: pick("roof", "tema"), flag: pick("flag", owner.boost ? "aur" : "fara"), light: pick("light", "calda") };
+  return { model: pick("model", "clasica"), roof: pick("roof", "tema"), flag: pick("flag", owner.boost ? "aur" : "fara"), light: pick("light", "calda") };
 }
-export const styleColors = (style: HomeStyle) => Object.fromEntries(HOME_PARTS.map((part) => [part, choicesOf(part).find((item) => item.id === style[part])?.color ?? null])) as Record<HomePart, string | null>;
+export const styleColors = (style: HomeStyle) => Object.fromEntries((["roof", "flag", "light"] as const).map((part) => [part, choicesOf(part).find((item) => item.id === style[part])?.color ?? null])) as Record<Exclude<HomePart, "model">, string | null>;
 /** Ce poate alege membrul, cu motivul pentru cele încuiate. */
 export const styleOptions = (owner: HomeOwner) => Object.fromEntries(HOME_PARTS.map((part) => [part, choicesOf(part).map((choice) => ({
   id: choice.id, label: choice.label, color: choice.color, open: open(choice, owner), need: open(choice, owner) ? null : choice.boost ? "boost" : `nivel ${choice.level}`,
@@ -107,22 +118,53 @@ export const BUILDINGS = [
   { id: "gard2", label: "Gard de piatră", cost: 1_500, after: "gard" },
   { id: "gard3", label: "Gard regal, cu poartă de aur", cost: 6_000, after: "gard2" },
   { id: "alee", label: "Alee de piatră", cost: 300 },
+  { id: "alee2", label: "Alee cu borduri de flori", cost: 1_800, after: "alee" },
+  { id: "alee3", label: "Alee de aur", cost: 7_000, after: "alee2" },
+  { id: "stup", label: "Stup de albine", cost: 500 },
+  { id: "stup2", label: "Stupină", cost: 2_200, after: "stup" },
+  { id: "stup3", label: "Stupi de aur", cost: 6_500, after: "stup2" },
   { id: "gradina", label: "Grădină cu flori", cost: 600 },
   { id: "gradina2", label: "Grădină cu arc de trandafiri", cost: 2_500, after: "gradina" },
+  { id: "gradina3", label: "Grădină fermecată", cost: 9_000, after: "gradina2" },
+  { id: "cufar", label: "Cufăr încuiat", cost: 700 },
+  { id: "cufar2", label: "Cufăr plin cu aur", cost: 3_500, after: "cufar" },
+  { id: "cufar3", label: "Comoara dragonului", cost: 12_000, after: "cufar2" },
   { id: "foc", label: "Foc de tabără", cost: 900 },
+  { id: "foc2", label: "Foc mare, cu ceaun", cost: 2_800, after: "foc" },
+  { id: "foc3", label: "Foc albastru, vrăjit", cost: 8_000, after: "foc2" },
+  { id: "animal", label: "Câine de pază", cost: 1_200 },
+  { id: "animal2", label: "Lup de gheață", cost: 6_000, after: "animal" },
+  { id: "animal3", label: "Pui de dragon", cost: 25_000, after: "animal2" },
   { id: "felinare", label: "Felinare la poartă", cost: 1_500 },
   { id: "felinare2", label: "Felinare de aur, cu ghirlande", cost: 5_000, after: "felinare" },
+  { id: "felinare3", label: "Felinare de cristal", cost: 13_000, after: "felinare2" },
   { id: "copac", label: "Cireș înflorit", cost: 2_000 },
+  { id: "copac2", label: "Cireș bătrân, cu leagăn", cost: 6_000, after: "copac" },
+  { id: "copac3", label: "Copacul luminii", cost: 15_000, after: "copac2" },
   { id: "fantana", label: "Fântână", cost: 3_000 },
   { id: "fantana2", label: "Fântână mare, cu două etaje", cost: 8_000, after: "fantana" },
+  { id: "fantana3", label: "Fântână regală, cu dragon", cost: 20_000, after: "fantana2" },
   { id: "iaz", label: "Iaz cu rață", cost: 4_000 },
+  { id: "iaz2", label: "Iaz cu pod și nuferi", cost: 9_000, after: "iaz" },
+  { id: "iaz3", label: "Iaz cu lebede și lumini", cost: 18_000, after: "iaz2" },
   { id: "fierarie", label: "Fierărie", cost: 5_000 },
+  { id: "fierarie2", label: "Fierărie cu horn înalt", cost: 11_000, after: "fierarie" },
+  { id: "fierarie3", label: "Fierăria dragonului", cost: 22_000, after: "fierarie2" },
   { id: "turn", label: "Turn de pază", cost: 6_000 },
   { id: "turn2", label: "Turn înalt, cu steag", cost: 14_000, after: "turn" },
+  { id: "turn3", label: "Turnul vrăjitorului", cost: 28_000, after: "turn2" },
   { id: "moara", label: "Moară de vânt", cost: 9_000 },
+  { id: "moara2", label: "Moară mare, de piatră", cost: 18_000, after: "moara" },
+  { id: "moara3", label: "Moara de aur", cost: 32_000, after: "moara2" },
+  { id: "balon", label: "Balon cu aer", cost: 10_000 },
+  { id: "balon2", label: "Balon regal", cost: 20_000, after: "balon" },
+  { id: "balon3", label: "Corabie zburătoare", cost: 40_000, after: "balon2" },
   { id: "statuie", label: "Dragon de aur", cost: 12_000 },
   { id: "statuie2", label: "Dragon uriaș, cu ochi de foc", cost: 30_000, after: "statuie" },
+  { id: "statuie3", label: "Dragon legendar", cost: 45_000, after: "statuie2" },
   { id: "portal", label: "Portal magic", cost: 20_000 },
+  { id: "portal2", label: "Portal de foc", cost: 35_000, after: "portal" },
+  { id: "portal3", label: "Portalul stelelor", cost: 50_000, after: "portal2" },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; cost: number; after?: string }>;
 /** Peste atâtea mesaje într-o zi nu mai vin cărămizi, ca să nu merite spamul. */
 export const BRICKS_A_DAY = 200;
